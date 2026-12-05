@@ -77,8 +77,8 @@ See [configuration guide](../How-to/configuration.md#melting-curve-selection) fo
 | `radiusdensitySeagerEarthbymass.txt` | `data/radial_profiles/` | CSV (M, r, rho) | Seager et al. (2007)[^cite-seager2007] | Earth-like radial density profile (indexed by enclosed mass) |
 | `radiusdensitySeagerwater.txt` | `data/radial_profiles/` | CSV (r, rho) | Seager et al. (2007)[^cite-seager2007] | Water-world radial density profile |
 | `radiusdensitySeagerwaterbymass.txt` | `data/radial_profiles/` | CSV (M, r, rho) | Seager et al. (2007)[^cite-seager2007] | Water-world radial density profile (indexed by enclosed mass) |
-| `radiusdensityEarthBoujibar.txt` | `data/radial_profiles/` | CSV (r, rho) | Boujibar et al. (2020)[^cite-boujibar2020] | Earth radial density profile |
-| `radiuspressureEarthBoujibar.txt` | `data/radial_profiles/` | CSV (r, P) | Boujibar et al. (2020)[^cite-boujibar2020] | Earth radial pressure profile |
+| `radiusdensityEarthBoujibar.txt` | `data/radial_profiles/` | CSV (r, rho) | Boujibar et al. (2020)[^cite-boujibar2020] | Radial density profile of a model planet of the paper, out to 11552 km (not the Earth) |
+| `radiuspressureEarthBoujibar.txt` | `data/radial_profiles/` | CSV (r, P) | Boujibar et al. (2020)[^cite-boujibar2020] | Radial pressure profile of a model planet of the paper, out to 11501 km (not the Earth) |
 | `radiusdensityWagner.txt` | `data/radial_profiles/` | CSV (r, rho) | Wagner et al. (2011)[^cite-wagner2011] | Earth radial density profile |
 | `radiuspressureWagner.txt` | `data/radial_profiles/` | CSV (r, P) | Wagner et al. (2011)[^cite-wagner2011] | Earth radial pressure profile |
 | `radiusgravityWagner.txt` | `data/radial_profiles/` | CSV (r, g) | Wagner et al. (2011)[^cite-wagner2011] | Earth radial gravity profile |
