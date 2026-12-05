@@ -117,7 +117,7 @@ INFO - Pressure at Center: 3.65e+11 Pa
 INFO - Overall Convergence Status: True with Pressure: True, Density: True, Mass: True
 ```
 
-Note that the "Earth radii" comparison uses Zalmoxis's reference value `earth_radius = 6.335e6` m (the volumetric mean of Seager et al. (2007)[^cite-seager2007]), not the IAU 6.371e6 m.
+Note that the "Earth radii" comparison uses Zalmoxis's reference value `earth_radius = 6.335e6` m, set in `src/zalmoxis/constants.py`, not the mean Earth radius of 6.371e6 m.
 That convention is intentional and matches the Seager reference data shipped in `data/`.
 
 If the final line shows `Convergence Status: False`, see [Convergence failures](../How-to/installation.md#convergence-failures) for the standard remedies (looser tolerance, larger pressure bracket, or a different mantle EOS for high-mass configurations).
