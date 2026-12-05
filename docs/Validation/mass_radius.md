@@ -55,7 +55,7 @@ The test compares the radius with the Earth radius of `zalmoxis.constants`, 6335
 
 ### Mass-radius relation
 
-For rocky planets with Earth-like composition, the mass-radius relation is close to a power law $R \propto M^\alpha$ with $\alpha$ below $1/3$. Seager et al. (2007)[^cite-seager2007] find that the relation is not a simple power law and fit it with another form, their Eq. 23. The exponent is less than $1/3$ (the value for an incompressible sphere of constant density) because larger planets have higher internal pressures that compress the material, partially offsetting the volume increase from added mass.
+For rocky planets with Earth-like composition, the mass-radius relation is close to a power law $R \propto M^\alpha$ with $\alpha$ below $1/3$ over a limited mass range. Seager et al. (2007)[^cite-seager2007] find that the slope changes with mass, so the relation is not a simple power law; they fit it with their Eq. 23. The exponent is less than $1/3$ (the value for an incompressible sphere of constant density) because larger planets have higher internal pressures that compress the material, partially offsetting the volume increase from added mass.
 
 Running Zalmoxis from 0.3 to 10 $M_\oplus$ with $f_c = 0.325$ and fitting $\log R$ vs $\log M$ gives $\alpha = 0.293$ (the test fits 0.5 to 10 $M_\oplus$ and gets 0.289). The plot shows the solves of the test.
 
@@ -64,7 +64,7 @@ Running Zalmoxis from 0.3 to 10 $M_\oplus$ with $f_c = 0.325$ and fitting $\log 
 
 **How to read the plot.** Both axes are logarithmic. The circles are the code radii of the 5 solves at 0.5, 1, 2, 5 and 10 Earth masses. The solid line is their least-squares fit, with exponent $\alpha$ = 0.289. The dotted lines have the exponents 0.23 and 0.31, the edges of the asserted range $0.27 \pm 0.04$, drawn through the centre of the fit. A pass means that the exponent of the solid line lies between those of the dotted lines.
 
-All 3 fitted exponents lie slightly above the reference value of the test, 0.27: 0.293 over 0.3 to 10 $M_\oplus$, 0.289 over 0.5 to 10 $M_\oplus$ (the test) and 0.284 over 1 to 10 $M_\oplus$. The exponent grows as the mass range reaches lower masses, because low-mass planets are less compressed and the $R(M)$ curve is slightly steeper at the low-mass end.
+Over 1 to 10 $M_\oplus$ the fit gives 0.284. The exponent grows as the mass range reaches lower masses, because low-mass planets are less compressed and the $R(M)$ curve is slightly steeper at the low-mass end.
 
 ### CMF monotonicity
 
@@ -80,7 +80,7 @@ Zalmoxis produces a strictly decreasing curve from $R \approx 1.02\, R_\oplus$ a
 ![Radius of a 1 Earth-mass pure iron planet with the reference value of the test](../assets/validation/zalmoxis_pure_iron.svg#only-light){ width="80%" }
 ![Radius of a 1 Earth-mass pure iron planet with the reference value of the test](../assets/validation/zalmoxis_pure_iron_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The pure-iron test asserts the code radius of a pure iron planet (circle) against $0.77\,R_\oplus$ (square, with its error bar of 0.05). The test sets this reference value and labels it "Seager et al. (2007)" in the plot. A pass means that the circle lies inside the error bar; it lies at $0.80\,R_\oplus$.
+**How to read the plot.** The pure-iron test asserts the code radius of a pure iron planet (circle) against $0.77\,R_\oplus$ (square, with its error bar of 0.05; the test sets this reference value and labels it "Seager et al. (2007)" in the plot). A pass means that the circle lies inside the error bar; it lies at $0.80\,R_\oplus$.
 
 A pure iron planet ($f_c = 1$) has $0.80\, R_\oplus$, against the reference value of the test, $0.77\, R_\oplus$, for a 1 $M_\oplus$ iron planet; the test accepts `abs=0.05`. The radius falls faster with CMF at high CMF: by 0.043 $R_\oplus$ from $f_c = 0.3$ to 0.5 and by 0.047 $R_\oplus$ from 0.5 to 0.7.
 
@@ -109,12 +109,12 @@ The smoke tests of `TestConservationLaws` also verify three conservation propert
 
 **Known limit.** The surface-pressure check allows 2 GPa against a target of 101,325 Pa, so it cannot tell a correct surface pressure from one 10000 times too large. The solver treats a residual below 1 GPa as pressure-converged, but it can also accept a solution on mass convergence alone, so this 2 GPa check is then the only guard. The mass checks allow 1 % and 2 %.
 
-**How we know the right answer.** The exponent 0.27 and the pure-iron radius $0.77\,R_\oplus$ are reference values set in the test, which gives Seager et al. (2007) as their source. Seager et al. (2007) give the mass-radius relation as their Eq. 23, not as a single exponent; the test does not compute Eq. 23. The other checks use physical constraints (monotonicity, mass, surface pressure, Gauss's law) with no published reference.
+**How we know the right answer.** The exponent 0.27 and the pure-iron radius $0.77\,R_\oplus$ are reference values set in the test, which gives Seager et al. (2007) as their source; the test does not compute their Eq. 23. The other checks use physical constraints (monotonicity, mass, surface pressure, Gauss's law) with no published reference.
 
 **Why it matters.** These trends are what a grid of Zalmoxis planets depends on.
 
 ??? info "Test details"
-    - Reference: `TestMassRadiusScaling` compares $\alpha$ for masses 0.5, 1, 2, 5 and 10 $M_\oplus$ with 0.27, and `TestPureIronPlanet` compares the radius for CMF = 1.0 with $0.77\,R_\oplus$; both values are settings of the test in `tests/test_first_principles.py`, and Seager et al. (2007)[^cite-seager2007] give the relation as their Eq. 23, not as a power law; `TestCMFMonotonicity` (CMF 0.1 to 0.7) and `TestConservationLaws` check physical constraints with no published reference
+    - Reference: `TestMassRadiusScaling` compares $\alpha$ for masses 0.5, 1, 2, 5 and 10 $M_\oplus$ with 0.27, and `TestPureIronPlanet` compares the radius for CMF = 1.0 with $0.77\,R_\oplus$; both values are settings of the test in `tests/test_first_principles.py`, which names Seager et al. (2007)[^cite-seager2007] as their source; `TestCMFMonotonicity` (CMF 0.1 to 0.7) and `TestConservationLaws` check physical constraints with no published reference
     - Tolerance: exponent to `abs=0.04` of 0.27; strictly decreasing radius with CMF; pure-iron radius to `abs=0.05` of $0.77\,R_\oplus$; mass within 1% (2% by trapezoidal integration); surface pressure at most 2e9 Pa from the target; Gauss's law `rtol=1e-3`
     - Test id: `tests/test_first_principles.py::TestMassRadiusScaling`, `tests/test_first_principles.py::TestCMFMonotonicity`, `tests/test_first_principles.py::TestPureIronPlanet`, `tests/test_first_principles.py::TestConservationLaws`
     - Command: `pytest -o "addopts=" tests/test_first_principles.py::TestMassRadiusScaling tests/test_first_principles.py::TestCMFMonotonicity tests/test_first_principles.py::TestPureIronPlanet tests/test_first_principles.py::TestConservationLaws`

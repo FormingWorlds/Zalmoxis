@@ -43,7 +43,7 @@ In adiabatic mode, the temperature is parameterized as $T(P)$ rather than $T(r)$
 
 ## Chabrier H/He (Pure H$_2$)
 
-The `Chabrier:H` EOS provides temperature- and pressure-dependent properties for pure molecular hydrogen from the DirEOS2021 tables of Chabrier et al. (2019)[^cite-chabrier2019].
+The `Chabrier:H` EOS provides temperature- and pressure-dependent properties for pure molecular hydrogen from the EOS of Chabrier et al. (2019)[^cite-chabrier2019], in the June 2021 release of its tables (DirEOS2021).
 The table covers all H$_2$ regimes: molecular, dissociated atomic, and ionized.
 
 **Grid.** 121 $\times$ 441 points ($\log T$, $\log P$): $T = 100$ to $10^8$ K, $P = 1$ Pa to $10^{22}$ Pa (53,361 grid points).
