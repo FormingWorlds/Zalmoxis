@@ -105,7 +105,7 @@ Solidus and liquidus interpolators for EOS that need external melting curves (Wo
 
 #### `eos_analytic.py`
 
-The Seager et al. (2007)[^cite-seager2007] modified polytrope $\rho(P) = \rho_0 + c P^n$ for six materials (Fe, MgSiO$_3$, H$_2$O, two H$_2$O-ice variants, and a low-density envelope). Cheap, P-only, used as an initial guess and as a fallback. See [`zalmoxis.eos_analytic`](../Reference/api/zalmoxis.eos_analytic.md).
+The Seager et al. (2007)[^cite-seager2007] modified polytrope $\rho(P) = \rho_0 + c P^n$ for the six materials of their Table 3 (Fe, MgSiO$_3$, (Mg,Fe)SiO$_3$, H$_2$O ice, graphite and SiC). Cheap, P-only, used as an initial guess and as a fallback. See [`zalmoxis.eos_analytic`](../Reference/api/zalmoxis.eos_analytic.md).
 
 #### `eos_properties.py`
 
