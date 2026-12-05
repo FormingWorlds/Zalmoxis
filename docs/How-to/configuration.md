@@ -211,16 +211,16 @@ The `rock_solidus` and `rock_liquidus` fields control which melting curves are u
 
 | Identifier | Type | Source | Notes |
 |---|---|---|---|
-| `Monteux16-solidus` | Analytic | Monteux et al. (2016)[^cite-monteux2016] Eqs. 10/12 | Default. Piecewise Simon-Glatzel, valid to ~500 GPa. |
+| `Monteux16-solidus` | Analytic | Monteux et al. (2016)[^cite-monteux2016] Eqs. 10/12 | Default. Piecewise Simon-Glatzel; below the A-chondritic liquidus up to 492 GPa. |
 | `Stixrude14-solidus` | Analytic | Stixrude (2014)[^cite-stixrude2014] Eqs. 1.9+1.10 | Power law with cryoscopic depression ($x_0 = 0.79$). Valid at all $P$. |
-| `Monteux16-liquidus-A-chondritic` | Analytic | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | Default. A-chondritic composition. Valid to ~500 GPa. |
-| `Monteux16-liquidus-F-peridotitic` | Analytic | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | F-peridotitic composition. Valid to ~660 GPa. |
+| `Monteux16-liquidus-A-chondritic` | Analytic | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | Default. A-chondritic composition. Above the solidus up to 492 GPa. |
+| `Monteux16-liquidus-F-peridotitic` | Analytic | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | F-peridotitic composition. Above the solidus up to 662 GPa. |
 | `Stixrude14-liquidus` | Analytic | Stixrude (2014)[^cite-stixrude2014] Eq. 1.9 | Simon-like power law for pure MgSiO$_3$. Valid at all $P$. Liquidus always above solidus (constant ratio). |
 | `PALEOS-liquidus` | Analytic | Belonoshko et al. (2005)[^cite-belonoshko2005] / Fei et al. (2021)[^cite-fei2021] | Piecewise Simon-Glatzel fit: Belonoshko et al. (2005)[^cite-belonoshko2005] ($P < 2.55$ GPa) / Fei et al. (2021)[^cite-fei2021] ($P \geq 2.55$ GPa). This is the melting curve used internally by the PALEOS unified MgSiO$_3$ table. Use it with `PALEOS-2phase:MgSiO3` for consistency with the unified table's phase boundary. Valid at all $P$. |
 | `Monteux600-solidus-tabulated` | Tabulated | Liquidus of Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 (A-chondritic) minus 600 K | Legacy. Returns NaN outside table range ($P > 999$ GPa). |
 | `Monteux600-liquidus-tabulated` | Tabulated | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 (A-chondritic) | Legacy. Returns NaN outside table range. |
 
-The Monteux et al. (2016)[^cite-monteux2016] piecewise parameterization has a solidus/liquidus crossing above ~500 GPa (beyond the experimental calibration range). The Stixrude (2014)[^cite-stixrude2014] power laws avoid this issue entirely: the cryoscopic depression produces a constant solidus/liquidus ratio, guaranteeing liquidus > solidus at all pressures. Old TOML files without `rock_solidus`/`rock_liquidus` fields use the Stixrude14 defaults.
+Monteux et al. (2016)[^cite-monteux2016] fit their solidus and liquidus to experiments on mantle-like material up to core-mantle boundary pressures. Evaluated beyond that range in `src/zalmoxis/melting_curves.py`, the solidus crosses the A-chondritic liquidus at 492 GPa and the F-peridotitic liquidus at 662 GPa. The Stixrude (2014)[^cite-stixrude2014] power laws avoid this issue entirely: the cryoscopic depression produces a constant solidus/liquidus ratio, guaranteeing liquidus > solidus at all pressures. Old TOML files without `rock_solidus`/`rock_liquidus` fields use the Stixrude14 defaults.
 
 !!! warning "Mass limits for temperature-dependent EOS"
     **WolfBower2018:MgSiO3**: Tables cover pressures up to ~1 TPa. For planets above ~2 $M_\oplus$, deep-mantle pressures begin to exceed this limit. The Brent pressure solver with out-of-bounds clamping handles this gracefully up to $7\,M_\oplus$. Beyond $7\,M_\oplus$, clamped densities become unreliable and the code raises a `ValueError`. Use `RTPress100TPa:MgSiO3` or `PALEOS-2phase:MgSiO3` for higher-mass planets with a temperature-dependent mantle.

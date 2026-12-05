@@ -53,9 +53,9 @@ The table below lists every data file used by Zalmoxis, organised by subdirector
 
 | Identifier | Source | Description |
 |------------|--------|-------------|
-| `Monteux16-solidus` | Monteux et al. (2016)[^cite-monteux2016] Eqs. 10/12 | Piecewise Simon-Glatzel solidus, valid to ~500 GPa. |
-| `Monteux16-liquidus-A-chondritic` | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | A-chondritic liquidus, valid to ~500 GPa. |
-| `Monteux16-liquidus-F-peridotitic` | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | F-peridotitic liquidus, valid to ~660 GPa. |
+| `Monteux16-solidus` | Monteux et al. (2016)[^cite-monteux2016] Eqs. 10/12 | Piecewise Simon-Glatzel solidus; below the A-chondritic liquidus up to 492 GPa. |
+| `Monteux16-liquidus-A-chondritic` | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | A-chondritic liquidus; above the solidus up to 492 GPa. |
+| `Monteux16-liquidus-F-peridotitic` | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | F-peridotitic liquidus; above the solidus up to 662 GPa. |
 | `Stixrude14-solidus` | Stixrude (2014)[^cite-stixrude2014] Eqs. 1.9+1.10 | Simon-like power law with cryoscopic depression ($x_0 = 0.79$). Valid at all $P$. |
 | `Stixrude14-liquidus` | Stixrude (2014)[^cite-stixrude2014] Eq. 1.9 | Pure MgSiO$_3$ Simon-like power law. Valid at all $P$. |
 | `PALEOS-liquidus` | Belonoshko et al. (2005)[^cite-belonoshko2005] / Fei et al. (2021)[^cite-fei2021] | Piecewise Simon-Glatzel liquidus matching the unified PALEOS MgSiO$_3$ table. Valid at all $P$. |
