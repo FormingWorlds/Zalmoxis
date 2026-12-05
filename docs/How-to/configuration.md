@@ -217,8 +217,8 @@ The `rock_solidus` and `rock_liquidus` fields control which melting curves are u
 | `Monteux16-liquidus-F-peridotitic` | Analytic | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | F-peridotitic composition. Valid to ~660 GPa. |
 | `Stixrude14-liquidus` | Analytic | Stixrude (2014)[^cite-stixrude2014] Eq. 1.9 | Simon-like power law for pure MgSiO$_3$. Valid at all $P$. Liquidus always above solidus (constant ratio). |
 | `PALEOS-liquidus` | Analytic | Belonoshko et al. (2005)[^cite-belonoshko2005] / Fei et al. (2021)[^cite-fei2021] | Piecewise Simon-Glatzel fit: Belonoshko et al. (2005)[^cite-belonoshko2005] ($P < 2.55$ GPa) / Fei et al. (2021)[^cite-fei2021] ($P \geq 2.55$ GPa). This is the melting curve used internally by the PALEOS unified MgSiO$_3$ table. Use it with `PALEOS-2phase:MgSiO3` for consistency with the unified table's phase boundary. Valid at all $P$. |
-| `Monteux600-solidus-tabulated` | Tabulated | Monteux et al. (2016)[^cite-monteux2016] with fixed 600 K gap | Legacy. Returns NaN outside table range ($P > 999$ GPa). |
-| `Monteux600-liquidus-tabulated` | Tabulated | Monteux et al. (2016)[^cite-monteux2016] with fixed 600 K gap | Legacy. Returns NaN outside table range. |
+| `Monteux600-solidus-tabulated` | Tabulated | Liquidus of Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 (A-chondritic) minus 600 K | Legacy. Returns NaN outside table range ($P > 999$ GPa). |
+| `Monteux600-liquidus-tabulated` | Tabulated | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 (A-chondritic) | Legacy. Returns NaN outside table range. |
 
 The Monteux et al. (2016)[^cite-monteux2016] piecewise parameterization has a solidus/liquidus crossing above ~500 GPa (beyond the experimental calibration range). The Stixrude (2014)[^cite-stixrude2014] power laws avoid this issue entirely: the cryoscopic depression produces a constant solidus/liquidus ratio, guaranteeing liquidus > solidus at all pressures. Old TOML files without `rock_solidus`/`rock_liquidus` fields use the Stixrude14 defaults.
 

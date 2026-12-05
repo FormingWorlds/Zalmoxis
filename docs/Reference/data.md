@@ -46,8 +46,8 @@ The table below lists every data file used by Zalmoxis, organised by subdirector
 
 | File | Location | Format | Source | Description |
 |------|----------|--------|--------|-------------|
-| `solidus.dat` | `data/melting_curves_Monteux-600/` | Space-separated (P in Pa, T in K) | Monteux et al. (2016)[^cite-monteux2016] | MgSiO3 solidus curve (offset: solidus = liquidus - 600 K). Legacy; selected via `rock_solidus = "Monteux600-solidus-tabulated"`. |
-| `liquidus.dat` | `data/melting_curves_Monteux-600/` | Space-separated (P in Pa, T in K) | Monteux et al. (2016)[^cite-monteux2016] | MgSiO3 liquidus curve. Legacy; selected via `rock_liquidus = "Monteux600-liquidus-tabulated"`. |
+| `solidus.dat` | `data/melting_curves_Monteux-600/` | Space-separated (P in Pa, T in K) | Monteux et al. (2016)[^cite-monteux2016] | Solidus 600 K below the liquidus of `liquidus.dat`. Legacy; selected via `rock_solidus = "Monteux600-solidus-tabulated"`. |
+| `liquidus.dat` | `data/melting_curves_Monteux-600/` | Space-separated (P in Pa, T in K) | Monteux et al. (2016)[^cite-monteux2016] | A-chondritic liquidus of Monteux et al. (2016) Eqs. 11/13, 0 to 999 GPa. Legacy; selected via `rock_liquidus = "Monteux600-liquidus-tabulated"`. |
 
 **Analytic** (hardcoded, no data files needed):
 
