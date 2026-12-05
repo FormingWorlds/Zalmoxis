@@ -43,7 +43,7 @@ In adiabatic mode, the temperature is parameterized as $T(P)$ rather than $T(r)$
 
 ## Chabrier H/He (Pure H$_2$)
 
-The `Chabrier:H` EOS provides temperature- and pressure-dependent properties for pure molecular hydrogen from the DirEOS2021 tables of Chabrier et al. (2019)[^cite-chabrier2019] and Chabrier & Debras (2021)[^cite-chabrier2021].
+The `Chabrier:H` EOS provides temperature- and pressure-dependent properties for pure molecular hydrogen from the EOS of Chabrier et al. (2019)[^cite-chabrier2019], in the June 2021 release of its tables (DirEOS2021).
 The table covers all H$_2$ regimes: molecular, dissociated atomic, and ionized.
 
 **Grid.** 121 $\times$ 441 points ($\log T$, $\log P$): $T = 100$ to $10^8$ K, $P = 1$ Pa to $10^{22}$ Pa (53,361 grid points).
@@ -66,7 +66,7 @@ Zalmoxis uses $\nabla_{\mathrm{ad}}$ for adiabat integration and $\rho(P, T)$ fo
 **Intended use.** `Chabrier:H` is designed as a mixing component in sub-Neptune mantle layers (e.g., `"PALEOS:MgSiO3:0.97+Chabrier:H:0.03"`), not as a standalone layer EOS.
 When mixed with silicate or water, [binodal (miscibility) suppression](binodal.md) determines whether the H$_2$ component participates in the structural density at each $(P, T)$ point.
 
-**Additional tables.** The data directory also contains tables for pure He and three H/He mixtures at different helium mass fractions ($Y = 0.275, 0.292, 0.297$).
+**Additional tables.** The data directory also contains tables for pure He, from Chabrier et al. (2019)[^cite-chabrier2019], and three H/He mixtures at different helium mass fractions ($Y = 0.275, 0.292, 0.297$), from Chabrier & Debras (2021)[^cite-chabrier2021].
 These are not currently registered in the EOS registry but are available for future use.
 
 ---

@@ -117,8 +117,7 @@ INFO - Pressure at Center: 3.65e+11 Pa
 INFO - Overall Convergence Status: True with Pressure: True, Density: True, Mass: True
 ```
 
-Note that the "Earth radii" comparison uses Zalmoxis's reference value `earth_radius = 6.335e6` m (the volumetric mean of Seager et al. (2007)[^cite-seager2007]), not the IAU 6.371e6 m.
-That convention is intentional and matches the Seager reference data shipped in `data/`.
+Note that the "Earth radii" comparison uses Zalmoxis's reference value `earth_radius = 6.335439e6` m, set in `src/zalmoxis/constants.py`, not the mean Earth radius of 6.371e6 m.
 
 If the final line shows `Convergence Status: False`, see [Convergence failures](../How-to/installation.md#convergence-failures) for the standard remedies (looser tolerance, larger pressure bracket, or a different mantle EOS for high-mass configurations).
 
@@ -169,7 +168,7 @@ The smoke test `tests/test_MR_rocky.py::test_rocky_1Mearth_vs_zeng_and_seager` e
 You can reproduce them by hand.
 
 **Mass-radius after Zeng et al. (2019)[^cite-zeng2019].**
-The reference curve `data/mass_radius_curves/massradiusEarthlikeRocky.txt` is an Earth-like rocky composition (32.5 % iron core, 67.5 % MgSiO3 mantle, 300 K).
+The reference curve `data/mass_radius_curves/massradiusEarthlikeRocky.txt` is the Earth-like rocky curve of the [Zeng model page](https://lweb.cfa.harvard.edu/~lzeng/planetmodels.html), which gives its composition as 32.5 % Fe and 67.5 % MgSiO3.
 Interpolate it at your computed mass and compare:
 
 ```python

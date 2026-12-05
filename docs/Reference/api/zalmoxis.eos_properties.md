@@ -66,10 +66,13 @@ Unified tables derive their phase boundary from the `phase` column at load time.
 
 ---
 
-### Chabrier+2019/2021 (pure H2, T-dependent)
+### Chabrier (pure H2, T-dependent)
 
 | EOS identifier | EOS file | Description |
 |---|---|---|
-| `Chabrier:H` | `data/EOS_Chabrier2021_HHe/chabrier2021_H.dat` | Pure H$_2$ (molecular, atomic, ionized). DirEOS2021 table from [Chabrier et al. (2019)](https://doi.org/10.3847/1538-4357/aaf99f) / [Chabrier & Debras (2021)](https://doi.org/10.3847/1538-4357/abfc48). Grid: 121 $\times$ 441 ($\log T$, $\log P$), $T = 100$ to $10^8$ K, $P = 1$ Pa to $10^{22}$ Pa. Format: `paleos_unified`. Loaded through the same reader as unified PALEOS tables. |
+| `Chabrier:H` | `data/EOS_Chabrier2021_HHe/chabrier2021_H.dat` | Pure H$_2$ (molecular, atomic, ionized). EOS of Chabrier et al. (2019)[^cite-chabrier2019], table from the June 2021 release (DirEOS2021). Grid: 121 $\times$ 441 ($\log T$, $\log P$), $T = 100$ to $10^8$ K, $P = 1$ Pa to $10^{22}$ Pa. Format: `paleos_unified`. Loaded through the same reader as unified PALEOS tables. |
 
-Additional tables are available in the same data directory (`chabrier2021_HE.dat`, `chabrier2021_HHe_Y0275.dat`, etc.) but are not registered in the EOS registry. Only pure H$_2$ is currently used.
+Additional tables are available in the same data directory (`chabrier2021_HE.dat`, `chabrier2021_HHe_Y0275.dat`, etc.) but are not registered in the EOS registry: pure He from Chabrier et al. (2019)[^cite-chabrier2019] and the H/He mixtures from Chabrier & Debras (2021)[^cite-chabrier2021]. Only pure H$_2$ is currently used.
+
+[^cite-chabrier2019]: G. Chabrier, S. Mazevet, F. Soubiran, *[A new equation of state for dense hydrogen-helium mixtures](https://doi.org/10.3847/1538-4357/aaf99f)*, The Astrophysical Journal, 872, 51, 2019. [SciX](https://scixplorer.org/abs/2019ApJ...872...51C/abstract).
+[^cite-chabrier2021]: G. Chabrier, F. Debras, *[A new equation of state for dense hydrogen-helium mixtures. II. Taking into account hydrogen-helium interactions](https://doi.org/10.3847/1538-4357/abfc48)*, The Astrophysical Journal, 917, 4, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...917....4C/abstract).
