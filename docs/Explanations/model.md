@@ -103,7 +103,7 @@ See [Equations of State](eos_physics.md) for detailed physics of each EOS family
 
 | EOS | Pressure range | Temperature | Max planet mass | Notes |
 |-----|----------------|-------------|-----------------|-------|
-| `Seager2007:iron` | 0 to $10^{16}$ Pa | 300 K (fixed) | ~50 $M_\oplus$ | Vinet + DFT + TFD |
+| `Seager2007:iron` | 0 to $10^{16}$ Pa | 300 K (fixed) | ~50 $M_\oplus$ | Vinet + TFD |
 | `Seager2007:MgSiO3` | 0 to $10^{16}$ Pa | 300 K (fixed) | ~50 $M_\oplus$ | 4th-order BME + DFT + TFD |
 | `Seager2007:H2O` | 0 to $10^{16}$ Pa | 300 K (fixed) | ~50 $M_\oplus$ | Experimental + DFT + TFD |
 | `WolfBower2018:MgSiO3` | 0 to $10^{12}$ Pa (1 TPa) | 0 to 16500 K | 7 $M_\oplus$ | RTpress; $P$ clamped at table edge, $T$ outside 0 to 16500 K raises error; beyond the valid $T$ band of a pressure the band-edge density (see EOS physics) |

@@ -104,7 +104,7 @@ Rules:
 
 | EOS string | Source | Composition | Temperature | Data files required | Notes |
 |---|---|---|---|---|---|
-| `Seager2007:iron` | Seager et al. (2007)[^cite-seager2007] | Fe (epsilon phase) | Fixed 300 K | Yes | Vinet EOS + TFD, tabulated $\rho(P)$. |
+| `Seager2007:iron` | Seager et al. (2007)[^cite-seager2007] | Fe (epsilon phase) | Fixed 300 K | Yes | Vinet EOS + Thomas-Fermi-Dirac (TFD), tabulated $\rho(P)$. |
 | `Seager2007:MgSiO3` | Seager et al. (2007)[^cite-seager2007] | MgSiO3 perovskite | Fixed 300 K | Yes | 4th-order Birch-Murnaghan + DFT, tabulated $\rho(P)$. |
 | `Seager2007:H2O` | Seager et al. (2007)[^cite-seager2007] | Water ice (phases VII, VIII, X) | Fixed 300 K | Yes | Experimental + DFT, tabulated $\rho(P)$. |
 | `WolfBower2018:MgSiO3` | Wolf & Bower (2018)[^cite-wolf2018] | MgSiO3 (melt + solid) | T-dependent | Yes | RTpress EOS with phase-aware melting (solid EOS derived from Mosenfelder et al. (2009)[^cite-mosenfelder2009]). **Limited to $\leq 7\,M_\oplus$** (table max ~1 TPa; out-of-bounds pressures clamped; $T$ outside 0 to 16500 K raises an error; beyond the valid $T$ band of a pressure the band-edge density, see EOS physics). Requires `temperature_mode` configuration. Uses the solidus and liquidus curves of Monteux et al. (2016)[^cite-monteux2016]. |
