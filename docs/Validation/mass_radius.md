@@ -64,7 +64,7 @@ Running Zalmoxis from 0.3 to 10 $M_\oplus$ with $f_c = 0.325$ and fitting $\log 
 
 **How to read the plot.** Both axes are logarithmic. The circles are the code radii of the 5 solves at 0.5, 1, 2, 5 and 10 Earth masses. The solid line is their least-squares fit, with exponent $\alpha$ = 0.289. The dotted lines have the exponents 0.23 and 0.31, the edges of the asserted range $0.27 \pm 0.04$, drawn through the centre of the fit. A pass means that the exponent of the solid line lies between those of the dotted lines.
 
-The fitted exponent is slightly higher than the reference value of the test, 0.27, which reflects the sensitivity of the power-law fit to the mass range used. Over 1-10 $M_\oplus$ Zalmoxis gives 0.284; including sub-Earth masses (0.3 $M_\oplus$) steepens the slope because low-mass planets are less compressed, making the $R(M)$ curve slightly steeper at the low-mass end.
+The fitted exponent is slightly higher than the reference value of the test, 0.27. The fitted exponent depends on the mass range: over 1-10 $M_\oplus$ Zalmoxis gives 0.284. Sub-Earth masses (0.3 $M_\oplus$) steepen the slope, because low-mass planets are less compressed and the $R(M)$ curve is slightly steeper at the low-mass end.
 
 ### CMF monotonicity
 
@@ -80,7 +80,7 @@ Zalmoxis produces a strictly decreasing curve from $R \approx 1.02\, R_\oplus$ a
 ![Radius of a 1 Earth-mass pure iron planet with the reference value of the test](../assets/validation/zalmoxis_pure_iron.svg#only-light){ width="80%" }
 ![Radius of a 1 Earth-mass pure iron planet with the reference value of the test](../assets/validation/zalmoxis_pure_iron_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The pure-iron test asserts the code radius of a pure iron planet (circle) against $0.77\,R_\oplus$ (square). The square is the reference value of the test, with its error bar of 0.05. A pass means that the circle lies inside the error bar; it lies at $0.80\,R_\oplus$.
+**How to read the plot.** The pure-iron test asserts the code radius of a pure iron planet (circle) against $0.77\,R_\oplus$ (square, with its error bar of 0.05). The test sets this reference value and labels it "Seager et al. (2007)" in the plot. A pass means that the circle lies inside the error bar; it lies at $0.80\,R_\oplus$.
 
 A pure iron planet ($f_c = 1$) has $0.80\, R_\oplus$, against the reference value of the test, $0.77\, R_\oplus$, for a 1 $M_\oplus$ iron planet; the test accepts `abs=0.05`. The radius falls faster with CMF at high CMF: by 0.043 $R_\oplus$ from $f_c = 0.3$ to 0.5 and by 0.047 $R_\oplus$ from 0.5 to 0.7.
 
@@ -109,7 +109,7 @@ The smoke tests of `TestConservationLaws` also verify three conservation propert
 
 **Known limit.** The surface-pressure check allows 2 GPa against a target of 101,325 Pa, so it cannot tell a correct surface pressure from one 10000 times too large. The solver treats a residual below 1 GPa as pressure-converged, but it can also accept a solution on mass convergence alone, so this 2 GPa check is then the only guard. The mass checks allow 1 % and 2 %.
 
-**How we know the right answer.** The mass-radius relation of Seager et al. (2007) (their Eq. 23), the reference values of the test (exponent 0.27, pure-iron radius $0.77\,R_\oplus$), and physical constraints (monotonicity, mass, surface pressure, Gauss's law) with no published reference.
+**How we know the right answer.** The exponent 0.27 and the pure-iron radius $0.77\,R_\oplus$ are reference values set in the test, which gives Seager et al. (2007) as their source. Seager et al. (2007) give the mass-radius relation as their Eq. 23, not as a single exponent; the test does not compute Eq. 23. The other checks use physical constraints (monotonicity, mass, surface pressure, Gauss's law) with no published reference.
 
 **Why it matters.** These trends are what a grid of Zalmoxis planets depends on.
 
