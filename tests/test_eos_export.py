@@ -2098,6 +2098,58 @@ class TestWindowHelpers:
 
     _S_GRID = 1000.0 + 100.0 * np.arange(10)
 
+    def _node(self, T_liq, S_curve=np.nan, shape=lambda T: T, S_grid=_S_GRID):
+        return eos_export._liquidus_node_temperature(
+            1e9, T_liq, S_curve, S_grid, self._s_of_T(shape)
+        )
+
+    @pytest.mark.filterwarnings('error::RuntimeWarning')
+    @pytest.mark.parametrize('T_liq', [np.nan, 0.0, -50.0, np.inf, -np.inf])
+    def test_liquidus_node_temperature_returns_T_liq_outside_its_domain(self, T_liq):
+        """A liquidus that is NaN, infinite or not positive comes back unchanged, without a
+        numerical warning."""
+        out = self._node(T_liq)
+        assert out == T_liq or (np.isnan(out) and np.isnan(T_liq))
+
+    @pytest.mark.parametrize(
+        ('T_liq', 'shape'),
+        [(950.0, lambda T: T), (1450.0, lambda T: np.where(T > 1449.0, np.nan, T))],
+    )
+    def test_liquidus_node_temperature_returns_T_liq_without_a_cell(self, T_liq, shape):
+        """S(T_liq) below the axis (950 < 1000) or NaN gives T_liq back."""
+        assert self._node(T_liq, shape=shape) == T_liq
+
+    @pytest.mark.parametrize(
+        ('S_curve', 'node'),
+        [(np.nan, 1400.0), (1550.0, 1400.0), (1350.0, 1300.0), (1400.0, 1400.0)],
+    )
+    def test_liquidus_node_temperature_is_one_probe_below_the_node(self, S_curve, node):
+        """T_liq = 1450: the node under the lower of S(T_liq) and the written curve, reached
+        within one probe step (0.17 %); a curve above S(T_liq) or NaN changes nothing."""
+        out = self._node(1450.0, S_curve)
+        assert node / 1.0018 <= out < node
+
+    def test_liquidus_node_temperature_floor_for_a_cell_wider_than_the_window(self):
+        """Node 100 lies below the whole probe window [T_liq / 2, T_liq): T_liq / 2."""
+        S_grid = np.array([100.0, 2000.0, 3000.0])
+        assert self._node(1450.0, S_grid=S_grid) == pytest.approx(725.0)
+
+    def test_liquidus_node_temperature_stops_at_a_nan_probe(self):
+        """A liquid entropy that is NaN below 1420 K: the highest NaN probe, above node 1400."""
+        out = self._node(1450.0, shape=lambda T: np.where(T < 1420.0, np.nan, T))
+        assert 1420.0 / 1.0018 <= out < 1420.0
+
+    @pytest.mark.parametrize(
+        ('S_curve', 'node'), [(np.nan, 1300.0), (1150.0, 1300.0), (1350.0, 1400.0)]
+    )
+    def test_solid_window_end_uses_the_higher_of_curve_and_solidus(self, S_curve, node):
+        """T_sol = 1250: the node above the higher of S(T_sol) and the written curve; a curve
+        below S(T_sol) or NaN changes nothing."""
+        out = eos_export._solid_window_end(
+            1e9, 1250.0, 2000.0, S_curve, self._S_GRID, self._s_of_T(lambda T: T)
+        )
+        assert node <= out < node * 1.0012
+
     def _end(self, T_sol, T_liq=2000.0, shape=lambda T: T):
         return eos_export._solid_window_end(
             1e9, T_sol, T_liq, np.nan, self._S_GRID, self._s_of_T(shape)
