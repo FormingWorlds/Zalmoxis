@@ -1991,6 +1991,7 @@ class TestWrittenCurves:
         _, liq = melting_curves
         ref = _two_phase_tables(solid, liquid, liq, liq)
         self._shift_curves(monkeypatch, 0.0, 1.5 * (ref['S_solid'][1] - ref['S_solid'][0]))
+        caplog.clear()
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
             _two_phase_tables(solid, liquid, liq, liq)
         hits = [
@@ -2016,6 +2017,7 @@ class TestWrittenCurves:
         kw = dict(P_range=(1e8, 1e9), n_P=2)
         ref = _two_phase_tables(solid, liquid, sol, _pdep_liquidus, **kw)
         self._shift_curves(monkeypatch, -1.5 * (ref['S_melt'][1] - ref['S_melt'][0]), 0.0)
+        caplog.clear()
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
             _two_phase_tables(solid, liquid, sol, _pdep_liquidus, **kw)
         hits = [

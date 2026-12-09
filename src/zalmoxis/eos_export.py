@@ -836,11 +836,11 @@ def _check_solidus_cells(P_out, S_grid, valid, S_curve, upper_func, s_interp):
 
     SPIDER and Aragog read the solid table at the written solidus curve. The check covers
     each pressure column where that entropy is finite and its cell lies inside the axis.
-    The lower node must be valid when the column has a valid node below it; the upper node
-    must be valid when it is not above the solid entropy at the upper end of the solid
-    window. An upper node above the window (the liquidus is colder than that node, or the
-    solid entropy drops above the solidus) stays padded, and one warning gives the number
-    of such columns.
+    A node must be valid when it is not above the solid entropy at the upper end of the
+    solid window; the lower node only when the column also has a valid node below it. A node
+    above the window (the liquidus is colder than that node, or the solid entropy drops
+    above the solidus) stays padded, and one warning gives the number of columns whose
+    upper node is padded so.
 
     Parameters
     ----------
@@ -872,7 +872,8 @@ def _check_solidus_cells(P_out, S_grid, valid, S_curve, upper_func, s_interp):
     k = k[cols]
     below = np.array([valid[:j, c].any() for j, c in zip(k, cols)], dtype=bool)
     high = ~(S_grid[k + 1] <= S_u[cols])  # also True for a NaN window end
-    bad = np.flatnonzero((below & ~valid[k, cols]) | (~high & ~valid[k + 1, cols]))
+    in_lo = below & ~(S_grid[k] > S_u[cols])
+    bad = np.flatnonzero((in_lo & ~valid[k, cols]) | (~high & ~valid[k + 1, cols]))
     if bad.size:
         c = cols[bad[0]]
         raise ValueError(
@@ -893,10 +894,10 @@ def _check_liquidus_cells(P_out, S_grid, valid, S_curve, lower_func, s_interp):
 
     SPIDER and Aragog read the melt table at the written liquidus curve. The check covers
     each pressure column where that entropy is finite and its cell lies inside the axis.
-    The lower node must be valid when it is not below the liquid entropy at the lower end
-    of the melt window; the upper node must be valid when the column has a valid node
-    above it. A lower node below the window (the liquid entropy drops or is not finite
-    inside the cell) stays padded, and one warning gives the number of such columns.
+    A node must be valid when it is not below the liquid entropy at the lower end of the
+    melt window; the upper node only when the column also has a valid node above it. A
+    node below the window (the liquid entropy drops or is not finite there) stays padded,
+    and one warning gives the number of columns whose lower node is padded so.
 
     Parameters
     ----------
@@ -928,7 +929,8 @@ def _check_liquidus_cells(P_out, S_grid, valid, S_curve, lower_func, s_interp):
     k = k[cols]
     above = np.array([valid[j + 1 :, c].any() for j, c in zip(k, cols)], dtype=bool)
     low = ~(S_grid[k] >= S_s[cols])  # also True for a NaN window start
-    bad = np.flatnonzero((~low & ~valid[k, cols]) | (above & ~valid[k + 1, cols]))
+    in_hi = above & ~(S_grid[k + 1] < S_s[cols])
+    bad = np.flatnonzero((~low & ~valid[k, cols]) | (in_hi & ~valid[k + 1, cols]))
     if bad.size:
         c = cols[bad[0]]
         raise ValueError(
