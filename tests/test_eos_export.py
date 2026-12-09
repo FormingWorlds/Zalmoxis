@@ -1645,27 +1645,59 @@ class TestMeltBelowLiquidus:
         ):
             _two_phase_tables(solid, liquid, sol, liq)
 
-    def test_melting_interval_narrower_than_one_entropy_step_warns(
+    def test_melting_interval_narrower_than_one_entropy_step_keeps_two_liquid_nodes(
         self, synthetic_2phase, melting_curves, caplog
     ):
-        """A solidus at 0.995 T_liq puts S(T_sol) inside the liquidus cell, so its lower node
-        lies below the melt window and stays padded: one warning names the number of such
-        columns.
+        """A solidus at 0.995 T_liq puts S(T_sol) inside the liquidus cell; the melt window then
+        reaches down to the entropy node below S(T_liq), so both nodes of that cell hold liquid
+        states, T at S(T_liq) is T_liq within 0.5 K, and nothing warns.
 
         The interval is 1080 ln(1/0.995) = 5.4 J/(kg*K) wide, far below the entropy step of the
-        12 x 40 grid; the solidus of the melting_curves fixture gives no warning.
+        12 x 40 grid; with the window from the solidus the lower node is a copy and the
+        median offset exceeds 5 K.
         """
         solid, liquid = synthetic_2phase
         _, liq = melting_curves
-        msg = 'lower node of the liquidus cell below the melt window'
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
-            _two_phase_tables(solid, liquid, *melting_curves)
-        assert not [r for r in caplog.records if msg in r.getMessage()]
+            out = _two_phase_tables(solid, liquid, lambda P: 0.995 * liq(P), liq)
+        assert not [r for r in caplog.records if 'below the melt window' in r.getMessage()]
+        S, T, valid = out['S_melt'], out['melt']['temperature'], out['valid']['melt']
+        for ip, P in enumerate(out['P_Pa']):
+            k = np.searchsorted(S, _s_liq(liq(P)), side='right') - 1
+            assert valid[k : k + 2, ip].all()
+            assert abs(np.interp(_s_liq(liq(P)), S, T[:, ip]) - liq(P)) < 0.5
+
+    def test_entropy_drop_inside_the_liquidus_cell_warns(self, tmp_path, caplog):
+        """A liquid entropy that drops 10 K below the liquidus cell cannot fill its lower node
+        with a solidus at 0.995 T_liq: the node stays a copy and one warning gives the number
+        of such columns.
+
+        Edge case: the drop at 3000 K lies inside the cell, between the entropy node below the
+        liquidus entropy and the liquidus (3060 to 3280 K).
+        """
+        T_nodes = np.geomspace(1000.0, 10000.0, 401)
+        solid = tmp_path / 'solid.dat'
+        _write_paleos_unified(solid, _P_NODES_PA, T_nodes)
+
+        def jump(P, T, fields):
+            if T < 3000.0:
+                fields[4] = f'{_s_liq(T) + 600.0:.8e}'
+
+        liquid = _write_liquid(tmp_path / 'liquid.dat', jump, T_nodes)
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
-            _two_phase_tables(solid, liquid, lambda P: 0.995 * liq(P), liq)
-        hits = [r.getMessage() for r in caplog.records if msg in r.getMessage()]
-        assert len(hits) == 1
-        assert int(hits[0].split()[0]) >= 6  # more than half of the 12 columns
+            _two_phase_tables(
+                solid,
+                liquid,
+                lambda P: 0.995 * _pdep_liquidus(P),
+                _pdep_liquidus,
+                P_range=(1e8, 1e9),
+                n_P=8,
+                n_S=40,
+            )
+        hits = [
+            r.getMessage() for r in caplog.records if 'below the melt window' in r.getMessage()
+        ]
+        assert len(hits) == 1 and int(hits[0].split()[0]) >= 1
 
     def test_columns_without_liquid_states_do_not_raise(self, tmp_path, melting_curves):
         """Columns where the liquid table has no entropy at all keep no valid melt node and do
