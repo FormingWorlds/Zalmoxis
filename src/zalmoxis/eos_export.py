@@ -803,7 +803,8 @@ def _solid_window_end(P, T_sol, T_liq, S_curve, S_grid, s_interp):
     P : float
         Pressure [Pa].
     T_sol, T_liq : float
-        Solidus and liquidus temperatures [K]; ``T_sol`` is returned unless 0 < T_sol < T_liq.
+        Solidus and liquidus temperatures [K]; ``T_sol`` is returned unless
+        0 < T_sol < T_liq < inf.
     S_curve : float
         Written solidus entropy at P [J/(kg*K)]; NaN to use S(P, T_sol) alone.
     S_grid : ndarray
@@ -818,7 +819,7 @@ def _solid_window_end(P, T_sol, T_liq, S_curve, S_grid, s_interp):
         without a rise) when node k + 1 is not reached, and ``T_sol`` when S(P, T_sol) is NaN
         or node k + 1 lies outside the axis.
     """
-    if not (T_sol > 0 and T_liq > T_sol):  # also False for NaN
+    if not 0 < T_sol < T_liq < np.inf:  # also False for NaN
         return T_sol
     T = np.geomspace(T_sol, T_liq, 400)
     S = s_interp(np.column_stack([np.full(T.size, np.log10(P)), np.log10(T)]))
