@@ -721,12 +721,13 @@ def _merge_gap(grids, nad_finite, ext_grids, ext_nad_finite):
     return int(gap.sum())
 
 
-def _rising_branch_start(P, T_lo, T_hi, s_interp, n_probe=400):
+def _rising_branch_start(P, T_lo, T_hi, s_interp):
     """Lowest probe temperature in [T_lo, T_hi] above which S(P, T) rises up to T_hi.
 
     The PALEOS liquid entropy drops below the liquidus at low pressure, so an
     inversion window that starts at the solidus can hold two temperatures for one
-    entropy. Probes are geometric; a NaN entropy counts as a drop.
+    entropy. The 400 probes are geometric; a NaN entropy or a step without a rise counts
+    as a drop.
 
     Parameters
     ----------
@@ -736,8 +737,6 @@ def _rising_branch_start(P, T_lo, T_hi, s_interp, n_probe=400):
         Window bounds [K]; returned unchanged as ``T_lo`` unless 0 < T_lo < T_hi.
     s_interp : RegularGridInterpolator
         Entropy on the (log10 P, log10 T) grid.
-    n_probe : int
-        Number of probes.
 
     Returns
     -------
@@ -746,8 +745,8 @@ def _rising_branch_start(P, T_lo, T_hi, s_interp, n_probe=400):
     """
     if not (T_lo > 0 and T_hi > T_lo):  # also False for NaN
         return T_lo
-    T = np.geomspace(T_lo, T_hi, n_probe)
-    S = s_interp(np.column_stack([np.full(n_probe, np.log10(P)), np.log10(T)]))
+    T = np.geomspace(T_lo, T_hi, 400)
+    S = s_interp(np.column_stack([np.full(T.size, np.log10(P)), np.log10(T)]))
     drop = np.flatnonzero(~(np.diff(S) > 0))
     return float(T[drop[-1] + 1]) if drop.size else float(T_lo)
 
@@ -1296,13 +1295,13 @@ def generate_spider_eos_tables(
             nad_phase_interp=nad_solid_interp,
         )
 
-    def _fill_melt():
+    def _fill_melt(T_lo_func, T_hi_func, label):
         return _fill_phase_grid(
             P_out,
             S_melt_grid,
-            liquidus_func,
-            _T_hi_melt,
-            'melt',
+            T_lo_func,
+            T_hi_func,
+            label,
             s_phase_interp=s_melt_interp,
             rho_phase_interp=rho_melt_interp,
             cp_phase_interp=cp_melt_interp,
@@ -1310,30 +1309,25 @@ def generate_spider_eos_tables(
             nad_phase_interp=nad_melt_interp,
         )
 
-    # Temporary: the PALEOS liquid table (Zenodo 19680050) has two volume roots below T_liq at low P
-    # (maraattia/PALEOS#7), so S drops with T there; the window keeps the branch that rises to T_liq.
-    # Revisit with the regenerated PALEOS tables.
+    # Temporary: the PALEOS liquid table (Zenodo 19680050) has two volume roots below
+    # T_liq at low P (maraattia/PALEOS#7), so S drops with T; the window keeps the branch
+    # that rises to T_liq. Revisit with the regenerated PALEOS tables.
     def _melt_window_lo(P):
         return _rising_branch_start(P, solidus_func(P), liquidus_func(P), s_melt_interp)
 
-    def _fill_melt_below_liquidus():
-        return _fill_phase_grid(
-            P_out,
-            S_melt_grid,
-            _melt_window_lo,
-            liquidus_func,
-            'melt between the solidus and the liquidus',
-            s_phase_interp=s_melt_interp,
-            rho_phase_interp=rho_melt_interp,
-            cp_phase_interp=cp_melt_interp,
-            alpha_phase_interp=alpha_melt_interp,
-            nad_phase_interp=nad_melt_interp,
-        )
-
     with ThreadPoolExecutor(max_workers=3) as pool:
         fut_solid = pool.submit(_fill_solid)
-        fut_melt = pool.submit(_fill_melt)
-        fut_below = pool.submit(_fill_melt_below_liquidus) if twophase else None
+        fut_melt = pool.submit(_fill_melt, liquidus_func, _T_hi_melt, 'melt')
+        fut_below = (
+            pool.submit(
+                _fill_melt,
+                _melt_window_lo,
+                liquidus_func,
+                'melt between the solidus and the liquidus',
+            )
+            if twophase
+            else None
+        )
         solid_grids, solid_nad_finite = fut_solid.result()
         melt_grids, melt_nad_finite = fut_melt.result()
         if fut_below is not None:

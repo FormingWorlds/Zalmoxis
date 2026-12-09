@@ -1493,11 +1493,11 @@ def _s_liq(T):
     return 1080.0 * np.log(np.asarray(T) / 300.0)
 
 
-def _write_liquid(path, edit=None):
+def _write_liquid(path, edit=None, T_nodes=_T_NODES_K):
     """Write the synthetic liquid table; ``edit(P, T, fields)`` may change a row's fields."""
     lines = ['# liquid-phase synthetic table\n']
     for P in _P_NODES_PA:
-        for T in _T_NODES_K:
+        for T in T_nodes:
             fields = [
                 f'{v:.8e}'
                 for v in (P, T, 0.95 * _rho(P, T), _u(P, T), _s_liq(T))
@@ -1510,19 +1510,11 @@ def _write_liquid(path, edit=None):
     return path
 
 
-def _two_phase_tables(solid, liquid, sol, liq, P_max=1e9, **kw):
+def _two_phase_tables(solid, liquid, sol, liq, **kw):
     """Run generate_spider_eos_tables on the synthetic 2-phase tables, 12 x 40 grid."""
+    opts = dict(P_range=(1e6, 1e9), n_P=12, n_S=40, output_dir=None) | kw
     return eos_export.generate_spider_eos_tables(
-        solid,
-        sol,
-        liq,
-        P_range=(1e6, P_max),
-        n_P=12,
-        n_S=40,
-        output_dir=None,
-        solid_eos_file=solid,
-        liquid_eos_file=liquid,
-        **kw,
+        solid, sol, liq, solid_eos_file=solid, liquid_eos_file=liquid, **opts
     )
 
 
@@ -1587,22 +1579,28 @@ class TestMeltBelowLiquidus:
         )
         assert np.median(copied) > 5.0
 
-    def test_nodes_the_main_pass_inverts_are_bit_equal(self, synthetic_2phase, melting_curves):
-        """Every melt node inverted above the liquidus is bit-equal to a run whose solidus equals
-        the liquidus (empty window below the liquidus); only padded nodes change.
-
-        Edge case: the reference run has a zero-width window, the degenerate solidus.
+    def test_nodes_the_main_pass_inverts_are_bit_equal(
+        self, synthetic_2phase, melting_curves, monkeypatch
+    ):
+        """Every melt node inverted above the liquidus, and the whole solid table, are bit-equal
+        to a run with the same solidus whose pass below the liquidus merges nothing; only padded
+        melt nodes change.
         """
         solid, liquid = synthetic_2phase
         sol, liq = melting_curves
         out = _two_phase_tables(solid, liquid, sol, liq)
-        ref = _two_phase_tables(solid, liquid, liq, liq)
+        with monkeypatch.context() as m:
+            m.setattr(eos_export, '_merge_gap', lambda *a: 0)
+            m.setattr(eos_export, '_check_liquidus_cells', lambda *a: None)
+            ref = _two_phase_tables(solid, liquid, sol, liq)
         np.testing.assert_array_equal(out['S_melt'], ref['S_melt'])
         kept = ref['valid']['melt']
         assert kept.any() and (out['valid']['melt'] & ~kept).any()
         assert not (kept & ~out['valid']['melt']).any()
+        np.testing.assert_array_equal(out['valid']['solid'], ref['valid']['solid'])
         for prop in eos_export._SPIDER_TABLE_PROPERTIES:
             np.testing.assert_array_equal(out['melt'][prop][kept], ref['melt'][prop][kept])
+            np.testing.assert_array_equal(out['solid'][prop], ref['solid'][prop])
 
     def test_unified_table_keeps_the_padded_melt_and_warns(
         self, synthetic_table, melting_curves, caplog
@@ -1642,15 +1640,17 @@ class TestMeltBelowLiquidus:
         sol, liq = melting_curves
         with pytest.raises(
             ValueError,
-            match=r'\d+ melt columns .* liquidus entropy, first at P = \S+ Pa, S = \S+ J/\(kg K\)',
+            match=r'\d+ melt columns .* liquidus entropy, '
+            r'first at P = \S+ Pa, S = \S+ J/\(kg K\)',
         ):
             _two_phase_tables(solid, liquid, sol, liq)
 
     def test_melting_interval_narrower_than_one_entropy_step_warns(
         self, synthetic_2phase, melting_curves, caplog
     ):
-        """A solidus at 0.995 T_liq puts S(T_sol) inside the liquidus cell, so its lower node lies
-        below the melt window and stays padded: one warning names the number of such columns.
+        """A solidus at 0.995 T_liq puts S(T_sol) inside the liquidus cell, so its lower node
+        lies below the melt window and stays padded: one warning names the number of such
+        columns.
 
         The interval is 1080 ln(1/0.995) = 5.4 J/(kg*K) wide, far below the entropy step of the
         12 x 40 grid; the solidus of the melting_curves fixture gives no warning.
@@ -1682,7 +1682,7 @@ class TestMeltBelowLiquidus:
 
         liquid = _write_liquid(tmp_path / 'liquid.dat', no_s)
         sol, liq = melting_curves
-        out = _two_phase_tables(solid, liquid, sol, liq, P_max=1e10)
+        out = _two_phase_tables(solid, liquid, sol, liq, P_range=(1e6, 1e10))
         valid, P = out['valid']['melt'], out['P_Pa']
         top = P > _P_NODES_PA[-2]
         assert top.any() and not valid[:, top].any()
@@ -1708,37 +1708,25 @@ class TestMeltBelowLiquidus:
             if T < 2900.0:
                 fields[4] = f'{_s_liq(T) + 600.0:.8e}'
 
-        lines = ['# liquid table with an entropy drop at 2900 K\n']
-        for P in _P_NODES_PA:
-            for T in T_nodes:
-                fields = [
-                    f'{v:.8e}'
-                    for v in (P, T, 0.95 * _rho(P, T), _u(P, T), _s_liq(T))
-                    + (_cp(P, T), _cv(P, T), _alpha(P, T), _nabla_ad(P, T))
-                ] + ['liquid']
-                jump(P, T, fields)
-                lines.append(' '.join(fields) + '\n')
-        liquid = tmp_path / 'liquid.dat'
-        liquid.write_text(''.join(lines))
-
-        def sol(P):
-            return 0.6 * _pdep_liquidus(P)
-
-        out = eos_export.generate_spider_eos_tables(
+        liquid = _write_liquid(tmp_path / 'liquid.dat', jump, T_nodes)
+        out = _two_phase_tables(
             solid,
-            sol,
+            liquid,
+            lambda P: 0.6 * _pdep_liquidus(P),
             _pdep_liquidus,
             P_range=(1e8, 1e9),
             n_P=8,
             n_S=80,
-            output_dir=None,
-            solid_eos_file=solid,
-            liquid_eos_file=liquid,
         )
         S, T, valid = out['S_melt'], out['melt']['temperature'], out['valid']['melt']
-        below = np.array([S < _s_liq(_pdep_liquidus(P)) for P in out['P_Pa']]).T & valid
+        S_l = _s_liq(_pdep_liquidus(out['P_Pa']))
+        below = (S[:, None] < S_l) & valid
         assert below.sum() >= 5
         assert T[below].min() >= 2900.0 - 0.01
+        # The interpolated drop ends at the first table node above 2900 K; every node from
+        # 2 probe steps above it up to the liquidus is valid.
+        T_b = 1.003 * T_nodes[T_nodes > 2900.0][0]
+        assert valid[(S[:, None] >= _s_liq(T_b)) & (S[:, None] < S_l)].all()
         np.testing.assert_allclose(
             T[below],
             300.0 * np.exp(np.broadcast_to(S[:, None], T.shape)[below] / 1080.0),
@@ -1746,16 +1734,83 @@ class TestMeltBelowLiquidus:
         )
 
 
-_REF_MAIN_PASS = {}
+class TestWindowHelpers:
+    """Window start and liquidus cell check on hand-built inputs; S(T) = T stands for the
+    liquid entropy, so entropies and temperatures share numbers."""
+
+    @staticmethod
+    def _s_of_T(shape):
+        return lambda x: shape(10.0 ** np.asarray(x)[:, 1])
+
+    @pytest.mark.parametrize('T_lo', [np.nan, 0.0, -50.0, 2000.0, 2500.0])
+    def test_window_start_returns_T_lo_outside_its_domain(self, T_lo):
+        """T_lo that is NaN, not positive, or not below T_hi = 2000 K comes back unchanged."""
+        out = eos_export._rising_branch_start(1e9, T_lo, 2000.0, self._s_of_T(lambda T: T))
+        assert out == T_lo or (np.isnan(out) and np.isnan(T_lo))
+
+    @pytest.mark.parametrize(
+        ('shape', 'lo', 'hi'),
+        [
+            (lambda T: T, 1000.0, 1000.0),  # rising: the window starts at T_lo
+            (lambda T: T + np.where(T < 1500.0, 1000.0, 0.0), 1500.0, 1500.0 * 1.0018),
+            (
+                lambda T: np.maximum(T, 1500.0),
+                1500.0 / 1.0018,
+                1500.0,
+            ),  # flat: the last flat probe
+            (lambda T: np.where(T > 1900.0, np.nan, T), 2000.0, 2000.0),  # NaN at T_hi
+        ],
+    )
+    def test_window_start_is_the_bottom_of_the_rising_branch(self, shape, lo, hi):
+        """The start is the first probe above the last drop, flat step or NaN; 400 geometric
+        probes over [1000, 2000] K are 0.17 % apart."""
+        out = eos_export._rising_branch_start(1e9, 1000.0, 2000.0, self._s_of_T(shape))
+        assert lo <= out <= hi
+
+    def _check(self, valid, lower=1100.0):
+        S_grid = 1000.0 + 100.0 * np.arange(10)
+        eos_export._check_liquidus_cells(
+            np.array([1e9, 2e9]),
+            S_grid,
+            valid,
+            lambda P: lower,
+            lambda P: 1450.0,  # the liquidus cell lies between nodes 4 and 5
+            self._s_of_T(lambda T: T),
+        )
+
+    @pytest.mark.parametrize('node', [4, 5])
+    def test_check_raises_for_each_node_of_the_liquidus_cell(self, node):
+        """An invalid lower (4) or upper (5) node of the liquidus cell raises on its own."""
+        valid = np.ones((10, 2), dtype=bool)
+        self._check(valid)
+        valid[node, 1] = False
+        with pytest.raises(ValueError, match=r'1 melt columns .* P = 2e\+09 Pa, S = 1450'):
+            self._check(valid)
+
+    def test_check_accepts_a_liquidus_cell_at_the_top_valid_node(self):
+        """No valid node above the liquidus cell: the invalid upper node is not checked."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[5:, 0] = False
+        self._check(valid)
+
+    def test_check_warns_for_a_lower_node_below_the_window(self, caplog):
+        """Window start at S = 1449 (above node 4 at 1400): the invalid lower node warns."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[4, :] = False
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            self._check(valid, lower=1449.0)
+        assert [r.getMessage()[:2] for r in caplog.records] == ['2 ']
 
 
 @pytest.fixture(scope='module')
-def two_phase_paths(tmp_path_factory):
-    """Synthetic solid and liquid tables shared by the property test."""
+def two_phase_main_pass(tmp_path_factory):
+    """Synthetic solid and liquid tables, and their tables with an empty window below the
+    liquidus, shared by the property test."""
     d = tmp_path_factory.mktemp('melt_window')
     solid = d / 'solid.dat'
     _write_paleos_unified(solid, _P_NODES_PA, _T_NODES_K)
-    return solid, _write_liquid(d / 'liquid.dat')
+    liquid = _write_liquid(d / 'liquid.dat')
+    return solid, liquid, _two_phase_tables(solid, liquid, _pdep_liquidus, _pdep_liquidus)
 
 
 @settings(max_examples=40, deadline=None)
@@ -1765,16 +1820,15 @@ def two_phase_paths(tmp_path_factory):
         st.floats(1.0, 2.0e4),
     )
 )
-def test_any_solidus_value_keeps_the_main_pass(two_phase_paths, t_sol):
-    """For any constant solidus (NaN, inf, zero, negative, above the liquidus, above the table)
-    generation either returns no table or keeps every node of the main pass bit-equal, and each
-    added melt node lies between the solidus (or the table's lowest temperature) and the liquidus.
+def test_any_solidus_value_keeps_the_main_pass(two_phase_main_pass, t_sol):
+    """A constant solidus that is not finite and positive, or outside the table temperatures,
+    returns no table (no entropy range), so it does not reach the pass below the liquidus. Any
+    other value keeps every node of the main pass bit-equal, and each added melt node lies
+    between the solidus and the liquidus; above the liquidus nothing is added. The guards of
+    the window start are tested on ``_rising_branch_start`` directly.
     """
-    solid, liquid = two_phase_paths
+    solid, liquid, ref = two_phase_main_pass
     liq = _pdep_liquidus  # the liquidus of the melting_curves fixture
-    if 'ref' not in _REF_MAIN_PASS:
-        _REF_MAIN_PASS['ref'] = _two_phase_tables(solid, liquid, liq, liq)
-    ref = _REF_MAIN_PASS['ref']
     out = _two_phase_tables(solid, liquid, lambda P: t_sol, liq)
     if not out:
         assert not (0.0 < t_sol < np.inf) or t_sol <= _T_NODES_K[0] or t_sol >= _T_NODES_K[-1]

@@ -20,7 +20,8 @@ _NAMES = {
     'liquid': 'EOS_PALEOS_MgSiO3/paleos_mgsio3_tables_pt_proteus_liquid.dat',
     'unified': 'EOS_PALEOS_MgSiO3_unified/paleos_mgsio3_eos_table_pt.dat',
 }
-# (label, base table, P_max [Pa]): the unified layout to 350 GPa and the 2-phase layout to 650 GPa
+# (label, base table, P_max [Pa]): PROTEUS builds on the unified table to 350 GPa and on the
+# solid table to 650 GPa; both builds read every property from the solid and liquid tables.
 _CASES = [('350 GPa', 'unified', 3.5e11), ('650 GPa', 'solid', 6.5e11)]
 
 
@@ -99,7 +100,7 @@ def _boundary_rows(tables, base, P_max, s_interp, solidus):
 
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
-def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(validation_plot):
+def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(validation_plot, caplog):
     """At every column of the 1350 x 280 SPIDER melt tables (to 350 and 650 GPa), linear
     interpolation in entropy at the liquidus curve gives the PALEOS liquid temperature within
     0.2 K, and the cell slope dT/dS is within 2 % of the liquid EOS slope.
@@ -120,7 +121,9 @@ def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(validation_plot
     )
     results = {}
     for label, base, P_max in _CASES:
-        P, after = _boundary_rows(tables, base, P_max, s_interp, None)
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            P, after = _boundary_rows(tables, base, P_max, s_interp, None)
+        assert not [r for r in caplog.records if 'below the melt window' in r.getMessage()]
         _, before = _boundary_rows(tables, base, P_max, s_interp, paleos_liquidus)
         assert np.abs(after[:, 0]).max() < 0.2
         assert np.abs(after[:, 1]).max() < 0.02
@@ -133,7 +136,7 @@ def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(validation_plot
 
         fig, ax = plt.subplots(figsize=(6, 4.5))
         for i, (label, (P, before, after)) in enumerate(results.items()):
-            for tag, rows, ls in (('padded', before, ':'), ('fixed', after, '-')):
+            for tag, rows, ls in (('from liquidus', before, ':'), ('from solidus', after, '-')):
                 err = np.abs(rows[:, 0]).reshape(-1, 45).max(axis=1)  # max over 45 columns
                 ax.plot(
                     P[22::45] / 1e9,
