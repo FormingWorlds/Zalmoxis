@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-This page checks 2 parts of Zalmoxis. The first is the export reader of the PALEOS equation-of-state (EOS) tables; Zalmoxis uses it to write the tables for Aragog and SPIDER. The second is the density of an iron core that holds light elements. An EOS gives the density and other properties of a material as functions of pressure and temperature. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. If the core density is wrong, the structure solve uses the wrong value at every core node. The radius and the interior profiles of the planet are then wrong too. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the tab.
+This page checks 3 parts of Zalmoxis. The first is the export reader of the PALEOS equation-of-state (EOS) tables; Zalmoxis uses it to write the tables for Aragog and SPIDER. The second is the melt table that Zalmoxis writes for SPIDER and Aragog, at the liquidus. The third is the density of an iron core that holds light elements. An EOS gives the density and other properties of a material as functions of pressure and temperature. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. If the core density is wrong, the structure solve uses the wrong value at every core node. The radius and the interior profiles of the planet are then wrong too. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the tab.
 
 ## PALEOS table loader
 
@@ -29,6 +29,34 @@ This case has no plot: it checks that 2 readers give identical arrays, an identi
     - Tolerance: identical arrays (`assert_array_equal`), no tolerance.
     - Test id: `tests/test_eos_export_real_tables.py::test_shipped_tables_are_identical_to_the_genfromtxt_reader` (integration tier), `tests/test_eos_export_highres.py::test_highres_tables_are_identical_to_the_genfromtxt_reader` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_real_tables.py tests/test_eos_export_highres.py`
+
+## SPIDER melt table at the liquidus
+
+**Why this check exists.** The SPIDER melt table holds the melt temperature, density, heat capacity, thermal expansivity and adiabatic gradient on a grid of pressure and specific entropy $S$. If the melt cell that holds the liquidus entropy had a node that is not a liquid state, a lookup there would read a wrong temperature, with the same value at both nodes of the cell. The test catches a melt window that starts at the liquidus and a node copied from its neighbour; the unit test `test_window_starts_on_the_branch_that_reaches_the_liquidus` in `tests/test_eos_export.py` catches an inversion on the wrong branch of the liquid entropy.
+
+**What it tests.** `zalmoxis.eos_export.generate_spider_eos_tables` builds the tables from the PALEOS MgSiO$_3$ tables of Attia et al. (2026)[^cite-attia2026], with 1350 pressures and 280 entropy nodes, once to 350 GPa (unified layout) and once to 650 GPa (two-phase layout). The solidus is 0.8 times the PALEOS liquidus. `generate_spider_phase_boundaries` writes the liquidus curve $S_\mathrm{liq}(P)$, the entropy of the liquid at the liquidus. At each pressure column the test interpolates the melt temperature linearly in $S$ at $S_\mathrm{liq}$, as Aragog does, and compares it with $T_\mathrm{EOS}$, the temperature at which the liquid table has the entropy $S_\mathrm{liq}$. The difference $\Delta T = T_\mathrm{table} - T_\mathrm{EOS}$ must be below 0.2 K, and the slope $\mathrm{d}T/\mathrm{d}S$ of the cell must agree with that of the liquid table to 2 %.
+
+**How we know the right answer.** A root solve of the PALEOS liquid entropy gives $T_\mathrm{EOS}$ directly, without the entropy grid of the table. The root solve stays on the branch of the liquid entropy that rises to the liquidus. Below about 2.7 GPa the table has a second branch below the liquidus with the same entropies.
+
+**Why it matters.** Aragog reads the melt table at the liquidus entropy in every partly molten cell, for the liquidus temperature, the heat capacity, the expansivity and the latent heat. With a flat cell there, a partly molten cell can take up heat with no change of its temperature, so heat can cross the core-mantle boundary while the temperature there does not change.
+
+![Temperature error of the melt table at the liquidus curve, padded and fixed](../assets/validation/eos_export_melt_table_liquidus.svg#only-light){ width="80%" }
+![Temperature error of the melt table at the liquidus curve, padded and fixed](../assets/validation/eos_export_melt_table_liquidus_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $\log_{10}$ of $|\Delta T|$ in K, the largest value in each block of 45 pressure columns; values below $10^{-4}$ K are drawn at $-4$. The solid lines are the tables the test asserts, the dotted lines the same tables with the melt window from the liquidus, for context. The grey line is the 0.2 K tolerance. A pass means both solid lines lie below it.
+
+![Melt temperature at the liquidus curve minus the PALEOS liquidus](../assets/validation/eos_export_melt_table_liquidus_offset.svg#only-light){ width="80%" }
+![Melt temperature at the liquidus curve minus the PALEOS liquidus](../assets/validation/eos_export_melt_table_liquidus_offset_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is the melt temperature of the table at the liquidus curve minus the PALEOS liquidus $T_\mathrm{liq}$, in K, at every 15th pressure column. This offset is context, not asserted.
+
+**Known limit.** The liquidus curve is smoothed and held at its running maximum above its peak, so the table temperature at the curve lies up to 142 K (to 350 GPa) and 483 K (to 650 GPa) above the PALEOS liquidus at high pressure, and up to 24.5 K below it at low pressure. This test checks the table at the curve, not the curve against the liquidus.
+
+??? info "Test details"
+    - Reference: the PALEOS MgSiO$_3$ liquid table, inverted by a root solve (cross-code check).
+    - Tolerance: $|\Delta T| < 0.2$ K, above the largest error of the same interpolation at cell midpoints above the liquidus (0.16 K); slope within 2 %.
+    - Test id: `tests/test_eos_export_melt_window_real.py::test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos` (slow tier)
+    - Command: `pytest -o "addopts=" tests/test_eos_export_melt_window_real.py`
 
 ## Liquid iron and iron-water members of Luo et al. (2024)
 
@@ -144,3 +172,4 @@ The other tests in `tests/test_core_alloy.py` pin the linear law at 1 wt% agains
 [^cite-hirose2021]: K. Hirose, B. Wood, L. Vočadlo, *[Light elements in the Earth's core](https://doi.org/10.1038/s43017-021-00203-6)*, Nature Reviews Earth & Environment, 2, 645-658, 2021. [SciX](https://scixplorer.org/abs/2021NRvEE...2..645H/abstract).
 [^cite-luo2024]: H. Luo, C. Dorn, J. Deng, *[The interior as the dominant water reservoir in super-Earths and sub-Neptunes](https://doi.org/10.1038/s41550-024-02347-z)*, Nature Astronomy, 8, 1399-1407, 2024. [SciX](https://scixplorer.org/abs/2024NatAs...8.1399L/abstract).
 [^cite-li2019]: J. Li, B. Chen, M. Mookherjee, G. Morard, *[Carbon versus Other Light Elements in Earth's Core](https://doi.org/10.1017/9781108677950.003)*, in Deep Carbon: Past to Present, eds. B. N. Orcutt, I. Daniel, R. Dasgupta, Cambridge University Press, 40-65, 2019.
+[^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).

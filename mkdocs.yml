@@ -23,6 +23,7 @@ nav:
       - Surface pressure check: Tutorials/surface_pressure.md
       - Two-layer Earth core: Tutorials/two_layer_core.md
       - Adiabat integration: Tutorials/adiabat_integration.md
+      - SPIDER P-S tables: Tutorials/spider_tables.md
 
   - Explanations:
       - Model overview: Explanations/model.md
