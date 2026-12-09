@@ -721,13 +721,44 @@ def _merge_gap(grids, nad_finite, ext_grids, ext_nad_finite):
     return int(gap.sum())
 
 
-def _check_liquidus_cells(P_out, S_grid, valid, solidus_func, liquidus_func, s_interp):
+def _rising_branch_start(P, T_lo, T_hi, s_interp, n_probe=400):
+    """Lowest probe temperature in [T_lo, T_hi] above which S(P, T) rises up to T_hi.
+
+    The PALEOS liquid entropy drops below the liquidus at low pressure, so an
+    inversion window that starts at the solidus can hold two temperatures for one
+    entropy. Probes are geometric; a NaN entropy counts as a drop.
+
+    Parameters
+    ----------
+    P : float
+        Pressure [Pa].
+    T_lo, T_hi : float
+        Window bounds [K]; returned unchanged as ``T_lo`` unless 0 < T_lo < T_hi.
+    s_interp : RegularGridInterpolator
+        Entropy on the (log10 P, log10 T) grid.
+    n_probe : int
+        Number of probes.
+
+    Returns
+    -------
+    float
+        Start temperature of the rising branch [K]; ``T_hi`` when S(T_hi) is NaN.
+    """
+    if not (T_lo > 0 and T_hi > T_lo):  # also False for NaN
+        return T_lo
+    T = np.geomspace(T_lo, T_hi, n_probe)
+    S = s_interp(np.column_stack([np.full(n_probe, np.log10(P)), np.log10(T)]))
+    drop = np.flatnonzero(~(np.diff(S) > 0))
+    return float(T[drop[-1] + 1]) if drop.size else float(T_lo)
+
+
+def _check_liquidus_cells(P_out, S_grid, valid, lower_func, liquidus_func, s_interp):
     """Raise where the melt cell that holds the liquidus entropy has an invalid node.
 
     The check covers each pressure column where the liquid entropy is finite at the
     liquidus and the cell lies inside the entropy axis. The lower node must be valid when it
-    is not below the liquid entropy at the solidus (the lowest state the melt window
-    inverts); the upper node must be valid when the column has a valid node above it.
+    is not below the liquid entropy at the lower end of the melt window; the upper node
+    must be valid when the column has a valid node above it.
 
     Parameters
     ----------
@@ -737,8 +768,8 @@ def _check_liquidus_cells(P_out, S_grid, valid, solidus_func, liquidus_func, s_i
         Melt entropy axis [J/(kg*K)].
     valid : ndarray of bool, shape (nS, nP)
         Melt validity mask.
-    solidus_func, liquidus_func : callable
-        P [Pa] -> T [K].
+    lower_func, liquidus_func : callable
+        P [Pa] -> T [K]: lower end of the melt window below the liquidus, and the liquidus.
     s_interp : RegularGridInterpolator
         Liquid entropy on the (log10 P, log10 T) grid.
 
@@ -751,7 +782,7 @@ def _check_liquidus_cells(P_out, S_grid, valid, solidus_func, liquidus_func, s_i
     with np.errstate(invalid='ignore', divide='ignore'):
         S_l, S_s = (
             s_interp(np.column_stack([logP, np.log10([f(P) for P in P_out])]))
-            for f in (liquidus_func, solidus_func)
+            for f in (liquidus_func, lower_func)
         )
     k = np.searchsorted(S_grid, S_l, side='right') - 1
     cols = np.flatnonzero(np.isfinite(S_l) & (k >= 0) & (k < S_grid.size - 1))
@@ -852,9 +883,11 @@ def generate_spider_eos_tables(
     plus ``valid_mask_{phase}.dat`` (see :func:`_write_valid_mask`). A cell is
     1 where it lies inside the phase's temperature window and PALEOS gives a
     finite value for all five properties there. The solid window ends at the
-    solidus. With the two-phase tables the melt window starts at the solidus:
-    the liquid table holds the liquid below its liquidus, so the melt cell that
-    holds the liquidus entropy has two liquid states. With the unified table only,
+    solidus. With the two-phase tables the melt window starts at the solidus,
+    or higher where the liquid entropy drops between the solidus and the
+    liquidus (:func:`_rising_branch_start`): the liquid table holds the liquid
+    below its liquidus, so the melt cell that holds the liquidus entropy has two
+    liquid states. With the unified table only,
     the melt window starts at the liquidus, because the unified table holds solid
     states below it; a warning says that the melt is padded there. A cell is 0
     where a value was filled from the nearest valid cell in its pressure column
@@ -1266,11 +1299,14 @@ def generate_spider_eos_tables(
             nad_phase_interp=nad_melt_interp,
         )
 
+    def _melt_window_lo(P):
+        return _rising_branch_start(P, solidus_func(P), liquidus_func(P), s_melt_interp)
+
     def _fill_melt_below_liquidus():
         return _fill_phase_grid(
             P_out,
             S_melt_grid,
-            solidus_func,
+            _melt_window_lo,
             liquidus_func,
             'melt between the solidus and the liquidus',
             s_phase_interp=s_melt_interp,
@@ -1321,7 +1357,12 @@ def generate_spider_eos_tables(
     }
     if twophase:
         _check_liquidus_cells(
-            P_out, S_melt_grid, valid_masks['melt'], solidus_func, liquidus_func, s_melt_interp
+            P_out,
+            S_melt_grid,
+            valid_masks['melt'],
+            _melt_window_lo,
+            liquidus_func,
+            s_melt_interp,
         )
     for phase_name, mask in valid_masks.items():
         logger.info(
