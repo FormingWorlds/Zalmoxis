@@ -131,9 +131,9 @@ def _boundary_rows(tables, base, P_max, l_interp, s_interp, factor):
     pads = {}
     for ph in ('melt', 'solid'):
         S, v, c = out[f'S_{ph}'], out['valid'][ph], S_c[ph]
-        lo = np.searchsorted(S, np.minimum(c[:-1], c[1:]), side='right') - 1
-        hi = np.searchsorted(S, np.maximum(c[:-1], c[1:]), side='right')
-        ok = (lo >= 0) & (hi < S.size)  # both curve ends inside the axis
+        lo = np.maximum(np.searchsorted(S, np.minimum(c[:-1], c[1:]), side='right') - 1, 0)
+        hi = np.minimum(np.searchsorted(S, np.maximum(c[:-1], c[1:]), side='right'), S.size - 1)
+        ok = (hi > 0) & (lo < S.size - 1)  # the span overlaps the axis, clipped to its ends
         pads[ph] = sum(not v[lo[i] : hi[i] + 1, i : i + 2].all() for i in np.flatnonzero(ok))
     return P, np.array(melt), np.array(solid), pads
 

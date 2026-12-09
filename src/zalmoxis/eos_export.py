@@ -836,7 +836,7 @@ def _solid_window_end(P, T_sol, T_liq, S_curve, S_grid, s_interp):
 
 
 def _with_neighbours(S):
-    """Stack of S at each pressure column and its 2 neighbours; an edge column repeats itself."""
+    """S at each pressure column and its 2 neighbours, stacked; an edge column repeats."""
     return np.stack([np.r_[S[:1], S[:-1]], S, np.r_[S[1:], S[-1:]]])
 
 
@@ -846,11 +846,12 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
     SPIDER and Aragog read the solid table at the written solidus and the melt table at the
     written liquidus, bilinearly between 2 pressure columns, so column i is read in every
     cell between the lowest and the highest curve entropy of columns i - 1, i and i + 1.
-    The check covers each column whose own curve cell lies inside the axis. A node there must
-    be valid unless it lies beyond the window edge (above the upper end of the solid window,
-    below the lower end of the melt window); the outer node on the other side only when the
-    column has a valid node beyond it. A node beyond the edge stays padded, and one warning
-    gives the number of columns whose node at the edge is padded so.
+    The check covers each column with a finite curve whose span of these cells overlaps the
+    axis, clipped to the axis ends. A node there must be valid unless it lies beyond the
+    window edge (above the upper end of the solid window, below the lower end of the melt
+    window); the outer node on the other side only when the column has a valid node beyond it.
+    A node beyond the edge stays padded, and one warning gives the number of columns whose
+    node at the edge is padded so.
 
     Parameters
     ----------
@@ -880,12 +881,11 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
             np.column_stack([np.log10(P_out), np.log10([edge_func(P) for P in P_out])])
         )
     nb = _with_neighbours(S_curve)
-    k = np.searchsorted(S_grid, S_curve, side='right') - 1
     lo = np.maximum(np.searchsorted(S_grid, np.fmin.reduce(nb), side='right') - 1, 0)
     hi = np.minimum(np.searchsorted(S_grid, np.fmax.reduce(nb), side='right'), S_grid.size - 1)
     e, o = (-1, 0) if solid else (0, -1)  # the node at the window edge, the outer node
     bad, edge = [], []
-    for c in np.flatnonzero(np.isfinite(S_curve) & (k >= 0) & (k < S_grid.size - 1)):
+    for c in np.flatnonzero(np.isfinite(S_curve) & (hi > 0) & (lo < S_grid.size - 1)):
         j = np.arange(lo[c], hi[c] + 1)
         need = ~(sign * S_grid[j] > sign * S_e[c])  # also True for a NaN window edge
         need[e] = sign * S_grid[j[e]] <= sign * S_e[c]
