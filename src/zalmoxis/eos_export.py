@@ -698,6 +698,73 @@ def _write_valid_mask(filepath, mask, phase):
 # ── Full EOS table generation ───────────────────────────────────────
 
 
+def _merge_gap(grids, nad_finite, ext_grids, ext_nad_finite):
+    """Copy into ``grids`` the cells it left NaN that ``ext_grids`` inverted.
+
+    Parameters
+    ----------
+    grids, ext_grids : dict of ndarray
+        Property grids of shape (nS, nP), keyed by ``_SPIDER_TABLE_PROPERTIES``;
+        ``grids`` and ``nad_finite`` are changed in place.
+    nad_finite, ext_nad_finite : ndarray of bool
+        Shape (nS, nP): the table nabla_ad was finite.
+
+    Returns
+    -------
+    int
+        Number of cells copied.
+    """
+    gap = ~np.isfinite(grids['temperature']) & np.isfinite(ext_grids['temperature'])
+    for prop in _SPIDER_TABLE_PROPERTIES:
+        grids[prop][gap] = ext_grids[prop][gap]
+    nad_finite[gap] = ext_nad_finite[gap]
+    return int(gap.sum())
+
+
+def _check_liquidus_cells(P_out, S_grid, valid, solidus_func, liquidus_func, s_interp):
+    """Raise where the melt cell that holds the liquidus entropy has an invalid node.
+
+    The check covers each pressure column where the liquid entropy is finite at the
+    liquidus and the cell lies inside the entropy axis. The lower node must be valid when it
+    is not below the liquid entropy at the solidus (the lowest state the melt window
+    inverts); the upper node must be valid when the column has a valid node above it.
+
+    Parameters
+    ----------
+    P_out : ndarray, shape (nP,)
+        Pressures of the table columns [Pa].
+    S_grid : ndarray, shape (nS,)
+        Melt entropy axis [J/(kg*K)].
+    valid : ndarray of bool, shape (nS, nP)
+        Melt validity mask.
+    solidus_func, liquidus_func : callable
+        P [Pa] -> T [K].
+    s_interp : RegularGridInterpolator
+        Liquid entropy on the (log10 P, log10 T) grid.
+
+    Raises
+    ------
+    ValueError
+        When a covered column has an invalid node in its liquidus cell.
+    """
+    logP = np.log10(P_out)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        S_l, S_s = (
+            s_interp(np.column_stack([logP, np.log10([f(P) for P in P_out])]))
+            for f in (liquidus_func, solidus_func)
+        )
+    k = np.searchsorted(S_grid, S_l, side='right') - 1
+    cols = np.flatnonzero(np.isfinite(S_l) & (k >= 0) & (k < S_grid.size - 1))
+    k = k[cols]
+    above = np.array([valid[j + 1 :, c].any() for j, c in zip(k, cols)], dtype=bool)
+    bad = cols[((S_grid[k] >= S_s[cols]) & ~valid[k, cols]) | (above & ~valid[k + 1, cols])]
+    if bad.size:
+        raise ValueError(
+            f'{bad.size} melt columns have a node without a PALEOS value in the cell at the '
+            f'liquidus entropy, first at P = {P_out[bad[0]]:.4g} Pa'
+        )
+
+
 def _find_valid_T_bounds(logP, T_lo, T_hi, s_interp, n_probe=50):
     """Find the valid temperature bounds where S(P,T) is finite.
 
@@ -783,17 +850,23 @@ def generate_spider_eos_tables(
     - adiabat_temp_grad_{phase}.dat
 
     plus ``valid_mask_{phase}.dat`` (see :func:`_write_valid_mask`). A cell is
-    1 where it lies inside the phase's temperature window (solid up to the
-    solidus, melt from the liquidus) and PALEOS gives a finite value for all
-    five properties there. It is 0 where a value was filled from the nearest
-    valid cell in its pressure column (SPIDER tables cannot hold NaN), and 0
-    where the temperature inverts but the table nabla_ad is not finite: that
-    cell keeps its other values and has nabla_ad written as 0.
+    1 where it lies inside the phase's temperature window and PALEOS gives a
+    finite value for all five properties there. The solid window ends at the
+    solidus. With the two-phase tables the melt window starts at the solidus:
+    the liquid table holds the liquid below its liquidus, so the melt cell that
+    holds the liquidus entropy has two liquid states. With the unified table only,
+    the melt window starts at the liquidus, because the unified table holds solid
+    states below it; a warning says that the melt is padded there. A cell is 0
+    where a value was filled from the nearest valid cell in its pressure column
+    (SPIDER tables cannot hold NaN), and 0 where the temperature inverts but the
+    table nabla_ad is not finite: that cell keeps its other values and has
+    nabla_ad written as 0.
 
     The algorithm:
     1. Load PALEOS P-T table with all properties (rho, s, cp, alpha, nabla_ad)
     2. At each (P, T) grid point, we have S directly from the table
-    3. Classify each point as solid (T < T_solidus) or melt (T > T_liquidus)
+    3. Classify each point as solid (T < T_solidus) or melt (T > T_liquidus; with the
+       two-phase tables also T_solidus <= T <= T_liquidus)
     4. For each phase, build a P-S grid by interpolation
     5. Write 2D tables in SPIDER format
 
@@ -840,7 +913,9 @@ def generate_spider_eos_tables(
     ValueError
         When ``solid_lowt_file`` is set without both two-phase tables or with
         ``n_S < 2``, or when :func:`load_paleos_with_lowt_extension` refuses the
-        extension (seam mismatch, grid or row guards).
+        extension (seam mismatch, grid or row guards); with the two-phase tables,
+        when the melt cell at the liquidus entropy has an invalid node
+        (:func:`_check_liquidus_cells`).
     """
     logger.info('Generating SPIDER P-S EOS tables from %s', eos_file)
     if solid_lowt_file is not None and not (solid_eos_file and liquid_eos_file):
@@ -876,6 +951,7 @@ def generate_spider_eos_tables(
     alpha_melt_interp = alpha_interp
     nad_solid_interp = nad_interp
     nad_melt_interp = nad_interp
+    twophase = False
 
     if solid_eos_file and liquid_eos_file:
         solid_tab = load_paleos_all_properties(solid_eos_file)
@@ -896,7 +972,13 @@ def generate_spider_eos_tables(
             alpha_melt_interp = _build_interpolator(liq_lp, liq_lt, liquid_tab['alpha'])
             nad_solid_interp = _build_interpolator(sol_lp, sol_lt, solid_tab['nabla_ad'])
             nad_melt_interp = _build_interpolator(liq_lp, liq_lt, liquid_tab['nabla_ad'])
+            twophase = True
             logger.info('Using 2-phase PALEOS tables for SPIDER (all properties)')
+    if not twophase:
+        logger.warning(
+            'No 2-phase liquid table: the melt table is padded below the liquidus with the '
+            'nearest valid node of each pressure column'
+        )
 
     # Output pressure grid. SPIDER's Interp2d assumes uniform spacing
     # for the P (x) coordinate: indx = floor((P - P_min) / dP). Log-spaced
@@ -1184,11 +1266,31 @@ def generate_spider_eos_tables(
             nad_phase_interp=nad_melt_interp,
         )
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    def _fill_melt_below_liquidus():
+        return _fill_phase_grid(
+            P_out,
+            S_melt_grid,
+            solidus_func,
+            liquidus_func,
+            'melt between the solidus and the liquidus',
+            s_phase_interp=s_melt_interp,
+            rho_phase_interp=rho_melt_interp,
+            cp_phase_interp=cp_melt_interp,
+            alpha_phase_interp=alpha_melt_interp,
+            nad_phase_interp=nad_melt_interp,
+        )
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
         fut_solid = pool.submit(_fill_solid)
         fut_melt = pool.submit(_fill_melt)
+        fut_below = pool.submit(_fill_melt_below_liquidus) if twophase else None
         solid_grids, solid_nad_finite = fut_solid.result()
         melt_grids, melt_nad_finite = fut_melt.result()
+        if fut_below is not None:
+            n_below = _merge_gap(melt_grids, melt_nad_finite, *fut_below.result())
+            logger.info(
+                'melt phase: %d cells below the liquidus from the liquid table', n_below
+            )
 
     if lowt is not None:
         ext_grids, ext_nad_finite = _fill_phase_grid(
@@ -1199,13 +1301,10 @@ def generate_spider_eos_tables(
             'solid below the PALEOS minimum temperature',
             *(lowt[k] for k in _LOWT_INTERP),
         )
-        gap = ~np.isfinite(solid_grids['temperature']) & np.isfinite(ext_grids['temperature'])
-        for prop in _SPIDER_TABLE_PROPERTIES:
-            solid_grids[prop][gap] = ext_grids[prop][gap]
-        solid_nad_finite[gap] = ext_nad_finite[gap]
+        n_ext = _merge_gap(solid_grids, solid_nad_finite, ext_grids, ext_nad_finite)
         logger.info(
             'Low-T extension: %d solid cells below %.0f K filled from the extension',
-            int(gap.sum()),
+            n_ext,
             T_lo_global,
         )
 
@@ -1220,6 +1319,10 @@ def generate_spider_eos_tables(
             ('melt', melt_grids, melt_nad_finite),
         ]
     }
+    if twophase:
+        _check_liquidus_cells(
+            P_out, S_melt_grid, valid_masks['melt'], solidus_func, liquidus_func, s_melt_interp
+        )
     for phase_name, mask in valid_masks.items():
         logger.info(
             '%s phase: %d/%d cells valid; each other cell has a filled value '
