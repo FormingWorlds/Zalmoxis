@@ -16,6 +16,7 @@ or be handled (NaN lookup, melting curves outside table bounds).
 
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 from pathlib import Path
@@ -1931,27 +1932,30 @@ class TestWrittenCurves:
         assert not [r for r in caplog.records if f'{phase} window' in r.getMessage()]
         S, T, valid = out[f'S_{phase}'], out[phase]['temperature'], out['valid'][phase]
         sign = -1.0 if phase == 'melt' else 1.0
-        S_cs, n_cells = [], 0
+        S_cs, skipped = [], []
         for ip, P in enumerate(out['P_Pa']):
             T_b = liq(P) if phase == 'melt' else sol(P)
             S_cs.append(c_S * np.log(T_b / 300.0) + sign * dS[phase])
             S_c = out['S_curve'][phase][ip]
             k = np.searchsorted(S, S_c, side='right') - 1
             if not 0 <= k < S.size - 1:
-                continue  # the curve lies outside the entropy axis
-            n_cells += 1
+                skipped.append(ip)  # the curve lies outside the entropy axis
+                continue
             assert valid[k : k + 2, ip].all()
             T_c = 300.0 * np.exp(S_c / c_S)
             assert (
                 abs(np.interp(S_c, S, T[:, ip]) - T_c) < T_c * (dS[phase] / c_S) ** 2 / 8 + 0.01
             )
-        # The melt axis starts at S(T_liq) of the lowest column: a curve one step lower leaves it.
-        assert n_cells >= 8
+        # The melt axis starts at S(T_liq) of the lowest column: a curve one step lower leaves it
+        # at the 3 lowest pressures.
+        assert skipped == list(range(3 if phase == 'melt' else 0))
         # The written curve is sampled on 12 log-spaced pressures and read linearly in P.
         np.testing.assert_allclose(out['S_curve'][phase], S_cs, atol=2.0)
 
     @pytest.mark.physics_invariant
-    @pytest.mark.parametrize(('phase', 'factor'), [('melt', 0.995), ('solid', None)])
+    @pytest.mark.parametrize(
+        ('phase', 'factor'), [('melt', 0.995), ('melt', None), ('solid', None)]
+    )
     def test_reads_between_columns_at_the_written_curves_use_valid_nodes(
         self, synthetic_2phase, melting_curves, caplog, phase, factor
     ):
@@ -1999,7 +2003,9 @@ class TestWrittenCurves:
         assert [
             r.getMessage() for r in caplog.records if 'written curves' in r.getMessage()
         ] == [msg]
-        assert np.isnan(out['S_curve']['melt']).all() and out['valid']['melt'].any()
+        for phase in ('melt', 'solid'):
+            assert np.isnan(out['S_curve'][phase]).all() and out['valid'][phase].any()
+            assert np.isfinite(out[phase]['temperature']).all()
 
     def test_written_curves_are_the_ones_the_tables_use(
         self, synthetic_2phase, melting_curves, tmp_path
@@ -2308,6 +2314,23 @@ class TestWindowHelpers:
             eos_export._check_curve_cells(phase, *args, edge, self._s_of_T(lambda T: T))
 
     @pytest.mark.parametrize(
+        ('phase', 'col', 'lo', 'hi', 'raises'),
+        [('solid', 0, 4, 5, True), ('solid', 0, 0, 5, False)]
+        + [('melt', 1, 6, 7, True), ('melt', 1, 6, 10, False)],
+    )
+    def test_check_requires_the_outer_node_only_below_a_valid_node(
+        self, phase, col, lo, hi, raises
+    ):
+        """Span of nodes 4 to 6 (curves at 1450 and 1550): the outer node (4 solid, 6 melt) is
+        required when the column has a valid node beyond it, and not when it has none."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[lo:hi, col] = False
+        edge = (lambda P: 1700.0) if phase == 'solid' else (lambda P: 1100.0)
+        args = (phase, np.array([1e9, 2e9]), self._S_GRID, valid, np.array([1450.0, 1550.0]))
+        with pytest.raises(ValueError) if raises else contextlib.nullcontext():
+            eos_export._check_curve_cells(*args, edge, self._s_of_T(lambda T: T))
+
+    @pytest.mark.parametrize(
         ('phase', 'curve', 'col', 'node'),
         [('melt', [950.0, 1450.0], 0, 2), ('solid', [1450.0, 1950.0], 1, 6)],
     )
@@ -2395,7 +2418,8 @@ def test_any_solidus_value_keeps_the_main_pass(two_phase_main_pass, t_sol):
     )
     k = np.searchsorted(out['S_melt'], S_l, side='right') - 1
     T_node = 300.0 * np.exp(out['S_melt'][np.maximum(k, 0)] / 1080.0)  # node temperature
-    T_node = np.where(k >= 0, np.maximum(T_node / 1.0018, 0.5 * T_liq), T_liq)
+    in_axis = _s_liq(T_liq) >= out['S_melt'][0]  # else the window starts at T_liq
+    T_node = np.where(in_axis, np.maximum(T_node / 1.0018, 0.5 * T_liq), T_liq)
     T_floor = np.minimum(max(t_sol, _T_NODES_K[0]), T_node)
     assert np.all((T_added >= T_floor - 0.01)[added])
     assert np.all((T_added <= T_liq + 0.01)[added])
