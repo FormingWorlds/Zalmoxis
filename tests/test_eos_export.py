@@ -2307,6 +2307,29 @@ class TestWindowHelpers:
         with pytest.raises(ValueError, match=rf'1 {phase} columns .* P = {col + 1}e\+09 Pa'):
             eos_export._check_curve_cells(phase, *args, edge, self._s_of_T(lambda T: T))
 
+    @pytest.mark.parametrize(
+        ('phase', 'curve', 'col', 'node'),
+        [('melt', [950.0, 1450.0], 0, 2), ('solid', [1450.0, 1950.0], 1, 6)],
+    )
+    def test_check_covers_a_column_whose_own_curve_is_outside_the_axis(
+        self, phase, curve, col, node
+    ):
+        """The read between the columns spans 950 (or 1950) to 1450: an invalid node of the
+        column whose own curve is outside the axis raises."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[node, col] = False
+        edge = (lambda P: 2000.0) if phase == 'solid' else (lambda P: 900.0)
+        with pytest.raises(ValueError, match=rf'1 {phase} columns .* P = {col + 1}e\+09 Pa'):
+            eos_export._check_curve_cells(
+                phase,
+                np.array([1e9, 2e9]),
+                self._S_GRID,
+                valid,
+                np.array(curve),
+                edge,
+                self._s_of_T(lambda T: T),
+            )
+
     def test_liquidus_node_temperature_takes_node_0_for_a_curve_below_the_axis(self):
         """T_liq = 1450 with the curve at 950, below the axis: node 0 (1000) is the lowest node
         a read uses, reached within one probe step."""
