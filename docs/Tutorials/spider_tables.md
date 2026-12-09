@@ -12,7 +12,7 @@ Run every block from the repository root, in one Python session, in the order of
 ## Step 1: build the tables
 
 The block builds the tables of a 1 Earth-mass planet as PROTEUS does: 1350 pressures up to 350 GPa, 280 entropy nodes, the PALEOS MgSiO$_3$ solid and liquid tables, and a solidus at 0.8 times the PALEOS liquidus.
-The unified table is the first argument; with both sub-tables given, every property comes from the solid and liquid tables.
+The unified table is the first argument; with both sub-tables given, every property comes from the solid and liquid tables, and the first argument sets only the lowest and highest temperature of the windows.
 With `output_dir=None` the function returns the tables and writes no file.
 `tables['S_curve']` holds the written liquidus $S_\mathrm{liq}(P)$ and solidus $S_\mathrm{sol}(P)$ at each pressure, the curves that SPIDER and Aragog read.
 
