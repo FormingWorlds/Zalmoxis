@@ -142,22 +142,18 @@ def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6, 4.5))
+        ink = plt.rcParams['text.color']
         for i, (label, (P, before, after)) in enumerate(results.items()):
-            for tag, rows, ls in (('from liquidus', before, ':'), ('from solidus', after, '-')):
+            ax.plot([], [], color=f'C{i}', label=label)  # legend: colour is the build
+            for rows, ls in ((before, ':'), (after, '-')):
                 err = np.abs(rows[:, 0]).reshape(-1, 45).max(axis=1)  # max over 45 columns
-                ax.plot(
-                    P[22::45] / 1e9,
-                    np.log10(np.maximum(err, 1e-4)),
-                    ls,
-                    color=f'C{i}',
-                    label=f'{label} {tag}',
-                )
-        ax.axhline(
-            np.log10(0.2), color=plt.rcParams['text.color'], alpha=0.5, lw=0.8, label='0.2 K'
-        )
+                ax.plot(P[22::45] / 1e9, np.log10(np.maximum(err, 1e-4)), ls, color=f'C{i}')
+        ax.plot([], [], ':', color=ink, label='from liquidus')  # line style is the window
+        ax.plot([], [], '-', color=ink, label='from solidus')
+        ax.axhline(np.log10(0.2), color=ink, alpha=0.5, lw=0.8, label='0.2 K')
         ax.set_xlabel('Pressure [GPa]')
         ax.set_ylabel(r'$\log_{10}\,|\Delta T|$ [K]')
-        legend_below(fig, ncol=2)
+        legend_below(fig, ncol=3)
         return assert_text_clear(fig)
 
     def offset_figure():
