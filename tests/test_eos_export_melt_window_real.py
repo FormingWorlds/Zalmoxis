@@ -77,7 +77,8 @@ def _boundary_rows(tables, base, P_max, l_interp, s_interp, factor):
     """Per table column, at the written liquidus (melt) and solidus (solid) curves: table T
     minus the phase EOS; for the melt also the cell slope ratio minus 1 and T minus the PALEOS
     liquidus; for the solid also the largest midpoint error of the 7 valid cells nearest the
-    curve, the resolution of the table there."""
+    curve, the resolution of the table there. Also, per phase, the number of intervals between
+    2 columns whose bilinear read at the curve uses a padded node."""
     kw = dict(
         P_range=(1.0e5, P_max),
         n_P=1350,
@@ -127,7 +128,14 @@ def _boundary_rows(tables, base, P_max, l_interp, s_interp, factor):
                 mids.append(abs(T_m - _T_solid(s_interp, p, 0.5 * (S[j] + S[j + 1]), T_m)))
         T_eos = _T_solid(s_interp, p, S_c['solid'][ip], T_tab)
         solid.append((T_tab - T_eos, np.nanmax(mids) if len(mids) > 1 else 0.0))
-    return P, np.array(melt), np.array(solid)
+    pads = {}
+    for ph in ('melt', 'solid'):
+        S, v, c = out[f'S_{ph}'], out['valid'][ph], S_c[ph]
+        lo = np.searchsorted(S, np.minimum(c[:-1], c[1:]), side='right') - 1
+        hi = np.searchsorted(S, np.maximum(c[:-1], c[1:]), side='right')
+        ok = (lo >= 0) & (hi < S.size)  # both curve ends inside the axis
+        pads[ph] = sum(not v[lo[i] : hi[i] + 1, i : i + 2].all() for i in np.flatnonzero(ok))
+    return P, np.array(melt), np.array(solid), pads
 
 
 @pytest.mark.reference_pinned
@@ -138,16 +146,18 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
     0.2 K with a cell slope dT/dS within 2 % of the liquid EOS slope, for a solidus at 0.8 and
     at 1.0 times the liquidus. At the written solidus (factor 0.8) the solid table gives the
     PALEOS solid temperature within twice the largest midpoint error of the 7 nearest cells
-    plus 0.5 K. A solidus equal to the liquidus leaves no solid window: one warning counts the
-    padded solid columns.
+    plus 0.5 K. At factor 0.8 no bilinear read between 2 columns at either curve uses a padded
+    node. A solidus equal to the liquidus leaves no solid window: one warning counts the padded
+    solid columns.
 
     Reference: the PALEOS MgSiO3 liquid and solid tables (Attia et al. 2026, A&A,
     https://doi.org/10.1051/0004-6361/202660790), inverted by root solves. The 0.2 K tolerance
     is above the largest error of the same melt interpolation at cell midpoints above the
     liquidus (0.16 K); the solid bound scales with the midpoint error, which reaches about
-    26 K near 147 GPa, where the solid entropy has a kink. Discrimination: with the windows
+    27 K near 147 GPa, where the solid entropy has a kink. Discrimination: with the windows
     off (the passes beyond the phase boundaries alone) the melt error reaches over 40 K with a
-    flat slope, and the solid error exceeds its bound.
+    flat slope, the solid error exceeds its bound in over 80 % of the columns, and over 25 % of
+    the reads between columns use a padded node in each phase.
     The offset of the melt temperature at the curve to the PALEOS liquidus is plotted, not
     asserted: it comes from the smoothing of the curve. See
     ``docs/Validation/equation_of_state.md``.
@@ -163,27 +173,30 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
         for factor in (0.8, 1.0):
             caplog.clear()
             with caplog.at_level('WARNING', logger=eos_export.logger.name):
-                P, melt, solid = _boundary_rows(tables, base, P_max, l_interp, s_interp, factor)
+                P, melt, solid, pads = _boundary_rows(
+                    tables, base, P_max, l_interp, s_interp, factor
+                )
             msg = [r.getMessage() for r in caplog.records]
             assert not [m for m in msg if 'below the melt window' in m]
             padded = [m for m in msg if 'above the solid window' in m]
             assert np.abs(melt[:, 0]).max() < 0.2
             assert np.abs(melt[:, 1]).max() < 0.02
             assert np.isfinite(solid).all()
+            assert pads['melt'] == 0
             if factor == 0.8:
-                assert not padded
+                assert not padded and pads['solid'] == 0
                 assert (np.abs(solid[:, 0]) <= 2.0 * solid[:, 1] + 0.5).all()
             else:
                 assert len(padded) == 1 and int(padded[0].split()[0]) >= 0.9 * P.size
             rows[factor] = (melt, solid)
         with monkeypatch.context() as m:  # the passes beyond the phase boundaries alone
             m.setattr(eos_export, '_merge_gap', lambda *a: 0)
-            m.setattr(eos_export, '_check_liquidus_cells', lambda *a: None)
-            m.setattr(eos_export, '_check_solidus_cells', lambda *a: None)
-            _, melt, solid = _boundary_rows(tables, base, P_max, l_interp, s_interp, 0.8)
+            m.setattr(eos_export, '_check_curve_cells', lambda *a: None)
+            _, melt, solid, pads = _boundary_rows(tables, base, P_max, l_interp, s_interp, 0.8)
         assert np.abs(melt[:, 0]).max() > 40.0
         assert melt[:, 1].min() == pytest.approx(-1.0, abs=1e-9)
-        assert not (np.abs(solid[:, 0]) <= 2.0 * solid[:, 1] + 0.5).all()
+        assert (np.abs(solid[:, 0]) > 2.0 * solid[:, 1] + 0.5).mean() > 0.8
+        assert min(pads.values()) > 0.25 * P.size
         rows['off'] = (melt, solid)
         results[label] = (P, rows)
 
