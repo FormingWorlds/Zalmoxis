@@ -1653,8 +1653,9 @@ class TestMeltBelowLiquidus:
         self, synthetic_2phase, melting_curves, caplog
     ):
         """A solidus at 0.995 T_liq puts S(T_sol) inside the liquidus cell; the melt window then
-        reaches down to the entropy node below S(T_liq), so both nodes of that cell hold liquid
-        states, T at S(T_liq) is T_liq within 0.5 K, and nothing warns.
+        reaches down to the entropy node below S(T_liq) (or below the written curve, when lower)
+        and no further, so both nodes of that cell hold liquid states, T at S(T_liq) is T_liq
+        within T dS^2 / (8 1080^2), and nothing warns.
 
         The interval is 1080 ln(1/0.995) = 5.4 J/(kg*K) wide, far below the entropy step of the
         12 x 40 grid; with the window from the solidus the lower node is a copy and the
@@ -1666,10 +1667,17 @@ class TestMeltBelowLiquidus:
             out = _two_phase_tables(solid, liquid, lambda P: 0.995 * liq(P), liq)
         assert not [r for r in caplog.records if 'below the melt window' in r.getMessage()]
         S, T, valid = out['S_melt'], out['melt']['temperature'], out['valid']['melt']
+        n_below = 0
         for ip, P in enumerate(out['P_Pa']):
             k = np.searchsorted(S, _s_liq(liq(P)), side='right') - 1
             assert valid[k : k + 2, ip].all()
-            assert abs(np.interp(_s_liq(liq(P)), S, T[:, ip]) - liq(P)) < 0.5
+            tol = liq(P) * ((S[1] - S[0]) / 1080.0) ** 2 / 8 + 0.01
+            assert abs(np.interp(_s_liq(liq(P)), S, T[:, ip]) - liq(P)) < tol
+            k0 = np.searchsorted(S, min(_s_liq(liq(P)), out['S_curve']['melt'][ip])) - 1
+            if k0 >= 1:  # a node exists below the window node
+                n_below += 1
+                assert not valid[k0 - 1, ip]
+        assert n_below >= 6
 
     def test_entropy_drop_inside_the_liquidus_cell_warns(self, tmp_path, caplog):
         """A liquid entropy that drops at 0.99 T_liq cannot fill the lower node of the liquidus
@@ -1677,7 +1685,8 @@ class TestMeltBelowLiquidus:
         warning gives the number of such columns, whatever the solidus.
 
         Edge case: the columns sit on the table rows (1e8 and 1e9 Pa), so the drop of each
-        row is not blurred by the pressure interpolation.
+        row is not blurred by the pressure interpolation. The liquidus cell of the lowest
+        column is the bottom of the melt axis, so the check covers only the other column.
         """
         T_nodes = np.geomspace(1000.0, 10000.0, 401)
         solid = tmp_path / 'solid.dat'
@@ -1691,7 +1700,7 @@ class TestMeltBelowLiquidus:
         for factor in (0.995, 0.8):
             caplog.clear()
             with caplog.at_level('WARNING', logger=eos_export.logger.name):
-                _two_phase_tables(
+                out = _two_phase_tables(
                     solid,
                     liquid,
                     lambda P: factor * _pdep_liquidus(P),
@@ -1699,10 +1708,20 @@ class TestMeltBelowLiquidus:
                     P_range=(1e8, 1e9),
                     n_P=2,
                 )
-            msg = [r.getMessage() for r in caplog.records]
-            assert [m for m in msg if 'below the melt window' in m] == [
-                '1 melt columns have the lower node of the liquidus cell below the melt '
-                'window (padded), first at P = 1e+09 Pa'
+            S, valid = out['S_melt'], out['valid']['melt']
+            S_l = np.fmin(_s_liq(_pdep_liquidus(out['P_Pa'])), out['S_curve']['melt'])
+            k = np.searchsorted(S, S_l, side='right') - 1
+            cols = np.flatnonzero(k >= 0)
+            assert cols.size == 1 and k[0] == -1
+            assert not valid[k[cols], cols].any() and valid[k[cols] + 1, cols].all()
+            msg = [
+                r.getMessage()
+                for r in caplog.records
+                if 'below the melt window' in r.getMessage()
+            ]
+            assert msg == [
+                f'{cols.size} melt columns have the lower node of the liquidus cell below the '
+                f'melt window (padded), first at P = {out["P_Pa"][cols[0]]:.4g} Pa'
             ]
 
     def test_columns_without_liquid_states_do_not_raise(self, tmp_path, melting_curves):
@@ -2243,9 +2262,10 @@ def test_any_solidus_value_keeps_the_main_pass(two_phase_main_pass, t_sol):
     """A constant solidus that is not finite and positive, or outside the table temperatures,
     returns no table (no entropy range), so it does not reach the pass below the liquidus. Any
     other value keeps every node of the main pass bit-equal, and each added melt node lies
-    between the liquidus and the solidus or, when the entropy node below the liquidus entropy
-    is colder, that node (above T_liq / 2); with the solidus above the liquidus, each column
-    gains at most that one node. The guards of the window start are tested on
+    between the liquidus and the solidus or, when the entropy node below the lower of the
+    liquidus entropy and the written curve is colder, that node (one probe step below it, and
+    not below T_liq / 2); with the solidus above the liquidus, each column gains at most that
+    one node. The guards of the window start are tested on
     ``_rising_branch_start`` directly.
     """
     solid, liquid, ref = two_phase_main_pass
@@ -2261,7 +2281,11 @@ def test_any_solidus_value_keeps_the_main_pass(two_phase_main_pass, t_sol):
     added = out['valid']['melt'] & ~kept
     T_liq = np.array([liq(P) for P in out['P_Pa']])
     T_added = np.where(added, out['melt']['temperature'], np.nan)
-    T_floor = np.minimum(max(t_sol, _T_NODES_K[0]), 0.5 * T_liq)
+    S_l = np.fmin(_s_liq(T_liq), out['S_curve']['melt'])
+    k = np.searchsorted(out['S_melt'], S_l, side='right') - 1
+    T_node = 300.0 * np.exp(out['S_melt'][np.maximum(k, 0)] / 1080.0)  # node temperature
+    T_node = np.where(k >= 0, np.maximum(T_node / 1.0018, 0.5 * T_liq), T_liq)
+    T_floor = np.minimum(max(t_sol, _T_NODES_K[0]), T_node)
     assert np.all((T_added >= T_floor - 0.01)[added])
     assert np.all((T_added <= T_liq + 0.01)[added])
     if t_sol >= T_liq.max():
