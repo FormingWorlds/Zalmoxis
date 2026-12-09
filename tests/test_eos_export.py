@@ -2155,11 +2155,17 @@ class TestWindowHelpers:
             1e9, T_sol, T_liq, np.nan, self._S_GRID, self._s_of_T(shape)
         )
 
-    @pytest.mark.parametrize('T_sol', [np.nan, 0.0, -50.0, 2000.0, 2500.0, 1950.0])
-    def test_solid_window_end_returns_T_sol_outside_its_domain(self, T_sol):
-        """T_sol that is NaN, not positive, not below T_liq = 2000 K, or in the top cell of
-        the axis (1950 K, no node above it) comes back unchanged."""
-        out = self._end(T_sol)
+    @pytest.mark.filterwarnings('error::RuntimeWarning')
+    @pytest.mark.parametrize(
+        ('T_sol', 'T_liq'),
+        [(np.nan, 2000.0), (0.0, 2000.0), (-50.0, 2000.0), (2000.0, 2000.0), (2500.0, 2000.0)]
+        + [(1950.0, 2000.0), (1250.0, np.inf), (1250.0, np.nan), (np.inf, np.inf)],
+    )
+    def test_solid_window_end_returns_T_sol_outside_its_domain(self, T_sol, T_liq):
+        """T_sol that is NaN, not positive, not below T_liq, or in the top cell of the axis
+        (1950 K, no node above it), or a liquidus that is not finite, comes back unchanged and
+        without a numerical warning."""
+        out = self._end(T_sol, T_liq)
         assert out == T_sol or (np.isnan(out) and np.isnan(T_sol))
 
     @pytest.mark.parametrize(
