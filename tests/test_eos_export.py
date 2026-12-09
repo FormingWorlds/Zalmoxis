@@ -1641,9 +1641,31 @@ class TestMeltBelowLiquidus:
         liquid = _write_liquid(tmp_path / 'liquid.dat', no_cp)
         sol, liq = melting_curves
         with pytest.raises(
-            ValueError, match=r'\d+ melt columns .* liquidus entropy, first at P = '
+            ValueError,
+            match=r'\d+ melt columns .* liquidus entropy, first at P = \S+ Pa, S = \S+ J/\(kg K\)',
         ):
             _two_phase_tables(solid, liquid, sol, liq)
+
+    def test_melting_interval_narrower_than_one_entropy_step_warns(
+        self, synthetic_2phase, melting_curves, caplog
+    ):
+        """A solidus at 0.995 T_liq puts S(T_sol) inside the liquidus cell, so its lower node lies
+        below the melt window and stays padded: one warning names the number of such columns.
+
+        The interval is 1080 ln(1/0.995) = 5.4 J/(kg*K) wide, far below the entropy step of the
+        12 x 40 grid; the solidus of the melting_curves fixture gives no warning.
+        """
+        solid, liquid = synthetic_2phase
+        _, liq = melting_curves
+        msg = 'lower node of the liquidus cell below the melt window'
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            _two_phase_tables(solid, liquid, *melting_curves)
+        assert not [r for r in caplog.records if msg in r.getMessage()]
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            _two_phase_tables(solid, liquid, lambda P: 0.995 * liq(P), liq)
+        hits = [r.getMessage() for r in caplog.records if msg in r.getMessage()]
+        assert len(hits) == 1
+        assert int(hits[0].split()[0]) >= 6  # more than half of the 12 columns
 
     def test_columns_without_liquid_states_do_not_raise(self, tmp_path, melting_curves):
         """Columns where the liquid table has no entropy at all keep no valid melt node and do
