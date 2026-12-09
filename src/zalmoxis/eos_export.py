@@ -751,11 +751,12 @@ def _rising_branch_start(P, T_lo, T_hi, s_interp):
     return float(T[drop[-1] + 1]) if drop.size else float(T_lo)
 
 
-def _liquidus_node_temperature(P, T_liq, S_grid, s_interp):
+def _liquidus_node_temperature(P, T_liq, S_curve, S_grid, s_interp):
     """Temperature below the liquidus where the liquid entropy is below the node under S_liq.
 
-    S_liq = S(P, T_liq) lies in the cell between nodes k and k + 1 of ``S_grid``; a melt
-    window that starts at or below the returned temperature holds node k.
+    S_liq, the lower of S(P, T_liq) and the written liquidus entropy, lies in the cell between
+    nodes k and k + 1 of ``S_grid``; a melt window that starts at or below the returned
+    temperature holds node k.
 
     Parameters
     ----------
@@ -763,6 +764,8 @@ def _liquidus_node_temperature(P, T_liq, S_grid, s_interp):
         Pressure [Pa].
     T_liq : float
         Liquidus temperature [K]; returned unchanged unless it is positive.
+    S_curve : float
+        Written liquidus entropy at P [J/(kg*K)]; NaN to use S(P, T_liq) alone.
     S_grid : ndarray
         Melt entropy axis [J/(kg*K)].
     s_interp : RegularGridInterpolator
@@ -772,24 +775,26 @@ def _liquidus_node_temperature(P, T_liq, S_grid, s_interp):
     -------
     float
         The highest of 400 geometric probes over [T_liq / 2, T_liq) whose entropy is below
-        node k or NaN; T_liq / 2 when there is none, and T_liq when S_liq is NaN or lies
-        below the axis.
+        node k or NaN, so at most one probe step (0.17 %) below the node; T_liq / 2 when
+        there is none (a cell wider than that window), and T_liq when S(P, T_liq) is NaN or
+        S_liq lies below the axis.
     """
     if not T_liq > 0:  # also False for NaN
         return T_liq
     T = np.geomspace(0.5 * T_liq, T_liq, 400)
     S = s_interp(np.column_stack([np.full(T.size, np.log10(P)), np.log10(T)]))
-    k = np.searchsorted(S_grid, S[-1], side='right') - 1
+    k = np.searchsorted(S_grid, np.fmin(S[-1], S_curve), side='right') - 1
     if not (np.isfinite(S[-1]) and k >= 0):
         return T_liq
     below = np.flatnonzero(~(S[:-1] >= S_grid[k]))
-    return float(T[below[-1]]) if below.size else float(T[0])
+    return float(T[below.max(initial=0)])
 
 
-def _solid_window_end(P, T_sol, T_liq, S_grid, s_interp):
+def _solid_window_end(P, T_sol, T_liq, S_curve, S_grid, s_interp):
     """Upper end of the solid window above the solidus that holds the node above S_sol.
 
-    S_sol = S(P, T_sol) lies in the cell between nodes k and k + 1 of ``S_grid``. The window
+    S_sol, the higher of S(P, T_sol) and the written solidus entropy, lies in the cell
+    between nodes k and k + 1 of ``S_grid``. The window
     ends at the first of 400 geometric probes over [T_sol, T_liq] whose solid entropy reaches
     node k + 1; it never passes T_liq, so every state it adds lies in the stable solid field.
 
@@ -799,6 +804,8 @@ def _solid_window_end(P, T_sol, T_liq, S_grid, s_interp):
         Pressure [Pa].
     T_sol, T_liq : float
         Solidus and liquidus temperatures [K]; ``T_sol`` is returned unless 0 < T_sol < T_liq.
+    S_curve : float
+        Written solidus entropy at P [J/(kg*K)]; NaN to use S(P, T_sol) alone.
     S_grid : ndarray
         Solid entropy axis [J/(kg*K)].
     s_interp : RegularGridInterpolator
@@ -808,14 +815,14 @@ def _solid_window_end(P, T_sol, T_liq, S_grid, s_interp):
     -------
     float
         End temperature [K]; the last probe before the first drop (a NaN entropy or a step
-        without a rise) when node k + 1 is not reached, and ``T_sol`` when S_sol is NaN or
-        node k + 1 lies outside the axis.
+        without a rise) when node k + 1 is not reached, and ``T_sol`` when S(P, T_sol) is NaN
+        or node k + 1 lies outside the axis.
     """
     if not (T_sol > 0 and T_liq > T_sol):  # also False for NaN
         return T_sol
     T = np.geomspace(T_sol, T_liq, 400)
     S = s_interp(np.column_stack([np.full(T.size, np.log10(P)), np.log10(T)]))
-    k = np.searchsorted(S_grid, S[0], side='right') - 1
+    k = np.searchsorted(S_grid, np.fmax(S[0], S_curve), side='right') - 1
     if not (np.isfinite(S[0]) and 0 <= k < S_grid.size - 1):
         return T_sol
     drop = np.flatnonzero(~(np.diff(S) > 0))
@@ -824,15 +831,16 @@ def _solid_window_end(P, T_sol, T_liq, S_grid, s_interp):
     return float(T[reach[0]] if reach.size else T[end])
 
 
-def _check_solidus_cells(P_out, S_grid, valid, solidus_func, upper_func, s_interp):
-    """Raise where the solid cell that holds the solidus entropy has an invalid node.
+def _check_solidus_cells(P_out, S_grid, valid, S_curve, upper_func, s_interp):
+    """Raise where the solid cell that holds the written solidus entropy has an invalid node.
 
-    The check covers each pressure column where the solid entropy is finite at the solidus
-    and the cell lies inside the entropy axis. The lower node must be valid when the column
-    has a valid node below it; the upper node must be valid when it is not above the solid
-    entropy at the upper end of the solid window. An upper node above the window (the
-    liquidus is colder than that node, or the solid entropy drops above the solidus) stays
-    padded, and one warning gives the number of such columns.
+    SPIDER and Aragog read the solid table at the written solidus curve. The check covers
+    each pressure column where that entropy is finite and its cell lies inside the axis.
+    The lower node must be valid when the column has a valid node below it; the upper node
+    must be valid when it is not above the solid entropy at the upper end of the solid
+    window. An upper node above the window (the liquidus is colder than that node, or the
+    solid entropy drops above the solidus) stays padded, and one warning gives the number
+    of such columns.
 
     Parameters
     ----------
@@ -842,8 +850,10 @@ def _check_solidus_cells(P_out, S_grid, valid, solidus_func, upper_func, s_inter
         Solid entropy axis [J/(kg*K)].
     valid : ndarray of bool, shape (nS, nP)
         Solid validity mask.
-    solidus_func, upper_func : callable
-        P [Pa] -> T [K]: the solidus, and the upper end of the solid window above it.
+    S_curve : ndarray, shape (nP,)
+        Written solidus entropy at each column [J/(kg*K)].
+    upper_func : callable
+        P [Pa] -> T [K]: the upper end of the solid window above the solidus.
     s_interp : RegularGridInterpolator
         Solid entropy on the (log10 P, log10 T) grid.
 
@@ -852,12 +862,11 @@ def _check_solidus_cells(P_out, S_grid, valid, solidus_func, upper_func, s_inter
     ValueError
         When a covered column has an invalid node in its solidus cell.
     """
-    logP = np.log10(P_out)
     with np.errstate(invalid='ignore', divide='ignore'):
-        S_s, S_u = (
-            s_interp(np.column_stack([logP, np.log10([f(P) for P in P_out])]))
-            for f in (solidus_func, upper_func)
+        S_u = s_interp(
+            np.column_stack([np.log10(P_out), np.log10([upper_func(P) for P in P_out])])
         )
+    S_s = S_curve
     k = np.searchsorted(S_grid, S_s, side='right') - 1
     cols = np.flatnonzero(np.isfinite(S_s) & (k >= 0) & (k < S_grid.size - 1))
     k = k[cols]
@@ -879,15 +888,15 @@ def _check_solidus_cells(P_out, S_grid, valid, solidus_func, upper_func, s_inter
         )
 
 
-def _check_liquidus_cells(P_out, S_grid, valid, lower_func, liquidus_func, s_interp):
-    """Raise where the melt cell that holds the liquidus entropy has an invalid node.
+def _check_liquidus_cells(P_out, S_grid, valid, S_curve, lower_func, s_interp):
+    """Raise where the melt cell that holds the written liquidus entropy has an invalid node.
 
-    The check covers each pressure column where the liquid entropy is finite at the
-    liquidus and the cell lies inside the entropy axis. The lower node must be valid when it
-    is not below the liquid entropy at the lower end of the melt window; the upper node
-    must be valid when the column has a valid node above it. A lower node below the window
-    (the liquid entropy drops or is not finite inside the cell) stays padded, and one
-    warning gives the number of such columns.
+    SPIDER and Aragog read the melt table at the written liquidus curve. The check covers
+    each pressure column where that entropy is finite and its cell lies inside the axis.
+    The lower node must be valid when it is not below the liquid entropy at the lower end
+    of the melt window; the upper node must be valid when the column has a valid node
+    above it. A lower node below the window (the liquid entropy drops or is not finite
+    inside the cell) stays padded, and one warning gives the number of such columns.
 
     Parameters
     ----------
@@ -897,8 +906,10 @@ def _check_liquidus_cells(P_out, S_grid, valid, lower_func, liquidus_func, s_int
         Melt entropy axis [J/(kg*K)].
     valid : ndarray of bool, shape (nS, nP)
         Melt validity mask.
-    lower_func, liquidus_func : callable
-        P [Pa] -> T [K]: lower end of the melt window below the liquidus, and the liquidus.
+    S_curve : ndarray, shape (nP,)
+        Written liquidus entropy at each column [J/(kg*K)].
+    lower_func : callable
+        P [Pa] -> T [K]: lower end of the melt window below the liquidus.
     s_interp : RegularGridInterpolator
         Liquid entropy on the (log10 P, log10 T) grid.
 
@@ -907,12 +918,11 @@ def _check_liquidus_cells(P_out, S_grid, valid, lower_func, liquidus_func, s_int
     ValueError
         When a covered column has an invalid node in its liquidus cell.
     """
-    logP = np.log10(P_out)
     with np.errstate(invalid='ignore', divide='ignore'):
-        S_l, S_s = (
-            s_interp(np.column_stack([logP, np.log10([f(P) for P in P_out])]))
-            for f in (liquidus_func, lower_func)
+        S_s = s_interp(
+            np.column_stack([np.log10(P_out), np.log10([lower_func(P) for P in P_out])])
         )
+    S_l = S_curve
     k = np.searchsorted(S_grid, S_l, side='right') - 1
     cols = np.flatnonzero(np.isfinite(S_l) & (k >= 0) & (k < S_grid.size - 1))
     k = k[cols]
@@ -1081,7 +1091,9 @@ def generate_spider_eos_tables(
         Keys: ``'P_Pa'``, ``'S_solid'``, ``'S_melt'``, property grids for
         each phase under ``'solid'`` and ``'melt'``, the boolean validity
         masks under ``'valid'`` (keys ``'solid'`` and ``'melt'``, shape
-        (nS, nP)), and ``'output_dir'`` (None when nothing was written).
+        (nS, nP)), the written solidus and liquidus entropy at each column under
+        ``'S_curve'`` (keys ``'solid'`` and ``'melt'``; None without the two-phase
+        tables), and ``'output_dir'`` (None when nothing was written).
         An empty dict when the table gives no entropy range for a phase.
 
     Raises
@@ -1091,7 +1103,8 @@ def generate_spider_eos_tables(
         ``n_S < 2``, or when :func:`load_paleos_with_lowt_extension` refuses the
         extension (seam mismatch, grid or row guards); with the two-phase tables,
         when the melt cell at the liquidus entropy has an invalid node
-        (:func:`_check_liquidus_cells`).
+        (:func:`_check_liquidus_cells`), or the solid cell at the solidus entropy
+        (:func:`_check_solidus_cells`).
     """
     logger.info('Generating SPIDER P-S EOS tables from %s', eos_file)
     if solid_lowt_file is not None and not (solid_eos_file and liquid_eos_file):
@@ -1160,6 +1173,30 @@ def generate_spider_eos_tables(
     # for the P (x) coordinate: indx = floor((P - P_min) / dP). Log-spaced
     # pressure causes indx to overflow for large P and segfault SPIDER.
     P_out = np.linspace(P_range[0], P_range[1], n_P)
+    # The written curves SPIDER and Aragog read (PROTEUS writes them with these arguments).
+    S_curve = None
+    if twophase:
+        c = generate_spider_phase_boundaries(
+            *(
+                lambda P, f=f: np.array([float(f(p)) for p in np.atleast_1d(P)])
+                for f in (solidus_func, liquidus_func)
+            ),  # one pressure per call, as the passes below call them
+            eos_file,
+            P_range,
+            n_P,
+            None,
+            solid_eos_file,
+            liquid_eos_file,
+        )
+        S_curve = {
+            phase: np.interp(P_out, c['P_Pa'], c[key])
+            if c['P_Pa'].size
+            else np.full(n_P, np.nan)
+            for phase, key in (('solid', 'S_solidus'), ('melt', 'S_liquidus'))
+        }
+
+    def _curve(phase, P):
+        return np.interp(P, P_out, S_curve[phase]) if S_curve else np.nan
 
     # For each pressure, determine the entropy range for solid and melt phases
     # by scanning T from T_min to T_solidus (solid) and T_liquidus to T_max (melt)
@@ -1447,12 +1484,21 @@ def generate_spider_eos_tables(
     # that rises to T_liq. Revisit with the regenerated PALEOS tables.
     def _melt_window_lo(P):
         T_liq = liquidus_func(P)
-        T_node = _liquidus_node_temperature(P, T_liq, S_melt_grid, s_melt_interp)
-        return _rising_branch_start(P, np.fmin(solidus_func(P), T_node), T_liq, s_melt_interp)
+        T_node = _liquidus_node_temperature(
+            P, T_liq, _curve('melt', P), S_melt_grid, s_melt_interp
+        )
+        return _rising_branch_start(
+            P, np.minimum(solidus_func(P), T_node), T_liq, s_melt_interp
+        )
 
     def _solid_window_hi(P):
         return _solid_window_end(
-            P, solidus_func(P), liquidus_func(P), S_solid_grid, s_solid_interp
+            P,
+            solidus_func(P),
+            liquidus_func(P),
+            _curve('solid', P),
+            S_solid_grid,
+            s_solid_interp,
         )
 
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -1521,7 +1567,7 @@ def generate_spider_eos_tables(
             P_out,
             S_solid_grid,
             valid_masks['solid'],
-            solidus_func,
+            S_curve['solid'],
             _solid_window_hi,
             s_solid_interp,
         )
@@ -1529,8 +1575,8 @@ def generate_spider_eos_tables(
             P_out,
             S_melt_grid,
             valid_masks['melt'],
+            S_curve['melt'],
             _melt_window_lo,
-            liquidus_func,
             s_melt_interp,
         )
     for phase_name, mask in valid_masks.items():
@@ -1607,6 +1653,7 @@ def generate_spider_eos_tables(
         'solid': solid_grids,
         'melt': melt_grids,
         'valid': valid_masks,
+        'S_curve': S_curve,
         'output_dir': str(output_dir) if output_dir else None,
     }
 

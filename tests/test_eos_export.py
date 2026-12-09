@@ -1910,8 +1910,8 @@ class TestWrittenCurves:
         S_cs, n_cells = [], 0
         for ip, P in enumerate(out['P_Pa']):
             T_b = liq(P) if phase == 'melt' else sol(P)
-            S_c = c_S * np.log(T_b / 300.0) + sign * dS[phase]  # smoothing keeps this curve
-            S_cs.append(S_c)
+            S_cs.append(c_S * np.log(T_b / 300.0) + sign * dS[phase])
+            S_c = out['S_curve'][phase][ip]
             k = np.searchsorted(S, S_c, side='right') - 1
             if not 0 <= k < S.size - 1:
                 continue  # the curve lies outside the entropy axis
@@ -1922,7 +1922,8 @@ class TestWrittenCurves:
                 abs(np.interp(S_c, S, T[:, ip]) - T_c) < T_c * (dS[phase] / c_S) ** 2 / 8 + 0.01
             )
         assert n_cells >= 10
-        np.testing.assert_allclose(out['S_curve'][phase], S_cs, atol=1.0)
+        # The written curve is sampled on 12 log-spaced pressures and read linearly in P.
+        np.testing.assert_allclose(out['S_curve'][phase], S_cs, atol=2.0)
 
     def test_written_curves_are_the_ones_the_tables_use(
         self, synthetic_2phase, melting_curves, tmp_path
@@ -1955,25 +1956,29 @@ class TestWrittenCurves:
             S_file = np.interp(out['P_Pa'], raw[:, 0] * scale[0], raw[:, 1] * scale[1])
             np.testing.assert_allclose(out['S_curve'][phase], S_file, rtol=1e-12)
 
-    def test_solidus_not_finite_at_some_pressures_gives_no_melt_window_there(
-        self, synthetic_2phase, melting_curves, caplog
+    def test_solidus_not_finite_at_some_pressures_fills_no_melt_node_there_and_raises(
+        self, synthetic_2phase, melting_curves, monkeypatch
     ):
         """A solidus that is NaN above 5e8 Pa gives those columns no melt nodes below the
-        liquidus, as a constant NaN solidus gives no table, and one warning counts them."""
+        liquidus (no window, as a constant NaN solidus gives no table). The written curves
+        end at 5e8 Pa and are held there, as SPIDER and Aragog read them, so the cell at the
+        held liquidus entropy has no state in those columns and the build raises.
+        """
         solid, liquid = synthetic_2phase
         sol, liq = melting_curves
-        with caplog.at_level('WARNING', logger=eos_export.logger.name):
-            out = _two_phase_tables(
-                solid, liquid, lambda P: sol(P) if P <= 5e8 else np.nan, liq
-            )
+
+        def nan_sol(P):
+            return sol(P) if P <= 5e8 else np.nan
+
+        with pytest.raises(ValueError, match=r'melt columns have a node without a PALEOS'):
+            _two_phase_tables(solid, liquid, nan_sol, liq)
+        monkeypatch.setattr(eos_export, '_check_liquidus_cells', lambda *a: None)
+        out = _two_phase_tables(solid, liquid, nan_sol, liq)
         T, valid = out['melt']['temperature'], out['valid']['melt']
         cols = out['P_Pa'] > 5e8
         T_liq = np.array([liq(P) for P in out['P_Pa'][cols]])
         assert not (valid[:, cols] & (T[:, cols] < T_liq - 0.01)).any()
-        assert valid[:, ~cols].any()
-        assert (
-            len([r for r in caplog.records if 'below the melt window' in r.getMessage()]) == 1
-        )
+        assert (valid[:, ~cols] & (T[:, ~cols] < 0.99 * liq(5e8))).any()
 
 
 class TestWindowHelpers:
@@ -2015,8 +2020,8 @@ class TestWindowHelpers:
             np.array([1e9, 2e9]),
             S_grid,
             valid,
+            np.full(2, 1450.0),  # the liquidus cell lies between nodes 4 and 5
             lambda P: lower,
-            lambda P: 1450.0,  # the liquidus cell lies between nodes 4 and 5
             self._s_of_T(lambda T: T),
         )
 
@@ -2047,7 +2052,7 @@ class TestWindowHelpers:
 
     def _end(self, T_sol, T_liq=2000.0, shape=lambda T: T):
         return eos_export._solid_window_end(
-            1e9, T_sol, T_liq, self._S_GRID, self._s_of_T(shape)
+            1e9, T_sol, T_liq, np.nan, self._S_GRID, self._s_of_T(shape)
         )
 
     @pytest.mark.parametrize('T_sol', [np.nan, 0.0, -50.0, 2000.0, 2500.0, 1950.0])
@@ -2077,7 +2082,7 @@ class TestWindowHelpers:
             np.array([1e9, 2e9]),
             self._S_GRID,
             valid,
-            lambda P: 1450.0,  # the solidus cell lies between nodes 4 and 5
+            np.full(2, 1450.0),  # the solidus cell lies between nodes 4 and 5
             lambda P: upper,
             self._s_of_T(lambda T: T),
         )
