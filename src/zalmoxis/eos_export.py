@@ -1511,7 +1511,7 @@ def generate_spider_eos_tables(
                 _fill_solid,
                 solidus_func,
                 _solid_window_hi,
-                'solid between the solidus and the liquidus',
+                'solid above the solidus',
             )
             if twophase
             else None
@@ -1522,7 +1522,7 @@ def generate_spider_eos_tables(
                 _fill_melt,
                 _melt_window_lo,
                 liquidus_func,
-                'melt between the solidus and the liquidus',
+                'melt below the liquidus',
             )
             if twophase
             else None

@@ -1519,7 +1519,7 @@ def _two_phase_tables(solid, liquid, sol, liq, **kw):
 
 
 class TestMeltBelowLiquidus:
-    """Melt nodes between the solidus and the liquidus entropy hold liquid-table states."""
+    """Melt nodes below the liquidus entropy hold liquid-table states."""
 
     @pytest.mark.physics_invariant
     def test_melt_nodes_between_solidus_and_liquidus_come_from_the_liquid_table(
@@ -1809,7 +1809,7 @@ def _write_solid(path, edit=None, T_nodes=_T_NODES_K):
 
 
 class TestSolidAboveSolidus:
-    """Solid nodes between the solidus and the liquidus entropy hold solid-table states."""
+    """Solid nodes above the solidus entropy hold solid-table states."""
 
     _MSG = 'upper node of the solidus cell above the solid window'
 
