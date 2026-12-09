@@ -1980,6 +1980,52 @@ class TestWrittenCurves:
         assert not (valid[:, cols] & (T[:, cols] < T_liq - 0.01)).any()
         assert (valid[:, ~cols] & (T[:, ~cols] < 0.99 * liq(5e8))).any()
 
+    def test_written_solidus_above_an_empty_solid_window_warns(
+        self, synthetic_2phase, melting_curves, monkeypatch, caplog
+    ):
+        """A solidus equal to the liquidus gives no solid window; with the written solidus 1.5
+        solid steps above S(T_sol), both nodes of its cell lie above the window and stay
+        padded, and one warning counts the columns instead of an error.
+        """
+        solid, liquid = synthetic_2phase
+        _, liq = melting_curves
+        ref = _two_phase_tables(solid, liquid, liq, liq)
+        self._shift_curves(monkeypatch, 0.0, 1.5 * (ref['S_solid'][1] - ref['S_solid'][0]))
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            _two_phase_tables(solid, liquid, liq, liq)
+        hits = [
+            r.getMessage() for r in caplog.records if 'above the solid window' in r.getMessage()
+        ]
+        assert len(hits) == 1 and int(hits[0].split()[0]) >= 6  # more than half of 12
+
+    def test_written_liquidus_below_an_entropy_drop_warns(self, tmp_path, monkeypatch, caplog):
+        """A liquid entropy that drops at 0.99 T_liq starts the melt window there; with the
+        written liquidus 1.5 melt steps below S(T_liq), both nodes of its cell lie below the
+        window and stay padded, and one warning counts the columns instead of an error.
+        """
+        T_nodes = np.geomspace(1000.0, 10000.0, 401)
+        solid = tmp_path / 'solid.dat'
+        _write_paleos_unified(solid, _P_NODES_PA, T_nodes)
+
+        def jump(P, T, fields):
+            if T < 0.99 * _pdep_liquidus(P):
+                fields[4] = f'{_s_liq(T) + 600.0:.8e}'
+
+        liquid = _write_liquid(tmp_path / 'liquid.dat', jump, T_nodes)
+        sol = lambda P: 0.8 * _pdep_liquidus(P)  # noqa: E731
+        kw = dict(P_range=(1e8, 1e9), n_P=2)
+        ref = _two_phase_tables(solid, liquid, sol, _pdep_liquidus, **kw)
+        self._shift_curves(monkeypatch, -1.5 * (ref['S_melt'][1] - ref['S_melt'][0]), 0.0)
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            _two_phase_tables(solid, liquid, sol, _pdep_liquidus, **kw)
+        hits = [
+            r.getMessage() for r in caplog.records if 'below the melt window' in r.getMessage()
+        ]
+        assert hits == [  # the shifted curve at 1e8 Pa lies below the melt axis
+            '1 melt columns have the lower node of the liquidus cell below the melt window '
+            '(padded), first at P = 1e+09 Pa'
+        ]
+
 
 class TestWindowHelpers:
     """Window ends and phase-boundary cell checks on hand-built inputs; S(T) = T stands for
