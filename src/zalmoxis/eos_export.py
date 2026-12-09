@@ -786,6 +786,99 @@ def _liquidus_node_temperature(P, T_liq, S_grid, s_interp):
     return float(T[below[-1]]) if below.size else float(T[0])
 
 
+def _solid_window_end(P, T_sol, T_liq, S_grid, s_interp):
+    """Upper end of the solid window above the solidus that holds the node above S_sol.
+
+    S_sol = S(P, T_sol) lies in the cell between nodes k and k + 1 of ``S_grid``. The window
+    ends at the first of 400 geometric probes over [T_sol, T_liq] whose solid entropy reaches
+    node k + 1; it never passes T_liq, so every state it adds lies in the stable solid field.
+
+    Parameters
+    ----------
+    P : float
+        Pressure [Pa].
+    T_sol, T_liq : float
+        Solidus and liquidus temperatures [K]; ``T_sol`` is returned unless 0 < T_sol < T_liq.
+    S_grid : ndarray
+        Solid entropy axis [J/(kg*K)].
+    s_interp : RegularGridInterpolator
+        Solid entropy on the (log10 P, log10 T) grid.
+
+    Returns
+    -------
+    float
+        End temperature [K]; the last probe before the first drop (a NaN entropy or a step
+        without a rise) when node k + 1 is not reached, and ``T_sol`` when S_sol is NaN or
+        node k + 1 lies outside the axis.
+    """
+    if not (T_sol > 0 and T_liq > T_sol):  # also False for NaN
+        return T_sol
+    T = np.geomspace(T_sol, T_liq, 400)
+    S = s_interp(np.column_stack([np.full(T.size, np.log10(P)), np.log10(T)]))
+    k = np.searchsorted(S_grid, S[0], side='right') - 1
+    if not (np.isfinite(S[0]) and 0 <= k < S_grid.size - 1):
+        return T_sol
+    drop = np.flatnonzero(~(np.diff(S) > 0))
+    end = drop[0] if drop.size else T.size - 1
+    reach = np.flatnonzero(S[: end + 1] >= S_grid[k + 1])
+    return float(T[reach[0]] if reach.size else T[end])
+
+
+def _check_solidus_cells(P_out, S_grid, valid, solidus_func, upper_func, s_interp):
+    """Raise where the solid cell that holds the solidus entropy has an invalid node.
+
+    The check covers each pressure column where the solid entropy is finite at the solidus
+    and the cell lies inside the entropy axis. The lower node must be valid when the column
+    has a valid node below it; the upper node must be valid when it is not above the solid
+    entropy at the upper end of the solid window. An upper node above the window (the
+    liquidus is colder than that node, or the solid entropy drops above the solidus) stays
+    padded, and one warning gives the number of such columns.
+
+    Parameters
+    ----------
+    P_out : ndarray, shape (nP,)
+        Pressures of the table columns [Pa].
+    S_grid : ndarray, shape (nS,)
+        Solid entropy axis [J/(kg*K)].
+    valid : ndarray of bool, shape (nS, nP)
+        Solid validity mask.
+    solidus_func, upper_func : callable
+        P [Pa] -> T [K]: the solidus, and the upper end of the solid window above it.
+    s_interp : RegularGridInterpolator
+        Solid entropy on the (log10 P, log10 T) grid.
+
+    Raises
+    ------
+    ValueError
+        When a covered column has an invalid node in its solidus cell.
+    """
+    logP = np.log10(P_out)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        S_s, S_u = (
+            s_interp(np.column_stack([logP, np.log10([f(P) for P in P_out])]))
+            for f in (solidus_func, upper_func)
+        )
+    k = np.searchsorted(S_grid, S_s, side='right') - 1
+    cols = np.flatnonzero(np.isfinite(S_s) & (k >= 0) & (k < S_grid.size - 1))
+    k = k[cols]
+    below = np.array([valid[:j, c].any() for j, c in zip(k, cols)], dtype=bool)
+    high = ~(S_grid[k + 1] <= S_u[cols])  # also True for a NaN window end
+    bad = np.flatnonzero((below & ~valid[k, cols]) | (~high & ~valid[k + 1, cols]))
+    if bad.size:
+        c = cols[bad[0]]
+        raise ValueError(
+            f'{bad.size} solid columns have a node without a PALEOS value in the cell at the '
+            f'solidus entropy, first at P = {P_out[c]:.4g} Pa, S = {S_s[c]:.6g} J/(kg K)'
+        )
+    if high.any():
+        logger.warning(
+            '%d solid columns have the upper node of the solidus cell above the solid window '
+            '(padded), first at P = %.4g Pa',
+            int(high.sum()),
+            P_out[cols[high][0]],
+        )
+
+
 def _check_liquidus_cells(P_out, S_grid, valid, lower_func, liquidus_func, s_interp):
     """Raise where the melt cell that holds the liquidus entropy has an invalid node.
 
@@ -928,14 +1021,18 @@ def generate_spider_eos_tables(
     plus ``valid_mask_{phase}.dat`` (see :func:`_write_valid_mask`). A cell is
     1 where it lies inside the phase's temperature window and PALEOS gives a
     finite value for all five properties there. The solid window ends at the
-    solidus. With the two-phase tables the melt window starts at the solidus, or
+    solidus; with the two-phase tables it ends higher, at the entropy node above
+    the solidus entropy, but never above the liquidus
+    (:func:`_solid_window_end`), so the solid cell that holds the solidus entropy
+    has two solid states. With the two-phase tables the melt window starts at the solidus, or
     at the entropy node below the liquidus entropy when that is colder
     (:func:`_liquidus_node_temperature`), and higher where the liquid entropy
     drops below the liquidus (:func:`_rising_branch_start`): the liquid table
     holds the liquid below its liquidus, so the melt cell that holds the
     liquidus entropy has two liquid states. With the unified table only, the
     melt window starts at the liquidus, because the unified table holds solid
-    states below it; a warning says that the melt is padded there. A cell is 0
+    states below it, and the solid window ends at the solidus; a warning says that
+    both tables are padded there. A cell is 0
     where a value was filled from the nearest valid cell in its pressure column
     (SPIDER tables cannot hold NaN), and 0 where the temperature inverts but the
     table nabla_ad is not finite: that cell keeps its other values and has
@@ -1055,8 +1152,8 @@ def generate_spider_eos_tables(
             logger.info('Using 2-phase PALEOS tables for SPIDER (all properties)')
     if not twophase:
         logger.warning(
-            'No 2-phase liquid table: the melt table is padded below the liquidus with the '
-            'nearest valid node of each pressure column'
+            'No 2-phase liquid table: the melt table is padded below the liquidus, and the '
+            'solid table above the solidus, with the nearest valid node of each pressure column'
         )
 
     # Output pressure grid. SPIDER's Interp2d assumes uniform spacing
@@ -1317,13 +1414,13 @@ def generate_spider_eos_tables(
 
     from concurrent.futures import ThreadPoolExecutor
 
-    def _fill_solid():
+    def _fill_solid(T_lo_func, T_hi_func, label):
         return _fill_phase_grid(
             P_out,
             S_solid_grid,
-            lambda P: T_lo_global,
-            solidus_func,
-            'solid',
+            T_lo_func,
+            T_hi_func,
+            label,
             s_phase_interp=s_solid_interp,
             rho_phase_interp=rho_solid_interp,
             cp_phase_interp=cp_solid_interp,
@@ -1353,8 +1450,23 @@ def generate_spider_eos_tables(
         T_node = _liquidus_node_temperature(P, T_liq, S_melt_grid, s_melt_interp)
         return _rising_branch_start(P, np.fmin(solidus_func(P), T_node), T_liq, s_melt_interp)
 
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        fut_solid = pool.submit(_fill_solid)
+    def _solid_window_hi(P):
+        return _solid_window_end(
+            P, solidus_func(P), liquidus_func(P), S_solid_grid, s_solid_interp
+        )
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        fut_solid = pool.submit(_fill_solid, lambda P: T_lo_global, solidus_func, 'solid')
+        fut_above = (
+            pool.submit(
+                _fill_solid,
+                solidus_func,
+                _solid_window_hi,
+                'solid between the solidus and the liquidus',
+            )
+            if twophase
+            else None
+        )
         fut_melt = pool.submit(_fill_melt, liquidus_func, _T_hi_melt, 'melt')
         fut_below = (
             pool.submit(
@@ -1367,6 +1479,9 @@ def generate_spider_eos_tables(
             else None
         )
         solid_grids, solid_nad_finite = fut_solid.result()
+        if fut_above is not None:
+            n_above = _merge_gap(solid_grids, solid_nad_finite, *fut_above.result())
+            logger.info('solid phase: %d cells above the solidus from the solid table', n_above)
         melt_grids, melt_nad_finite = fut_melt.result()
         if fut_below is not None:
             n_below = _merge_gap(melt_grids, melt_nad_finite, *fut_below.result())
@@ -1402,6 +1517,14 @@ def generate_spider_eos_tables(
         ]
     }
     if twophase:
+        _check_solidus_cells(
+            P_out,
+            S_solid_grid,
+            valid_masks['solid'],
+            solidus_func,
+            _solid_window_hi,
+            s_solid_interp,
+        )
         _check_liquidus_cells(
             P_out,
             S_melt_grid,

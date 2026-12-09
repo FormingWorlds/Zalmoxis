@@ -131,6 +131,7 @@ def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(
         with monkeypatch.context() as m:  # the pass above the liquidus alone
             m.setattr(eos_export, '_merge_gap', lambda *a: 0)
             m.setattr(eos_export, '_check_liquidus_cells', lambda *a: None)
+            m.setattr(eos_export, '_check_solidus_cells', lambda *a: None)
             _, before = _boundary_rows(tables, base, P_max, s_interp)
         assert np.abs(after[:, 0]).max() < 0.2
         assert np.abs(after[:, 1]).max() < 0.02
