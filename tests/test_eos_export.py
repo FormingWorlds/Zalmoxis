@@ -1944,6 +1944,35 @@ class TestWrittenCurves:
         # The written curve is sampled on 12 log-spaced pressures and read linearly in P.
         np.testing.assert_allclose(out['S_curve'][phase], S_cs, atol=2.0)
 
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize(('phase', 'factor'), [('melt', 0.995), ('solid', None)])
+    def test_reads_between_columns_at_the_written_curves_use_valid_nodes(
+        self, synthetic_2phase, melting_curves, caplog, phase, factor
+    ):
+        """SPIDER and Aragog read a table bilinearly at the written curve between 2 pressure
+        columns; all 4 nodes of every such stencil are valid, and no window warning names
+        the phase.
+
+        A window anchored on the curve at its own column ends one node past it, so where the
+        curve rises to the next column the stencil of that interval holds a padded copy.
+        """
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        if factor is not None:
+            sol = lambda P: factor * liq(P)  # noqa: E731
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, sol, liq)
+        assert not [r for r in caplog.records if f'{phase} window' in r.getMessage()]
+        P, S, valid = out['P_Pa'], out[f'S_{phase}'], out['valid'][phase]
+        Pq = np.linspace(P[0], P[-1], 4001)
+        i = np.minimum(np.searchsorted(P, Pq, side='right') - 1, P.size - 2)
+        k = np.searchsorted(S, np.interp(Pq, P, out['S_curve'][phase]), side='right') - 1
+        inside = (k >= 0) & (k < S.size - 1)
+        i, k = i[inside], k[inside]
+        assert i.size > 3000
+        stencil = valid[k, i] & valid[k + 1, i] & valid[k, i + 1] & valid[k + 1, i + 1]
+        assert stencil.all(), f'{(~stencil).sum()} of {i.size} reads use a padded node'
+
     def test_written_curves_are_the_ones_the_tables_use(
         self, synthetic_2phase, melting_curves, tmp_path
     ):
