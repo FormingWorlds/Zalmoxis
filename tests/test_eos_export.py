@@ -1609,8 +1609,9 @@ class TestMeltBelowLiquidus:
     def test_unified_table_keeps_the_padded_melt_and_warns(
         self, synthetic_table, melting_curves, caplog
     ):
-        """Without the 2-phase liquid table the melt table below the liquidus stays padded,
-        independent of the solidus, and one warning names the missing liquid table.
+        """Without the 2-phase liquid table the melt table below the liquidus and the solid
+        table above the solidus stay padded, independent of the solidus, one warning names the
+        missing liquid table, and no written curves are returned.
 
         The unified table holds solid states below its melting curve, so inverting it there
         would write solid properties into the melt table.
@@ -1630,6 +1631,9 @@ class TestMeltBelowLiquidus:
         for prop in eos_export._SPIDER_TABLE_PROPERTIES:
             np.testing.assert_array_equal(out['melt'][prop], ref['melt'][prop])
         assert not out['valid']['melt'].all()
+        assert out['S_curve'] is None  # no written curves without the two-phase tables
+        S_sol = np.array([_s(P, sol(P)) for P in out['P_Pa']])
+        assert not (out['valid']['solid'] & (out['S_solid'][:, None] > S_sol + 1e-6)).any()
 
     def test_missing_property_in_the_liquidus_cell_raises(self, tmp_path, melting_curves):
         """A liquid table without heat capacity at one node next to the liquidus leaves an
@@ -1848,7 +1852,7 @@ class TestSolidAboveSolidus:
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
             out = _two_phase_tables(solid, liquid, lambda P: 0.995 * liq(P), liq)
         hits = [r.getMessage() for r in caplog.records if self._MSG in r.getMessage()]
-        assert len(hits) == 1 and int(hits[0].split()[0]) >= 6  # more than half of 12
+        assert len(hits) == 1 and int(hits[0].split()[0]) >= 6  # at least half of 12
         T, valid = out['solid']['temperature'], out['valid']['solid']
         T_liq = np.array([liq(P) for P in out['P_Pa']])
         assert (np.where(valid, T, 0.0) <= T_liq + 0.01).all()
@@ -2069,7 +2073,7 @@ class TestWrittenCurves:
         hits = [
             r.getMessage() for r in caplog.records if 'above the solid window' in r.getMessage()
         ]
-        assert len(hits) == 1 and int(hits[0].split()[0]) >= 6  # more than half of 12
+        assert len(hits) == 1 and int(hits[0].split()[0]) >= 6  # at least half of 12
 
     def test_written_liquidus_below_an_entropy_drop_warns(self, tmp_path, monkeypatch, caplog):
         """A liquid entropy that drops at 0.99 T_liq starts the melt window there; with the
