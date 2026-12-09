@@ -2353,6 +2353,27 @@ class TestWindowHelpers:
                 self._s_of_T(lambda T: T),
             )
 
+    @pytest.mark.parametrize('curve', [[1150.0, 1150.0], [1050.0, 1250.0]])
+    def test_melt_check_requires_a_node_exactly_at_the_window_start(self, curve):
+        """Window start at S = 1100, exactly node 1: node 1 is inside the window, both as the
+        edge node of the span (curves at 1150) and as an inner node (curves 1050 to 1250)."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[1, 0] = False
+        with pytest.raises(ValueError, match=r'1 melt columns .* P = 1e\+09 Pa'):
+            eos_export._check_curve_cells(
+                'melt',
+                np.array([1e9, 2e9]),
+                self._S_GRID,
+                valid,
+                np.array(curve),
+                lambda P: 1000.0,
+                self._s_of_T(lambda T: T + 100.0),
+            )
+
+    def test_liquidus_node_temperature_with_the_liquidus_entropy_at_node_0(self):
+        """S(T_liq) = 1000, exactly the lowest node: the window starts one probe below T_liq."""
+        assert 1000.0 / 1.0018 <= self._node(1000.0) < 1000.0
+
     def test_liquidus_node_temperature_takes_node_0_for_a_curve_below_the_axis(self):
         """T_liq = 1450 with the curve at 950, below the axis: node 0 (1000) is the lowest node
         a read uses, reached within one probe step."""
