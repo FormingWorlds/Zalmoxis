@@ -1861,6 +1861,121 @@ class TestSolidAboveSolidus:
         ]
 
 
+class TestWrittenCurves:
+    """The tables hold real states in the cells at the written phase-boundary curves, which
+    SPIDER and Aragog read; the curves come out of the same smoothing as the written files."""
+
+    @staticmethod
+    def _shift_curves(monkeypatch, d_liq, d_sol):
+        real = eos_export.generate_spider_phase_boundaries
+
+        def shifted(*a, **k):
+            c = real(*a, **k)
+            return c | {
+                'S_liquidus': c['S_liquidus'] + d_liq,
+                'S_solidus': c['S_solidus'] + d_sol,
+            }
+
+        monkeypatch.setattr(eos_export, 'generate_spider_phase_boundaries', shifted)
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize(
+        ('phase', 'factor', 'c_S'), [('melt', 0.995, 1080.0), ('solid', None, 1000.0)]
+    )
+    def test_cells_at_shifted_written_curves_hold_real_states(
+        self, synthetic_2phase, melting_curves, monkeypatch, caplog, phase, factor, c_S
+    ):
+        """A written liquidus one melt entropy step below S(T_liq) (solidus 0.995 T_liq), or a
+        written solidus one solid step above S(T_sol), has both nodes of its cell valid, and
+        linear interpolation there gives 300 exp(S / c_S) within T dS^2 / (8 c_S^2); no window
+        warning names that phase.
+
+        With the windows anchored on S(T_liq) and S(T_sol), the far node of that cell is a
+        copy and the interpolated temperature is off by up to one step of T / c_S per J/(kg K).
+        """
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        if factor is not None:
+            sol = lambda P: factor * liq(P)  # noqa: E731
+        ref = _two_phase_tables(solid, liquid, sol, liq)
+        dS = {p: ref[f'S_{p}'][1] - ref[f'S_{p}'][0] for p in ('melt', 'solid')}
+        self._shift_curves(
+            monkeypatch, -dS['melt'] * (phase == 'melt'), dS['solid'] * (phase == 'solid')
+        )
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, sol, liq)
+        assert not [r for r in caplog.records if f'{phase} window' in r.getMessage()]
+        S, T, valid = out[f'S_{phase}'], out[phase]['temperature'], out['valid'][phase]
+        sign = -1.0 if phase == 'melt' else 1.0
+        S_cs, n_cells = [], 0
+        for ip, P in enumerate(out['P_Pa']):
+            T_b = liq(P) if phase == 'melt' else sol(P)
+            S_c = c_S * np.log(T_b / 300.0) + sign * dS[phase]  # smoothing keeps this curve
+            S_cs.append(S_c)
+            k = np.searchsorted(S, S_c, side='right') - 1
+            if not 0 <= k < S.size - 1:
+                continue  # the curve lies outside the entropy axis
+            n_cells += 1
+            assert valid[k : k + 2, ip].all()
+            T_c = 300.0 * np.exp(S_c / c_S)
+            assert (
+                abs(np.interp(S_c, S, T[:, ip]) - T_c) < T_c * (dS[phase] / c_S) ** 2 / 8 + 0.01
+            )
+        assert n_cells >= 10
+        np.testing.assert_allclose(out['S_curve'][phase], S_cs, atol=1.0)
+
+    def test_written_curves_are_the_ones_the_tables_use(
+        self, synthetic_2phase, melting_curves, tmp_path
+    ):
+        """The curves the table generator uses equal the written solidus and liquidus files,
+        interpolated linearly in pressure to the table columns as Aragog reads them."""
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        out = _two_phase_tables(solid, liquid, sol, liq)
+        assert 'S_curve' in out
+        eos_export.generate_spider_phase_boundaries(
+            sol,
+            liq,
+            solid,
+            P_range=(1e6, 1e9),
+            n_P=12,
+            output_dir=tmp_path,
+            solid_eos_file=solid,
+            liquid_eos_file=liquid,
+        )
+        for phase, name in (('solid', 'solidus'), ('melt', 'liquidus')):
+            raw = np.loadtxt(tmp_path / f'{name}_P-S.dat', comments='#')
+            scale = np.loadtxt(
+                tmp_path / f'{name}_P-S.dat',
+                skiprows=4,
+                max_rows=1,
+                comments=None,
+                usecols=(1, 2),
+            )
+            S_file = np.interp(out['P_Pa'], raw[:, 0] * scale[0], raw[:, 1] * scale[1])
+            np.testing.assert_allclose(out['S_curve'][phase], S_file, rtol=1e-12)
+
+    def test_solidus_not_finite_at_some_pressures_gives_no_melt_window_there(
+        self, synthetic_2phase, melting_curves, caplog
+    ):
+        """A solidus that is NaN above 5e8 Pa gives those columns no melt nodes below the
+        liquidus, as a constant NaN solidus gives no table, and one warning counts them."""
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(
+                solid, liquid, lambda P: sol(P) if P <= 5e8 else np.nan, liq
+            )
+        T, valid = out['melt']['temperature'], out['valid']['melt']
+        cols = out['P_Pa'] > 5e8
+        T_liq = np.array([liq(P) for P in out['P_Pa'][cols]])
+        assert not (valid[:, cols] & (T[:, cols] < T_liq - 0.01)).any()
+        assert valid[:, ~cols].any()
+        assert (
+            len([r for r in caplog.records if 'below the melt window' in r.getMessage()]) == 1
+        )
+
+
 class TestWindowHelpers:
     """Window ends and phase-boundary cell checks on hand-built inputs; S(T) = T stands for
     the phase entropy, so entropies and temperatures share numbers."""
