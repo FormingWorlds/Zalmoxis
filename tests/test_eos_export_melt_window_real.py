@@ -20,8 +20,8 @@ _NAMES = {
     'liquid': 'EOS_PALEOS_MgSiO3/paleos_mgsio3_tables_pt_proteus_liquid.dat',
     'unified': 'EOS_PALEOS_MgSiO3_unified/paleos_mgsio3_eos_table_pt.dat',
 }
-# (label, base table, P_max [Pa]): PROTEUS builds on the unified table to 350 GPa and on the
-# solid table to 650 GPa; both builds read every property from the solid and liquid tables.
+# (label, base table, P_max [Pa]) as PROTEUS builds them for 1 M_E on the unified table and
+# for 3 M_E on the two-phase tables; both read every property from the solid and liquid tables.
 _CASES = [('350 GPa', 'unified', 3.5e11), ('650 GPa', 'solid', 6.5e11)]
 
 
@@ -61,7 +61,7 @@ def _T_eos(s_interp, P, S, branch):
     return brentq(lambda t: float(s_interp((np.log10(P), np.log10(t)))) - S, T[i], T[i + 1])
 
 
-def _boundary_rows(tables, base, P_max, s_interp, solidus):
+def _boundary_rows(tables, base, P_max, s_interp):
     """Per table column: melt T at the liquidus curve minus the liquid EOS, the cell slope ratio
     minus 1, and the melt T at the curve minus the PALEOS liquidus."""
     kw = dict(
@@ -75,7 +75,7 @@ def _boundary_rows(tables, base, P_max, s_interp, solidus):
         sol, paleos_liquidus, tables[base], **kw
     )
     out = eos_export.generate_spider_eos_tables(
-        tables[base], solidus or sol, paleos_liquidus, n_S=280, **kw
+        tables[base], sol, paleos_liquidus, n_S=280, **kw
     )
     P, S, T = out['P_Pa'], out['S_melt'], out['melt']['temperature']
     S_c = np.interp(P, curve['P_Pa'], curve['S_liquidus'])
@@ -100,7 +100,9 @@ def _boundary_rows(tables, base, P_max, s_interp, solidus):
 
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
-def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(validation_plot, caplog):
+def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(
+    validation_plot, caplog, monkeypatch
+):
     """At every column of the 1350 x 280 SPIDER melt tables (to 350 and 650 GPa), linear
     interpolation in entropy at the liquidus curve gives the PALEOS liquid temperature within
     0.2 K, and the cell slope dT/dS is within 2 % of the liquid EOS slope.
@@ -109,7 +111,8 @@ def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(validation_plot
     https://doi.org/10.1051/0004-6361/202660790), inverted by a root solve on its branch that
     rises through the liquidus. The 0.2 K tolerance is above the largest error of the same
     interpolation at cell midpoints above the liquidus (0.16 K). Discrimination: with the melt
-    window from the liquidus (padded cell) the error reaches over 40 K and the slope is flat.
+    window from the liquidus (the pass above the liquidus alone) the error reaches over 40 K
+    and the slope is flat.
     The offset of the table temperature at the curve to the PALEOS liquidus is plotted, not
     asserted: it comes from the smoothing of the curve. See
     ``docs/Validation/equation_of_state.md``.
@@ -121,10 +124,14 @@ def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(validation_plot
     )
     results = {}
     for label, base, P_max in _CASES:
+        caplog.clear()
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
-            P, after = _boundary_rows(tables, base, P_max, s_interp, None)
+            P, after = _boundary_rows(tables, base, P_max, s_interp)
         assert not [r for r in caplog.records if 'below the melt window' in r.getMessage()]
-        _, before = _boundary_rows(tables, base, P_max, s_interp, paleos_liquidus)
+        with monkeypatch.context() as m:  # the pass above the liquidus alone
+            m.setattr(eos_export, '_merge_gap', lambda *a: 0)
+            m.setattr(eos_export, '_check_liquidus_cells', lambda *a: None)
+            _, before = _boundary_rows(tables, base, P_max, s_interp)
         assert np.abs(after[:, 0]).max() < 0.2
         assert np.abs(after[:, 1]).max() < 0.02
         assert np.abs(before[:, 0]).max() > 40.0

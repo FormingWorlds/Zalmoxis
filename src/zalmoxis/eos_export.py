@@ -751,6 +751,41 @@ def _rising_branch_start(P, T_lo, T_hi, s_interp):
     return float(T[drop[-1] + 1]) if drop.size else float(T_lo)
 
 
+def _liquidus_node_temperature(P, T_liq, S_grid, s_interp):
+    """Temperature below the liquidus where the liquid entropy is below the node under S_liq.
+
+    S_liq = S(P, T_liq) lies in the cell between nodes k and k + 1 of ``S_grid``; a melt
+    window that starts at or below the returned temperature holds node k.
+
+    Parameters
+    ----------
+    P : float
+        Pressure [Pa].
+    T_liq : float
+        Liquidus temperature [K]; returned unchanged unless it is positive.
+    S_grid : ndarray
+        Melt entropy axis [J/(kg*K)].
+    s_interp : RegularGridInterpolator
+        Liquid entropy on the (log10 P, log10 T) grid.
+
+    Returns
+    -------
+    float
+        The highest of 400 geometric probes over [T_liq / 2, T_liq) whose entropy is below
+        node k or NaN; T_liq / 2 when there is none, and T_liq when S_liq is NaN or lies
+        below the axis.
+    """
+    if not T_liq > 0:  # also False for NaN
+        return T_liq
+    T = np.geomspace(0.5 * T_liq, T_liq, 400)
+    S = s_interp(np.column_stack([np.full(T.size, np.log10(P)), np.log10(T)]))
+    k = np.searchsorted(S_grid, S[-1], side='right') - 1
+    if not (np.isfinite(S[-1]) and k >= 0):
+        return T_liq
+    below = np.flatnonzero(~(S[:-1] >= S_grid[k]))
+    return float(T[below[-1]]) if below.size else float(T[0])
+
+
 def _check_liquidus_cells(P_out, S_grid, valid, lower_func, liquidus_func, s_interp):
     """Raise where the melt cell that holds the liquidus entropy has an invalid node.
 
@@ -758,8 +793,8 @@ def _check_liquidus_cells(P_out, S_grid, valid, lower_func, liquidus_func, s_int
     liquidus and the cell lies inside the entropy axis. The lower node must be valid when it
     is not below the liquid entropy at the lower end of the melt window; the upper node
     must be valid when the column has a valid node above it. A lower node below the window
-    (a melting interval narrower than the cell) stays padded, and one warning gives the
-    number of such columns.
+    (the liquid entropy drops or is not finite inside the cell) stays padded, and one
+    warning gives the number of such columns.
 
     Parameters
     ----------
@@ -893,12 +928,13 @@ def generate_spider_eos_tables(
     plus ``valid_mask_{phase}.dat`` (see :func:`_write_valid_mask`). A cell is
     1 where it lies inside the phase's temperature window and PALEOS gives a
     finite value for all five properties there. The solid window ends at the
-    solidus. With the two-phase tables the melt window starts at the solidus,
-    or higher where the liquid entropy drops between the solidus and the
-    liquidus (:func:`_rising_branch_start`): the liquid table holds the liquid
-    below its liquidus, so the melt cell that holds the liquidus entropy has two
-    liquid states. With the unified table only,
-    the melt window starts at the liquidus, because the unified table holds solid
+    solidus. With the two-phase tables the melt window starts at the solidus, or
+    at the entropy node below the liquidus entropy when that is colder
+    (:func:`_liquidus_node_temperature`), and higher where the liquid entropy
+    drops below the liquidus (:func:`_rising_branch_start`): the liquid table
+    holds the liquid below its liquidus, so the melt cell that holds the
+    liquidus entropy has two liquid states. With the unified table only, the
+    melt window starts at the liquidus, because the unified table holds solid
     states below it; a warning says that the melt is padded there. A cell is 0
     where a value was filled from the nearest valid cell in its pressure column
     (SPIDER tables cannot hold NaN), and 0 where the temperature inverts but the
@@ -1313,7 +1349,9 @@ def generate_spider_eos_tables(
     # T_liq at low P (maraattia/PALEOS#7), so S drops with T; the window keeps the branch
     # that rises to T_liq. Revisit with the regenerated PALEOS tables.
     def _melt_window_lo(P):
-        return _rising_branch_start(P, solidus_func(P), liquidus_func(P), s_melt_interp)
+        T_liq = liquidus_func(P)
+        T_node = _liquidus_node_temperature(P, T_liq, S_melt_grid, s_melt_interp)
+        return _rising_branch_start(P, np.fmin(solidus_func(P), T_node), T_liq, s_melt_interp)
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         fut_solid = pool.submit(_fill_solid)
