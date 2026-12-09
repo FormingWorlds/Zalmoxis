@@ -758,7 +758,9 @@ def _check_liquidus_cells(P_out, S_grid, valid, lower_func, liquidus_func, s_int
     The check covers each pressure column where the liquid entropy is finite at the
     liquidus and the cell lies inside the entropy axis. The lower node must be valid when it
     is not below the liquid entropy at the lower end of the melt window; the upper node
-    must be valid when the column has a valid node above it.
+    must be valid when the column has a valid node above it. A lower node below the window
+    (a melting interval narrower than the cell) stays padded, and one warning gives the
+    number of such columns.
 
     Parameters
     ----------
@@ -788,11 +790,20 @@ def _check_liquidus_cells(P_out, S_grid, valid, lower_func, liquidus_func, s_int
     cols = np.flatnonzero(np.isfinite(S_l) & (k >= 0) & (k < S_grid.size - 1))
     k = k[cols]
     above = np.array([valid[j + 1 :, c].any() for j, c in zip(k, cols)], dtype=bool)
-    bad = cols[((S_grid[k] >= S_s[cols]) & ~valid[k, cols]) | (above & ~valid[k + 1, cols])]
+    low = ~(S_grid[k] >= S_s[cols])  # also True for a NaN window start
+    bad = np.flatnonzero((~low & ~valid[k, cols]) | (above & ~valid[k + 1, cols]))
     if bad.size:
+        c = cols[bad[0]]
         raise ValueError(
             f'{bad.size} melt columns have a node without a PALEOS value in the cell at the '
-            f'liquidus entropy, first at P = {P_out[bad[0]]:.4g} Pa'
+            f'liquidus entropy, first at P = {P_out[c]:.4g} Pa, S = {S_l[c]:.6g} J/(kg K)'
+        )
+    if low.any():
+        logger.warning(
+            '%d melt columns have the lower node of the liquidus cell below the melt window '
+            '(padded), first at P = %.4g Pa',
+            int(low.sum()),
+            P_out[cols[low][0]],
         )
 
 
