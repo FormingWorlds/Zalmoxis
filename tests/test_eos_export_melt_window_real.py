@@ -1,4 +1,4 @@
-"""The SPIDER melt table at the liquidus curve on the real PALEOS MgSiO3 tables."""
+"""The SPIDER melt and solid tables at the written phase-boundary curves, real PALEOS MgSiO3."""
 
 from __future__ import annotations
 
@@ -61,97 +61,148 @@ def _T_eos(s_interp, P, S, branch):
     return brentq(lambda t: float(s_interp((np.log10(P), np.log10(t)))) - S, T[i], T[i + 1])
 
 
-def _boundary_rows(tables, base, P_max, s_interp):
-    """Per table column: melt T at the liquidus curve minus the liquid EOS, the cell slope ratio
-    minus 1, and the melt T at the curve minus the PALEOS liquidus."""
+def _T_solid(s_interp, P, S, T_guess):
+    """Solid temperature [K] at (P, S): a root solve of the PALEOS solid entropy in the first
+    finite rising bracket of 800 samples within 25 % of ``T_guess``; NaN without one."""
+    T = np.geomspace(0.8 * T_guess, 1.25 * T_guess, 800)
+    Sb = s_interp(np.column_stack([np.full(T.size, np.log10(P)), np.log10(T)]))
+    i = np.flatnonzero((Sb[:-1] <= S) & (S < Sb[1:]))
+    if not i.size:
+        return np.nan
+    f = lambda t: float(s_interp((np.log10(P), np.log10(t)))) - S  # noqa: E731
+    return brentq(f, T[i[0]], T[i[0] + 1])
+
+
+def _boundary_rows(tables, base, P_max, l_interp, s_interp, factor):
+    """Per table column, at the written liquidus (melt) and solidus (solid) curves: table T
+    minus the phase EOS; for the melt also the cell slope ratio minus 1 and T minus the PALEOS
+    liquidus; for the solid also the largest midpoint error of the 7 valid cells nearest the
+    curve, the resolution of the table there."""
     kw = dict(
         P_range=(1.0e5, P_max),
         n_P=1350,
         solid_eos_file=tables['solid'],
         liquid_eos_file=tables['liquid'],
     )
-    sol = derive_solidus_from_liquidus(paleos_liquidus, 0.8)
+    sol = derive_solidus_from_liquidus(paleos_liquidus, factor)
     curve = eos_export.generate_spider_phase_boundaries(
         sol, paleos_liquidus, tables[base], **kw
     )
     out = eos_export.generate_spider_eos_tables(
         tables[base], sol, paleos_liquidus, n_S=280, **kw
     )
-    P, S, T = out['P_Pa'], out['S_melt'], out['melt']['temperature']
-    S_c = np.interp(P, curve['P_Pa'], curve['S_liquidus'])
-    rows = []
+    P = out['P_Pa']
+    S_c = {
+        ph: np.interp(P, curve['P_Pa'], curve[key])
+        for ph, key in (('melt', 'S_liquidus'), ('solid', 'S_solidus'))
+    }
+    for ph in S_c:  # the generator anchors its windows on the written curves
+        np.testing.assert_allclose(out['S_curve'][ph], S_c[ph], rtol=1e-12)
+    S, T = out['S_melt'], out['melt']['temperature']
+    melt = []
     for ip, p in enumerate(P):
-        branch = _liquid_branch(s_interp, p)
-        k = np.searchsorted(S, S_c[ip], side='right') - 1
-        T_tab = np.interp(S_c[ip], S, T[:, ip])
+        branch = _liquid_branch(l_interp, p)
+        k = np.searchsorted(S, S_c['melt'][ip], side='right') - 1
+        T_tab = np.interp(S_c['melt'][ip], S, T[:, ip])
         S_mid = 0.5 * (S[k] + S[k + 1])
-        eos_slope = _T_eos(s_interp, p, S_mid + 0.5, branch) - _T_eos(
-            s_interp, p, S_mid - 0.5, branch
+        eos_slope = _T_eos(l_interp, p, S_mid + 0.5, branch) - _T_eos(
+            l_interp, p, S_mid - 0.5, branch
         )
-        rows.append(
+        melt.append(
             (
-                T_tab - _T_eos(s_interp, p, S_c[ip], branch),
+                T_tab - _T_eos(l_interp, p, S_c['melt'][ip], branch),
                 (T[k + 1, ip] - T[k, ip]) / (S[k + 1] - S[k]) / eos_slope - 1.0,
                 T_tab - paleos_liquidus(p),
             )
         )
-    return P, np.array(rows)
+    S, T, v = out['S_solid'], out['solid']['temperature'], out['valid']['solid']
+    solid = []
+    for ip, p in enumerate(P):
+        k = np.searchsorted(S, S_c['solid'][ip], side='right') - 1
+        T_tab = np.interp(S_c['solid'][ip], S, T[:, ip])
+        mids = [np.nan]
+        for j in range(max(k - 3, 0), min(k + 4, S.size - 1)):
+            if v[j, ip] and v[j + 1, ip]:
+                T_m = 0.5 * (T[j, ip] + T[j + 1, ip])
+                mids.append(abs(T_m - _T_solid(s_interp, p, 0.5 * (S[j] + S[j + 1]), T_m)))
+        T_eos = _T_solid(s_interp, p, S_c['solid'][ip], T_tab)
+        solid.append((T_tab - T_eos, np.nanmax(mids) if len(mids) > 1 else 0.0))
+    return P, np.array(melt), np.array(solid)
 
 
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
-def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(
-    validation_plot, caplog, monkeypatch
-):
-    """At every column of the 1350 x 280 SPIDER melt tables (to 350 and 650 GPa), linear
-    interpolation in entropy at the liquidus curve gives the PALEOS liquid temperature within
-    0.2 K, and the cell slope dT/dS is within 2 % of the liquid EOS slope.
+def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplog, monkeypatch):
+    """At every column of the 1350 x 280 SPIDER tables (to 350 and 650 GPa), linear
+    interpolation in entropy at the written liquidus gives the PALEOS liquid temperature within
+    0.2 K with a cell slope dT/dS within 2 % of the liquid EOS slope, for a solidus at 0.8 and
+    at 1.0 times the liquidus. At the written solidus (factor 0.8) the solid table gives the
+    PALEOS solid temperature within twice the largest midpoint error of the 7 nearest cells
+    plus 0.5 K. A solidus equal to the liquidus leaves no solid window: one warning counts the
+    padded solid columns.
 
-    Reference: the PALEOS MgSiO3 liquid table (Attia et al. 2026, A&A,
-    https://doi.org/10.1051/0004-6361/202660790), inverted by a root solve on its branch that
-    rises through the liquidus. The 0.2 K tolerance is above the largest error of the same
-    interpolation at cell midpoints above the liquidus (0.16 K). Discrimination: with the melt
-    window from the liquidus (the pass above the liquidus alone) the error reaches over 40 K
-    and the slope is flat.
-    The offset of the table temperature at the curve to the PALEOS liquidus is plotted, not
+    Reference: the PALEOS MgSiO3 liquid and solid tables (Attia et al. 2026, A&A,
+    https://doi.org/10.1051/0004-6361/202660790), inverted by root solves. The 0.2 K tolerance
+    is above the largest error of the same melt interpolation at cell midpoints above the
+    liquidus (0.16 K); the solid bound scales with the midpoint error, which reaches about
+    26 K near 147 GPa, where the solid entropy has a kink. Discrimination: with the windows
+    off (the passes beyond the phase boundaries alone) the melt error reaches over 40 K with a
+    flat slope, and the solid error exceeds its bound.
+    The offset of the melt temperature at the curve to the PALEOS liquidus is plotted, not
     asserted: it comes from the smoothing of the curve. See
     ``docs/Validation/equation_of_state.md``.
     """
     tables = _tables()
-    liq = eos_export.load_paleos_all_properties(tables['liquid'])
-    s_interp = eos_export._build_interpolator(
-        liq['unique_log_p'], liq['unique_log_t'], liq['s']
+    l_interp, s_interp = (
+        eos_export._build_interpolator(t['unique_log_p'], t['unique_log_t'], t['s'])
+        for t in map(eos_export.load_paleos_all_properties, (tables['liquid'], tables['solid']))
     )
     results = {}
     for label, base, P_max in _CASES:
-        caplog.clear()
-        with caplog.at_level('WARNING', logger=eos_export.logger.name):
-            P, after = _boundary_rows(tables, base, P_max, s_interp)
-        assert not [r for r in caplog.records if 'below the melt window' in r.getMessage()]
-        with monkeypatch.context() as m:  # the pass above the liquidus alone
+        rows = {}
+        for factor in (0.8, 1.0):
+            caplog.clear()
+            with caplog.at_level('WARNING', logger=eos_export.logger.name):
+                P, melt, solid = _boundary_rows(tables, base, P_max, l_interp, s_interp, factor)
+            msg = [r.getMessage() for r in caplog.records]
+            assert not [m for m in msg if 'below the melt window' in m]
+            padded = [m for m in msg if 'above the solid window' in m]
+            assert np.abs(melt[:, 0]).max() < 0.2
+            assert np.abs(melt[:, 1]).max() < 0.02
+            assert np.isfinite(solid).all()
+            if factor == 0.8:
+                assert not padded
+                assert (np.abs(solid[:, 0]) <= 2.0 * solid[:, 1] + 0.5).all()
+            else:
+                assert len(padded) == 1 and int(padded[0].split()[0]) >= 0.9 * P.size
+            rows[factor] = (melt, solid)
+        with monkeypatch.context() as m:  # the passes beyond the phase boundaries alone
             m.setattr(eos_export, '_merge_gap', lambda *a: 0)
             m.setattr(eos_export, '_check_liquidus_cells', lambda *a: None)
             m.setattr(eos_export, '_check_solidus_cells', lambda *a: None)
-            _, before = _boundary_rows(tables, base, P_max, s_interp)
-        assert np.abs(after[:, 0]).max() < 0.2
-        assert np.abs(after[:, 1]).max() < 0.02
-        assert np.abs(before[:, 0]).max() > 40.0
-        assert before[:, 1].min() == pytest.approx(-1.0, abs=1e-9)
-        results[label] = (P, before, after)
+            _, melt, solid = _boundary_rows(tables, base, P_max, l_interp, s_interp, 0.8)
+        assert np.abs(melt[:, 0]).max() > 40.0
+        assert melt[:, 1].min() == pytest.approx(-1.0, abs=1e-9)
+        assert not (np.abs(solid[:, 0]) <= 2.0 * solid[:, 1] + 0.5).all()
+        rows['off'] = (melt, solid)
+        results[label] = (P, rows)
 
-    def error_figure():
+    def error_figure(phase, tol):
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6, 4.5))
         ink = plt.rcParams['text.color']
-        for i, (label, (P, before, after)) in enumerate(results.items()):
-            ax.plot([], [], color=f'C{i}', label=label)  # legend: colour is the build
-            for rows, ls in ((before, ':'), (after, '-')):
-                err = np.abs(rows[:, 0]).reshape(-1, 45).max(axis=1)  # max over 45 columns
-                ax.plot(P[22::45] / 1e9, np.log10(np.maximum(err, 1e-4)), ls, color=f'C{i}')
-        ax.plot([], [], ':', color=ink, label='from liquidus')  # line style is the window
-        ax.plot([], [], '-', color=ink, label='from solidus')
-        ax.axhline(np.log10(0.2), color=ink, alpha=0.5, lw=0.8, label='0.2 K')
+        col = {'melt': 0, 'solid': 1}[phase]
+        for i, (label, (P, rows)) in enumerate(results.items()):
+            ax.plot([], [], color=f'C{i}', label=label)  # legend: colour is the layout
+            for key, ls in (('off', ':'), (0.8, '-'), (1.0, '--')):
+                err = np.abs(rows[key][col][:, 0]).reshape(-1, 90).max(axis=1)  # 15 bins
+                ax.plot(P[45::90] / 1e9, np.log10(np.maximum(err, 1e-4)), ls, color=f'C{i}')
+        for key, ls in (('off', ':'), (0.8, '-'), (1.0, '--')):  # line style is the build
+            txt = 'off' if key == 'off' else f'solidus {key}'
+            ax.plot([], [], ls, color=ink, label=txt)
+        if tol is not None:
+            ax.axhline(np.log10(tol), color=ink, alpha=0.5, lw=0.8, label=f'{tol} K')
         ax.set_xlabel('Pressure [GPa]')
         ax.set_ylabel(r'$\log_{10}\,|\Delta T|$ [K]')
         legend_below(fig, ncol=3)
@@ -161,12 +212,13 @@ def test_melt_table_at_the_liquidus_curve_matches_the_liquid_eos(
         import matplotlib.pyplot as plt
 
         fig, ax = plt.subplots(figsize=(6, 4))
-        for i, (label, (P, _, after)) in enumerate(results.items()):
-            ax.plot(P[::15] / 1e9, after[::15, 2], color=f'C{i}', label=label)
+        for i, (label, (P, rows)) in enumerate(results.items()):
+            ax.plot(P[::15] / 1e9, rows[0.8][0][::15, 2], color=f'C{i}', label=label)
         ax.set_xlabel('Pressure [GPa]')
         ax.set_ylabel(r'$T - T_\mathrm{liq}$ [K]')
         legend_below(fig, ncol=2)
         return assert_text_clear(fig)
 
-    validation_plot(error_figure, 'eos_export_melt_table_liquidus')
+    validation_plot(lambda: error_figure('melt', 0.2), 'eos_export_melt_table_liquidus')
+    validation_plot(lambda: error_figure('solid', None), 'eos_export_solid_table_solidus')
     validation_plot(offset_figure, 'eos_export_melt_table_liquidus_offset')
