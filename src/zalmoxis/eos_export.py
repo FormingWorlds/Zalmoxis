@@ -427,8 +427,8 @@ def generate_spider_phase_boundaries(
     the falling curve the time step of coupled SPIDER and Aragog runs
     collapses at the onset of crystallisation. The size of the plateau in
     entropy, temperature, melt fraction and entropy of fusion for 1 to 10
-    Earth-mass planets is given on the PROTEUS coupling page of the
-    documentation, under EOS table generation.
+    Earth-mass planets is given on the documentation page "Phase tables for
+    SPIDER and Aragog", section "Size of the plateau offsets".
     """
     # Load PALEOS table and build entropy interpolators.
     # When 2-phase tables are provided, use phase-specific entropy to
