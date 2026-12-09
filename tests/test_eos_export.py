@@ -1668,6 +1668,61 @@ class TestMeltBelowLiquidus:
         ip = int(np.flatnonzero(~top)[-1])
         assert valid[(S >= _s_liq(sol(P[ip]))) & (S < _s_liq(liq(P[ip]))), ip].all()
 
+    @pytest.mark.physics_invariant
+    def test_window_starts_on_the_branch_that_reaches_the_liquidus(self, tmp_path):
+        """A liquid table whose entropy drops at 2900 K and rises again (as the PALEOS liquid
+        below 2.75 GPa) gives melt nodes below the liquidus only on the rising branch that
+        ends at the liquidus: T >= 2900 K and T = 300 exp(S / 1080) within the bisection width.
+
+        Edge case: with the solidus at 0.6 T_liq the first bisection midpoint lies below the
+        drop, where the entropy is 600 J/(kg*K) higher; a bisection over the whole window
+        then ends on that branch or at the solidus.
+        """
+        T_nodes = np.geomspace(1000.0, 10000.0, 41)
+        solid = tmp_path / 'solid.dat'
+        _write_paleos_unified(solid, _P_NODES_PA, T_nodes)
+
+        def jump(P, T, fields):
+            if T < 2900.0:
+                fields[4] = f'{_s_liq(T) + 600.0:.8e}'
+
+        lines = ['# liquid table with an entropy drop at 2900 K\n']
+        for P in _P_NODES_PA:
+            for T in T_nodes:
+                fields = [
+                    f'{v:.8e}'
+                    for v in (P, T, 0.95 * _rho(P, T), _u(P, T), _s_liq(T))
+                    + (_cp(P, T), _cv(P, T), _alpha(P, T), _nabla_ad(P, T))
+                ] + ['liquid']
+                jump(P, T, fields)
+                lines.append(' '.join(fields) + '\n')
+        liquid = tmp_path / 'liquid.dat'
+        liquid.write_text(''.join(lines))
+
+        def sol(P):
+            return 0.6 * _pdep_liquidus(P)
+
+        out = eos_export.generate_spider_eos_tables(
+            solid,
+            sol,
+            _pdep_liquidus,
+            P_range=(1e8, 1e9),
+            n_P=8,
+            n_S=80,
+            output_dir=None,
+            solid_eos_file=solid,
+            liquid_eos_file=liquid,
+        )
+        S, T, valid = out['S_melt'], out['melt']['temperature'], out['valid']['melt']
+        below = np.array([S < _s_liq(_pdep_liquidus(P)) for P in out['P_Pa']]).T & valid
+        assert below.sum() >= 5
+        assert T[below].min() >= 2900.0 - 0.01
+        np.testing.assert_allclose(
+            T[below],
+            300.0 * np.exp(np.broadcast_to(S[:, None], T.shape)[below] / 1080.0),
+            atol=0.01,
+        )
+
 
 _REF_MAIN_PASS = {}
 
