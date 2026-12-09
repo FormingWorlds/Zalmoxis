@@ -1768,6 +1768,93 @@ class TestMeltBelowLiquidus:
         )
 
 
+def _write_solid(path, edit=None, T_nodes=_T_NODES_K):
+    """Write the synthetic solid table; ``edit(P, T, fields)`` may change a row's fields."""
+    lines = ['# solid-phase synthetic table\n']
+    for P in _P_NODES_PA:
+        for T in T_nodes:
+            fields = [
+                f'{v:.8e}'
+                for v in (P, T, _rho(P, T), _u(P, T), _s(P, T))
+                + (_cp(P, T), _cv(P, T), _alpha(P, T), _nabla_ad(P, T))
+            ] + ['solid']
+            if edit is not None:
+                edit(P, T, fields)
+            lines.append(' '.join(fields) + '\n')
+    path.write_text(''.join(lines))
+    return path
+
+
+class TestSolidAboveSolidus:
+    """Solid nodes between the solidus and the liquidus entropy hold solid-table states."""
+
+    _MSG = 'upper node of the solidus cell above the solid window'
+
+    @pytest.mark.physics_invariant
+    def test_solid_temperature_at_the_solidus_entropy_is_the_solidus(
+        self, synthetic_2phase, melting_curves, caplog
+    ):
+        """Both nodes of the solid cell at S(T_sol) are valid and linear interpolation there
+        gives T_sol within 0.5 K; no node is hotter than T_liq and nothing warns.
+
+        With the upper node copied from the lower one, the interpolated temperature is the
+        lower node's, below T_sol by up to one step of dT/dS = T / 1000 (about 90 K).
+        """
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, sol, liq)
+        assert not [r for r in caplog.records if self._MSG in r.getMessage()]
+        S, T, valid = out['S_solid'], out['solid']['temperature'], out['valid']['solid']
+        for ip, P in enumerate(out['P_Pa']):
+            S_sol = _s(P, sol(P))
+            k = np.searchsorted(S, S_sol, side='right') - 1
+            assert valid[k : k + 2, ip].all()
+            assert abs(np.interp(S_sol, S, T[:, ip]) - sol(P)) < 0.5
+            assert (T[valid[:, ip], ip] <= liq(P) + 0.01).all()
+
+    def test_solid_window_stops_at_the_liquidus(self, synthetic_2phase, melting_curves, caplog):
+        """A solidus at 0.995 T_liq puts the entropy node above S(T_sol) above T_liq on the
+        40-node axis: that node stays a copy, no valid solid node is hotter than T_liq, and one
+        warning gives the number of such columns.
+        """
+        solid, liquid = synthetic_2phase
+        _, liq = melting_curves
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, lambda P: 0.995 * liq(P), liq)
+        hits = [r.getMessage() for r in caplog.records if self._MSG in r.getMessage()]
+        assert len(hits) == 1 and int(hits[0].split()[0]) >= 6  # more than half of 12
+        T, valid = out['solid']['temperature'], out['valid']['solid']
+        T_liq = np.array([liq(P) for P in out['P_Pa']])
+        assert (np.where(valid, T, 0.0) <= T_liq + 0.01).all()
+
+    def test_entropy_drop_above_the_solidus_warns(self, tmp_path, caplog):
+        """A solid entropy that drops at 1.01 T_sol cannot fill the upper node of the solidus
+        cell, which lies near 1.03 T_sol on the 40-node axis: the node stays a copy and one
+        warning gives the number of such columns.
+
+        Edge case: the columns sit on the table rows (1e8 and 1e9 Pa), so the drop of each
+        row is not blurred by the pressure interpolation.
+        """
+        T_nodes = np.geomspace(1000.0, 10000.0, 401)
+
+        def drop(P, T, fields):
+            if T > 1.01 * _pdep_solidus(P):
+                fields[4] = f'{_s(P, T) - 600.0:.8e}'
+
+        solid = _write_solid(tmp_path / 'solid.dat', drop, T_nodes)
+        liquid = _write_liquid(tmp_path / 'liquid.dat', None, T_nodes)
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            _two_phase_tables(
+                solid, liquid, _pdep_solidus, _pdep_liquidus, P_range=(1e8, 1e9), n_P=2
+            )
+        hits = [r.getMessage() for r in caplog.records if self._MSG in r.getMessage()]
+        assert hits == [
+            '2 solid columns have the upper node of the solidus cell above the solid '
+            'window (padded), first at P = 1e+08 Pa'
+        ]
+
+
 class TestWindowHelpers:
     """Window start and liquidus cell check on hand-built inputs; S(T) = T stands for the
     liquid entropy, so entropies and temperatures share numbers."""
