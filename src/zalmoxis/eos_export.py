@@ -763,7 +763,7 @@ def _liquidus_node_temperature(P, T_liq, S_curve, S_grid, s_interp):
     P : float
         Pressure [Pa].
     T_liq : float
-        Liquidus temperature [K]; returned unchanged unless it is positive.
+        Liquidus temperature [K]; returned unchanged unless it is finite and positive.
     S_curve : float
         Written liquidus entropy at P [J/(kg*K)]; NaN to use S(P, T_liq) alone.
     S_grid : ndarray
@@ -779,7 +779,7 @@ def _liquidus_node_temperature(P, T_liq, S_curve, S_grid, s_interp):
         there is none (a cell wider than that window), and T_liq when S(P, T_liq) is NaN or
         S_liq lies below the axis.
     """
-    if not T_liq > 0:  # also False for NaN
+    if not 0 < T_liq < np.inf:  # also False for NaN
         return T_liq
     T = np.geomspace(0.5 * T_liq, T_liq, 400)
     S = s_interp(np.column_stack([np.full(T.size, np.log10(P)), np.log10(T)]))
