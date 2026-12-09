@@ -1299,6 +1299,9 @@ def generate_spider_eos_tables(
             nad_phase_interp=nad_melt_interp,
         )
 
+    # Temporary: the PALEOS liquid table (Zenodo 19680050) has two volume roots below T_liq at low P
+    # (maraattia/PALEOS#7), so S drops with T there; the window keeps the branch that rises to T_liq.
+    # Revisit with the regenerated PALEOS tables.
     def _melt_window_lo(P):
         return _rising_branch_start(P, solidus_func(P), liquidus_func(P), s_melt_interp)
 
