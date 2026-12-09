@@ -103,7 +103,7 @@ solidus:                  4396.7 K
 
 Nodes 38 and 39 hold $S_\mathrm{sol}$ between them, and both are solid states.
 Node 39, at 4624.3 K, lies above the solidus and below the liquidus: the solid window above the solidus fills it from the PALEOS solid table.
-Node 40 lies above that window and is a copy of node 39.
+Node 40 lies above that window. It is padded with the values of node 39.
 The temperature at $S_\mathrm{sol}$ is 33.1 K below the solidus, because the written solidus is smoothed too.
 
 ## Step 4: a column at low pressure

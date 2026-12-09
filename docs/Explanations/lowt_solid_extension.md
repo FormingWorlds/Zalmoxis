@@ -6,14 +6,13 @@ The PALEOS MgSiO$_3$ solid table starts at 300 K. A cold surface or a cold plane
 
 ## How the extension is merged
 
-With `interior_struct.zalmoxis.lowt_extension = true`, `load_paleos_with_lowt_extension` merges the extension table under the PALEOS solid table. `tools/converters/paleos_lowt_extension.py` writes the extension from the PALEOS MgSiO$_3$ phase potentials, on the PALEOS log-T grid down to about 50 K, on the rows below 12 GPa. The merge follows 4 rules:
+When a PROTEUS config sets `interior_struct.zalmoxis.lowt_extension = true`, `load_paleos_with_lowt_extension` merges the extension table under the PALEOS solid table. `tools/converters/paleos_lowt_extension.py` writes the extension from the PALEOS MgSiO$_3$ phase potentials, on the PALEOS log-T grid down to about 50 K, on the rows below 12 GPa. The merge follows 3 rules:
 
-- On each row, an extension cell is used only below the lowest PALEOS temperature.
+- On each row, an extension entry is used only below the lowest PALEOS temperature.
 - At that seam, all 7 properties must agree with PALEOS to $10^{-6}$ relative.
-- The cells used must be complete and finite.
-- Every cell that PALEOS inverts keeps its value.
+- The entries used must be complete and finite.
 
-The solid entropy axis gains nodes of the same step below its lowest node. It stops at the lowest node that is not below the lowest entropy that a pressure column of the output grid can invert on the merged table.
+The solid entropy axis gains nodes of the same step below its lowest node. It stops at the lowest node that is not below the lowest entropy that a pressure column of the output grid can invert on the merged table. Every node that PALEOS inverts keeps its value; the extension fills only the nodes that PALEOS leaves empty.
 
 ## The clinoenstatite boundary inside the extension
 
@@ -25,7 +24,20 @@ The standard data set does not hold the extension file. Write it with `python to
 
 ## Accuracy of the lowest entropy interval
 
-Aragog reads one table minimum $S_{\min}$ for all pressures, the lowest solid entropy node. For 280 entropy nodes and 1350 pressures up to 350 GPa (1 Earth mass) it falls from 106.1 to 26.0 J kg$^{-1}$ K$^{-1}$; the coldest inverted cell is then at 67 K. An entropy floor with a margin of 100 J kg$^{-1}$ K$^{-1}$ above $S_{\min}$ lies near 112 K at 1 bar. Between the two lowest entropy nodes $S_0$ and $S_1$, a lookup that is linear in $S$ reads a temperature that deviates from a direct inversion of the merged table. The table below gives, per planet mass, the largest deviation $|T_\mathrm{line}/T_\mathrm{direct} - 1|$ over the interval on the pressure columns where both nodes are inverted cells, with $T_\mathrm{line}$ linear in $S$ between the direct temperatures of the two nodes. The deviation depends on the mass: the entropy nodes follow the pressure range of the grid, the extension adds a node below the lowest node of the table only where a whole node step fits, and the columns that invert both nodes differ. A crossing row is a PALEOS row whose phase changes between the two nodes. The extension row at 6.918 GPa is one: it crosses from low- to high-pressure clinoenstatite. A column between the PALEOS rows next to a crossing row (in its band) interpolates with that row, so the table gives the band columns apart, and the deviation on the crossing row itself. The column at the top pressure of a grid that sets $S_0$ at the 300 K edge of the table is not measured, since the direct inversion there starts just above $S_0$.
+Aragog reads one table minimum $S_{\min}$ for all pressures, the lowest solid entropy node. For 280 entropy nodes and 1350 pressures up to 350 GPa (1 Earth mass) the extension lowers it from 106.1 to 26.0 J kg$^{-1}$ K$^{-1}$; the coldest inverted node is then at 67 K. An entropy floor with a margin of 100 J kg$^{-1}$ K$^{-1}$ above $S_{\min}$ lies near 112 K at 1 bar.
+
+Between the two lowest entropy nodes $S_0$ and $S_1$, a lookup that is linear in $S$ reads a temperature that deviates from a direct inversion of the merged table. The table below gives, per planet mass, the largest deviation $|T_\mathrm{line}/T_\mathrm{direct} - 1|$ over the interval on the pressure columns where both nodes are inverted, with $T_\mathrm{line}$ linear in $S$ between the direct temperatures of the two nodes. The deviation depends on the mass, because:
+
+- the entropy nodes follow the pressure range of the grid;
+- the extension adds a node below the lowest node of the table only where a whole node step fits;
+- the columns that invert both nodes differ.
+
+Two terms name the rows of the table:
+
+- **Crossing row**: a PALEOS row whose phase changes between the two nodes. The extension row at 6.918 GPa is one: it crosses from low- to high-pressure clinoenstatite.
+- **Band**: the columns between the PALEOS rows next to a crossing row. They interpolate with that row, so the table gives the band columns apart, and the deviation on the crossing row itself.
+
+The column at the top pressure of a grid that sets $S_0$ at the 300 K edge of the table is not measured, since the direct inversion there starts just above $S_0$.
 
 {!assets/lowt_extension_accuracy.txt!}
 

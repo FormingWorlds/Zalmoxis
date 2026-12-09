@@ -17,26 +17,36 @@ The entropy gap $S_\mathrm{liq} - S_\mathrm{sol}$ between the written curves set
 
 ## Phase windows of the P-S tables
 
-Which temperatures fill each phase table? Each table is filled by inversion of a PALEOS table from temperature to entropy, but only inside the temperature window of its phase:
+Which temperatures fill each phase table? Each table is filled by inversion of a PALEOS table from temperature to entropy, inside the temperature window of its phase:
 
-- **Solid window.** From the lowest table temperature up to the solidus. With the two-phase tables it reaches up to the entropy node above the highest solid entropy that the column is read at: at the solidus temperature, or on the written solidus at the column or a neighbour ([solid window](#the-solid-window-above-the-solidus)). It never passes the liquidus.
-- **Melt window.** From the liquidus up to the highest table temperature. With the two-phase tables it reaches down to the entropy node below the lowest liquid entropy that the column is read at: at the liquidus temperature, or on the written liquidus at the column or a neighbour. It also reaches the solidus when the solidus is colder. At low pressure it starts higher ([next section](#the-melt-window-at-low-pressure)).
+- **Solid window.** From the lowest table temperature up to the solidus. With the two-phase tables it reaches up to the entropy node above the highest of these entropies, and never past the liquidus ([solid window](#the-solid-window-above-the-solidus)):
+    - the solid entropy at the solidus temperature;
+    - the written solidus at the column;
+    - the written solidus at the 2 neighbouring columns.
+- **Melt window.** From the liquidus up to the highest table temperature. With the two-phase tables it reaches down to the entropy node below the lowest of these entropies:
+    - the liquid entropy at the liquidus temperature;
+    - the written liquidus at the column;
+    - the written liquidus at the 2 neighbouring columns.
+
+    Where the solidus is colder than that node, the window reaches down to the solidus. At low pressure it starts higher ([next section](#the-melt-window-at-low-pressure)).
 
 Each table is filled in 2 passes:
 
 1. The first pass inverts the solid table up to the solidus, and the liquid table from the liquidus upward.
 2. The second pass, only with the two-phase tables, inverts each table across its phase boundary to the end of the window. It fills only the nodes that the first pass leaves empty, so every node of the first pass keeps its value.
 
-The entropy axis of a table is one regular axis for all pressures. A written curve therefore falls inside a table cell of each pressure column, and a read between 2 columns uses the cells of both columns from the curve at one column to the curve at the other. After the second pass all these nodes hold states of the phase, except nodes that the window cannot reach (see the Known limit of the [solid window](#the-solid-window-above-the-solidus)).
+A table has one regular entropy axis for all pressures. A written curve therefore falls inside a table cell of each pressure column, and a read between 2 columns uses the cells of both columns from the curve at one column to the curve at the other. After the second pass all these nodes hold states of the phase, except nodes that the window cannot reach (Known limit of the [solid window](#the-solid-window-above-the-solidus)).
 
 ## Where SPIDER and Aragog read the tables
 
-What does Aragog read at the phase boundaries? Zalmoxis writes the written curves in `solidus_P-S.dat` and `liquidus_P-S.dat`. Aragog interpolates them linearly in pressure, and the tables bilinearly in pressure and entropy. In every partly molten mesh cell it reads:
+What do SPIDER and Aragog read at the phase boundaries? Zalmoxis stores the written curves in the files `solidus_P-S.dat` and `liquidus_P-S.dat`. Aragog interpolates them linearly in pressure, and the tables bilinearly in pressure and entropy. In every partly molten mesh cell it reads:
 
 - the temperature and the density of the solid table at $S_\mathrm{sol}$ and of the melt table at $S_\mathrm{liq}$, which it mixes by the melt fraction. With its option `cp_blend = 'linear'` it also reads the heat capacity and the adiabatic gradient there;
 - the temperature, density, heat capacity and adiabatic gradient of one table at its curve: the melt table where the melt fraction is above 0.5, the solid table elsewhere. This value enters with a weight that is close to 0 inside the mush and reaches 0.5 at the melt fractions 0 and 1, within the width `matprop_smooth_width` (0.01 by default in PROTEUS).
 
-The written curves are not the entropies of the phase tables at the melting temperatures: the smoothing and the plateau move them by up to 403 J kg$^{-1}$ K$^{-1}$, 7 entropy steps, on the grid to 650 GPa with a solidus of 0.8 times the liquidus. For this reason the windows end at the nodes beyond the farthest of these entropies, also at the neighbouring columns, and not at the melting temperatures alone.
+SPIDER reads the curves and the tables in the same way. In every partly molten mesh cell it reads the temperature and the density of the solid table at $S_\mathrm{sol}$ and of the melt table at $S_\mathrm{liq}$, and it derives the heat capacity, the thermal expansivity and the adiabatic gradient of the mush from these values and the 2 curve entropies.
+
+The written curves are not the entropies of the phase tables at the melting temperatures: the smoothing and the plateau move them by up to 403 J kg$^{-1}$ K$^{-1}$, 7 entropy steps, on the grid to 650 GPa with a solidus of 0.8 times the liquidus. For this reason each window ends at the node beyond the farthest of these entropies, at the column and at its 2 neighbours, and not at the melting temperature alone.
 
 **Where this is checked.** [SPIDER phase tables at the phase-boundary curves](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves).
 
@@ -48,25 +58,25 @@ Below about 5.7 GPa the PALEOS liquid entropy is not monotonic in temperature be
 
 ## The solid window above the solidus
 
-Why does the solid table hold states above the solidus? Aragog reads the solid table at the written solidus. Where that curve lies above the last solid node below the solidus, the upper node of its table cell would otherwise be a copy of the node below. The second solid pass therefore inverts the PALEOS solid table from the solidus up to the entropy node above the highest of $S_\mathrm{sol}$ at the column and its 2 neighbours and the solid entropy at the solidus temperature, and at most up to the liquidus.
+Why does the solid table hold states above the solidus? Aragog reads the solid table at the written solidus. Where that curve lies above the last solid node below the solidus, the upper node of its table cell would otherwise be padded with the values of the node below. The second solid pass therefore inverts the PALEOS solid table from the solidus up to the entropy node above the highest of $S_\mathrm{sol}$ at the column and its 2 neighbours and the solid entropy at the solidus temperature, and at most up to the liquidus.
 
-**Known limit.** A narrow melting interval gives a short solid window. Where the node above the written solidus is hotter than the liquidus, that node stays a copy, and a warning gives the number of such pressure columns. On the PALEOS tables to 350 and 650 GPa this happens in 0 and 0 columns at `mushy_zone_factor = 0.8`, 0 and 3 at 0.9, and 15 and 622 at 0.95. A solidus equal to the liquidus (1.0) leaves no solid window: 1332 and 1345 of 1350 columns warn, and the solid temperature at the written solidus is off by up to 417 K and 748 K. The same warning appears where the solid entropy drops above the solidus.
+**Known limit.** A narrow melting interval gives a short solid window. Where the node above the written solidus is hotter than the liquidus, that node stays padded, and a warning gives the number of such pressure columns. The same warning appears where the solid entropy drops above the solidus. A solidus equal to the liquidus (`mushy_zone_factor = 1.0`) leaves no solid window. The [validation case](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves) gives the number of warned columns for `mushy_zone_factor` from 0.8 to 1.0, and the temperature error at 1.0.
 
 ## Phase of the solid states above the solidus
 
-The added solid nodes lie below the PALEOS melting curve, the liquidus that Zalmoxis uses: Belonoshko et al. (2005)[^cite-belonoshko2005] below about 2.55 GPa and the lower bound of Fei et al. (2021)[^cite-fei2021] above (Attia et al. 2026, Sect. 3.2). There the solid is the stable phase of pure MgSiO$_3$ in PALEOS, which has one melting curve: every row of the PALEOS unified table between 0.8 times the liquidus and the liquidus, up to 3.5 TPa, has a solid phase label. In the PALEOS phase diagram the added nodes are stable solid states, not superheated ones; in the model they are the solid end member of the mush.
+The added solid nodes lie below the PALEOS melting curve, the liquidus that Zalmoxis uses: Belonoshko et al. (2005)[^cite-belonoshko2005] below about 2.55 GPa and the lower bound of Fei et al. (2021)[^cite-fei2021] above, as Attia et al. (2026) Sect. 3.2 state. There the solid is the stable phase of pure MgSiO$_3$ in PALEOS, which has one melting curve: every row of the PALEOS unified table between 0.8 times the liquidus and the liquidus, up to 3.5 TPa, has a solid phase label. In the PALEOS phase diagram the added nodes are stable solid states, not superheated ones; in the model they are the solid end member of the mush.
 
-From 12 GPa to about 145 GPa the PALEOS tables label the solid at 0.8 times the liquidus as bridgmanite, at 2534 to 4840 K; up to about 154 GPa bridgmanite remains in the upper part of the solid window. The PALEOS bridgmanite EOS is fitted to data up to 2500 K (Attia et al. 2026, Sect. 3.2), so the solid table there is an extrapolation in temperature, also at the solidus.
+From 12 GPa to about 145 GPa the PALEOS tables label the solid at 0.8 times the liquidus as bridgmanite, at 2534 to 4840 K; up to about 154 GPa bridgmanite remains in the upper part of the solid window. As Attia et al. (2026) Sect. 3.2 state, the PALEOS bridgmanite EOS is fitted to data up to 2500 K, so the solid table there is an extrapolation in temperature, also at the solidus.
 
 ## Tables without the liquid sub-table
 
 With the unified table alone, the melt window starts at the liquidus and the solid window ends at the solidus, because that table holds one stable phase at each temperature. A warning says that the melt table is padded below the liquidus and the solid table above the solidus. PROTEUS takes this path only when it cannot provide both files of the two-phase pair.
 
-## Filled nodes and validity masks
+## Padded nodes and validity masks
 
-Nodes outside the window of their phase, and nodes where PALEOS gives a value that is not finite for any other property, are filled from the nearest valid node in the same pressure column, because SPIDER cannot read NaN. Examples are melt nodes below the melt window, and solid nodes above the solid window (the solid entropy axis extends up to the melt range). `valid_mask_solid.dat` and `valid_mask_melt.dat` mark each node 1 where it lies inside the window and PALEOS gives a finite value for all 5 properties, and 0 where a value was filled. A node whose temperature inverts but whose adiabatic gradient is not finite keeps its other values, has the adiabatic gradient written as 0, and is 0 in the mask. Each mask is a plain-text grid of the integers 0 and 1 that `np.loadtxt` reads, with one row per entropy node and one column per pressure node, on the nodes of the property tables of the same phase.
+Nodes outside the window of their phase, and nodes where PALEOS gives a value that is not finite for any other property, are padded: they take the values of the nearest valid node in the same pressure column, because SPIDER cannot read NaN. Examples are melt nodes below the melt window, and solid nodes above the solid window (the solid entropy axis extends up to the melt range). `valid_mask_solid.dat` and `valid_mask_melt.dat` mark each node 1 where it lies inside the window and PALEOS gives a finite value for all 5 properties, and 0 where the node is padded. A node whose temperature inverts but whose adiabatic gradient is not finite keeps its other values, has the adiabatic gradient written as 0, and is 0 in the mask. Each mask is a plain-text grid of the integers 0 and 1 that `np.loadtxt` reads, with one row per entropy node and one column per pressure node, on the nodes of the property tables of the same phase.
 
-After the inversion, `_check_curve_cells` stops the table build when a table cell that a read at a written curve uses, at a column or between 2 columns, has a node without a PALEOS value inside the reach of its window. A node outside that reach stays filled, and a warning gives the number of such columns. This happens for a melt node below the melt window, where the liquid entropy drops or is not finite, and for a solid node above the solid window. A column where the solidus is not finite has no melt window, so the check stops the build there. [Build the SPIDER P-S tables](../Tutorials/spider_tables.md) reads these cells on the real tables.
+After the inversion, `_check_curve_cells` checks every table cell that a read at a written curve uses, at one pressure column or between 2 columns. Each node of these cells must hold a PALEOS value, unless it lies beyond the end of the window of its phase. A node inside the window without a value stops the build with a `ValueError`. A node beyond the window end stays padded, and one warning gives the number of such columns. This happens for a melt node below the melt window, where the liquid entropy drops or is not finite, and for a solid node above the solid window. A column where the solidus is not finite has no melt window, so the check stops the build there. [Build the SPIDER P-S tables](../Tutorials/spider_tables.md) reads these cells on the real tables.
 
 ## Liquidus entropy plateau
 
@@ -80,8 +90,9 @@ The numbers below hold for the tables of 1 to 10 Earth-mass planets, sampled in 
 |---|---|---|
 | Liquidus plateau above the smoothed curve | 64 to 152 J kg$^{-1}$ K$^{-1}$ | 145 to 991 J kg$^{-1}$ K$^{-1}$ |
 | Temperature on the liquid table at the written liquidus, above the smoothed curve | 62 to 149 K (88 to 144 K above the PALEOS liquidus) | 142 K (1 Earth mass) to 1645 K (10 Earth masses); here the smoothed curve meets the PALEOS liquidus |
-| Lever-rule melt fraction of material on the liquidus | | 0.98 (1), 0.91 (5), 0.85 (10 Earth masses) |
- With both boundaries raised, the lever-rule melt fraction is never higher than the smoothed curves give. Above both peaks the entropy of fusion is $S_\mathrm{liq,peak} - S_\mathrm{sol,peak}$, larger than the smoothed gap by up to 2 % (1 Earth mass) and 15 % (10 Earth masses) at the table top; where the running maximum raises the solidus more than the liquidus, the gap is smaller than the smoothed gap by at most 0.3 %. The smoothing itself departs from the table entropy by up to about 240 J kg$^{-1}$ K$^{-1}$ on the liquidus and 190 J kg$^{-1}$ K$^{-1}$ on the solidus, so against the table the melt fraction can be higher or lower.
+| Lever-rule melt fraction of material on the liquidus | not measured | 0.98 (1), 0.91 (5), 0.85 (10 Earth masses) |
+
+With both boundaries raised, the lever-rule melt fraction is never higher than the smoothed curves give. Above both peaks the entropy of fusion is $S_\mathrm{liq,peak} - S_\mathrm{sol,peak}$, larger than the smoothed gap by up to 2 % (1 Earth mass) and 15 % (10 Earth masses) at the table top; where the running maximum raises the solidus more than the liquidus, the gap is smaller than the smoothed gap by at most 0.3 %. The smoothing itself departs from the table entropy by up to about 240 J kg$^{-1}$ K$^{-1}$ on the liquidus and 190 J kg$^{-1}$ K$^{-1}$ on the solidus, so against the table the melt fraction can be higher or lower.
 
 ## Table resolution
 
