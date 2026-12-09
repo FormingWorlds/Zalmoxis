@@ -163,7 +163,7 @@ lookup_nS = 280     # number of entropy points
 
 The defaults are validated against SPIDER's tolerance for table sparsity. Halving these values cuts table-generation wall time by ~3x but can produce visible spline artifacts in SPIDER's adiabat lookup.
 
-How the melt table is filled at and below the liquidus is in [Phase windows of the P-S tables](../Explanations/proteus_coupling.md#phase-windows-of-the-p-s-tables); [Build the SPIDER P-S tables](../Tutorials/spider_tables.md) builds the tables and reads them.
+How the melt and solid tables are filled at the liquidus and the solidus is in [Phase windows of the P-S tables](../Explanations/ps_tables.md#phase-windows-of-the-p-s-tables); [Build the SPIDER P-S tables](../Tutorials/spider_tables.md) builds the tables and reads them.
 
 ---
 

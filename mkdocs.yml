@@ -33,6 +33,8 @@ nav:
       - Binodal suppression: Explanations/binodal.md
       - Process flow: Explanations/process_flow.md
       - Coupling to PROTEUS: Explanations/proteus_coupling.md
+      - Phase tables for SPIDER and Aragog: Explanations/ps_tables.md
+      - Low-temperature solid extension: Explanations/lowt_solid_extension.md
       - Code architecture: Explanations/code_architecture.md
       - Testing suite: Explanations/testing.md
 
