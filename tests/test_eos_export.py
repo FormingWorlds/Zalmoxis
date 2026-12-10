@@ -2510,6 +2510,24 @@ class TestWindowHelpers:
             eos_export._check_curve_cells(*args, lambda P: np.nan, self._s_of_T(lambda T: T))
         assert len([m for m in caplog.messages if 'hold no state' in m]) == n_warned
 
+    @pytest.mark.parametrize('phase', ['melt', 'solid'])
+    def test_check_counts_a_valid_node_as_a_state(self, phase, caplog):
+        """A held mask without the valid nodes: the valid nodes still count as states, so
+        the column is checked and passes, with no warning of a column without states."""
+        valid = np.ones((10, 2), dtype=bool)
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            eos_export._check_curve_cells(
+                phase,
+                np.array([1e9, 2e9]),
+                self._S_GRID,
+                valid,
+                np.full(2, 1250.0),
+                lambda P: np.nan,
+                self._s_of_T(lambda T: T),
+                np.zeros_like(valid),
+            )
+        assert caplog.messages == []
+
     @pytest.mark.parametrize(('phase', 'outer'), [('solid', 2), ('melt', 3)])
     def test_check_requires_an_outer_node_that_holds_a_state(self, phase, outer):
         """The curve at 1250 reads the cell of nodes 2 and 3; the outer node holds a state
