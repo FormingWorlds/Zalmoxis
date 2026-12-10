@@ -1760,11 +1760,7 @@ class TestMeltBelowLiquidus:
         valid, P = out['valid']['melt'], out['P_Pa']
         top = P > _P_NODES_PA[-2]
         assert top.any() and not valid[:, top].any()
-        empty = [
-            r.getMessage()
-            for r in caplog.records
-            if 'melt columns have no valid' in r.getMessage()
-        ]
+        empty = [m for m in caplog.messages if 'melt columns have no valid' in m]
         assert empty == [
             f'{int(top.sum())} melt columns have no valid node (padded from another column), '
             f'first at P = {P[top][0]:.4g} Pa'
@@ -1772,6 +1768,25 @@ class TestMeltBelowLiquidus:
         S = out['S_melt']
         ip = int(np.flatnonzero(~top)[-1])
         assert valid[(S >= _s_liq(sol(P[ip]))) & (S < _s_liq(liq(P[ip]))), ip].all()
+
+    def test_columns_with_liquid_states_but_no_gradient_raise(self, tmp_path, melting_curves):
+        """Columns whose liquid states have a NaN adiabatic gradient keep their own inverted
+        temperatures and have no valid node; the curve check raises there, as for a column
+        with a NaN gradient on part of its nodes.
+
+        Edge case: the liquid nabla_ad is NaN on the whole highest-pressure table row.
+        """
+        solid = tmp_path / 'solid.dat'
+        _write_paleos_unified(solid, _P_NODES_PA, _T_NODES_K)
+
+        def no_nad(P, T, fields):
+            if P == _P_NODES_PA[-1]:
+                fields[8] = 'nan'
+
+        liquid = _write_liquid(tmp_path / 'liquid.dat', no_nad)
+        sol, liq = melting_curves
+        with pytest.raises(ValueError, match='melt columns have a node without a PALEOS value'):
+            _two_phase_tables(solid, liquid, sol, liq, P_range=(1e6, 1e10))
 
     @pytest.mark.physics_invariant
     def test_window_starts_on_the_branch_that_reaches_the_liquidus(self, tmp_path):
@@ -2410,10 +2425,40 @@ class TestWindowHelpers:
         args = (phase, np.array([1e9, 2e9, 3e9]), self._S_GRID, valid, np.full(3, 1450.0))
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
             eos_export._check_curve_cells(*args, lambda P: edge, self._s_of_T(lambda T: T))
-        assert [r.getMessage() for r in caplog.records] == [
+        assert caplog.messages == [
             f'1 {phase} columns have no valid node (padded from another column), '
             'first at P = 2e+09 Pa'
         ]
+
+    @pytest.mark.parametrize('phase', ['melt', 'solid'])
+    def test_check_counts_columns_without_a_valid_node_before_it_raises(self, phase, caplog):
+        """Column 1 has no valid node and column 2 an invalid node of the curve cell: the
+        warning counts column 1, and the check raises for column 2."""
+        valid = np.ones((10, 3), dtype=bool)
+        valid[:, 1] = False
+        valid[4:6, 2] = False
+        args = (phase, np.array([1e9, 2e9, 3e9]), self._S_GRID, valid, np.full(3, 1450.0))
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            with pytest.raises(ValueError, match=r'P = 3e\+09 Pa'):
+                eos_export._check_curve_cells(
+                    *args, lambda P: np.nan, self._s_of_T(lambda T: T)
+                )
+        assert any('1 ' + phase + ' columns have no valid node' in m for m in caplog.messages)
+
+    @pytest.mark.parametrize('phase', ['melt', 'solid'])
+    @pytest.mark.parametrize('curve', [np.nan, 500.0])
+    def test_check_is_silent_for_an_uncovered_column_without_a_valid_node(
+        self, phase, curve, caplog
+    ):
+        """A column without a valid node whose curve is NaN, or whose cells with its
+        neighbours lie below the axis, is not read at the curve: no warning."""
+        valid = np.ones((10, 3), dtype=bool)
+        valid[:, 1] = False
+        S_curve = np.array([1450.0, curve, 1450.0]) if np.isnan(curve) else np.full(3, curve)
+        args = (phase, np.array([1e9, 2e9, 3e9]), self._S_GRID, valid, S_curve)
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            eos_export._check_curve_cells(*args, lambda P: np.nan, self._s_of_T(lambda T: T))
+        assert caplog.messages == []
 
     @pytest.mark.parametrize(
         ('phase', 'edge'),
