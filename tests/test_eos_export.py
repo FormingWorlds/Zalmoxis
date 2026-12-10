@@ -17,6 +17,7 @@ or be handled (NaN lookup, melting curves outside table bounds).
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import time
 from pathlib import Path
@@ -3147,3 +3148,100 @@ class TestComputeEntropyAdiabat:
         assert np.all(np.isfinite(T))
         # Not a NaN-driven flat plateau: the profile actually deepens.
         assert T[-1] > 1.5 * T[0]
+
+
+def _curve_check_oracle(phase, S_grid, finite, S_curve, S_edge):
+    """Per-column outcome of the curve check from its documented rules: 'raise', 'empty',
+    'edge' or 'ok'; ``finite[p, j, c]`` marks property p (0: temperature) as finite."""
+    held, valid, n = finite[0], finite.all(axis=0), S_grid.size
+    out = []
+    for c in range(S_curve.size):
+        nb = [S_curve[k] for k in (c - 1, c, c + 1) if 0 <= k < S_curve.size]
+        nb = [s for s in nb if np.isfinite(s)]
+        if not np.isfinite(S_curve[c]) or max(nb) < S_grid[0] or min(nb) >= S_grid[-1]:
+            out.append('ok')
+            continue
+        lo = max([k for k in range(n) if S_grid[k] <= min(nb)], default=0)
+        hi = min([k for k in range(n) if S_grid[k] > max(nb)], default=n - 1)
+        if not held[:, c].any():
+            out.append('empty')
+            continue
+        solid = phase == 'solid'
+        beyond = [
+            bool(S_grid[j] > S_edge[c] if solid else S_grid[j] < S_edge[c]) for j in range(n)
+        ]
+        outer, edge = (lo, hi) if solid else (hi, lo)
+        farther = held[:lo, c].any() if solid else held[hi + 1 :, c].any()
+        need = [j for j in range(lo, hi + 1) if not beyond[j] and (j != outer or farther)]
+        if any(not valid[j, c] for j in need):
+            out.append('raise')
+        else:
+            out.append('edge' if beyond[edge] and not valid[edge, c] else 'ok')
+    return out
+
+
+@st.composite
+def _curve_check_case(draw):
+    nS, nP = draw(st.integers(2, 7)), draw(st.integers(1, 5))
+    S_grid = 1000.0 + 100.0 * np.arange(nS)
+    ends = [np.nan, 900.0, S_grid[-1] + 100.0, *S_grid]
+    S_of = st.one_of(st.sampled_from(ends), st.floats(900.0, S_grid[-1] + 100.0))
+    finite = np.array(draw(st.lists(st.booleans(), min_size=5 * nS * nP, max_size=5 * nS * nP)))
+    return (
+        draw(st.sampled_from(['melt', 'solid'])),
+        S_grid,
+        finite.reshape(5, nS, nP),
+        np.array(draw(st.lists(S_of, min_size=nP, max_size=nP))),
+        np.array(draw(st.lists(S_of, min_size=nP, max_size=nP))),
+    )
+
+
+@settings(max_examples=2000, deadline=None)
+@given(case=_curve_check_case())
+def test_curve_check_matches_its_documented_rules(case):
+    """The curve check raises for the columns the documented rules mark 'raise' (count and
+    first pressure), else warns with the counts of 'empty' and 'edge' columns; random
+    per-property NaN patterns, curves and window edges on and off the axis, both phases."""
+    phase, S_grid, finite, S_curve, S_edge = case
+    P = 1e9 * (1.0 + np.arange(S_curve.size))
+    want = np.array(_curve_check_oracle(phase, S_grid, finite, S_curve, S_edge))
+    msgs = []
+    handler = logging.Handler()
+    handler.emit = lambda r: msgs.append(r.getMessage())
+    eos_export.logger.addHandler(handler)
+    try:
+        eos_export._check_curve_cells(
+            phase,
+            P,
+            S_grid,
+            finite.all(axis=0),
+            S_curve,
+            lambda p: 1.0,
+            lambda x: S_edge,  # the edge entropies, in column order
+            finite[0],
+        )
+        raised = None
+    except ValueError as err:
+        raised = str(err)
+    finally:
+        eos_export.logger.removeHandler(handler)
+
+    def first(kind):
+        return f'{(want == kind).sum()} {phase} columns', f'P = {P[want == kind][0]:.4g} Pa'
+
+    if (want == 'raise').any():
+        assert raised is not None and all(t in raised for t in first('raise'))
+    else:
+        assert raised is None
+    empty = [m for m in msgs if 'hold no state' in m]
+    assert empty == (
+        []
+        if not (want == 'empty').any()
+        else [m for m in empty if all(t in m for t in first('empty'))]
+    )
+    assert len(empty) == int((want == 'empty').any())
+    padded = [m for m in msgs if 'window (padded)' in m]
+    if raised is None and (want == 'edge').any():
+        assert len(padded) == 1 and all(t in padded[0] for t in first('edge'))
+    else:
+        assert padded == []
