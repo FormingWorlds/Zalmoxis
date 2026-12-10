@@ -846,12 +846,13 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
     SPIDER and Aragog read the solid table at the written solidus and the melt table at the
     written liquidus, bilinearly between 2 pressure columns, so column i is read in every
     cell between the lowest and the highest curve entropy of columns i - 1, i and i + 1.
-    The check covers each column with a finite curve whose span of these cells overlaps the
-    axis, clipped to the axis ends. A node there must be valid unless it lies beyond the
-    window edge (above the upper end of the solid window, below the lower end of the melt
-    window); the outer node on the other side only when the column has a valid node beyond it.
-    A node beyond the edge stays padded, and one warning gives the number of columns whose
-    node at the edge is padded so.
+    The check covers each column with a finite curve and a valid node whose span of these
+    cells overlaps the axis, clipped to the axis ends. A node there must be valid unless it
+    lies beyond the window edge (above the upper end of the solid window, below the lower end
+    of the melt window); a NaN edge puts no node beyond it. The outer node on the other side
+    must be valid only when the column has a valid node beyond it. A node beyond the edge
+    stays padded, and one warning gives the number of columns whose node at the edge is
+    padded so.
 
     Parameters
     ----------
@@ -885,13 +886,13 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
     hi = np.minimum(np.searchsorted(S_grid, np.fmax.reduce(nb), side='right'), S_grid.size - 1)
     e, o = (-1, 0) if solid else (0, -1)  # the node at the window edge, the outer node
     bad, edge = [], []
-    for c in np.flatnonzero(np.isfinite(S_curve) & (hi > 0) & (lo < S_grid.size - 1)):
+    covered = np.isfinite(S_curve) & (hi > 0) & (lo < S_grid.size - 1) & valid.any(axis=0)
+    for c in np.flatnonzero(covered):
         j = np.arange(lo[c], hi[c] + 1)
         need = ~(sign * S_grid[j] > sign * S_e[c])  # also True for a NaN window edge
-        need[e] = sign * S_grid[j[e]] <= sign * S_e[c]
         need[o] &= (valid[: j[0], c] if solid else valid[j[-1] + 1 :, c]).any()
         bad += [c] * int((need & ~valid[j, c]).any())
-        edge += [c] * int(not need[e])
+        edge += [c] * int(not (need[e] or valid[j[e], c]))
     curve = 'solidus' if solid else 'liquidus'
     if bad:
         raise ValueError(
