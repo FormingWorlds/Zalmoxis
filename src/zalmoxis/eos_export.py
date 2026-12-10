@@ -1034,7 +1034,8 @@ def generate_spider_eos_tables(
        temperature (at least 300 K) to the solidus, the melt from the liquidus up; with the
        two-phase tables the windows described above extend the solid up to the entropy node
        above the solidus entropy and the melt down to the entropy node below the liquidus
-       entropy
+       entropy; with ``solid_lowt_file`` the solid cells below the lowest PALEOS temperature
+       are inverted on the merged extension table (see ``solid_lowt_file`` below)
     4. For each phase, build a P-S grid by interpolation
     5. Write 2D tables in SPIDER format
 
@@ -1085,8 +1086,9 @@ def generate_spider_eos_tables(
         ``n_S < 2``, or when :func:`load_paleos_with_lowt_extension` refuses the
         extension (seam mismatch, grid or row guards); with the two-phase tables,
         when a cell read at the written liquidus
-        (melt) or solidus (solid) has an invalid node (:func:`_check_curve_cells`); a NaN
-        solidus at some pressures gives no melt window there, so the melt check raises.
+        (melt) or solidus (solid) has an invalid node (:func:`_check_curve_cells`; a column
+        without any valid node of the phase warns instead); a NaN solidus at some pressures
+        gives no melt window there, so the melt check raises.
     """
     logger.info('Generating SPIDER P-S EOS tables from %s', eos_file)
     if solid_lowt_file is not None and not (solid_eos_file and liquid_eos_file):

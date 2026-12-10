@@ -2,7 +2,7 @@
 
 How does Zalmoxis extend the PALEOS solid table below its 300 K edge, and how accurate is the extended table?
 
-The PALEOS MgSiO$_3$ solid table starts at 300 K. A cold surface or a cold planet needs solid states below that. Zalmoxis can merge a table of the PALEOS phase potentials, evaluated down to about 50 K, under the PALEOS table. This page explains the merge, the limits of the extension, and the accuracy of the solid table that Aragog reads there. SPIDER does not read the extended table: PROTEUS accepts `interior_struct.zalmoxis.lowt_extension = true` only with `interior_energetics.module = "aragog"` and `interior_struct.module = "zalmoxis"` or `"dummy"`. The windows of the solid and melt tables are in [Phase tables for SPIDER and Aragog](ps_tables.md).
+The PALEOS MgSiO$_3$ solid table starts at 300 K. A cold surface or a cold planet needs solid states below that. Zalmoxis can merge a table of the PALEOS phase potentials, evaluated down to about 50 K, under the PALEOS table. This page explains the merge, the limits of the extension, and the accuracy of the solid table that Aragog reads there. PROTEUS does not give SPIDER the extended table: it accepts `interior_struct.zalmoxis.lowt_extension = true` only with `interior_energetics.module = "aragog"` and `interior_struct.module = "zalmoxis"` or `"dummy"`. The windows of the solid and melt tables are in [Phase tables for SPIDER and Aragog](ps_tables.md).
 
 ## How the extension is merged
 
@@ -22,9 +22,11 @@ Near 6.9 GPa a row crosses the boundary between low- and high-pressure clinoenst
 
 The standard data set does not hold the extension file. Write it with `python tools/converters/paleos_lowt_extension.py --paleos-src <PALEOS checkout> --table <PALEOS solid table> --out <folder of the solid table>/paleos_mgsio3_tables_pt_proteus_solid_lowT.dat` from a clean PALEOS checkout whose solid table matches the shipped one. A `--table` under a registry file name that is not the pinned release is fetched again when it sits in its version folder under `FWL_DATA`; otherwise the tool stops before it imports PALEOS. The tool refuses a missing `--table`, an `--out` that is a folder or the `--table` file, a Zalmoxis package other than `src/zalmoxis` of the converter's checkout (install that checkout editable or set `PYTHONPATH` to its `src`), and, unless `--allow-unverified-paleos` is set (the header then records the state), a checkout with uncommitted or untracked files or a commit given with `--paleos-commit`. It writes a temporary file of its own next to the file `--out` names (a link at `--out` is followed and kept), checks the merge on it and only then moves it onto that file, so a failed run keeps an earlier file; the new file gets the mode a new file gets under the umask, not the mode or owner of an earlier one. The header names the PALEOS commit, sha256 of the table data, of `paleos/mgsio3_eos.py` and of the converter, the numpy, scipy, sympy and Python versions, the Zalmoxis commit of the converter and the version of the Zalmoxis package that checks the merge. A point where PALEOS does not converge or gives a non-finite property is left out, and the header and the output give each such point; the merge accepts a point left out at the lowest node of a row, where the row then starts one node higher, and refuses one inside a row, so the tool then stops with an error that names the left-out points and writes no file. PROTEUS reads the file next to the solid table and stops the table build when it is missing.
 
-## Accuracy of the lowest entropy interval
+## Table minimum and the Aragog entropy floor
 
-Aragog reads one table minimum $S_{\min}$ for all pressures, the lowest solid entropy node. For 280 entropy nodes and 1350 pressures up to 350 GPa (1 Earth mass) the extension lowers it from 106.1 to 26.0 J kg$^{-1}$ K$^{-1}$; the coldest inverted node is then at 67 K. Aragog has an entropy floor: with `energy.eos_floor_margin` $m > 0$ in the Aragog config, a solver call ends when the top node or the smallest mesh-cell entropy reaches $S_{\min} + m$. The default is $m = 0$, the floor off; PROTEUS has no key for it, so PROTEUS runs have the floor off. A floor with the tested margin of 100 J kg$^{-1}$ K$^{-1}$ lies near 112 K at 1 bar.
+Aragog reads one table minimum $S_{\min}$ for all pressures, the lowest solid entropy node. For 280 entropy nodes and 1350 pressures up to 350 GPa (1 Earth mass) the extension lowers it from 106.1 to 26.0 J kg$^{-1}$ K$^{-1}$; the coldest inverted node is then at 67 K. Aragog has an entropy floor: with `energy.eos_floor_margin` $m > 0$ in the Aragog config, a solver call ends when the top node or the smallest mesh-cell entropy reaches $S_{\min} + m$. The default is $m = 0$, the floor off; PROTEUS has no key for it, so PROTEUS runs have the floor off. A floor with $m = 100$ J kg$^{-1}$ K$^{-1}$, the value the Aragog tests use, lies near 112 K at 1 bar.
+
+## Accuracy of the lowest entropy interval
 
 Between the two lowest entropy nodes $S_0$ and $S_1$, a lookup that is linear in $S$ reads a temperature that deviates from a direct inversion of the merged table. The table below gives, per planet mass, the largest deviation $|T_\mathrm{line}/T_\mathrm{direct} - 1|$ over the interval on the pressure columns where both nodes are inverted, with $T_\mathrm{line}$ linear in $S$ between the direct temperatures of the two nodes. The deviation depends on the mass, because:
 
@@ -47,7 +49,7 @@ The column at the top pressure of a grid that sets $S_0$ at the 300 K edge of th
 
 ## Rows above the extension
 
-On the rows above the last extension row (11.84 GPa), the table still starts at 300 K. There a floor with the tested margin holds mesh cells only above its level. A mesh cell between the floor and the 300 K entropy of its row reads the value of the lowest inverted node of its column, at 300 to 374 K for these tables.
+On the rows above the last extension row (11.84 GPa), the table still starts at 300 K. There a floor with $m = 100$ J kg$^{-1}$ K$^{-1}$ holds mesh cells only above its level. A mesh cell between the floor and the 300 K entropy of its row reads the value of the lowest inverted node of its column, at 300 to 374 K for these tables.
 
 ## Conductive gradient in the lowest entropy interval
 
