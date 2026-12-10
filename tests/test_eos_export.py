@@ -1513,6 +1513,20 @@ def _write_liquid(path, edit=None, T_nodes=_T_NODES_K):
 
 # 12 linear columns resolve the log-P melting curves here; from 1e6 Pa the first interval spans
 # 2 decades, and the solid window of column 0 cannot reach the node above the curve at column 1.
+def _tables_with_liquid_drop(tmp_path, n_T, T_drop):
+    """Write the unified and liquid tables on ``n_T`` geometric temperatures from 1000 to
+    10000 K; the liquid entropy is 600 J/(kg*K) higher below ``T_drop(P)``."""
+    T_nodes = np.geomspace(1000.0, 10000.0, n_T)
+    solid = tmp_path / 'solid.dat'
+    _write_paleos_unified(solid, _P_NODES_PA, T_nodes)
+
+    def jump(P, T, fields):
+        if T < T_drop(P):
+            fields[4] = f'{_s_liq(T) + 600.0:.8e}'
+
+    return solid, _write_liquid(tmp_path / 'liquid.dat', jump, T_nodes)
+
+
 _RESOLVED = (1e8, 1e9)
 
 
@@ -1698,15 +1712,9 @@ class TestMeltBelowLiquidus:
         row is not blurred by the pressure interpolation. The liquidus cell of the lowest
         column is the bottom of the melt axis, so the check covers only the other column.
         """
-        T_nodes = np.geomspace(1000.0, 10000.0, 401)
-        solid = tmp_path / 'solid.dat'
-        _write_paleos_unified(solid, _P_NODES_PA, T_nodes)
-
-        def jump(P, T, fields):
-            if T < 0.99 * _pdep_liquidus(P):
-                fields[4] = f'{_s_liq(T) + 600.0:.8e}'
-
-        liquid = _write_liquid(tmp_path / 'liquid.dat', jump, T_nodes)
+        solid, liquid = _tables_with_liquid_drop(
+            tmp_path, 401, lambda P: 0.99 * _pdep_liquidus(P)
+        )
         for factor in (0.995, 0.8):
             caplog.clear()
             with caplog.at_level('WARNING', logger=eos_export.logger.name):
@@ -1768,14 +1776,7 @@ class TestMeltBelowLiquidus:
         then ends on that branch or at the solidus.
         """
         T_nodes = np.geomspace(1000.0, 10000.0, 41)
-        solid = tmp_path / 'solid.dat'
-        _write_paleos_unified(solid, _P_NODES_PA, T_nodes)
-
-        def jump(P, T, fields):
-            if T < 2900.0:
-                fields[4] = f'{_s_liq(T) + 600.0:.8e}'
-
-        liquid = _write_liquid(tmp_path / 'liquid.dat', jump, T_nodes)
+        solid, liquid = _tables_with_liquid_drop(tmp_path, 41, lambda P: 2900.0)
         out = _two_phase_tables(
             solid,
             liquid,
@@ -2086,15 +2087,9 @@ class TestWrittenCurves:
         written liquidus 1.5 melt steps below S(T_liq), both nodes of its cell lie below the
         window and stay padded, and one warning counts the columns instead of an error.
         """
-        T_nodes = np.geomspace(1000.0, 10000.0, 401)
-        solid = tmp_path / 'solid.dat'
-        _write_paleos_unified(solid, _P_NODES_PA, T_nodes)
-
-        def jump(P, T, fields):
-            if T < 0.99 * _pdep_liquidus(P):
-                fields[4] = f'{_s_liq(T) + 600.0:.8e}'
-
-        liquid = _write_liquid(tmp_path / 'liquid.dat', jump, T_nodes)
+        solid, liquid = _tables_with_liquid_drop(
+            tmp_path, 401, lambda P: 0.99 * _pdep_liquidus(P)
+        )
         sol = lambda P: 0.8 * _pdep_liquidus(P)  # noqa: E731
         kw = dict(P_range=(1e8, 1e9), n_P=2)
         ref = _two_phase_tables(solid, liquid, sol, _pdep_liquidus, **kw)
