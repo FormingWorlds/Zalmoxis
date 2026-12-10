@@ -182,7 +182,7 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
                     tables, base, P_max, l_interp, s_interp, factor
                 )
             msg = caplog.messages
-            assert not [m for m in msg if 'below the melt window' in m or 'no valid node' in m]
+            assert not [m for m in msg if 'below the melt window' in m or 'hold no state' in m]
             padded = [m for m in msg if 'above the solid window' in m]
             assert np.abs(melt[:, 0]).max() < 0.2
             assert np.abs(melt[:, 1]).max() < 0.02

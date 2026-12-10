@@ -1760,33 +1760,38 @@ class TestMeltBelowLiquidus:
         valid, P = out['valid']['melt'], out['P_Pa']
         top = P > _P_NODES_PA[-2]
         assert top.any() and not valid[:, top].any()
-        empty = [m for m in caplog.messages if 'melt columns have no valid' in m]
+        empty = [m for m in caplog.messages if 'hold no state' in m]
         assert empty == [
-            f'{int(top.sum())} melt columns have no valid node (padded from another column), '
-            f'first at P = {P[top][0]:.4g} Pa'
+            f'{int(top.sum())} melt columns hold no state of the phase '
+            f'(padded from another column), first at P = {P[top][0]:.4g} Pa'
         ]
         S = out['S_melt']
         ip = int(np.flatnonzero(~top)[-1])
         assert valid[(S >= _s_liq(sol(P[ip]))) & (S < _s_liq(liq(P[ip]))), ip].all()
 
-    def test_columns_with_liquid_states_but_no_gradient_raise(self, tmp_path, melting_curves):
-        """Columns whose liquid states have a NaN adiabatic gradient keep their own inverted
-        temperatures and have no valid node; the curve check raises there, as for a column
-        with a NaN gradient on part of its nodes.
+    @pytest.mark.parametrize('field', [2, 5, 7, 8], ids=['rho', 'cp', 'alpha', 'nabla_ad'])
+    def test_columns_with_liquid_states_but_a_missing_property_raise(
+        self, tmp_path, melting_curves, field, caplog
+    ):
+        """Columns whose liquid states all lack one property keep their own inverted
+        temperatures; the curve check raises at the 10 columns that read the top table row,
+        as for a gap on part of the nodes, and counts no column without states.
 
-        Edge case: the liquid nabla_ad is NaN on the whole highest-pressure table row.
+        Edge case: one liquid property is NaN on the whole highest-pressure table row.
         """
         solid = tmp_path / 'solid.dat'
         _write_paleos_unified(solid, _P_NODES_PA, _T_NODES_K)
 
-        def no_nad(P, T, fields):
+        def no_prop(P, T, fields):
             if P == _P_NODES_PA[-1]:
-                fields[8] = 'nan'
+                fields[field] = 'nan'
 
-        liquid = _write_liquid(tmp_path / 'liquid.dat', no_nad)
+        liquid = _write_liquid(tmp_path / 'liquid.dat', no_prop)
         sol, liq = melting_curves
-        with pytest.raises(ValueError, match='melt columns have a node without a PALEOS value'):
-            _two_phase_tables(solid, liquid, sol, liq, P_range=(1e6, 1e10))
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            with pytest.raises(ValueError, match=r'^10 melt columns .* P = 1\.819e\+09 Pa'):
+                _two_phase_tables(solid, liquid, sol, liq, P_range=(1e6, 1e10))
+        assert not [m for m in caplog.messages if 'hold no state' in m]
 
     @pytest.mark.physics_invariant
     def test_window_starts_on_the_branch_that_reaches_the_liquidus(self, tmp_path):
@@ -2426,7 +2431,7 @@ class TestWindowHelpers:
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
             eos_export._check_curve_cells(*args, lambda P: edge, self._s_of_T(lambda T: T))
         assert caplog.messages == [
-            f'1 {phase} columns have no valid node (padded from another column), '
+            f'1 {phase} columns hold no state of the phase (padded from another column), '
             'first at P = 2e+09 Pa'
         ]
 
@@ -2443,7 +2448,22 @@ class TestWindowHelpers:
                 eos_export._check_curve_cells(
                     *args, lambda P: np.nan, self._s_of_T(lambda T: T)
                 )
-        assert any('1 ' + phase + ' columns have no valid node' in m for m in caplog.messages)
+        assert any(f'1 {phase} columns hold no state' in m for m in caplog.messages)
+
+    @pytest.mark.parametrize('phase', ['melt', 'solid'])
+    @pytest.mark.parametrize('edge', [1450.0, 900.0, 2000.0, np.nan])
+    def test_check_raises_for_a_column_with_states_but_no_valid_node(self, phase, edge, caplog):
+        """Column 1 holds states and has no valid node: the check raises for it wherever the
+        window edge lies, and logs neither warning."""
+        valid = np.ones((10, 3), dtype=bool)
+        valid[:, 1] = False
+        args = (phase, np.array([1e9, 2e9, 3e9]), self._S_GRID, valid, np.full(3, 1450.0))
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            with pytest.raises(ValueError, match=rf'^1 {phase} columns .* P = 2e\+09 Pa'):
+                eos_export._check_curve_cells(
+                    *args, lambda P: edge, self._s_of_T(lambda T: T), np.ones_like(valid)
+                )
+        assert caplog.messages == []
 
     @pytest.mark.parametrize('phase', ['melt', 'solid'])
     @pytest.mark.parametrize('curve', [np.nan, 500.0])

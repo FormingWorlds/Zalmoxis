@@ -9,6 +9,7 @@ the two is checked on every row that uses the extension.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 import numpy as np
@@ -190,7 +191,9 @@ def _without_the_melt_check(monkeypatch, kw, P_first):
     """Assert that the build of ``kw`` raises at its first NaN solidus column ``P_first``,
     which has no melt window, then build it with the melt curve check off: the tables and
     the phases the check ran for."""
-    with pytest.raises(ValueError, match=rf'melt columns have a node without .* P = {P_first}'):
+    with pytest.raises(
+        ValueError, match=f'melt columns have a node without .* P = {re.escape(P_first)}'
+    ):
         eos_export.generate_spider_eos_tables(**kw)
     check, ran = eos_export._check_curve_cells, []
     with monkeypatch.context() as m:
@@ -390,12 +393,10 @@ class TestGenerateSpiderTablesLowT:
             solid_lowt_file=ext,
         )
         with caplog.at_level(logging.WARNING, logger='fwl.zalmoxis.eos_export'):
-            out, ran = _without_the_melt_check(monkeypatch, kw, r'6e\+09')
+            out, ran = _without_the_melt_check(monkeypatch, kw, '6e+09')
         assert ran == ['solid', 'melt']
-        assert (
-            '3 solid columns have no valid node (padded from another column), '
-            'first at P = 6e+09 Pa' in caplog.messages
-        )
+        msg = '3 solid columns hold no state of the phase (padded from another column), '
+        assert caplog.messages.count(msg + 'first at P = 6e+09 Pa') == 2  # both builds
         high = out['P_Pa'] > 5.0e9
         assert high.any() and not out['valid']['solid'][:, high].any()
         assert out['valid']['solid'][:, ~high].any()
@@ -415,11 +416,11 @@ class TestGenerateSpiderTablesLowT:
             solid_eos_file=solid,
             liquid_eos_file=liquid,
         )
-        base, _ = _without_the_melt_check(monkeypatch, kw, r'2\.001e\+09')
+        base, _ = _without_the_melt_check(monkeypatch, kw, '2.001e+09')
         eos_export._parse_paleos_table.cache_clear()
         with caplog.at_level(logging.WARNING, logger='fwl.zalmoxis.eos_export'):
             out, _ = _without_the_melt_check(
-                monkeypatch, dict(kw, solid_lowt_file=ext), r'2\.001e\+09'
+                monkeypatch, dict(kw, solid_lowt_file=ext), '2.001e+09'
             )
         assert np.array_equal(out['S_solid'], base['S_solid'])
         assert any('no entropy that a column can invert' in m for m in caplog.messages)
