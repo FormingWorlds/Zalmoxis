@@ -24,7 +24,7 @@ The standard data set does not hold the extension file. Write it with `python to
 
 ## Table minimum and the Aragog entropy floor
 
-Aragog reads one table minimum $S_{\min}$ for all pressures, the lowest solid entropy node. For 280 entropy nodes and 1350 pressures up to 350 GPa (1 Earth mass) the extension lowers it from 106.1 to 26.0 J kg$^{-1}$ K$^{-1}$; the coldest inverted node is then at 67 K. Aragog has an entropy floor: with `energy.eos_floor_margin` $m > 0$ in the Aragog config, a solver call ends when the top node or the smallest mesh-cell entropy reaches $S_{\min} + m$. The default is $m = 0$, the floor off; PROTEUS has no key for it, so PROTEUS runs have the floor off. A floor with $m = 100$ J kg$^{-1}$ K$^{-1}$, the value the Aragog tests use, lies near 112 K at 1 bar.
+Aragog reads one table minimum $S_{\min}$ for all pressures, the lowest solid entropy node. For 280 entropy nodes and 1350 pressures up to 350 GPa (1 Earth mass) the extension lowers it from 106.1 to 26.0 J kg$^{-1}$ K$^{-1}$; the coldest inverted node is then at 67 K. Aragog has an entropy floor: with `energy.eos_floor_margin` $m > 0$ in the Aragog config, a solver call ends when the top node or the smallest mesh-cell entropy reaches $S_{\min} + m$. The default is $m = 0$, the floor off; PROTEUS has no key for it, so PROTEUS runs have the floor off. A floor with $m = 100$ J kg$^{-1}$ K$^{-1}$, the margin of the Aragog floor tests (`tests/test_eos_floor.py`), lies near 112 K at 1 bar.
 
 ## Accuracy of the lowest entropy interval
 

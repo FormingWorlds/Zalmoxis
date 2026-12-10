@@ -74,11 +74,17 @@ With the unified table alone, the melt window starts at the liquidus and the sol
 
 ## Padded nodes and validity masks
 
-Nodes outside the window of their phase, and nodes where PALEOS gives a value that is not finite for any other property, are padded: they take the values of the nearest valid node in the same pressure column, because SPIDER cannot read NaN. Examples are melt nodes below the melt window, and solid nodes above the solid window (the solid entropy axis extends up to the melt range). `valid_mask_solid.dat` and `valid_mask_melt.dat` mark each node 1 where it lies inside the window and PALEOS gives a finite value for all 5 properties, and 0 where the node is padded. A node whose temperature inverts but whose adiabatic gradient is not finite keeps its other values, has the adiabatic gradient written as 0, and is 0 in the mask. Each mask is a plain-text grid of the integers 0 and 1 that `np.loadtxt` reads, with one row per entropy node and one column per pressure node, on the nodes of the property tables of the same phase.
+Nodes outside the window of their phase, and nodes where PALEOS gives a value that is not finite for any other property, are padded: they take the values of the nearest valid node in the same pressure column, or, in a column without one, from another column, because SPIDER cannot read NaN. Examples are melt nodes below the melt window, and solid nodes above the solid window (the solid entropy axis extends up to the melt range). `valid_mask_solid.dat` and `valid_mask_melt.dat` mark each node 1 where it lies inside the window and PALEOS gives a finite value for all 5 properties, and 0 where the node is padded. A node whose temperature inverts but whose adiabatic gradient is not finite keeps its other values, has the adiabatic gradient written as 0, and is 0 in the mask. Each mask is a plain-text grid of 0 and 1 for `np.loadtxt`, one row per entropy node and one column per pressure node.
 
 ## Check of the cells at the written curves
 
-After the inversion, `_check_curve_cells` checks every table cell that a read at a written curve uses, at one pressure column or between 2 columns. Each node of these cells must hold a PALEOS value, unless it lies beyond the end of the window of its phase. A node inside the window without a value stops the build with a `ValueError`. A node beyond the window end stays padded, and one warning gives the number of such columns. This happens for a melt node below the melt window, where the liquid entropy drops or is not finite, and for a solid node above the solid window. A column where the solidus is not finite has no melt window, so the check stops the build there. A column without any valid node of its phase holds values padded from another column; one warning counts such columns. [Build the SPIDER P-S tables](../Tutorials/spider_tables.md) reads these cells on the real tables.
+After the inversion, `_check_curve_cells` checks every table cell that a read at a written curve uses, at one pressure column or between 2 columns. A node of these cells without a PALEOS value stops the build with a `ValueError`, with 3 exceptions:
+
+- A node beyond the end of the window of its phase stays padded (for example a melt node where the liquid entropy drops or is not finite), and one warning counts such columns.
+- The outer node of the cells (the lowest in the solid table, the highest in the melt table) needs a value only when the column has a valid node farther out.
+- A column without any state of its phase is padded from another column; one warning counts such columns.
+
+A column where the solidus is not finite has no melt window, so the check stops the build there when the column holds melt states. [Build the SPIDER P-S tables](../Tutorials/spider_tables.md) reads these cells on the real tables.
 
 ## Liquidus entropy plateau
 
@@ -96,7 +102,7 @@ The numbers below hold for the tables of 1 to 10 Earth-mass planets, sampled in 
 
 With both boundaries raised, the lever-rule melt fraction is never higher than the smoothed curves give. Above both peaks the entropy of fusion is $S_\mathrm{liq,peak} - S_\mathrm{sol,peak}$, larger than the smoothed gap by up to 2 % (1 Earth mass) and 15 % (10 Earth masses) at the table top; where the running maximum raises the solidus more than the liquidus, the gap is smaller than the smoothed gap by at most 0.3 %. The smoothing itself departs from the table entropy by up to about 240 J kg$^{-1}$ K$^{-1}$ on the liquidus and 190 J kg$^{-1}$ K$^{-1}$ on the solidus, so against the table the melt fraction can be higher or lower.
 
-## Table resolution
+## Rectangular pressure grid
 
 The resolution settings are in [P-S table generation](../How-to/proteus_coupling.md#p-s-table-generation-for-spider-and-aragog). SPIDER's bundled tables have pressures that differ slightly from one entropy slice to the next (about $10^{-8}$ relative). The PROTEUS helper `_rectangularize_spider_ps_file` (in `proteus/interior_energetics/wrapper.py`) moves them onto one rectangular grid, because Aragog's loader uses `np.unique(P_all)` and scipy's `RegularGridInterpolator` rejects the tables without this step.
 
