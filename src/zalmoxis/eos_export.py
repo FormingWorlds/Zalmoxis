@@ -846,8 +846,9 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
     SPIDER and Aragog read the solid table at the written solidus and the melt table at the
     written liquidus, bilinearly between 2 pressure columns, so column i is read in every
     cell between the lowest and the highest curve entropy of columns i - 1, i and i + 1.
-    The check covers each column with a finite curve and a valid node whose span of these
-    cells overlaps the axis, clipped to the axis ends. A node there must be valid unless it
+    The check covers each column with a finite curve whose span of these cells overlaps the
+    axis, clipped to the axis ends. A column there without any valid node holds values padded
+    from another column; one warning counts such columns. A node there must be valid unless it
     lies beyond the window edge (above the upper end of the solid window, below the lower end
     of the melt window); a NaN edge puts no node beyond it. The outer node on the other side
     must be valid only when the column has a valid node beyond it. A node beyond the edge
@@ -886,8 +887,9 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
     hi = np.minimum(np.searchsorted(S_grid, np.fmax.reduce(nb), side='right'), S_grid.size - 1)
     e, o = (-1, 0) if solid else (0, -1)  # the node at the window edge, the outer node
     bad, edge = [], []
-    covered = np.isfinite(S_curve) & (hi > 0) & (lo < S_grid.size - 1) & valid.any(axis=0)
-    for c in np.flatnonzero(covered):
+    covered = np.isfinite(S_curve) & (hi > 0) & (lo < S_grid.size - 1)
+    empty = np.flatnonzero(covered & ~valid.any(axis=0))
+    for c in np.flatnonzero(covered & valid.any(axis=0)):
         j = np.arange(lo[c], hi[c] + 1)
         need = ~(sign * S_grid[j] > sign * S_e[c])  # also True for a NaN window edge
         need[o] &= (valid[: j[0], c] if solid else valid[j[-1] + 1 :, c]).any()
@@ -899,6 +901,13 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
             f'{len(bad)} {phase} columns have a node without a PALEOS value in a cell at the '
             f'{curve} entropy, first at P = {P_out[bad[0]]:.4g} Pa, '
             f'S = {S_curve[bad[0]]:.6g} J/(kg K)'
+        )
+    if empty.size:
+        logger.warning(
+            '%d %s columns have no valid node (padded from another column), first at P = %.4g Pa',
+            empty.size,
+            phase,
+            P_out[empty[0]],
         )
     if edge:
         logger.warning(
