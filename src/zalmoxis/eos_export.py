@@ -840,15 +840,17 @@ def _with_neighbours(S):
     return np.stack([np.r_[S[:1], S[:-1]], S, np.r_[S[1:], S[-1:]]])
 
 
-def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp):
-    """Raise where a table cell read at a written phase-boundary curve has an invalid node.
+def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp, held=None):
+    """Check the table cells read at a written phase-boundary curve: raise for an invalid
+    node, and warn for the columns that keep it padded.
 
     SPIDER and Aragog read the solid table at the written solidus and the melt table at the
     written liquidus, bilinearly between 2 pressure columns, so column i is read in every
     cell between the lowest and the highest curve entropy of columns i - 1, i and i + 1.
     The check covers each column with a finite curve whose span of these cells overlaps the
-    axis, clipped to the axis ends. A column there without any valid node holds values padded
-    from another column; one warning counts such columns. A node there must be valid unless it
+    axis, clipped to the axis ends. A column there without any state of the phase holds
+    values padded from another column; one warning counts such columns. A node there must
+    be valid unless it
     lies beyond the window edge (above the upper end of the solid window, below the lower end
     of the melt window); a NaN edge puts no node beyond it. The outer node on the other side
     must be valid only when the column has a valid node beyond it. A node beyond the edge
@@ -871,6 +873,8 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
         P [Pa] -> T [K]: the upper end of the solid window, or the lower end of the melt window.
     s_interp : RegularGridInterpolator
         Entropy of the phase on the (log10 P, log10 T) grid.
+    held : ndarray of bool, shape (nS, nP), optional
+        Cells that hold a state of the phase, with every property finite; default ``valid``.
 
     Raises
     ------
@@ -888,26 +892,27 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
     e, o = (-1, 0) if solid else (0, -1)  # the node at the window edge, the outer node
     bad, edge = [], []
     covered = np.isfinite(S_curve) & (hi > 0) & (lo < S_grid.size - 1)
-    empty = np.flatnonzero(covered & ~valid.any(axis=0))
-    for c in np.flatnonzero(covered & valid.any(axis=0)):
+    has = (valid if held is None else held).any(axis=0)
+    empty = np.flatnonzero(covered & ~has)
+    for c in np.flatnonzero(covered & has):
         j = np.arange(lo[c], hi[c] + 1)
         need = ~(sign * S_grid[j] > sign * S_e[c])  # also True for a NaN window edge
         need[o] &= (valid[: j[0], c] if solid else valid[j[-1] + 1 :, c]).any()
         bad += [c] * int((need & ~valid[j, c]).any())
         edge += [c] * int(not (need[e] or valid[j[e], c]))
-    curve = 'solidus' if solid else 'liquidus'
-    if bad:
-        raise ValueError(
-            f'{len(bad)} {phase} columns have a node without a PALEOS value in a cell at the '
-            f'{curve} entropy, first at P = {P_out[bad[0]]:.4g} Pa, '
-            f'S = {S_curve[bad[0]]:.6g} J/(kg K)'
-        )
     if empty.size:
         logger.warning(
             '%d %s columns have no valid node (padded from another column), first at P = %.4g Pa',
             empty.size,
             phase,
             P_out[empty[0]],
+        )
+    curve = 'solidus' if solid else 'liquidus'
+    if bad:
+        raise ValueError(
+            f'{len(bad)} {phase} columns have a node without a PALEOS value in a cell at the '
+            f'{curve} entropy, first at P = {P_out[bad[0]]:.4g} Pa, '
+            f'S = {S_curve[bad[0]]:.6g} J/(kg K)'
         )
     if edge:
         logger.warning(
@@ -1087,8 +1092,8 @@ def generate_spider_eos_tables(
         extension (seam mismatch, grid or row guards); with the two-phase tables,
         when a cell read at the written liquidus
         (melt) or solidus (solid) has an invalid node (:func:`_check_curve_cells`; a column
-        without any valid node of the phase warns instead); a NaN solidus at some pressures
-        gives no melt window there, so the melt check raises.
+        without any state of the phase warns instead); a NaN solidus at some pressures gives
+        no melt window there, so the melt check raises where the column holds melt states.
     """
     logger.info('Generating SPIDER P-S EOS tables from %s', eos_file)
     if solid_lowt_file is not None and not (solid_eos_file and liquid_eos_file):
@@ -1530,15 +1535,13 @@ def generate_spider_eos_tables(
         )
 
     # Record the valid cells before the fill below overwrites the gaps.
+    held = {
+        ph: np.all([np.isfinite(grids[prop]) for prop in _SPIDER_TABLE_PROPERTIES], axis=0)
+        for ph, grids in (('solid', solid_grids), ('melt', melt_grids))
+    }
     valid_masks = {
-        phase_name: np.all(
-            [np.isfinite(grids[prop]) for prop in _SPIDER_TABLE_PROPERTIES], axis=0
-        )
-        & nad_finite
-        for phase_name, grids, nad_finite in [
-            ('solid', solid_grids, solid_nad_finite),
-            ('melt', melt_grids, melt_nad_finite),
-        ]
+        'solid': held['solid'] & solid_nad_finite,
+        'melt': held['melt'] & melt_nad_finite,
     }
     if twophase:
         for phase, grid, edge, s_int in (
@@ -1546,7 +1549,7 @@ def generate_spider_eos_tables(
             ('melt', S_melt_grid, _melt_window_lo, s_melt_interp),
         ):
             _check_curve_cells(
-                phase, P_out, grid, valid_masks[phase], S_curve[phase], edge, s_int
+                phase, P_out, grid, valid_masks[phase], S_curve[phase], edge, s_int, held[phase]
             )
     for phase_name, mask in valid_masks.items():
         logger.info(
