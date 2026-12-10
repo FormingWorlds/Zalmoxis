@@ -186,6 +186,19 @@ class TestMergeLowTExtension:
 _TG = 10.0 ** (np.log10(300.0) + np.arange(-6, 21) * _DLOGT)
 
 
+def _without_the_melt_check(monkeypatch, kw):
+    """The tables of ``kw``, whose NaN solidus columns have no melt window: the build raises,
+    and it runs with the melt curve check off and the solid check kept."""
+    with pytest.raises(ValueError, match='melt columns have a node without a PALEOS value'):
+        eos_export.generate_spider_eos_tables(**kw)
+    check = eos_export._check_curve_cells
+    with monkeypatch.context() as m:
+        m.setattr(
+            eos_export, '_check_curve_cells', lambda ph, *a: ph == 'melt' or check(ph, *a)
+        )
+        return eos_export.generate_spider_eos_tables(**kw)
+
+
 def _gen_tables(tmp_path):
     """Solid and liquid PALEOS tables from 300 K, and a solid extension down to 150 K."""
     solid = _write(tmp_path / 'solid.dat', [(P, T) for P in _P for T in _TG[6:]])
@@ -354,10 +367,14 @@ class TestGenerateSpiderTablesLowT:
             checked += cold.sum()
         assert checked >= 4
 
-    def test_column_without_a_solidus_gets_no_low_temperature_cells(self, tmp_path):
-        """Where the solidus is NaN the PALEOS pass skips the column, and so does the extension pass."""
+    def test_column_without_a_solidus_gets_no_low_temperature_cells(
+        self, tmp_path, monkeypatch
+    ):
+        """Where the solidus is NaN the PALEOS pass skips the column, and so does the extension
+        pass. Such a column has no melt window, so the build raises unless the melt check is off.
+        """
         solid, liquid, ext = _gen_tables(tmp_path)
-        out = eos_export.generate_spider_eos_tables(
+        kw = dict(
             eos_file=solid,
             solidus_func=lambda P: np.nan if P > 5.0e9 else 1500.0,
             liquidus_func=lambda P: 1800.0,
@@ -368,11 +385,12 @@ class TestGenerateSpiderTablesLowT:
             liquid_eos_file=liquid,
             solid_lowt_file=ext,
         )
+        out = _without_the_melt_check(monkeypatch, kw)
         high = out['P_Pa'] > 5.0e9
         assert high.any() and not out['valid']['solid'][:, high].any()
         assert out['valid']['solid'][:, ~high].any()
 
-    def test_coverage_only_in_skipped_columns_adds_no_node(self, tmp_path, caplog):
+    def test_coverage_only_in_skipped_columns_adds_no_node(self, tmp_path, caplog, monkeypatch):
         """Extension rows only where the solidus is NaN: every column that holds them is skipped,
         so no node is added and the warning says that no column can invert the extension."""
         solid, liquid, _ = _gen_tables(tmp_path)
@@ -387,10 +405,10 @@ class TestGenerateSpiderTablesLowT:
             solid_eos_file=solid,
             liquid_eos_file=liquid,
         )
-        base = eos_export.generate_spider_eos_tables(**kw)
+        base = _without_the_melt_check(monkeypatch, kw)
         eos_export._parse_paleos_table.cache_clear()
         with caplog.at_level(logging.WARNING, logger='fwl.zalmoxis.eos_export'):
-            out = eos_export.generate_spider_eos_tables(**kw, solid_lowt_file=ext)
+            out = _without_the_melt_check(monkeypatch, dict(kw, solid_lowt_file=ext))
         assert np.array_equal(out['S_solid'], base['S_solid'])
         assert any(
             'no entropy that a column can invert' in r.getMessage() for r in caplog.records
