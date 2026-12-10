@@ -16,12 +16,16 @@ or be handled (NaN lookup, melting curves outside table bounds).
 
 from __future__ import annotations
 
+import contextlib
+import logging
 import os
 import time
 from pathlib import Path
 
 import numpy as np
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from zalmoxis import eos_export
 from zalmoxis.eos import interpolation as eos_interp
@@ -1486,6 +1490,1177 @@ class TestGenerateSpiderEosTables:
         assert med_melt < med_solid
 
 
+def _s_liq(T):
+    """Entropy of the synthetic liquid table [J/(kg*K)], 1.08 times ``_s``."""
+    return 1080.0 * np.log(np.asarray(T) / 300.0)
+
+
+def _write_liquid(path, edit=None, T_nodes=_T_NODES_K):
+    """Write the synthetic liquid table; ``edit(P, T, fields)`` may change a row's fields."""
+    lines = ['# liquid-phase synthetic table\n']
+    for P in _P_NODES_PA:
+        for T in T_nodes:
+            fields = [
+                f'{v:.8e}'
+                for v in (P, T, 0.95 * _rho(P, T), _u(P, T), _s_liq(T))
+                + (_cp(P, T), _cv(P, T), _alpha(P, T), _nabla_ad(P, T))
+            ] + ['liquid']
+            if edit is not None:
+                edit(P, T, fields)
+            lines.append(' '.join(fields) + '\n')
+    path.write_text(''.join(lines))
+    return path
+
+
+def _tables_with_liquid_drop(tmp_path, T_drop, n_T=401):
+    """Write the unified and liquid tables on ``n_T`` geometric temperatures from 1000 to
+    10000 K; the liquid entropy is 600 J/(kg*K) higher below ``T_drop(P)``."""
+    T_nodes = np.geomspace(1000.0, 10000.0, n_T)
+    solid = tmp_path / 'solid.dat'
+    _write_paleos_unified(solid, _P_NODES_PA, T_nodes)
+
+    def jump(P, T, fields):
+        if T < T_drop(P):
+            fields[4] = f'{_s_liq(T) + 600.0:.8e}'
+
+    return solid, _write_liquid(tmp_path / 'liquid.dat', jump, T_nodes)
+
+
+# 12 linear columns resolve the log-P melting curves here; from 1e6 Pa the first interval spans
+# 2 decades, and the solid window of column 0 cannot reach the node above the curve at column 1.
+_RESOLVED = (1e8, 1e9)
+
+
+def _two_phase_tables(solid, liquid, sol, liq, **kw):
+    """Run generate_spider_eos_tables on the synthetic 2-phase tables, 12 x 40 grid."""
+    opts = dict(P_range=(1e6, 1e9), n_P=12, n_S=40, output_dir=None) | kw
+    return eos_export.generate_spider_eos_tables(
+        solid, sol, liq, solid_eos_file=solid, liquid_eos_file=liquid, **opts
+    )
+
+
+class TestMeltBelowLiquidus:
+    """Melt nodes below the liquidus entropy hold liquid-table states."""
+
+    @pytest.mark.physics_invariant
+    def test_melt_nodes_between_solidus_and_liquidus_come_from_the_liquid_table(
+        self, synthetic_2phase, melting_curves
+    ):
+        """Every melt node with S(T_sol) <= S < S(T_liq) is valid and holds the inverse of the
+        liquid entropy, T = 300 exp(S / 1080) K; nodes below S(T_sol) stay invalid.
+
+        The liquid entropy is linear in log T, so the table inversion is exact up to the
+        bisection width (0.01 K). A node copied from the first node above S(T_liq) is off by
+        tens of K and is marked invalid.
+        """
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        out = _two_phase_tables(solid, liquid, sol, liq)
+        S, T, valid = out['S_melt'], out['melt']['temperature'], out['valid']['melt']
+        n_checked = 0
+        for ip, P in enumerate(out['P_Pa']):
+            between = (S >= _s_liq(sol(P))) & (S < _s_liq(liq(P)))
+            n_checked += int(between.sum())
+            assert valid[between, ip].all()
+            np.testing.assert_allclose(
+                T[between, ip], 300.0 * np.exp(S[between] / 1080.0), atol=0.01
+            )
+            assert not valid[S < _s_liq(sol(P)), ip].any()
+        assert n_checked >= 30  # at least 2 nodes per column on average
+        # The window stops at the solidus: some melt nodes stay invalid.
+        assert not valid.all()
+
+    @pytest.mark.physics_invariant
+    def test_melt_temperature_at_the_liquidus_entropy_is_the_liquidus(
+        self, synthetic_2phase, melting_curves
+    ):
+        """Linear interpolation of the melt temperature column at S(T_liq) gives T_liq within
+        the interpolation error of 300 exp(S / 1080) over one node step (below 0.5 K here).
+
+        Discrimination: with the node below S(T_liq) copied from the node above, the
+        interpolated temperature is the upper node's, which lies above T_liq by up to one step
+        of dT/dS = T / 1080 (about 100 K); the median column offset then exceeds 5 K.
+        """
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        out = _two_phase_tables(solid, liquid, sol, liq)
+        S, T = out['S_melt'], out['melt']['temperature']
+        off = np.array(
+            [
+                np.interp(_s_liq(liq(P)), S, T[:, ip]) - liq(P)
+                for ip, P in enumerate(out['P_Pa'])
+            ]
+        )
+        assert np.abs(off).max() < 0.5
+        copied = np.array(
+            [
+                T[np.searchsorted(S, _s_liq(liq(P))), ip] - liq(P)
+                for ip, P in enumerate(out['P_Pa'])
+            ]
+        )
+        assert np.median(copied) > 5.0
+
+    def test_nodes_the_main_pass_inverts_are_bit_equal(
+        self, synthetic_2phase, melting_curves, monkeypatch
+    ):
+        """Every node of the main passes (melt above the liquidus, solid below the solidus) is
+        bit-equal to a run with the same curves whose passes between them merge nothing; only
+        padded nodes of both phases change.
+        """
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        out = _two_phase_tables(solid, liquid, sol, liq)
+        with monkeypatch.context() as m:
+            m.setattr(eos_export, '_merge_gap', lambda *a: 0)
+            m.setattr(eos_export, '_check_curve_cells', lambda *a: None)
+            ref = _two_phase_tables(solid, liquid, sol, liq)
+        for phase in ('melt', 'solid'):
+            np.testing.assert_array_equal(out[f'S_{phase}'], ref[f'S_{phase}'])
+            kept = ref['valid'][phase]
+            assert kept.any() and (out['valid'][phase] & ~kept).any()
+            assert not (kept & ~out['valid'][phase]).any()
+            for prop in eos_export._SPIDER_TABLE_PROPERTIES:
+                np.testing.assert_array_equal(out[phase][prop][kept], ref[phase][prop][kept])
+
+    def test_unified_table_keeps_the_padded_melt_and_warns(
+        self, synthetic_table, melting_curves, caplog
+    ):
+        """Without the 2-phase liquid table the melt table below the liquidus and the solid
+        table above the solidus stay padded, independent of the solidus, one warning names the
+        missing liquid table, and no written curves are returned.
+
+        The unified table holds solid states below its melting curve, so inverting it there
+        would write solid properties into the melt table.
+        """
+        sol, liq = melting_curves
+        kw = dict(P_range=(1e6, 1e9), n_P=12, n_S=40, output_dir=None)
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = eos_export.generate_spider_eos_tables(synthetic_table, sol, liq, **kw)
+        hits = [
+            r
+            for r in caplog.records
+            if 'padded below the liquidus, and the solid' in r.getMessage()
+        ]
+        assert len(hits) == 1 and hits[0].levelname == 'WARNING'
+        ref = eos_export.generate_spider_eos_tables(synthetic_table, liq, liq, **kw)
+        np.testing.assert_array_equal(out['valid']['melt'], ref['valid']['melt'])
+        for prop in eos_export._SPIDER_TABLE_PROPERTIES:
+            np.testing.assert_array_equal(out['melt'][prop], ref['melt'][prop])
+        assert not out['valid']['melt'].all()
+        assert out['S_curve'] is None  # no written curves without the two-phase tables
+        S_sol = np.array([_s(P, sol(P)) for P in out['P_Pa']])
+        assert not (out['valid']['solid'] & (out['S_solid'][:, None] > S_sol + 1e-6)).any()
+
+    def test_missing_property_in_the_liquidus_cell_raises(self, tmp_path, melting_curves):
+        """A liquid table without heat capacity at one node next to the liquidus leaves an
+        invalid node in the melt cell at S(T_liq): generation raises instead of padding it.
+
+        Error contract: the ValueError names the number of columns and the first pressure.
+        """
+        solid = tmp_path / 'solid.dat'
+        _write_paleos_unified(solid, _P_NODES_PA, _T_NODES_K)
+
+        def no_cp(P, T, fields):
+            if P == _P_NODES_PA[2] and T == _T_NODES_K[2]:
+                fields[5] = 'nan'
+
+        liquid = _write_liquid(tmp_path / 'liquid.dat', no_cp)
+        sol, liq = melting_curves
+        with pytest.raises(
+            ValueError,
+            match=r'\d+ melt columns .* liquidus entropy, '
+            r'first at P = \S+ Pa, S = \S+ J/\(kg K\)',
+        ):
+            _two_phase_tables(solid, liquid, sol, liq)
+
+    def test_melting_interval_narrower_than_one_entropy_step_keeps_two_liquid_nodes(
+        self, synthetic_2phase, melting_curves, caplog
+    ):
+        """A solidus at 0.995 T_liq puts S(T_sol) inside the liquidus cell; the melt window then
+        reaches down to the entropy node below S(T_liq) (or below the written curve at the column
+        and its 2 neighbours, when lower) and no further, so both nodes of that cell hold liquid states, T at S(T_liq) is T_liq
+        within T dS^2 / (8 1080^2), and nothing warns.
+
+        The interval is 1080 ln(1/0.995) = 5.4 J/(kg*K) wide, far below the entropy step of the
+        12 x 40 grid; with the window from the solidus the lower node is a copy and the
+        median offset exceeds 5 K.
+        """
+        solid, liquid = synthetic_2phase
+        _, liq = melting_curves
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, lambda P: 0.995 * liq(P), liq)
+        assert not [r for r in caplog.records if 'below the melt window' in r.getMessage()]
+        S, T, valid = out['S_melt'], out['melt']['temperature'], out['valid']['melt']
+        S_c, n_below = out['S_curve']['melt'], 0
+        S_lo = np.minimum(S_c, np.minimum(np.r_[S_c[:1], S_c[:-1]], np.r_[S_c[1:], S_c[-1:]]))
+        for ip, P in enumerate(out['P_Pa']):
+            k = np.searchsorted(S, _s_liq(liq(P)), side='right') - 1
+            assert valid[k : k + 2, ip].all()
+            tol = liq(P) * ((S[1] - S[0]) / 1080.0) ** 2 / 8 + 0.01
+            assert abs(np.interp(_s_liq(liq(P)), S, T[:, ip]) - liq(P)) < tol
+            k0 = np.searchsorted(S, min(_s_liq(liq(P)), S_lo[ip])) - 1
+            if k0 >= 1:  # a node exists below the window node
+                n_below += 1
+                assert not valid[k0 - 1, ip]
+        assert n_below >= 6
+
+    def test_entropy_drop_inside_the_liquidus_cell_warns(self, tmp_path, caplog):
+        """A liquid entropy that drops at 0.99 T_liq cannot fill the lower node of the liquidus
+        cell, which lies near 0.97 T_liq on the 40-node axis: the node stays a copy and one
+        warning gives the number of such columns, whatever the solidus.
+
+        Edge case: the columns sit on the table rows (1e8 and 1e9 Pa), so the drop of each
+        row is not blurred by the pressure interpolation. The liquidus cell of the lowest
+        column is the bottom of the melt axis, so the check covers only the other column.
+        """
+        solid, liquid = _tables_with_liquid_drop(tmp_path, lambda P: 0.99 * _pdep_liquidus(P))
+        for factor in (0.995, 0.8):
+            caplog.clear()
+            with caplog.at_level('WARNING', logger=eos_export.logger.name):
+                out = _two_phase_tables(
+                    solid,
+                    liquid,
+                    lambda P: factor * _pdep_liquidus(P),
+                    _pdep_liquidus,
+                    P_range=(1e8, 1e9),
+                    n_P=2,
+                )
+            S, valid = out['S_melt'], out['valid']['melt']
+            S_l = np.fmin(_s_liq(_pdep_liquidus(out['P_Pa'])), out['S_curve']['melt'])
+            k = np.searchsorted(S, S_l, side='right') - 1
+            cols = np.flatnonzero(k >= 0)
+            assert cols.size == 1 and k[0] == -1
+            assert not valid[k[cols], cols].any() and valid[k[cols] + 1, cols].all()
+            msg = [
+                r.getMessage()
+                for r in caplog.records
+                if 'below the melt window' in r.getMessage()
+            ]
+            assert msg == [
+                f'{cols.size} melt columns have the lower node of the liquidus cell below the '
+                f'melt window (padded), first at P = {out["P_Pa"][cols[0]]:.4g} Pa'
+            ]
+
+    def test_columns_without_liquid_states_do_not_raise(self, tmp_path, melting_curves, caplog):
+        """Columns where the liquid table has no entropy at all keep no valid melt node and do
+        not raise, and one warning counts them; the columns below keep their filled window.
+
+        Edge case: the liquid entropy is NaN on the whole highest-pressure table row.
+        """
+        solid = tmp_path / 'solid.dat'
+        _write_paleos_unified(solid, _P_NODES_PA, _T_NODES_K)
+
+        def no_s(P, T, fields):
+            if P == _P_NODES_PA[-1]:
+                fields[4] = 'nan'
+
+        liquid = _write_liquid(tmp_path / 'liquid.dat', no_s)
+        sol, liq = melting_curves
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, sol, liq, P_range=(1e6, 1e10))
+        valid, P = out['valid']['melt'], out['P_Pa']
+        top = P > _P_NODES_PA[-2]
+        assert top.any() and not valid[:, top].any()
+        empty = [m for m in caplog.messages if 'hold no state' in m]
+        assert empty == [
+            f'{int(top.sum())} melt columns hold no state of the phase '
+            f'(padded from another column), first at P = {P[top][0]:.4g} Pa'
+        ]
+        S = out['S_melt']
+        ip = int(np.flatnonzero(~top)[-1])
+        assert valid[(S >= _s_liq(sol(P[ip]))) & (S < _s_liq(liq(P[ip]))), ip].all()
+
+    @pytest.mark.parametrize('field', [2, 5, 7, 8], ids=['rho', 'cp', 'alpha', 'nabla_ad'])
+    def test_columns_with_liquid_states_but_a_missing_property_raise(
+        self, tmp_path, melting_curves, field, caplog
+    ):
+        """Columns whose liquid states all lack one property keep their own inverted
+        temperatures; the curve check raises at the 10 columns that read the top table row,
+        as for a gap on part of the nodes, and counts no column without states.
+
+        Edge case: one liquid property is NaN on the whole highest-pressure table row.
+        """
+        solid = tmp_path / 'solid.dat'
+        _write_paleos_unified(solid, _P_NODES_PA, _T_NODES_K)
+
+        def no_prop(P, T, fields):
+            if P == _P_NODES_PA[-1]:
+                fields[field] = 'nan'
+
+        liquid = _write_liquid(tmp_path / 'liquid.dat', no_prop)
+        sol, liq = melting_curves
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            with pytest.raises(ValueError, match=r'^10 melt columns .* P = 1\.819e\+09 Pa'):
+                _two_phase_tables(solid, liquid, sol, liq, P_range=(1e6, 1e10))
+        assert not [m for m in caplog.messages if 'hold no state' in m]
+
+    @pytest.mark.parametrize('field', [2, 5, 7, 8], ids=['rho', 'cp', 'alpha', 'nabla_ad'])
+    def test_columns_with_solid_states_but_a_missing_property_raise(
+        self, tmp_path, melting_curves, field, caplog
+    ):
+        """The solid twin of the test above: one solid property NaN on the whole
+        highest-pressure table row; the solid curve check raises and counts no column
+        without states."""
+        solid = tmp_path / 'solid.dat'
+        _write_paleos_unified(solid, _P_NODES_PA, _T_NODES_K)
+        rows = solid.read_text().splitlines(keepends=True)
+        for i, row in enumerate(rows):
+            f = row.split()
+            if not row.startswith('#') and float(f[0]) == _P_NODES_PA[-1]:
+                f[field] = 'nan'
+                rows[i] = ' '.join(f) + '\n'
+        solid.write_text(''.join(rows))
+        liquid = _write_liquid(tmp_path / 'liquid.dat')
+        sol, liq = melting_curves
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            with pytest.raises(ValueError, match=r'^\d+ solid columns have a node without'):
+                _two_phase_tables(solid, liquid, sol, liq, P_range=(1e6, 1e10))
+        assert not [m for m in caplog.messages if 'hold no state' in m]
+
+    @pytest.mark.physics_invariant
+    def test_window_starts_on_the_branch_that_reaches_the_liquidus(self, tmp_path):
+        """A liquid table whose entropy drops at 2900 K and rises again (as the PALEOS liquid
+        below 2.75 GPa) gives melt nodes below the liquidus only on the rising branch that
+        ends at the liquidus: T >= 2900 K and T = 300 exp(S / 1080) within the bisection width.
+
+        Edge case: with the solidus at 0.6 T_liq the first bisection midpoint lies below the
+        drop, where the entropy is 600 J/(kg*K) higher; a bisection over the whole window
+        then ends on that branch or at the solidus.
+        """
+        T_nodes = np.geomspace(1000.0, 10000.0, 41)
+        solid, liquid = _tables_with_liquid_drop(tmp_path, lambda P: 2900.0, 41)
+        out = _two_phase_tables(
+            solid,
+            liquid,
+            lambda P: 0.6 * _pdep_liquidus(P),
+            _pdep_liquidus,
+            P_range=(1e8, 1e9),
+            n_P=8,
+            n_S=80,
+        )
+        S, T, valid = out['S_melt'], out['melt']['temperature'], out['valid']['melt']
+        S_l = _s_liq(_pdep_liquidus(out['P_Pa']))
+        below = (S[:, None] < S_l) & valid
+        assert below.sum() >= 5
+        assert T[below].min() >= 2900.0 - 0.01
+        # The interpolated drop ends at the first table node above 2900 K; every node from
+        # 2 probe steps above it up to the liquidus is valid.
+        T_b = 1.003 * T_nodes[T_nodes > 2900.0][0]
+        assert valid[(S[:, None] >= _s_liq(T_b)) & (S[:, None] < S_l)].all()
+        np.testing.assert_allclose(
+            T[below],
+            300.0 * np.exp(np.broadcast_to(S[:, None], T.shape)[below] / 1080.0),
+            atol=0.01,
+        )
+
+
+def _write_solid(path, edit=None, T_nodes=_T_NODES_K):
+    """Write the synthetic solid table: the liquid rows with the solid density, entropy and
+    label; ``edit(P, T, fields)`` may change a row's fields."""
+
+    def solid(P, T, fields):
+        fields[2], fields[4], fields[-1] = f'{_rho(P, T):.8e}', f'{_s(P, T):.8e}', 'solid'
+        if edit is not None:
+            edit(P, T, fields)
+
+    return _write_liquid(path, solid, T_nodes)
+
+
+class TestSolidAboveSolidus:
+    """Solid nodes above the solidus entropy hold solid-table states."""
+
+    _MSG = 'upper node of the solidus cell above the solid window'
+
+    @pytest.mark.physics_invariant
+    def test_solid_temperature_at_the_solidus_entropy_is_the_solidus(
+        self, synthetic_2phase, melting_curves, caplog
+    ):
+        """Both nodes of the solid cell at S(T_sol) are valid and linear interpolation there
+        gives T_sol within the interpolation error of 300 exp(S / 1000) over one node step,
+        T_sol dS^2 / 8e6 (1.4 K here); no node is hotter than T_liq and nothing warns.
+
+        With the upper node copied from the lower one, the interpolated temperature is the
+        lower node's, below T_sol by up to one step of dT/dS = T / 1000 (about 170 K).
+        """
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, sol, liq, P_range=_RESOLVED)
+        assert not [r for r in caplog.records if self._MSG in r.getMessage()]
+        S, T, valid = out['S_solid'], out['solid']['temperature'], out['valid']['solid']
+        for ip, P in enumerate(out['P_Pa']):
+            S_sol = _s(P, sol(P))
+            k = np.searchsorted(S, S_sol, side='right') - 1
+            assert valid[k : k + 2, ip].all()
+            tol = sol(P) * (S[1] - S[0]) ** 2 / 8e6 + 0.01
+            assert abs(np.interp(S_sol, S, T[:, ip]) - sol(P)) < tol
+            assert (T[valid[:, ip], ip] <= liq(P) + 0.01).all()
+
+    def test_solid_window_stops_at_the_liquidus(self, synthetic_2phase, melting_curves, caplog):
+        """A solidus at 0.995 T_liq puts the entropy node above S(T_sol) above T_liq on the
+        40-node axis: that node stays a copy, no valid solid node is hotter than T_liq, and one
+        warning gives the number of such columns.
+        """
+        solid, liquid = synthetic_2phase
+        _, liq = melting_curves
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, lambda P: 0.995 * liq(P), liq)
+        hits = [r.getMessage() for r in caplog.records if self._MSG in r.getMessage()]
+        assert len(hits) == 1 and int(hits[0].split()[0]) >= 6  # at least half of 12
+        T, valid = out['solid']['temperature'], out['valid']['solid']
+        T_liq = np.array([liq(P) for P in out['P_Pa']])
+        assert (np.where(valid, T, 0.0) <= T_liq + 0.01).all()
+
+    def test_entropy_drop_above_the_solidus_warns(self, tmp_path, caplog):
+        """A solid entropy that drops at 1.01 T_sol cannot fill the upper node of the solidus
+        cell, which lies near 1.03 T_sol on the 40-node axis: the node stays a copy and one
+        warning gives the number of such columns.
+
+        Edge case: the columns sit on the table rows (1e8 and 1e9 Pa), so the drop of each
+        row is not blurred by the pressure interpolation.
+        """
+        T_nodes = np.geomspace(1000.0, 10000.0, 401)
+
+        def drop(P, T, fields):
+            if T > 1.01 * _pdep_solidus(P):
+                fields[4] = f'{_s(P, T) - 600.0:.8e}'
+
+        solid = _write_solid(tmp_path / 'solid.dat', drop, T_nodes)
+        liquid = _write_liquid(tmp_path / 'liquid.dat', None, T_nodes)
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            _two_phase_tables(
+                solid, liquid, _pdep_solidus, _pdep_liquidus, P_range=(1e8, 1e9), n_P=2
+            )
+        hits = [r.getMessage() for r in caplog.records if self._MSG in r.getMessage()]
+        assert hits == [
+            '2 solid columns have the upper node of the solidus cell above the solid '
+            'window (padded), first at P = 1e+08 Pa'
+        ]
+
+
+class TestWrittenCurves:
+    """The tables hold real states in the cells at the written phase-boundary curves, which
+    SPIDER and Aragog read; the curves come out of the same smoothing as the written files."""
+
+    @staticmethod
+    def _shift_curves(monkeypatch, d_liq, d_sol):
+        real = eos_export.generate_spider_phase_boundaries
+
+        def shifted(*a, **k):
+            c = real(*a, **k)
+            return c | {
+                'S_liquidus': c['S_liquidus'] + d_liq,
+                'S_solidus': c['S_solidus'] + d_sol,
+            }
+
+        monkeypatch.setattr(eos_export, 'generate_spider_phase_boundaries', shifted)
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize(
+        ('phase', 'factor', 'c_S'), [('melt', 0.995, 1080.0), ('solid', None, 1000.0)]
+    )
+    def test_cells_at_shifted_written_curves_hold_real_states(
+        self, synthetic_2phase, melting_curves, monkeypatch, caplog, phase, factor, c_S
+    ):
+        """A written liquidus one melt entropy step below S(T_liq) (solidus 0.995 T_liq), or a
+        written solidus one solid step above S(T_sol), has both nodes of its cell valid, and
+        linear interpolation there gives 300 exp(S / c_S) within T dS^2 / (8 c_S^2); no window
+        warning names that phase.
+
+        With the windows anchored on S(T_liq) and S(T_sol), the far node of that cell is a
+        copy and the interpolated temperature is off by up to one step of T / c_S per J/(kg K).
+        """
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        if factor is not None:
+            sol = lambda P: factor * liq(P)  # noqa: E731
+        ref = _two_phase_tables(solid, liquid, sol, liq)
+        dS = {p: ref[f'S_{p}'][1] - ref[f'S_{p}'][0] for p in ('melt', 'solid')}
+        self._shift_curves(
+            monkeypatch, -dS['melt'] * (phase == 'melt'), dS['solid'] * (phase == 'solid')
+        )
+        caplog.clear()
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, sol, liq, P_range=_RESOLVED)
+        assert not [r for r in caplog.records if f'{phase} window' in r.getMessage()]
+        S, T, valid = out[f'S_{phase}'], out[phase]['temperature'], out['valid'][phase]
+        sign = -1.0 if phase == 'melt' else 1.0
+        S_cs, skipped = [], []
+        for ip, P in enumerate(out['P_Pa']):
+            T_b = liq(P) if phase == 'melt' else sol(P)
+            S_cs.append(c_S * np.log(T_b / 300.0) + sign * dS[phase])
+            S_c = out['S_curve'][phase][ip]
+            k = np.searchsorted(S, S_c, side='right') - 1
+            if not 0 <= k < S.size - 1:
+                skipped.append(ip)  # the curve lies outside the entropy axis
+                continue
+            assert valid[k : k + 2, ip].all()
+            T_c = 300.0 * np.exp(S_c / c_S)
+            assert (
+                abs(np.interp(S_c, S, T[:, ip]) - T_c) < T_c * (dS[phase] / c_S) ** 2 / 8 + 0.01
+            )
+        # The melt axis starts at S(T_liq) of the lowest column: a curve one step lower leaves it
+        # at the 3 lowest pressures.
+        assert skipped == list(range(3 if phase == 'melt' else 0))
+        # The written curve is sampled on 12 log-spaced pressures and read linearly in P.
+        np.testing.assert_allclose(out['S_curve'][phase], S_cs, atol=2.0)
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize(
+        ('phase', 'factor'), [('melt', 0.995), ('melt', None), ('solid', None)]
+    )
+    def test_reads_between_columns_at_the_written_curves_use_valid_nodes(
+        self, synthetic_2phase, melting_curves, caplog, phase, factor
+    ):
+        """SPIDER and Aragog read a table bilinearly at the written curve between 2 pressure
+        columns; all 4 nodes of every such stencil are valid, and no window warning names
+        the phase.
+
+        A window anchored on the curve at its own column ends one node past it, so where the
+        curve rises to the next column the stencil of that interval holds a padded copy.
+        """
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        if factor is not None:
+            sol = lambda P: factor * liq(P)  # noqa: E731
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, sol, liq, P_range=_RESOLVED)
+        assert not [r for r in caplog.records if f'{phase} window' in r.getMessage()]
+        P, S, valid = out['P_Pa'], out[f'S_{phase}'], out['valid'][phase]
+        Pq = np.linspace(P[0], P[-1], 4001)
+        i = np.minimum(np.searchsorted(P, Pq, side='right') - 1, P.size - 2)
+        k = np.searchsorted(S, np.interp(Pq, P, out['S_curve'][phase]), side='right') - 1
+        inside = (k >= 0) & (k < S.size - 1)
+        i, k = i[inside], k[inside]
+        assert i.size > 3000
+        stencil = valid[k, i] & valid[k + 1, i] & valid[k, i + 1] & valid[k + 1, i + 1]
+        assert stencil.all(), f'{(~stencil).sum()} of {i.size} reads use a padded node'
+
+    def test_empty_written_curves_warn_and_leave_the_cells_unchecked(
+        self, synthetic_2phase, melting_curves, monkeypatch, caplog
+    ):
+        """No finite curve point: one warning, the windows use S at the melting curves alone,
+        and the tables are built."""
+        real = eos_export.generate_spider_phase_boundaries
+        empty = dict.fromkeys(('P_Pa', 'S_solidus', 'S_liquidus'), np.array([]))
+        monkeypatch.setattr(
+            eos_export,
+            'generate_spider_phase_boundaries',
+            lambda *a, **k: real(*a, **k) | empty,
+        )
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, sol, liq)
+        msg = 'No written curves: the cells at the phase boundaries are unchecked'
+        assert [
+            r.getMessage() for r in caplog.records if 'written curves' in r.getMessage()
+        ] == [msg]
+        for phase in ('melt', 'solid'):
+            assert np.isnan(out['S_curve'][phase]).all() and out['valid'][phase].any()
+            assert np.isfinite(out[phase]['temperature']).all()
+
+    def test_written_curves_are_the_ones_the_tables_use(
+        self, synthetic_2phase, melting_curves, tmp_path
+    ):
+        """The curves the table generator uses equal the written solidus and liquidus files,
+        interpolated linearly in pressure to the table columns as Aragog reads them."""
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+        out = _two_phase_tables(solid, liquid, sol, liq)
+        assert 'S_curve' in out
+        eos_export.generate_spider_phase_boundaries(
+            sol,
+            liq,
+            solid,
+            P_range=(1e6, 1e9),
+            n_P=12,
+            output_dir=tmp_path,
+            solid_eos_file=solid,
+            liquid_eos_file=liquid,
+        )
+        for phase, name in (('solid', 'solidus'), ('melt', 'liquidus')):
+            raw = np.loadtxt(tmp_path / f'{name}_P-S.dat', comments='#')
+            scale = np.loadtxt(
+                tmp_path / f'{name}_P-S.dat',
+                skiprows=4,
+                max_rows=1,
+                comments=None,
+                usecols=(1, 2),
+            )
+            S_file = np.interp(out['P_Pa'], raw[:, 0] * scale[0], raw[:, 1] * scale[1])
+            np.testing.assert_allclose(out['S_curve'][phase], S_file, rtol=1e-12)
+
+    def test_solidus_not_finite_at_some_pressures_fills_no_melt_node_there_and_raises(
+        self, synthetic_2phase, melting_curves, monkeypatch
+    ):
+        """A solidus that is NaN above 5e8 Pa gives those columns no melt nodes below the
+        liquidus (no window, as a constant NaN solidus gives no table). The written curves
+        end at 5e8 Pa and are held there, as SPIDER and Aragog read them, so the cell at the
+        held liquidus entropy has no state in those columns and the build raises.
+        """
+        solid, liquid = synthetic_2phase
+        sol, liq = melting_curves
+
+        def nan_sol(P):
+            return sol(P) if P <= 5e8 else np.nan
+
+        with pytest.raises(ValueError, match=r'melt columns have a node without a PALEOS'):
+            _two_phase_tables(solid, liquid, nan_sol, liq)
+        monkeypatch.setattr(eos_export, '_check_curve_cells', lambda *a: None)
+        out = _two_phase_tables(solid, liquid, nan_sol, liq)
+        T, valid = out['melt']['temperature'], out['valid']['melt']
+        cols = out['P_Pa'] > 5e8
+        T_liq = np.array([liq(P) for P in out['P_Pa'][cols]])
+        assert not (valid[:, cols] & (T[:, cols] < T_liq - 0.01)).any()
+        assert (valid[:, ~cols] & (T[:, ~cols] < 0.99 * liq(5e8))).any()
+
+    def test_written_solidus_above_an_empty_solid_window_warns(
+        self, synthetic_2phase, melting_curves, monkeypatch, caplog
+    ):
+        """A solidus equal to the liquidus gives no solid window; with the written solidus 1.5
+        solid steps above S(T_sol), both nodes of its cell lie above the window and stay
+        padded, and one warning counts the columns instead of an error.
+        """
+        solid, liquid = synthetic_2phase
+        _, liq = melting_curves
+        ref = _two_phase_tables(solid, liquid, liq, liq)
+        self._shift_curves(monkeypatch, 0.0, 1.5 * (ref['S_solid'][1] - ref['S_solid'][0]))
+        caplog.clear()
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            _two_phase_tables(solid, liquid, liq, liq)
+        hits = [
+            r.getMessage() for r in caplog.records if 'above the solid window' in r.getMessage()
+        ]
+        assert len(hits) == 1 and int(hits[0].split()[0]) >= 6  # at least half of 12
+
+    def test_written_liquidus_below_an_entropy_drop_warns(self, tmp_path, monkeypatch, caplog):
+        """A liquid entropy that drops at 0.99 T_liq starts the melt window there; with the
+        written liquidus 1.5 melt steps below S(T_liq), both nodes of its cell lie below the
+        window and stay padded, and one warning counts the columns instead of an error.
+        """
+        solid, liquid = _tables_with_liquid_drop(tmp_path, lambda P: 0.99 * _pdep_liquidus(P))
+        sol = lambda P: 0.8 * _pdep_liquidus(P)  # noqa: E731
+        kw = dict(P_range=(1e8, 1e9), n_P=2)
+        ref = _two_phase_tables(solid, liquid, sol, _pdep_liquidus, **kw)
+        self._shift_curves(monkeypatch, -1.5 * (ref['S_melt'][1] - ref['S_melt'][0]), 0.0)
+        caplog.clear()
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            _two_phase_tables(solid, liquid, sol, _pdep_liquidus, **kw)
+        hits = [
+            r.getMessage() for r in caplog.records if 'below the melt window' in r.getMessage()
+        ]
+        assert hits == [  # the shifted curve at 1e8 Pa lies below the melt axis
+            '1 melt columns have the lower node of the liquidus cell below the melt window '
+            '(padded), first at P = 1e+09 Pa'
+        ]
+
+
+class TestWindowHelpers:
+    """Window ends and phase-boundary cell checks on hand-built inputs; S(T) = T stands for
+    the phase entropy, so entropies and temperatures share numbers."""
+
+    @staticmethod
+    def _s_of_T(shape):
+        return lambda x: shape(10.0 ** np.asarray(x)[:, 1])
+
+    @pytest.mark.parametrize('T_lo', [np.nan, 0.0, -50.0, 2000.0, 2500.0])
+    def test_window_start_returns_T_lo_outside_its_domain(self, T_lo):
+        """T_lo that is NaN, not positive, or not below T_hi = 2000 K comes back unchanged."""
+        out = eos_export._rising_branch_start(1e9, T_lo, 2000.0, self._s_of_T(lambda T: T))
+        assert out == T_lo or (np.isnan(out) and np.isnan(T_lo))
+
+    @pytest.mark.parametrize(
+        ('shape', 'lo', 'hi'),
+        [
+            (lambda T: T, 1000.0, 1000.0),  # rising: the window starts at T_lo
+            (lambda T: T + np.where(T < 1500.0, 1000.0, 0.0), 1500.0, 1500.0 * 1.0018),
+            (
+                lambda T: np.maximum(T, 1500.0),
+                1500.0 / 1.0018,
+                1500.0,
+            ),  # flat: the last flat probe
+            (lambda T: np.where(T > 1900.0, np.nan, T), 2000.0, 2000.0),  # NaN at T_hi
+        ],
+    )
+    def test_window_start_is_the_bottom_of_the_rising_branch(self, shape, lo, hi):
+        """The start is the first probe above the last drop, flat step or NaN; 400 geometric
+        probes over [1000, 2000] K are 0.17 % apart."""
+        out = eos_export._rising_branch_start(1e9, 1000.0, 2000.0, self._s_of_T(shape))
+        assert lo <= out <= hi
+
+    def _check(self, valid, lower=1100.0):
+        S_grid = 1000.0 + 100.0 * np.arange(10)
+        eos_export._check_curve_cells(
+            'melt',
+            np.array([1e9, 2e9]),
+            S_grid,
+            valid,
+            np.full(2, 1450.0),  # the liquidus cell lies between nodes 4 and 5
+            lambda P: lower,
+            self._s_of_T(lambda T: T),
+        )
+
+    @pytest.mark.parametrize('node', [4, 5])
+    def test_check_raises_for_each_node_of_the_liquidus_cell(self, node):
+        """An invalid lower (4) or upper (5) node of the liquidus cell raises on its own."""
+        valid = np.ones((10, 2), dtype=bool)
+        self._check(valid)
+        valid[node, 1] = False
+        with pytest.raises(ValueError, match=r'1 melt columns .* P = 2e\+09 Pa, S = 1450'):
+            self._check(valid)
+
+    def test_check_accepts_a_liquidus_cell_at_the_top_valid_node(self):
+        """No valid node above the liquidus cell: the invalid upper node is not checked."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[5:, 0] = False
+        self._check(valid)
+
+    def test_check_warns_for_a_lower_node_below_the_window(self, caplog):
+        """Window start at S = 1449 (above node 4 at 1400): the invalid lower node warns."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[4, :] = False
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            self._check(valid, lower=1449.0)
+        assert [r.getMessage()[:2] for r in caplog.records] == ['2 ']
+
+    _S_GRID = 1000.0 + 100.0 * np.arange(10)
+
+    def _node(self, T_liq, S_curve=np.nan, shape=lambda T: T, S_grid=_S_GRID):
+        return eos_export._liquidus_node_temperature(
+            1e9, T_liq, S_curve, S_grid, self._s_of_T(shape)
+        )
+
+    @pytest.mark.filterwarnings('error::RuntimeWarning')
+    @pytest.mark.parametrize('T_liq', [np.nan, 0.0, -50.0, np.inf, -np.inf])
+    def test_liquidus_node_temperature_returns_T_liq_outside_its_domain(self, T_liq):
+        """A liquidus that is NaN, infinite or not positive comes back unchanged, without a
+        numerical warning."""
+        out = self._node(T_liq)
+        assert out == T_liq or (np.isnan(out) and np.isnan(T_liq))
+
+    @pytest.mark.parametrize(
+        ('T_liq', 'shape'),
+        [(950.0, lambda T: T), (1450.0, lambda T: np.where(T > 1449.0, np.nan, T))],
+    )
+    def test_liquidus_node_temperature_returns_T_liq_without_a_cell(self, T_liq, shape):
+        """S(T_liq) below the axis (950 < 1000) or NaN gives T_liq back."""
+        assert self._node(T_liq, shape=shape) == T_liq
+
+    @pytest.mark.parametrize(
+        ('S_curve', 'node'),
+        [(np.nan, 1400.0), (1550.0, 1400.0), (1350.0, 1300.0), (1400.0, 1400.0)],
+    )
+    def test_liquidus_node_temperature_is_one_probe_below_the_node(self, S_curve, node):
+        """T_liq = 1450: the node under the lower of S(T_liq) and the written curve, reached
+        within one probe step (0.17 %); a curve above S(T_liq) or NaN changes nothing."""
+        out = self._node(1450.0, S_curve)
+        assert node / 1.0018 <= out < node
+
+    def test_liquidus_node_temperature_floor_for_a_cell_wider_than_the_window(self):
+        """Node 100 lies below the whole probe window [T_liq / 2, T_liq): T_liq / 2."""
+        S_grid = np.array([100.0, 2000.0, 3000.0])
+        assert self._node(1450.0, S_grid=S_grid) == pytest.approx(725.0)
+
+    def test_liquidus_node_temperature_stops_at_a_nan_probe(self):
+        """A liquid entropy that is NaN below 1420 K: the highest NaN probe, above node 1400."""
+        out = self._node(1450.0, shape=lambda T: np.where(T < 1420.0, np.nan, T))
+        assert 1420.0 / 1.0018 <= out < 1420.0
+
+    @pytest.mark.parametrize(
+        ('S_curve', 'node'), [(np.nan, 1300.0), (1150.0, 1300.0), (1350.0, 1400.0)]
+    )
+    def test_solid_window_end_uses_the_higher_of_curve_and_solidus(self, S_curve, node):
+        """T_sol = 1250: the node above the higher of S(T_sol) and the written curve; a curve
+        below S(T_sol) or NaN changes nothing."""
+        out = eos_export._solid_window_end(
+            1e9, 1250.0, 2000.0, S_curve, self._S_GRID, self._s_of_T(lambda T: T)
+        )
+        assert node <= out < node * 1.0012
+
+    def _end(self, T_sol, T_liq=2000.0, shape=lambda T: T):
+        return eos_export._solid_window_end(
+            1e9, T_sol, T_liq, np.nan, self._S_GRID, self._s_of_T(shape)
+        )
+
+    @pytest.mark.filterwarnings('error::RuntimeWarning')
+    @pytest.mark.parametrize(
+        ('T_sol', 'T_liq'),
+        [(np.nan, 2000.0), (0.0, 2000.0), (-50.0, 2000.0), (2000.0, 2000.0), (2500.0, 2000.0)]
+        + [(1950.0, 2000.0), (1250.0, np.inf), (1250.0, np.nan), (np.inf, np.inf)],
+    )
+    def test_solid_window_end_returns_T_sol_outside_its_domain(self, T_sol, T_liq):
+        """T_sol that is NaN, not positive, not below T_liq, or in the top cell of the axis
+        (1950 K, no node above it), or a liquidus that is not finite, comes back unchanged and
+        without a numerical warning."""
+        out = self._end(T_sol, T_liq)
+        assert out == T_sol or (np.isnan(out) and np.isnan(T_sol))
+
+    @pytest.mark.parametrize(
+        ('T_liq', 'shape', 'lo', 'hi'),
+        [
+            (2000.0, lambda T: T, 1500.0, 1500.0 * 1.001),  # the first probe at node 5
+            (1480.0, lambda T: T, 1480.0, 1480.0),  # node 5 above T_liq: ends at T_liq
+            (2000.0, lambda T: T - np.where(T > 1470.0, 1000.0, 0.0), 1470.0 / 1.001, 1470.0),
+            (2000.0, lambda T: np.where(T < 1460.0, np.nan, T), 1450.0, 1450.0),  # NaN S_sol
+        ],
+    )
+    def test_solid_window_end_reaches_the_node_above_the_solidus(self, T_liq, shape, lo, hi):
+        """With T_sol = 1450 K in the cell 1400-1500, the window ends at the first probe at
+        node 5, at T_liq when node 5 is hotter, before a drop, and at T_sol for a NaN S_sol;
+        400 geometric probes over [1450, 2000] K are 0.08 % apart."""
+        assert lo <= self._end(1450.0, T_liq, shape) <= hi
+
+    def _check_solid(self, valid, upper=1500.5):
+        eos_export._check_curve_cells(
+            'solid',
+            np.array([1e9, 2e9]),
+            self._S_GRID,
+            valid,
+            np.full(2, 1450.0),  # the solidus cell lies between nodes 4 and 5
+            lambda P: upper,
+            self._s_of_T(lambda T: T),
+        )
+
+    @pytest.mark.parametrize('node', [4, 5])
+    def test_solid_check_raises_for_each_node_of_the_solidus_cell(self, node):
+        """An invalid lower (4) or upper (5) node of the solidus cell raises on its own."""
+        valid = np.ones((10, 2), dtype=bool)
+        self._check_solid(valid)
+        valid[node, 1] = False
+        with pytest.raises(ValueError, match=r'1 solid columns .* P = 2e\+09 Pa, S = 1450'):
+            self._check_solid(valid)
+
+    def test_solid_check_accepts_a_solidus_cell_at_the_bottom_valid_node(self):
+        """No valid node below the solidus cell: the invalid lower node is not checked."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[:5, 0] = False
+        self._check_solid(valid)
+
+    def test_solid_check_warns_for_an_upper_node_above_the_window(self, caplog):
+        """Window end at S = 1499 (below node 5 at 1500): the invalid upper node warns."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[5, :] = False
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            self._check_solid(valid, upper=1499.0)
+        assert [r.getMessage()[:8] for r in caplog.records] == ['2 solid ']
+
+    @pytest.mark.parametrize(('phase', 'col', 'node'), [('solid', 0, 6), ('melt', 1, 4)])
+    def test_check_covers_the_cells_read_between_columns(self, phase, col, node):
+        """Curves at 1450 (column 0) and 1550 (column 1): a read between the columns uses
+        nodes 4 to 6 of both, so an invalid node 6 of column 0 (solid, window end above it)
+        or node 4 of column 1 (melt, window start below it) raises."""
+        valid = np.ones((10, 2), dtype=bool)
+        args = (np.array([1e9, 2e9]), self._S_GRID, valid, np.array([1450.0, 1550.0]))
+        edge = (lambda P: 1700.0) if phase == 'solid' else (lambda P: 1100.0)
+        eos_export._check_curve_cells(phase, *args, edge, self._s_of_T(lambda T: T))
+        valid[node, col] = False
+        with pytest.raises(ValueError, match=rf'1 {phase} columns .* P = {col + 1}e\+09 Pa'):
+            eos_export._check_curve_cells(phase, *args, edge, self._s_of_T(lambda T: T))
+
+    @pytest.mark.parametrize(
+        ('phase', 'col', 'lo', 'hi', 'raises'),
+        [('solid', 0, 4, 5, True), ('solid', 0, 0, 5, False)]
+        + [('melt', 1, 6, 7, True), ('melt', 1, 6, 10, False)],
+    )
+    def test_check_requires_the_outer_node_only_below_a_valid_node(
+        self, phase, col, lo, hi, raises
+    ):
+        """Span of nodes 4 to 6 (curves at 1450 and 1550): the outer node (4 solid, 6 melt) is
+        required when the column has a valid node beyond it, and not when it has none."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[lo:hi, col] = False
+        edge = (lambda P: 1700.0) if phase == 'solid' else (lambda P: 1100.0)
+        args = (phase, np.array([1e9, 2e9]), self._S_GRID, valid, np.array([1450.0, 1550.0]))
+        with pytest.raises(ValueError) if raises else contextlib.nullcontext():
+            eos_export._check_curve_cells(*args, edge, self._s_of_T(lambda T: T))
+
+    @pytest.mark.parametrize(
+        ('phase', 'curve', 'col', 'node'),
+        [('melt', [950.0, 1450.0], 0, 2), ('solid', [1450.0, 1950.0], 1, 6)],
+    )
+    def test_check_covers_a_column_whose_own_curve_is_outside_the_axis(
+        self, phase, curve, col, node
+    ):
+        """The read between the columns spans 950 (or 1950) to 1450: an invalid node of the
+        column whose own curve is outside the axis raises."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[node, col] = False
+        edge = (lambda P: 2000.0) if phase == 'solid' else (lambda P: 900.0)
+        with pytest.raises(ValueError, match=rf'1 {phase} columns .* P = {col + 1}e\+09 Pa'):
+            eos_export._check_curve_cells(
+                phase,
+                np.array([1e9, 2e9]),
+                self._S_GRID,
+                valid,
+                np.array(curve),
+                edge,
+                self._s_of_T(lambda T: T),
+            )
+
+    @pytest.mark.parametrize('curve', [[1150.0, 1150.0], [1050.0, 1250.0]])
+    def test_melt_check_requires_a_node_exactly_at_the_window_start(self, curve):
+        """Window start at S = 1100, exactly node 1: node 1 is inside the window, both as the
+        edge node of the span (curves at 1150) and as an inner node (curves 1050 to 1250)."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[1, 0] = False
+        with pytest.raises(ValueError, match=r'1 melt columns .* P = 1e\+09 Pa'):
+            eos_export._check_curve_cells(
+                'melt',
+                np.array([1e9, 2e9]),
+                self._S_GRID,
+                valid,
+                np.array(curve),
+                lambda P: 1000.0,
+                self._s_of_T(lambda T: T + 100.0),
+            )
+
+    def test_liquidus_node_temperature_with_the_liquidus_entropy_at_node_0(self):
+        """S(T_liq) = 1000, exactly the lowest node: the window starts one probe below T_liq."""
+        assert 1000.0 / 1.0018 <= self._node(1000.0) < 1000.0
+
+    def test_liquidus_node_temperature_takes_node_0_for_a_curve_below_the_axis(self):
+        """T_liq = 1450 with the curve at 950, below the axis: node 0 (1000) is the lowest node
+        a read uses, reached within one probe step."""
+        assert 1000.0 / 1.0018 <= self._node(1450.0, 950.0) < 1000.0
+
+    def test_solid_window_end_takes_the_top_node_for_a_curve_above_the_axis(self):
+        """T_sol = 1250 with the curve at 1950, above the axis top (1900): the window ends at
+        the first probe at the top node."""
+        out = eos_export._solid_window_end(
+            1e9, 1250.0, 2000.0, 1950.0, self._S_GRID, self._s_of_T(lambda T: T)
+        )
+        assert 1900.0 <= out < 1900.0 * 1.0012
+
+    def _check_phase(self, phase, valid, edge):
+        return (self._check if phase == 'melt' else self._check_solid)(valid, edge)
+
+    @pytest.mark.parametrize(('phase', 'node'), [('melt', 4), ('solid', 5)])
+    def test_check_requires_the_edge_node_at_a_nan_window_edge(self, phase, node):
+        """A NaN window edge puts no node beyond the window: an invalid edge node of the
+        2-node cell at the curve (4 for the liquidus, 5 for the solidus) raises."""
+        valid = np.ones((10, 2), dtype=bool)
+        valid[node, :] = False
+        with pytest.raises(ValueError, match=rf'2 {phase} columns .* P = 1e\+09 Pa'):
+            self._check_phase(phase, valid, np.nan)
+
+    @pytest.mark.parametrize('phase', ['melt', 'solid'])
+    @pytest.mark.parametrize('edge', [1450.0, np.nan])
+    def test_check_warns_for_a_column_without_a_valid_node(self, phase, edge, caplog):
+        """A column with a finite curve and no valid node is padded from another column: one
+        warning counts it, whatever the window edge, and its valid neighbours pass."""
+        valid = np.ones((10, 3), dtype=bool)
+        valid[:, 1] = False
+        args = (phase, np.array([1e9, 2e9, 3e9]), self._S_GRID, valid, np.full(3, 1450.0))
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            eos_export._check_curve_cells(*args, lambda P: edge, self._s_of_T(lambda T: T))
+        assert caplog.messages == [
+            f'1 {phase} columns hold no state of the phase (padded from another column), '
+            'first at P = 2e+09 Pa'
+        ]
+
+    @pytest.mark.parametrize('phase', ['melt', 'solid'])
+    def test_check_counts_columns_without_a_valid_node_before_it_raises(self, phase, caplog):
+        """Column 1 has no valid node and column 2 an invalid node of the curve cell: the
+        warning counts column 1, and the check raises for column 2."""
+        valid = np.ones((10, 3), dtype=bool)
+        valid[:, 1] = False
+        valid[4:6, 2] = False
+        args = (phase, np.array([1e9, 2e9, 3e9]), self._S_GRID, valid, np.full(3, 1450.0))
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            with pytest.raises(ValueError, match=r'P = 3e\+09 Pa'):
+                eos_export._check_curve_cells(
+                    *args, lambda P: np.nan, self._s_of_T(lambda T: T)
+                )
+        assert any(f'1 {phase} columns hold no state' in m for m in caplog.messages)
+
+    @pytest.mark.parametrize(
+        ('phase', 'edge'),
+        [
+            (ph, e)
+            for ph, far in (('melt', 900.0), ('solid', 2000.0))
+            for e in (1450.0, far, np.nan)
+        ],
+    )
+    def test_check_raises_for_a_column_with_states_but_no_valid_node(self, phase, edge, caplog):
+        """Column 1 holds states and has no valid node: the check raises for it with the
+        window edge inside the curve cell, beyond it, or NaN, and logs neither warning."""
+        valid = np.ones((10, 3), dtype=bool)
+        valid[:, 1] = False
+        args = (phase, np.array([1e9, 2e9, 3e9]), self._S_GRID, valid, np.full(3, 1450.0))
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            with pytest.raises(ValueError, match=rf'^1 {phase} columns .* P = 2e\+09 Pa'):
+                eos_export._check_curve_cells(
+                    *args, lambda P: edge, self._s_of_T(lambda T: T), np.ones_like(valid)
+                )
+        assert caplog.messages == []
+
+    @pytest.mark.parametrize('phase', ['melt', 'solid'])
+    @pytest.mark.parametrize(('curve', 'n_warned'), [(np.nan, 0), (500.0, 1), (1900.0, 1)])
+    def test_check_reads_a_curve_off_the_axis_in_the_end_cell(
+        self, phase, curve, n_warned, caplog
+    ):
+        """A column without a valid node is silent only with a NaN curve; a curve below the
+        axis, or on its top node, is read in the end cell, so the column is counted."""
+        valid = np.ones((10, 3), dtype=bool)
+        valid[:, 1] = False
+        S_curve = np.array([1450.0, curve, 1450.0]) if np.isnan(curve) else np.full(3, curve)
+        args = (phase, np.array([1e9, 2e9, 3e9]), self._S_GRID, valid, S_curve)
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            eos_export._check_curve_cells(*args, lambda P: np.nan, self._s_of_T(lambda T: T))
+        assert len([m for m in caplog.messages if 'hold no state' in m]) == n_warned
+
+    @pytest.mark.parametrize('phase', ['melt', 'solid'])
+    def test_check_counts_a_valid_node_as_a_state(self, phase, caplog):
+        """A held mask without the valid nodes: the valid nodes still count as states, so
+        the column is checked and passes, with no warning of a column without states."""
+        valid = np.ones((10, 2), dtype=bool)
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            eos_export._check_curve_cells(
+                phase,
+                np.array([1e9, 2e9]),
+                self._S_GRID,
+                valid,
+                np.full(2, 1250.0),
+                lambda P: np.nan,
+                self._s_of_T(lambda T: T),
+                np.zeros_like(valid),
+            )
+        assert caplog.messages == []
+
+    @pytest.mark.parametrize(('phase', 'outer'), [('solid', 2), ('melt', 3)])
+    def test_check_requires_an_outer_node_that_holds_a_state(self, phase, outer):
+        """The curve at 1250 reads the cell of nodes 2 and 3; the outer node holds a state
+        with a missing property and no state lies farther out: the check raises."""
+        valid = np.ones((10, 2), dtype=bool)
+        held = valid.copy()
+        far = slice(0, outer) if phase == 'solid' else slice(outer + 1, None)
+        valid[far], held[far] = False, False
+        valid[outer] = False
+        edge = 2000.0 if phase == 'solid' else 900.0
+        with pytest.raises(ValueError, match=rf'^2 {phase} columns'):
+            eos_export._check_curve_cells(
+                phase,
+                np.array([1e9, 2e9]),
+                self._S_GRID,
+                valid,
+                np.full(2, 1250.0),
+                lambda P: edge,
+                self._s_of_T(lambda T: T),
+                held,
+            )
+
+    @pytest.mark.parametrize(
+        ('phase', 'edge'),
+        [('melt', 1449.0), ('solid', 1451.0), ('melt', np.nan), ('solid', np.nan)],
+    )
+    def test_check_does_not_warn_for_a_valid_edge_node(self, phase, edge, caplog):
+        """All nodes valid: no column is counted, also with the edge node beyond the window."""
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            self._check_phase(phase, np.ones((10, 2), dtype=bool), edge)
+        assert caplog.records == []
+
+
+@pytest.fixture(scope='module')
+def two_phase_main_pass(tmp_path_factory):
+    """Synthetic solid and liquid tables, and their tables from the pass above the liquidus
+    alone, shared by the property test."""
+    d = tmp_path_factory.mktemp('melt_window')
+    solid = d / 'solid.dat'
+    _write_paleos_unified(solid, _P_NODES_PA, _T_NODES_K)
+    liquid = _write_liquid(d / 'liquid.dat')
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(eos_export, '_merge_gap', lambda *a: 0)
+        m.setattr(eos_export, '_check_curve_cells', lambda *a: None)
+        ref = _two_phase_tables(solid, liquid, _pdep_liquidus, _pdep_liquidus)
+    return solid, liquid, ref
+
+
+@settings(max_examples=40, deadline=None)
+@given(
+    t_sol=st.one_of(
+        st.sampled_from([np.nan, np.inf, -np.inf, 0.0, -50.0, 1.0e5]),
+        st.floats(1.0, 2.0e4),
+    )
+)
+def test_any_solidus_value_keeps_the_main_pass(two_phase_main_pass, t_sol):
+    """A constant solidus that is not finite and positive, or outside the table temperatures,
+    returns no table (no entropy range), so it does not reach the pass below the liquidus. Any
+    other value keeps every node of the main pass bit-equal, and each added melt node lies
+    between the liquidus and the solidus or, when the entropy node below the lower of the
+    liquidus entropy and the written curve at the column and its 2 neighbours is colder, that
+    node (one probe step below it, and not below T_liq / 2); with the solidus above the
+    liquidus, each column gains at most the nodes from that node up to the liquidus entropy.
+    The guards of the window start are tested on ``_rising_branch_start`` directly.
+    """
+    solid, liquid, ref = two_phase_main_pass
+    liq = _pdep_liquidus  # the liquidus of the melting_curves fixture
+    out = _two_phase_tables(solid, liquid, lambda P: t_sol, liq)
+    if not out:
+        assert not (0.0 < t_sol < np.inf) or t_sol <= _T_NODES_K[0] or t_sol >= _T_NODES_K[-1]
+        return
+    np.testing.assert_array_equal(out['S_melt'], ref['S_melt'])
+    kept = ref['valid']['melt']
+    for prop in eos_export._SPIDER_TABLE_PROPERTIES:
+        np.testing.assert_array_equal(out['melt'][prop][kept], ref['melt'][prop][kept])
+    added = out['valid']['melt'] & ~kept
+    T_liq = np.array([liq(P) for P in out['P_Pa']])
+    T_added = np.where(added, out['melt']['temperature'], np.nan)
+    S_c = out['S_curve']['melt']
+    S_l = np.fmin(
+        _s_liq(T_liq), np.fmin(S_c, np.fmin(np.r_[S_c[:1], S_c[:-1]], np.r_[S_c[1:], S_c[-1:]]))
+    )
+    k = np.searchsorted(out['S_melt'], S_l, side='right') - 1
+    T_node = 300.0 * np.exp(out['S_melt'][np.maximum(k, 0)] / 1080.0)  # node temperature
+    in_axis = _s_liq(T_liq) >= out['S_melt'][0]  # else the window starts at T_liq
+    T_node = np.where(in_axis, np.maximum(T_node / 1.0018, 0.5 * T_liq), T_liq)
+    T_floor = np.minimum(max(t_sol, _T_NODES_K[0]), T_node)
+    assert np.all((T_added >= T_floor - 0.01)[added])
+    assert np.all((T_added <= T_liq + 0.01)[added])
+    if t_sol >= T_liq.max():
+        S = out['S_melt']
+        n_win = [((S >= S[max(j, 0)]) & (S < s)).sum() for j, s in zip(k, _s_liq(T_liq))]
+        assert np.all(added.sum(axis=0) <= n_win)
+
+
+@settings(max_examples=40, deadline=None)
+@given(
+    t_sol=st.one_of(
+        st.sampled_from([np.nan, np.inf, -np.inf, 0.0, -50.0, 1.0e5]),
+        st.floats(1.0, 2.0e4),
+    )
+)
+def test_any_solidus_value_keeps_the_main_solid_pass(two_phase_main_pass, t_sol):
+    """Any constant solidus that returns a table keeps every node of the solid pass below
+    the solidus bit-equal to a run with the same solidus whose pass above it merges nothing;
+    each added solid node lies between the solidus and the liquidus, and a solidus at or
+    above the liquidus adds none.
+    """
+    solid, liquid, _ = two_phase_main_pass
+    liq = _pdep_liquidus
+
+    def build():
+        return _two_phase_tables(solid, liquid, lambda P: t_sol, liq)
+
+    out = build()
+    if not out:
+        return
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(eos_export, '_merge_gap', lambda *a: 0)
+        m.setattr(eos_export, '_check_curve_cells', lambda *a: None)
+        ref = build()
+    kept = ref['valid']['solid']
+    for prop in eos_export._SPIDER_TABLE_PROPERTIES:
+        np.testing.assert_array_equal(out['solid'][prop][kept], ref['solid'][prop][kept])
+    added = out['valid']['solid'] & ~kept
+    T_liq = np.array([liq(P) for P in out['P_Pa']])
+    T_added = out['solid']['temperature'][added]
+    assert np.all(T_added >= t_sol - 0.01)
+    assert np.all(T_added <= np.broadcast_to(T_liq, added.shape)[added] + 0.01)
+    if t_sol >= T_liq.max():
+        assert not added.any()
+
+
 # ---------------------------------------------------------------------------
 # compute_entropy_adiabat: bracket-shrinking branch (low-P / high-T NaN region)
 # ---------------------------------------------------------------------------
@@ -2036,3 +3211,104 @@ class TestComputeEntropyAdiabat:
         assert np.all(np.isfinite(T))
         # Not a NaN-driven flat plateau: the profile actually deepens.
         assert T[-1] > 1.5 * T[0]
+
+
+def _curve_check_oracle(phase, S_grid, finite, S_curve, S_edge):
+    """Per-column outcome of the curve check from the rules in docs/Explanations/ps_tables.md:
+    'raise', 'empty', 'edge' or 'ok'; ``finite[p, j, c]`` marks property p (0: temperature)
+    as finite, a state is a node with a finite temperature."""
+    held, valid, n = finite[0], finite.all(axis=0), S_grid.size
+
+    def cell(S):  # lower node: the last node at or below S; off the axis or on top: end cell
+        return min(max([k for k in range(n) if S_grid[k] <= S], default=0), n - 2)
+
+    out = []
+    for c in range(S_curve.size):
+        nb = [S_curve[k] for k in (c - 1, c, c + 1) if 0 <= k < S_curve.size]
+        nb = [s for s in nb if np.isfinite(s)]
+        if not np.isfinite(S_curve[c]):
+            out.append('ok')
+            continue
+        lo, hi = cell(min(nb)), cell(max(nb)) + 1
+        if not held[:, c].any():
+            out.append('empty')
+            continue
+        solid = phase == 'solid'
+        beyond = [
+            bool(S_grid[j] > S_edge[c] if solid else S_grid[j] < S_edge[c]) for j in range(n)
+        ]
+        outer, edge = (lo, hi) if solid else (hi, lo)
+        at_or_farther = held[: lo + 1, c].any() if solid else held[hi:, c].any()
+        need = [j for j in range(lo, hi + 1) if not beyond[j] and (j != outer or at_or_farther)]
+        if any(not valid[j, c] for j in need):
+            out.append('raise')
+        else:
+            out.append('edge' if beyond[edge] and not valid[edge, c] else 'ok')
+    return out
+
+
+@st.composite
+def _curve_check_case(draw):
+    nS, nP = draw(st.integers(2, 7)), draw(st.integers(1, 5))
+    S_grid = 1000.0 + 100.0 * np.arange(nS)
+    ends = [np.nan, 900.0, S_grid[-1] + 100.0, *S_grid]
+    S_of = st.one_of(st.sampled_from(ends), st.floats(900.0, S_grid[-1] + 100.0))
+    finite = np.array(draw(st.lists(st.booleans(), min_size=5 * nS * nP, max_size=5 * nS * nP)))
+    return (
+        draw(st.sampled_from(['melt', 'solid'])),
+        S_grid,
+        finite.reshape(5, nS, nP),
+        np.array(draw(st.lists(S_of, min_size=nP, max_size=nP))),
+        np.array(draw(st.lists(S_of, min_size=nP, max_size=nP))),
+    )
+
+
+@settings(max_examples=2000, deadline=None)
+@given(case=_curve_check_case())
+def test_curve_check_matches_its_documented_rules(case):
+    """The curve check raises for the columns the documented rules mark 'raise' (count and
+    first pressure), else warns with the counts of 'empty' and 'edge' columns; random
+    per-property NaN patterns, curves and window edges on and off the axis, both phases."""
+    phase, S_grid, finite, S_curve, S_edge = case
+    P = 1e9 * (1.0 + np.arange(S_curve.size))
+    want = np.array(_curve_check_oracle(phase, S_grid, finite, S_curve, S_edge))
+    msgs = []
+    handler = logging.Handler()
+    handler.emit = lambda r: msgs.append(r.getMessage())
+    eos_export.logger.addHandler(handler)
+    try:
+        eos_export._check_curve_cells(
+            phase,
+            P,
+            S_grid,
+            finite.all(axis=0),
+            S_curve,
+            lambda p: 1.0,
+            lambda x: S_edge,  # the edge entropies, in column order
+            finite[0],
+        )
+        raised = None
+    except ValueError as err:
+        raised = str(err)
+    finally:
+        eos_export.logger.removeHandler(handler)
+
+    def first(kind):
+        return f'{(want == kind).sum()} {phase} columns', f'P = {P[want == kind][0]:.4g} Pa'
+
+    if (want == 'raise').any():
+        assert raised is not None and all(t in raised for t in first('raise'))
+    else:
+        assert raised is None
+    empty = [m for m in msgs if 'hold no state' in m]
+    assert empty == (
+        []
+        if not (want == 'empty').any()
+        else [m for m in empty if all(t in m for t in first('empty'))]
+    )
+    assert len(empty) == int((want == 'empty').any())
+    padded = [m for m in msgs if 'window (padded)' in m]
+    if raised is None and (want == 'edge').any():
+        assert len(padded) == 1 and all(t in padded[0] for t in first('edge'))
+    else:
+        assert padded == []

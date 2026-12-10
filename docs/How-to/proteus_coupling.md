@@ -151,9 +151,9 @@ dry_mantle = true    # default; structure ignores dissolved-volatile mass
 
 ---
 
-## SPIDER P-S table generation
+## P-S table generation for SPIDER and Aragog
 
-When `interior_energetics.module = "spider"`, Zalmoxis generates the SPIDER lookup tables on the fly from the active PALEOS EOS. Two options control resolution:
+When `interior_energetics.module` is `"spider"` or `"aragog"`, Zalmoxis generates the pressure-entropy (P-S) lookup tables on the fly from the active PALEOS EOS. Two options control resolution:
 
 ```toml
 [interior_struct.zalmoxis]
@@ -162,6 +162,8 @@ lookup_nS = 280     # number of entropy points
 ```
 
 The defaults are validated against SPIDER's tolerance for table sparsity. Halving these values cuts table-generation wall time by ~3x but can produce visible spline artifacts in SPIDER's adiabat lookup.
+
+How the melt and solid tables are filled at the liquidus and the solidus is in [Phase windows of the P-S tables](../Explanations/ps_tables.md#phase-windows-of-the-p-s-tables); [Build the SPIDER P-S tables](../Tutorials/spider_tables.md) builds the tables and reads them.
 
 ---
 
@@ -332,7 +334,7 @@ The relative cost of the equilibration loop is small (typically 5-15 Zalmoxis ca
 
 | Setting | Default | Recommended | Why it matters |
 |---|---|---|---|
-| `interior_struct.module` | `"zalmoxis"` | `"zalmoxis"` | Mass-mode core fractions, self-consistent EOS, SPIDER P-S tables on demand. |
+| `interior_struct.module` | `"zalmoxis"` | `"zalmoxis"` | Mass-mode core fractions, self-consistent EOS, P-S tables for SPIDER and Aragog on demand. |
 | `interior_energetics.module` | `"aragog"` | `"aragog"` | CVODE + JAX-derived Jacobian, robust on stiff mushy-zone profiles. |
 | `interior_struct.zalmoxis.update_interval` | `1e9` | `5e4` | Tracks the rheological transition without dominating wall time. |
 | `interior_struct.zalmoxis.outer_solver` | `"newton"` | `"newton"` | Converges on hot super-Earths where damped Picard stalls. |
