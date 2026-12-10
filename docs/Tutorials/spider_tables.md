@@ -43,7 +43,7 @@ melt: 280 entropy nodes, step 69.03 J/(kg K), valid 0.596
 solid: 280 entropy nodes, step 80.12 J/(kg K), valid 0.135
 ```
 
-A valid node holds a PALEOS state of the phase; the other nodes are padded: they hold the values of the nearest valid node of their pressure column, because SPIDER cannot read NaN.
+A valid node holds a PALEOS state of the phase; the other nodes are padded: each missing property holds the nearest finite value of that property in their pressure column, because SPIDER cannot read NaN.
 The solid entropy axis extends up to the melt range, so most of its nodes are padded.
 
 ## Step 2: read the melt table at the liquidus

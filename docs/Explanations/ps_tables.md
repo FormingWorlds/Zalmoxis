@@ -74,15 +74,15 @@ With the unified table alone, the melt window starts at the liquidus and the sol
 
 ## Padded nodes and validity masks
 
-Nodes outside the window of their phase, and nodes where PALEOS gives a value that is not finite for any other property, are padded: they take the values of the nearest valid node in the same pressure column, or, in a column without one, from another column, because SPIDER cannot read NaN. Examples are melt nodes below the melt window, and solid nodes above the solid window (the solid entropy axis extends up to the melt range). `valid_mask_solid.dat` and `valid_mask_melt.dat` mark each node 1 where it lies inside the window and PALEOS gives a finite value for all 5 properties, and 0 where the node is padded. A node whose temperature inverts but whose adiabatic gradient is not finite keeps its other values, has the adiabatic gradient written as 0, and is 0 in the mask. Each mask is a plain-text grid of 0 and 1 for `np.loadtxt`, one row per entropy node and one column per pressure node.
+Nodes outside the window of their phase, and nodes where PALEOS gives a value that is not finite for any other property, are padded, because SPIDER cannot read NaN: each missing property takes the nearest finite value of that property in the same pressure column, or in another column when the column has none. Examples are melt nodes below the melt window, and solid nodes above the solid window (the solid entropy axis extends up to the melt range). `valid_mask_solid.dat` and `valid_mask_melt.dat` mark each node 1 where it lies inside the window and PALEOS gives a finite value for all 5 properties, and 0 where the node is padded. A node whose temperature inverts but whose adiabatic gradient is not finite keeps its other values, has the adiabatic gradient written as 0, and is 0 in the mask. Each mask is a plain-text grid of 0 and 1 for `np.loadtxt`, one row per entropy node and one column per pressure node.
 
 ## Check of the cells at the written curves
 
-After the inversion, `_check_curve_cells` checks every table cell that a read at a written curve uses, at one pressure column or between 2 columns. A node of these cells without a PALEOS value stops the build with a `ValueError`, with 3 exceptions:
+After the inversion, `_check_curve_cells` checks every table cell that a read at a written curve uses, at one pressure column or between 2 columns. A node of these cells that is not valid stops the build with a `ValueError`, with 3 exceptions:
 
 - A node beyond the end of the window of its phase stays padded (for example a melt node where the liquid entropy drops or is not finite), and one warning counts such columns.
-- The outer node of the cells (the lowest in the solid table, the highest in the melt table) needs a value only when the column has a valid node farther out.
-- A column without any state of its phase is padded from another column; one warning counts such columns.
+- The outer node of the cells (the lowest in the solid table, the highest in the melt table) must be valid only when the column holds a state farther out.
+- A column without any state of its phase (no inverted temperature) is padded from another column; one warning counts such columns.
 
 A column where the solidus is not finite has no melt window, so the check stops the build there when the column holds melt states. [Build the SPIDER P-S tables](../Tutorials/spider_tables.md) reads these cells on the real tables.
 
