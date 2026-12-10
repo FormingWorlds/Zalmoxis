@@ -1030,10 +1030,12 @@ def generate_spider_eos_tables(
     melt window starts at the liquidus, because the unified table holds solid
     states below it, and the solid window ends at the solidus; a warning says that
     both tables are padded there. A cell is 0
-    where it is padded with the value of the nearest valid cell in its pressure column
+    where it is padded, each property with its nearest finite value in the pressure column
     (SPIDER tables cannot hold NaN), and 0 where the temperature inverts but the
     table nabla_ad is not finite: that cell keeps its other values and has
-    nabla_ad written as 0.
+    nabla_ad written as 0. With the two-phase tables a warning counts the columns where
+    the melt temperature at the written liquidus is not above the solid temperature at
+    the written solidus.
 
     The algorithm:
     1. Load PALEOS P-T table with all properties (rho, s, cp, alpha, nabla_ad)
@@ -1578,6 +1580,28 @@ def generate_spider_eos_tables(
                         n_nan_after,
                         grid.size,
                     )
+
+    if twophase:  # a mush between the curves needs the melt read above the solid read
+        T_m, T_s = (
+            np.array(
+                [
+                    np.interp(S_curve[ph][c], S, g['temperature'][:, c])
+                    for c in range(P_out.size)
+                ]
+            )
+            for ph, S, g in (
+                ('melt', S_melt_grid, melt_grids),
+                ('solid', S_solid_grid, solid_grids),
+            )
+        )
+        inv = np.flatnonzero(T_m <= T_s)
+        if inv.size:
+            logger.warning(
+                '%d columns have the melt temperature at the written liquidus not above the '
+                'solid temperature at the written solidus, first at P = %.4g Pa',
+                inv.size,
+                P_out[inv[0]],
+            )
 
     # Write files
     if output_dir is not None:
