@@ -153,7 +153,7 @@ dry_mantle = true    # default; structure ignores dissolved-volatile mass
 
 ## SPIDER P-S table generation
 
-When `interior_energetics.module = "spider"`, Zalmoxis generates the SPIDER lookup tables on the fly from the active PALEOS EOS. Two options control resolution:
+When `interior_energetics.module` is `"spider"` or `"aragog"`, Zalmoxis generates the SPIDER lookup tables on the fly from the active PALEOS EOS. Two options control resolution:
 
 ```toml
 [interior_struct.zalmoxis]

@@ -227,7 +227,7 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
                 err = np.abs(rows[key][col][:, 0]).reshape(-1, 90).max(axis=1)  # 15 bins
                 ax.plot(P[45::90] / 1e9, np.log10(np.maximum(err, 1e-4)), ls, color=f'C{i}')
         for key, ls in (('off', ':'), (0.8, '-'), (1.0, '--')):  # line style is the build
-            txt = 'off' if key == 'off' else f'solidus {key}'
+            txt = 'pass 1' if key == 'off' else f'solidus {key}'
             ax.plot([], [], ls, color=ink, label=txt)
         if tol is not None:
             ax.axhline(np.log10(tol), color=ink, alpha=0.5, lw=0.8, label=f'{tol} K')

@@ -1013,7 +1013,7 @@ def generate_spider_eos_tables(
     melt window starts at the liquidus, because the unified table holds solid
     states below it, and the solid window ends at the solidus; a warning says that
     both tables are padded there. A cell is 0
-    where a value was filled from the nearest valid cell in its pressure column
+    where it is padded with the value of the nearest valid cell in its pressure column
     (SPIDER tables cannot hold NaN), and 0 where the temperature inverts but the
     table nabla_ad is not finite: that cell keeps its other values and has
     nabla_ad written as 0.
@@ -1021,8 +1021,11 @@ def generate_spider_eos_tables(
     The algorithm:
     1. Load PALEOS P-T table with all properties (rho, s, cp, alpha, nabla_ad)
     2. At each (P, T) grid point, we have S directly from the table
-    3. Classify each point as solid (T < T_solidus) or melt (T > T_liquidus; with the
-       two-phase tables also T_solidus <= T <= T_liquidus)
+    3. Fill each phase in its temperature window: the solid from the lowest table
+       temperature (at least 300 K) to the solidus, the melt from the liquidus up; with the
+       two-phase tables the windows described above extend the solid up to the entropy node
+       above the solidus entropy and the melt down to the entropy node below the liquidus
+       entropy
     4. For each phase, build a P-S grid by interpolation
     5. Write 2D tables in SPIDER format
 

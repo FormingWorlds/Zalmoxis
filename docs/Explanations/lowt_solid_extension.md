@@ -2,7 +2,7 @@
 
 How does Zalmoxis extend the PALEOS solid table below its 300 K edge, and how accurate is the extended table?
 
-The PALEOS MgSiO$_3$ solid table starts at 300 K. A cold surface or a cold planet needs solid states below that. Zalmoxis can merge a table of the PALEOS phase potentials, evaluated down to about 50 K, under the PALEOS table. This page explains the merge, the limits of the extension, and the accuracy of the solid table that SPIDER and Aragog read there. The windows of the solid and melt tables are in [Phase tables for SPIDER and Aragog](ps_tables.md).
+The PALEOS MgSiO$_3$ solid table starts at 300 K. A cold surface or a cold planet needs solid states below that. Zalmoxis can merge a table of the PALEOS phase potentials, evaluated down to about 50 K, under the PALEOS table. This page explains the merge, the limits of the extension, and the accuracy of the solid table that Aragog reads there. SPIDER does not read the extended table: PROTEUS accepts `interior_struct.zalmoxis.lowt_extension = true` only with `interior_energetics.module = "aragog"` and `interior_struct.module = "zalmoxis"` or `"dummy"`. The windows of the solid and melt tables are in [Phase tables for SPIDER and Aragog](ps_tables.md).
 
 ## How the extension is merged
 
@@ -24,7 +24,7 @@ The standard data set does not hold the extension file. Write it with `python to
 
 ## Accuracy of the lowest entropy interval
 
-Aragog reads one table minimum $S_{\min}$ for all pressures, the lowest solid entropy node. For 280 entropy nodes and 1350 pressures up to 350 GPa (1 Earth mass) the extension lowers it from 106.1 to 26.0 J kg$^{-1}$ K$^{-1}$; the coldest inverted node is then at 67 K. An entropy floor with a margin of 100 J kg$^{-1}$ K$^{-1}$ above $S_{\min}$ lies near 112 K at 1 bar.
+Aragog reads one table minimum $S_{\min}$ for all pressures, the lowest solid entropy node. For 280 entropy nodes and 1350 pressures up to 350 GPa (1 Earth mass) the extension lowers it from 106.1 to 26.0 J kg$^{-1}$ K$^{-1}$; the coldest inverted node is then at 67 K. Aragog has an entropy floor: with `energy.eos_floor_margin` $m > 0$ in the Aragog config, a solver call ends when the top node or the smallest mesh-cell entropy reaches $S_{\min} + m$. The default is $m = 0$, the floor off; PROTEUS has no key for it, so PROTEUS runs have the floor off. A floor with the tested margin of 100 J kg$^{-1}$ K$^{-1}$ lies near 112 K at 1 bar.
 
 Between the two lowest entropy nodes $S_0$ and $S_1$, a lookup that is linear in $S$ reads a temperature that deviates from a direct inversion of the merged table. The table below gives, per planet mass, the largest deviation $|T_\mathrm{line}/T_\mathrm{direct} - 1|$ over the interval on the pressure columns where both nodes are inverted, with $T_\mathrm{line}$ linear in $S$ between the direct temperatures of the two nodes. The deviation depends on the mass, because:
 
@@ -45,9 +45,19 @@ The column at the top pressure of a grid that sets $S_0$ at the 300 K edge of th
 
 `python -m tools.validation.lowt_extension_accuracy --out docs/assets/lowt_extension_accuracy.txt`, run from the Zalmoxis root (the `--out` path is relative to it), writes the table to that file and prints it; it reads the PALEOS tables under `data/EOS_PALEOS_MgSiO3` and `data/EOS_PALEOS_MgSiO3_unified` and the extension `paleos_mgsio3_tables_pt_proteus_solid_lowT.dat` next to the solid table, or the file given with `--ext`. It builds the default PROTEUS grid (1350 pressures up to $\min(10\ \mathrm{TPa}, (150\,M/M_\oplus + 200)\ \mathrm{GPa})$, 280 entropy nodes, solidus at 0.8 of the PALEOS liquidus).
 
-## Rows above the extension and the conductive gradient
+## Rows above the extension
 
-On the rows above the last extension row (11.84 GPa), where the table still starts at 300 K, a floor at that margin holds cells only above its level, and a cell between it and the 300 K entropy of its row reads the value of the lowest inverted node of its column, at 300 to 374 K for these tables. For 1 Earth mass, in the lowest entropy interval (26.0 to 106.1 J kg$^{-1}$ K$^{-1}$, 67 to 104 K at 1 bar) Aragog's conductive gradient $(T/c_P)\,\partial S/\partial r$ differs at the two nodes from the slope of the table's own $T(S)$ by $-16$ and $+40$ % on the columns where both nodes are inverted (up to 6.75 GPa), and changes sign inside the interval: the table $T(S)$ has one slope over the interval, while $T/c_P$ falls by a factor of 1.7 across it at 1 bar. In the next interval the difference at the nodes is $-3.4$ to $+5.4$ % on these columns, and $-8$ to $+13$ % on the columns from 7.0 to 11.7 GPa and at 350 GPa, where that interval is the lowest inverted one. The deviations in the table hold for $T$, not for this gradient. Where the lowest node is filled (for 1 Earth mass, above 6.75 GPa), $T$ is flat in the lowest interval while $T/c_P$ is not zero, so there Aragog's conductive gradient does not follow the table. Without a floor, cells can reach this interval.
+On the rows above the last extension row (11.84 GPa), the table still starts at 300 K. There a floor with the tested margin holds mesh cells only above its level. A mesh cell between the floor and the 300 K entropy of its row reads the value of the lowest inverted node of its column, at 300 to 374 K for these tables.
+
+## Conductive gradient in the lowest entropy interval
+
+Aragog's conductive gradient is $(T/c_P)\,\partial S/\partial r$. For 1 Earth mass it differs from the slope of the table's own $T(S)$ as follows:
+
+- **Lowest interval** (26.0 to 106.1 J kg$^{-1}$ K$^{-1}$, 67 to 104 K at 1 bar), on the columns where both nodes are inverted (up to 6.75 GPa): by $-16$ and $+40$ % at the two nodes, with a change of sign inside the interval. The table $T(S)$ has one slope over the interval, while $T/c_P$ falls by a factor of 1.7 across it at 1 bar.
+- **Next interval:** by $-3.4$ to $+5.4$ % at the nodes on these columns, and by $-8$ to $+13$ % on the columns from 7.0 to 11.7 GPa and at 350 GPa, where that interval is the lowest inverted one.
+- **Columns where the lowest node is padded** (above 6.75 GPa): $T$ is flat in the lowest interval while $T/c_P$ is not zero, so there Aragog's conductive gradient does not follow the table.
+
+The deviations in the accuracy table hold for $T$, not for this gradient. Without a floor, as in a PROTEUS run, mesh cells can reach the lowest interval.
 
 ## Heat capacity below 300 K
 
