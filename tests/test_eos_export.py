@@ -1794,6 +1794,29 @@ class TestMeltBelowLiquidus:
                 _two_phase_tables(solid, liquid, sol, liq, P_range=(1e6, 1e10))
         assert not [m for m in caplog.messages if 'hold no state' in m]
 
+    @pytest.mark.parametrize('field', [2, 5, 7, 8], ids=['rho', 'cp', 'alpha', 'nabla_ad'])
+    def test_columns_with_solid_states_but_a_missing_property_raise(
+        self, tmp_path, melting_curves, field, caplog
+    ):
+        """The solid twin of the test above: one solid property NaN on the whole
+        highest-pressure table row; the solid curve check raises and counts no column
+        without states."""
+        solid = tmp_path / 'solid.dat'
+        _write_paleos_unified(solid, _P_NODES_PA, _T_NODES_K)
+        rows = solid.read_text().splitlines(keepends=True)
+        for i, row in enumerate(rows):
+            f = row.split()
+            if not row.startswith('#') and float(f[0]) == _P_NODES_PA[-1]:
+                f[field] = 'nan'
+                rows[i] = ' '.join(f) + '\n'
+        solid.write_text(''.join(rows))
+        liquid = _write_liquid(tmp_path / 'liquid.dat')
+        sol, liq = melting_curves
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            with pytest.raises(ValueError, match=r'^\d+ solid columns have a node without'):
+                _two_phase_tables(solid, liquid, sol, liq, P_range=(1e6, 1e10))
+        assert not [m for m in caplog.messages if 'hold no state' in m]
+
     @pytest.mark.physics_invariant
     def test_window_starts_on_the_branch_that_reaches_the_liquidus(self, tmp_path):
         """A liquid table whose entropy drops at 2900 K and rises again (as the PALEOS liquid
@@ -2473,19 +2496,41 @@ class TestWindowHelpers:
         assert caplog.messages == []
 
     @pytest.mark.parametrize('phase', ['melt', 'solid'])
-    @pytest.mark.parametrize('curve', [np.nan, 500.0])
-    def test_check_is_silent_for_an_uncovered_column_without_a_valid_node(
-        self, phase, curve, caplog
+    @pytest.mark.parametrize(('curve', 'n_warned'), [(np.nan, 0), (500.0, 1), (1900.0, 1)])
+    def test_check_reads_a_curve_off_the_axis_in_the_end_cell(
+        self, phase, curve, n_warned, caplog
     ):
-        """A column without a valid node whose curve is NaN, or whose cells with its
-        neighbours lie below the axis, is not read at the curve: no warning."""
+        """A column without a valid node is silent only with a NaN curve; a curve below the
+        axis, or on its top node, is read in the end cell, so the column is counted."""
         valid = np.ones((10, 3), dtype=bool)
         valid[:, 1] = False
         S_curve = np.array([1450.0, curve, 1450.0]) if np.isnan(curve) else np.full(3, curve)
         args = (phase, np.array([1e9, 2e9, 3e9]), self._S_GRID, valid, S_curve)
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
             eos_export._check_curve_cells(*args, lambda P: np.nan, self._s_of_T(lambda T: T))
-        assert caplog.messages == []
+        assert len([m for m in caplog.messages if 'hold no state' in m]) == n_warned
+
+    @pytest.mark.parametrize(('phase', 'outer'), [('solid', 2), ('melt', 3)])
+    def test_check_requires_an_outer_node_that_holds_a_state(self, phase, outer):
+        """The curve at 1250 reads the cell of nodes 2 and 3; the outer node holds a state
+        with a missing property and no state lies farther out: the check raises."""
+        valid = np.ones((10, 2), dtype=bool)
+        held = valid.copy()
+        far = slice(0, outer) if phase == 'solid' else slice(outer + 1, None)
+        valid[far], held[far] = False, False
+        valid[outer] = False
+        edge = 2000.0 if phase == 'solid' else 900.0
+        with pytest.raises(ValueError, match=rf'^2 {phase} columns'):
+            eos_export._check_curve_cells(
+                phase,
+                np.array([1e9, 2e9]),
+                self._S_GRID,
+                valid,
+                np.full(2, 1250.0),
+                lambda P: edge,
+                self._s_of_T(lambda T: T),
+                held,
+            )
 
     @pytest.mark.parametrize(
         ('phase', 'edge'),
@@ -3151,18 +3196,22 @@ class TestComputeEntropyAdiabat:
 
 
 def _curve_check_oracle(phase, S_grid, finite, S_curve, S_edge):
-    """Per-column outcome of the curve check from its documented rules: 'raise', 'empty',
-    'edge' or 'ok'; ``finite[p, j, c]`` marks property p (0: temperature) as finite."""
+    """Per-column outcome of the curve check from the rules in docs/Explanations/ps_tables.md:
+    'raise', 'empty', 'edge' or 'ok'; ``finite[p, j, c]`` marks property p (0: temperature)
+    as finite, a state is a node with a finite temperature."""
     held, valid, n = finite[0], finite.all(axis=0), S_grid.size
+
+    def cell(S):  # lower node: the last node at or below S; off the axis or on top: end cell
+        return min(max([k for k in range(n) if S_grid[k] <= S], default=0), n - 2)
+
     out = []
     for c in range(S_curve.size):
         nb = [S_curve[k] for k in (c - 1, c, c + 1) if 0 <= k < S_curve.size]
         nb = [s for s in nb if np.isfinite(s)]
-        if not np.isfinite(S_curve[c]) or max(nb) < S_grid[0] or min(nb) >= S_grid[-1]:
+        if not np.isfinite(S_curve[c]):
             out.append('ok')
             continue
-        lo = max([k for k in range(n) if S_grid[k] <= min(nb)], default=0)
-        hi = min([k for k in range(n) if S_grid[k] > max(nb)], default=n - 1)
+        lo, hi = cell(min(nb)), cell(max(nb)) + 1
         if not held[:, c].any():
             out.append('empty')
             continue
@@ -3171,8 +3220,8 @@ def _curve_check_oracle(phase, S_grid, finite, S_curve, S_edge):
             bool(S_grid[j] > S_edge[c] if solid else S_grid[j] < S_edge[c]) for j in range(n)
         ]
         outer, edge = (lo, hi) if solid else (hi, lo)
-        farther = held[:lo, c].any() if solid else held[hi + 1 :, c].any()
-        need = [j for j in range(lo, hi + 1) if not beyond[j] and (j != outer or farther)]
+        at_or_farther = held[: lo + 1, c].any() if solid else held[hi:, c].any()
+        need = [j for j in range(lo, hi + 1) if not beyond[j] and (j != outer or at_or_farther)]
         if any(not valid[j, c] for j in need):
             out.append('raise')
         else:
