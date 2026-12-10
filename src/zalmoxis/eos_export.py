@@ -846,14 +846,15 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
     SPIDER and Aragog read the solid table at the written solidus and the melt table at the
     written liquidus, bilinearly between 2 pressure columns, so column i is read in every
     cell between the lowest and the highest curve entropy of columns i - 1, i and i + 1.
-    The check covers each column with a finite curve whose span of these cells overlaps the
-    axis, clipped to the axis ends. A column there without any state of the phase is padded
-    from another column; one warning counts such columns. In the other columns a node there
-    must be valid unless it lies beyond the window edge (above the upper end of the solid
-    window, below the lower end of the melt window); a NaN edge puts no node beyond it. The
-    outer node on the other side must be valid only when the column holds a state beyond it.
-    A node beyond the edge stays padded, and one warning gives the number of columns whose
-    node at the edge is padded so.
+    An entropy is read in the cell whose lower node is the last node at or below it, and off
+    the axis or on its top node in the end cell, as Aragog clips it. The check covers each
+    column with a finite curve. A column without any state of the phase is padded from
+    another column; one warning counts such columns. In the other columns a node of the
+    span must be valid unless it lies beyond the window edge (above the upper end of the
+    solid window, below the lower end of the melt window); a NaN edge puts no node beyond
+    it. The outer node on the other side must be valid only when the column holds a state
+    at it or beyond it. A node beyond the edge stays padded, and one warning gives the
+    number of columns whose node at the edge is padded so.
 
     Parameters
     ----------
@@ -872,7 +873,7 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
     s_interp : RegularGridInterpolator
         Entropy of the phase on the (log10 P, log10 T) grid.
     held : ndarray of bool, shape (nS, nP), optional
-        Cells that hold a state of the phase, an inverted temperature; default ``valid``.
+        Cells that hold a state of the phase, an inverted temperature; ``valid`` is added.
 
     Raises
     ------
@@ -885,17 +886,20 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
             np.column_stack([np.log10(P_out), np.log10([edge_func(P) for P in P_out])])
         )
     nb = _with_neighbours(S_curve)
-    lo = np.maximum(np.searchsorted(S_grid, np.fmin.reduce(nb), side='right') - 1, 0)
-    hi = np.minimum(np.searchsorted(S_grid, np.fmax.reduce(nb), side='right'), S_grid.size - 1)
+
+    def cell(S):  # lower node of the cell an entropy is read in
+        return np.clip(np.searchsorted(S_grid, S, side='right') - 1, 0, S_grid.size - 2)
+
+    lo, hi = cell(np.fmin.reduce(nb)), cell(np.fmax.reduce(nb)) + 1
     e, o = (-1, 0) if solid else (0, -1)  # the node at the window edge, the outer node
     bad, edge = [], []
-    covered = np.isfinite(S_curve) & (hi > 0) & (lo < S_grid.size - 1)
-    held = valid if held is None else held
+    covered = np.isfinite(S_curve)
+    held = valid if held is None else held | valid
     empty = np.flatnonzero(covered & ~held.any(axis=0))
     for c in np.flatnonzero(covered & held.any(axis=0)):
         j = np.arange(lo[c], hi[c] + 1)
         need = ~(sign * S_grid[j] > sign * S_e[c])  # also True for a NaN window edge
-        need[o] &= (held[: j[0], c] if solid else held[j[-1] + 1 :, c]).any()
+        need[o] &= (held[: j[0] + 1, c] if solid else held[j[-1] :, c]).any()
         bad += [c] * int((need & ~valid[j, c]).any())
         edge += [c] * int(not (need[e] or valid[j[e], c]))
     if empty.size:
