@@ -1742,9 +1742,9 @@ class TestMeltBelowLiquidus:
                 f'melt window (padded), first at P = {out["P_Pa"][cols[0]]:.4g} Pa'
             ]
 
-    def test_columns_without_liquid_states_do_not_raise(self, tmp_path, melting_curves):
+    def test_columns_without_liquid_states_do_not_raise(self, tmp_path, melting_curves, caplog):
         """Columns where the liquid table has no entropy at all keep no valid melt node and do
-        not raise; the columns below keep their filled window.
+        not raise, and one warning counts them; the columns below keep their filled window.
 
         Edge case: the liquid entropy is NaN on the whole highest-pressure table row.
         """
@@ -1757,10 +1757,20 @@ class TestMeltBelowLiquidus:
 
         liquid = _write_liquid(tmp_path / 'liquid.dat', no_s)
         sol, liq = melting_curves
-        out = _two_phase_tables(solid, liquid, sol, liq, P_range=(1e6, 1e10))
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            out = _two_phase_tables(solid, liquid, sol, liq, P_range=(1e6, 1e10))
         valid, P = out['valid']['melt'], out['P_Pa']
         top = P > _P_NODES_PA[-2]
         assert top.any() and not valid[:, top].any()
+        empty = [
+            r.getMessage()
+            for r in caplog.records
+            if 'melt columns have no valid' in r.getMessage()
+        ]
+        assert empty == [
+            f'{int(top.sum())} melt columns have no valid node (padded from another column), '
+            f'first at P = {P[top][0]:.4g} Pa'
+        ]
         S = out['S_melt']
         ip = int(np.flatnonzero(~top)[-1])
         assert valid[(S >= _s_liq(sol(P[ip]))) & (S < _s_liq(liq(P[ip]))), ip].all()
@@ -2391,6 +2401,21 @@ class TestWindowHelpers:
         args = (phase, np.array([1e9, 2e9]), self._S_GRID, valid, np.full(2, 1450.0))
         with pytest.raises(ValueError, match=rf'2 {phase} columns .* P = 1e\+09 Pa'):
             eos_export._check_curve_cells(*args, lambda P: np.nan, self._s_of_T(lambda T: T))
+
+    @pytest.mark.parametrize('phase', ['melt', 'solid'])
+    @pytest.mark.parametrize('edge', [1450.0, np.nan])
+    def test_check_warns_for_a_column_without_a_valid_node(self, phase, edge, caplog):
+        """A column with a finite curve and no valid node is padded from another column: one
+        warning counts it, whatever the window edge, and its valid neighbours pass."""
+        valid = np.ones((10, 3), dtype=bool)
+        valid[:, 1] = False
+        args = (phase, np.array([1e9, 2e9, 3e9]), self._S_GRID, valid, np.full(3, 1450.0))
+        with caplog.at_level('WARNING', logger=eos_export.logger.name):
+            eos_export._check_curve_cells(*args, lambda P: edge, self._s_of_T(lambda T: T))
+        assert [r.getMessage() for r in caplog.records] == [
+            f'1 {phase} columns have no valid node (padded from another column), '
+            'first at P = 2e+09 Pa'
+        ]
 
     @pytest.mark.parametrize(
         ('phase', 'edge'),
