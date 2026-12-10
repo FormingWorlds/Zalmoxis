@@ -159,10 +159,10 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
     https://doi.org/10.1051/0004-6361/202660790), inverted by root solves. The 0.2 K tolerance
     is above the largest error of the same melt interpolation at cell midpoints above the
     liquidus (0.16 K); the solid bound scales with the midpoint error, which reaches about
-    27 K near 147 GPa, where the solid entropy has a kink. Discrimination: with the first pass
-    only (no nodes from the windows beyond the phase boundaries) the melt error reaches over 40 K with a
-    flat slope, the solid error exceeds its bound in over 80 % of the columns, and over 25 % of
-    the reads between columns use a padded node in each phase.
+    27 K near 147 GPa, where the solid entropy has a kink. Discrimination: with the first
+    pass only (no nodes from the windows beyond the phase boundaries) the melt error reaches
+    over 40 K with a flat slope, the solid error exceeds its bound in over 80 % of the
+    columns, and over 25 % of the reads between columns use a padded node in each phase.
     The offset of the melt temperature at the curve to the PALEOS liquidus is plotted, not
     asserted: it comes from the smoothing of the curve. See
     ``docs/Validation/equation_of_state.md``.

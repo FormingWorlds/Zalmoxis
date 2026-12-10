@@ -1511,9 +1511,7 @@ def _write_liquid(path, edit=None, T_nodes=_T_NODES_K):
     return path
 
 
-# 12 linear columns resolve the log-P melting curves here; from 1e6 Pa the first interval spans
-# 2 decades, and the solid window of column 0 cannot reach the node above the curve at column 1.
-def _tables_with_liquid_drop(tmp_path, n_T, T_drop):
+def _tables_with_liquid_drop(tmp_path, T_drop, n_T=401):
     """Write the unified and liquid tables on ``n_T`` geometric temperatures from 1000 to
     10000 K; the liquid entropy is 600 J/(kg*K) higher below ``T_drop(P)``."""
     T_nodes = np.geomspace(1000.0, 10000.0, n_T)
@@ -1527,6 +1525,8 @@ def _tables_with_liquid_drop(tmp_path, n_T, T_drop):
     return solid, _write_liquid(tmp_path / 'liquid.dat', jump, T_nodes)
 
 
+# 12 linear columns resolve the log-P melting curves here; from 1e6 Pa the first interval spans
+# 2 decades, and the solid window of column 0 cannot reach the node above the curve at column 1.
 _RESOLVED = (1e8, 1e9)
 
 
@@ -1712,9 +1712,7 @@ class TestMeltBelowLiquidus:
         row is not blurred by the pressure interpolation. The liquidus cell of the lowest
         column is the bottom of the melt axis, so the check covers only the other column.
         """
-        solid, liquid = _tables_with_liquid_drop(
-            tmp_path, 401, lambda P: 0.99 * _pdep_liquidus(P)
-        )
+        solid, liquid = _tables_with_liquid_drop(tmp_path, lambda P: 0.99 * _pdep_liquidus(P))
         for factor in (0.995, 0.8):
             caplog.clear()
             with caplog.at_level('WARNING', logger=eos_export.logger.name):
@@ -1786,7 +1784,7 @@ class TestMeltBelowLiquidus:
         then ends on that branch or at the solidus.
         """
         T_nodes = np.geomspace(1000.0, 10000.0, 41)
-        solid, liquid = _tables_with_liquid_drop(tmp_path, 41, lambda P: 2900.0)
+        solid, liquid = _tables_with_liquid_drop(tmp_path, lambda P: 2900.0, 41)
         out = _two_phase_tables(
             solid,
             liquid,
@@ -2097,9 +2095,7 @@ class TestWrittenCurves:
         written liquidus 1.5 melt steps below S(T_liq), both nodes of its cell lie below the
         window and stay padded, and one warning counts the columns instead of an error.
         """
-        solid, liquid = _tables_with_liquid_drop(
-            tmp_path, 401, lambda P: 0.99 * _pdep_liquidus(P)
-        )
+        solid, liquid = _tables_with_liquid_drop(tmp_path, lambda P: 0.99 * _pdep_liquidus(P))
         sol = lambda P: 0.8 * _pdep_liquidus(P)  # noqa: E731
         kw = dict(P_range=(1e8, 1e9), n_P=2)
         ref = _two_phase_tables(solid, liquid, sol, _pdep_liquidus, **kw)
@@ -2392,15 +2388,17 @@ class TestWindowHelpers:
         )
         assert 1900.0 <= out < 1900.0 * 1.0012
 
+    def _check_phase(self, phase, valid, edge):
+        return (self._check if phase == 'melt' else self._check_solid)(valid, edge)
+
     @pytest.mark.parametrize(('phase', 'node'), [('melt', 4), ('solid', 5)])
     def test_check_requires_the_edge_node_at_a_nan_window_edge(self, phase, node):
         """A NaN window edge puts no node beyond the window: an invalid edge node of the
         2-node cell at the curve (4 for the liquidus, 5 for the solidus) raises."""
         valid = np.ones((10, 2), dtype=bool)
         valid[node, :] = False
-        args = (phase, np.array([1e9, 2e9]), self._S_GRID, valid, np.full(2, 1450.0))
         with pytest.raises(ValueError, match=rf'2 {phase} columns .* P = 1e\+09 Pa'):
-            eos_export._check_curve_cells(*args, lambda P: np.nan, self._s_of_T(lambda T: T))
+            self._check_phase(phase, valid, np.nan)
 
     @pytest.mark.parametrize('phase', ['melt', 'solid'])
     @pytest.mark.parametrize('edge', [1450.0, np.nan])
@@ -2423,17 +2421,8 @@ class TestWindowHelpers:
     )
     def test_check_does_not_warn_for_a_valid_edge_node(self, phase, edge, caplog):
         """All nodes valid: no column is counted, also with the edge node beyond the window."""
-        valid = np.ones((10, 2), dtype=bool)
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
-            eos_export._check_curve_cells(
-                phase,
-                np.array([1e9, 2e9]),
-                self._S_GRID,
-                valid,
-                np.full(2, 1450.0),
-                lambda P: edge,
-                self._s_of_T(lambda T: T),
-            )
+            self._check_phase(phase, np.ones((10, 2), dtype=bool), edge)
         assert caplog.records == []
 
 
