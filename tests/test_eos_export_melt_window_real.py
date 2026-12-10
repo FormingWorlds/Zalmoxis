@@ -25,6 +25,13 @@ _NAMES = {
 _CASES = [('350 GPa', 'unified', 3.5e11), ('650 GPa', 'solid', 6.5e11)]
 # Largest solid error at the written solidus [K], factor 0.8: 1.79 (350 GPa), 5.68 (650 GPa).
 _SOLID_CAP = {'350 GPa': 2.5, '650 GPa': 7.5}
+# At factor 1.0 the melt T at the written liquidus is not above the solid T at the written
+# solidus in these columns (min -8.35 K at 5.19 GPa and -4.68 K at 6.75 GPa).
+_GAP_WARNING = {
+    label: f'{n} columns have the melt temperature at the written liquidus not above the solid '
+    f'temperature at the written solidus, first at P = {P} Pa'
+    for label, n, P in (('350 GPa', 1, '5.189e+09'), ('650 GPa', 2, '5.3e+09'))
+}
 
 
 def _tables():
@@ -183,6 +190,8 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
                 )
             msg = caplog.messages
             assert not [m for m in msg if 'below the melt window' in m or 'hold no state' in m]
+            gap = [m for m in msg if 'not above the solid temperature' in m]
+            assert gap == ([] if factor == 0.8 else [_GAP_WARNING[label]])
             padded = [m for m in msg if 'above the solid window' in m]
             assert np.abs(melt[:, 0]).max() < 0.2
             assert np.abs(melt[:, 1]).max() < 0.02
