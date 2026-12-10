@@ -902,7 +902,8 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
         edge += [c] * int(not (need[e] or valid[j[e], c]))
     if empty.size:
         logger.warning(
-            '%d %s columns have no valid node (padded from another column), first at P = %.4g Pa',
+            '%d %s columns have no valid node (padded from another column), '
+            'first at P = %.4g Pa',
             empty.size,
             phase,
             P_out[empty[0]],
