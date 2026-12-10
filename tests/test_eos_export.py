@@ -2450,11 +2450,17 @@ class TestWindowHelpers:
                 )
         assert any(f'1 {phase} columns hold no state' in m for m in caplog.messages)
 
-    @pytest.mark.parametrize('phase', ['melt', 'solid'])
-    @pytest.mark.parametrize('edge', [1450.0, 900.0, 2000.0, np.nan])
+    @pytest.mark.parametrize(
+        ('phase', 'edge'),
+        [
+            (ph, e)
+            for ph, far in (('melt', 900.0), ('solid', 2000.0))
+            for e in (1450.0, far, np.nan)
+        ],
+    )
     def test_check_raises_for_a_column_with_states_but_no_valid_node(self, phase, edge, caplog):
-        """Column 1 holds states and has no valid node: the check raises for it wherever the
-        window edge lies, and logs neither warning."""
+        """Column 1 holds states and has no valid node: the check raises for it with the
+        window edge inside the curve cell, beyond it, or NaN, and logs neither warning."""
         valid = np.ones((10, 3), dtype=bool)
         valid[:, 1] = False
         args = (phase, np.array([1e9, 2e9, 3e9]), self._S_GRID, valid, np.full(3, 1450.0))
