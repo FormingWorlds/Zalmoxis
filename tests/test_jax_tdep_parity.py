@@ -152,6 +152,8 @@ def test_get_tdep_density_parity_at_collapsed_boundary():
     The JAX path must match: a strict ``temperature > T_liq`` is required, an
     inclusive ``>=`` selects the liquid table and breaks parity at equality.
 
+    The boundary is the PALEOS liquidus, which lies inside both sub-tables at every
+    pressure; outside them the numpy path clamps and the JAX path returns NaN.
     The test brackets the boundary at +/- 1e-9 (relative) and asserts:
     - numpy and JAX agree to float64 rounding at all three points;
     - on and just below the boundary both take the solid density, which
@@ -159,8 +161,10 @@ def test_get_tdep_density_parity_at_collapsed_boundary():
     """
     from zalmoxis.eos.tdep import get_Tdep_density
     from zalmoxis.jax_eos.tdep import get_tdep_density_jax
+    from zalmoxis.melting_curves import get_solidus_liquidus_functions
 
     mat, sol_cached, liq_cached, sol_func, liq_func, interp_cache = _load_stage1b_mantle()
+    _, liq_func = get_solidus_liquidus_functions(liquidus_id='PALEOS-liquidus')
 
     jax_args = {}
     jax_args.update(_extract_sub_args(sol_cached, 'sol'))

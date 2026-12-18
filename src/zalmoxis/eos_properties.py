@@ -49,10 +49,10 @@ def _build_registry() -> dict:
         ),
     }
 
-    # ── PALEOS-2phase MgSiO3 (solid + liquid, Zenodo 19680050) ──────────
+    # ── PALEOS-2phase MgSiO3 (solid + liquid, Zenodo 25242964) ──────────
     # Ecosystem-wide PALEOS MgSiO3 reference. Ships two resolutions:
-    # 150 pts/decade (default, ~80 MB) and 600 pts/decade (highres,
-    # ~1.3 GB). PROTEUS default is the 150-res variant; the highres
+    # 150 pts/decade (default, ~100 MB) and 600 pts/decade (highres,
+    # ~1.6 GB). PROTEUS default is the 150-res variant; the highres
     # variant is opt-in via 'PALEOS-2phase:MgSiO3-highres' for
     # sensitivity tests.
     _paleos2ph_melted = {
@@ -86,7 +86,7 @@ def _build_registry() -> dict:
         'format': 'paleos',
     }
 
-    # ── PALEOS unified tables (Zenodo 22776069, v1.3.0) ─────────────────
+    # ── PALEOS unified tables (Zenodo 24929219, v2.0.0) ─────────────────
     _paleos_iron = {
         'eos_file': os.path.join(
             root, 'data', 'EOS_PALEOS_iron', 'paleos_iron_eos_table_pt.dat'
@@ -195,7 +195,7 @@ def _build_registry() -> dict:
             'melted_mantle': _rtpress_melted,
             'solid_mantle': _wb2018_solid,
         },
-        # PALEOS-2phase MgSiO3 (separate solid/liquid tables, Zenodo 19680050).
+        # PALEOS-2phase MgSiO3 (separate solid/liquid tables, Zenodo 25242964).
         # Default = 150 pts/decade. The -highres variant uses the same
         # registry shape, swapped to 600-pts/decade table files.
         'PALEOS-2phase:MgSiO3': {
