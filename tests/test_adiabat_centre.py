@@ -23,18 +23,16 @@ from zalmoxis.structure_model import is_core
 
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(3000)]
 
-# K, from the 4 cases of the test (macOS arm64): 2.5 to 7 x the largest miss
-MANTLE_BOUND = 1.5  # first mantle node (largest 0.55 K)
-# top core node: the adiabat recomputed on the returned structure (node discretization up to
-# 0.57 K); core lag: 0.18 to 6.2 K after a strict accept at 1 to 10 M_E, 31 K without the wait
+# Temperature differences in K at the first mantle node, in the core and at the centre.
+MANTLE_BOUND = 1.5
 LAG_BOUND, CORE_MARGIN = 10.0, 1.0
-CENTRE_BOUND = 0.5  # centre (largest 0.07 K)
+CENTRE_BOUND = 0.5
 
 
 def _config(case):
     if case == '10me':
         cp, mat, mf = _load_fixtures()
-        cp.update(planet_mass=10 * earth_mass, surface_temperature=3000.0)
+        cp.update(planet_mass=10 * earth_mass, surface_temperature=3000.0, num_layers=300)
         return cp, mat, mf
     cp = load_zalmoxis_config(os.path.join(_INPUT_DIR, 'default.toml'))
     mf = load_solidus_liquidus_functions(
@@ -62,7 +60,11 @@ def test_the_adiabat_meets_independent_integrations_at_the_cmb_and_the_centre(
     of a pass is built on the pass before, so the returned core T lags the adiabat of the
     returned structure by up to the reported core lag; the checks need the lookup by own
     layer, the accept on a table of a pass within the mass tolerance, the end-slope
-    continuation above the table top and the split of the node segment at the CMB."""
+    continuation above the table top and the split of the node segment at the CMB.
+
+    The three 10 M_E cases use 300 radial levels. At 150 levels the mesh error
+    at the top core node can exceed the 1 K limit on the PALEOS v2 tables.
+    """
     cp, mat, mf = _config(case)
     cp['planet_mass'] *= 1.0 + k * 1e-12
     real, calls = zs.compute_adiabatic_temperature, []
