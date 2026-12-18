@@ -129,23 +129,24 @@ The smoke tests of `TestConservationLaws` also verify three conservation propert
 2. A two-layer iron core: a solid inner core on `PALEOS-API-2phase:iron-solid` and a liquid outer core on `PALEOS-API-2phase:iron-liquid`.
 3. The same two-layer core with the 13.85 wt% S outer core of Hirose et al. (2021)[^cite-hirose2021].
 
-The two-layer cores take the inner-core mass fraction of PREM, 0.0508. At each core node the test compares the density with the PREM density at the same pressure in the same region, inner or outer core. It pins the median and the largest relative difference per region. It also checks the PREM reference against Table II of the paper. The test runs on side tables of 40 points per decade over $10^9$ to $3 \times 10^{12}$ Pa and $10^3$ to $2 \times 10^4$ K, made in a scratch folder, not on the default grid of 150 points per decade.
+The two-layer cores take the inner-core mass fraction of PREM, 0.0508. At each core node the test compares the density with the PREM density at the same pressure in the same region, inner or outer core. It pins the median and the largest relative difference per region. It also checks the PREM reference against Table II of the paper. The test uses PALEOS v2 and iron side tables of 40 points per decade over $10^9$ to $3 \times 10^{12}$ Pa and $10^3$ to $2 \times 10^4$ K, made in a scratch folder, not on the default grid of 150 points per decade.
 
 **How we know the right answer.** The PREM of Dziewonski & Anderson (1981)[^cite-dziewonski1981]: the core density polynomials of Table I. The pressure comes from a hydrostatic integral of that density inward from the CMB pressure of Table II, 135.751 GPa. It meets the centre and ICB pressures of Table II to $4.1 \times 10^{-4}$ and $3.9 \times 10^{-4}$ and the gravity at the CMB to $6.5 \times 10^{-4}$. The comparison is at equal pressure, since the radii of the planet and of its CMB differ from those of the Earth. There is no tolerance against PREM: the test pins the differences of the code as regression values. For comparison, Attia et al. (2026)[^cite-attia2026] find the iron core of their PALEOS Earth denser than PREM by a median of 10.6 % and at most 12.1 %, compared by radius (their Fig. 4, with 10 km around each CMB left out).
 
 | Core | Inner core: median | Inner core: largest | Outer core: median | Outer core: largest |
 | --- | --- | --- | --- | --- |
-| Fe, 1 layer | $+2.01$ % (13 nodes) | $+2.11$ % | $+8.04$ % | $+9.88$ % |
-| Fe, 2 layers | $+3.00$ % (6 nodes) | $+3.09$ % | $+8.04$ % | $+9.88$ % |
-| Fe-S, 2 layers | $+3.13$ % | $+3.44$ % | $+0.43$ % | $+2.12$ % |
+| Fe, 1 layer | $+1.77$ % (14 nodes) | $+1.87$ % | $+7.76$ % (42 nodes) | $+9.50$ % |
+| Fe, 2 layers | $+2.72$ % (7 nodes) | $+2.84$ % | $+7.76$ % (42 nodes) | $+9.50$ % |
+| Fe-S, 2 layers | $+2.88$ % (24 nodes) | $+3.17$ % | $+0.19$ % (50 nodes) | $+1.87$ % |
 
 | Core | Radius | CMB radius | CMB pressure | Centre pressure | By radius: median, largest |
 | --- | --- | --- | --- | --- | --- |
 | PREM | 6371 km | 3480 km | 135.75 GPa | 363.85 GPa | |
-| Fe, 1 layer | 6533 km | 3381 km | 135.3 GPa | 385.9 GPa | $+8.48$ %, $+8.62$ % |
-| Fe-S, 2 layers | 6570 km | 3478 km | 128.1 GPa | 358.3 GPa | $+0.37$ %, $+2.98$ % |
+| Fe, 1 layer | 6544 km | 3385 km | 134.7 GPa | 384.1 GPa | $+8.14$ %, $+8.26$ % |
+| Fe, 2 layers | 6543 km | 3385 km | 134.7 GPa | 385.1 GPa | $+8.14$ %, $+8.27$ % |
+| Fe-S, 2 layers | 6579 km | 3482 km | 127.5 GPa | 356.6 GPa | $+0.06$ %, $+2.65$ % |
 
-The second table comes from the same 3 solves, on the side tables of 40 points per decade of the test (the tutorial prints 6569.2 km for the Fe-S planet on the default grid). By radius, each core node is compared with PREM at its radius, as Attia et al. (2026)[^cite-attia2026] do; nodes within 10 km of either CMB are left out. The node counts in the first table are the core nodes in each PREM region. The iron cores reach 385.9 GPa (one layer) and 387.1 GPa (two layers) at the centre, above the 364 GPa of PREM, so only their nodes up to 364 GPa enter the inner-core numbers. The outer cores of the 2 iron cores are the same: on this adiabat the outer core lies above the melting curve of iron, where `PALEOS:iron` is the PALEOS liquid. The S, Si, O and H midpoint cores of Hirose et al. (2021)[^cite-hirose2021] have the same density by the calibration of the linear law ([case](equation_of_state.md#light-element-outer-cores-on-the-liquid-iron-side)), so the S core stands for all 4.
+The second table comes from the same 3 solves, on the side tables of 40 points per decade of the test. By radius, each core node is compared with PREM at its radius, as Attia et al. (2026)[^cite-attia2026] do; nodes within 10 km of either CMB are left out. The node counts in the first table are the core nodes in each PREM region. The iron cores reach 384.1 GPa (one layer) and 385.1 GPa (two layers) at the centre, above the 364 GPa of PREM, so only their nodes up to 364 GPa enter the inner-core numbers. The outer cores of the 2 iron cores are the same: on this adiabat the outer core lies above the melting curve of iron, where `PALEOS:iron` is the PALEOS liquid. The S, Si, O and H midpoint cores of Hirose et al. (2021)[^cite-hirose2021] have the same density by the calibration of the linear law ([case](equation_of_state.md#light-element-outer-cores-on-the-liquid-iron-side)), so the S core stands for all 4.
 
 **Why it matters.** The core density sets the core radius and the gravity of the planet. An iron outer core is 8 % denser than the core of the Earth, and its light elements close most of that gap.
 
@@ -157,11 +158,11 @@ The second table comes from the same 3 solves, on the side tables of 40 points p
 
 **How to read the plots.** The first plot gives the core density against pressure, with the centre on the left; the test numbers come from it. The second plot gives the same densities against radius. The dashed line is PREM, with its density step at the ICB. The 2 iron cores are the same in the outer core: the wide line of the one-layer core shows under the line of the two-layer core there, and the Fe-S line lies close to PREM there. The two-layer cores step down at their ICB, from the solid to the liquid side.
 
-**Known limit.** The two-layer cores take the inner-core mass of PREM, not their own ICB. On this adiabat the centres of the 2 two-layer cores are at 7733 K and 358.3 GPa (Fe-S) and at 7996 K and 387.1 GPa (pure iron), above the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013] at those pressures (6487 and 6741 K), so the liquidus rule would give no inner core, and the solid inner core lies above the melting curve of iron.
+**Known limit.** The two-layer cores take the inner-core mass of PREM, not their own ICB. On this adiabat the centres of the 2 two-layer cores are at 7967 K and 356.6 GPa (Fe-S) and at 8240 K and 385.1 GPa (pure iron), above the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013] at those pressures (6471 and 6724 K), so the liquidus rule would give no inner core, and the solid inner core lies above the melting curve of iron.
 
 ??? info "Test details"
     - Reference: the PREM of Dziewonski & Anderson (1981)[^cite-dziewonski1981], Table I (density) and Table II (pressure and gravity checks), `tests/validation/data/prem_core_polynomials.csv` and `prem_core_table2.csv`.
-    - Tolerance: PREM against Table II, $10^{-3}$ in pressure and gravity and $10^{-5}$ in density; the medians and largest differences pinned to $10^{-3}$, 28 times the largest change of a pinned value of the Fe-S core ($3.6 \times 10^{-5}$) over 5 starts with round-off changes of the planet mass and surface temperature; at least 5 compared nodes per region.
+    - Tolerance: PREM against Table II, $10^{-3}$ in pressure and gravity and $10^{-5}$ in density; the medians and largest differences pinned to $10^{-3}$; at least 5 compared nodes per region.
     - Test id: `tests/test_core_two_phase_solve.py::test_an_earth_core_against_prem` (integration tier, nightly job `core_two_phase`; needs PALEOS and the PALEOS tables under `data/`)
     - Command: `pytest -o "addopts=" tests/test_core_two_phase_solve.py -k prem`; the plots: `pytest -o "addopts=" tests/test_core_two_phase_solve.py -k prem --validation-plots`
 
