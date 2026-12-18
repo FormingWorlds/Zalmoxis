@@ -2218,7 +2218,8 @@ def _solve(
                 )
             elif eos_name in _PALEOS_UNIFIED_NAMES or eos_name in IRON_SIDES:
                 max_mass = PALEOS_UNIFIED_MAX_MASS_EARTH
-                reason = 'The unified PALEOS tables extend to 100 TPa (P: 1 bar to 100 TPa).'
+                lower = '0.1 Pa' if eos_name == 'PALEOS:H2O' else '1 bar'
+                reason = f'The PALEOS pressure range is {lower} to 100 TPa.'
             else:
                 continue
             if mass_in_earth > max_mass:

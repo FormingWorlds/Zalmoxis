@@ -112,7 +112,7 @@ See [Equations of State](eos_physics.md) for detailed physics of each EOS family
 | `PALEOS:iron` | 1 bar to 100 TPa | 100 to 100,000 K | 50 $M_\oplus$ | Unified 5-phase Fe with $\nabla_{\mathrm{ad}}$ |
 | `PALEOS-API-2phase:iron-solid`, `-liquid` | 1 bar to 100 TPa (default side grid) | 300 to 100,000 K | 50 $M_\oplus$ | Solid and liquid side of Fe for a two-layer core, with $\nabla_{\mathrm{ad}}$ |
 | `PALEOS:MgSiO3` | 1 bar to 100 TPa | 100 to 100,000 K | 50 $M_\oplus$ | Unified 6-phase MgSiO$_3$ with $\nabla_{\mathrm{ad}}$ |
-| `PALEOS:H2O` | 1 bar to 100 TPa | 100 to 100,000 K | 50 $M_\oplus$ | Unified 7-EOS H$_2$O with $\nabla_{\mathrm{ad}}$ |
+| `PALEOS:H2O` | 0.1 Pa to 100 TPa | 100 to 100,000 K | 50 $M_\oplus$ | Unified 7-EOS H$_2$O with $\nabla_{\mathrm{ad}}$ |
 | `Chabrier:H` | 1 Pa to $10^{22}$ Pa | 100 to $10^8$ K | -- | Pure H$_2$; use as mixing component only |
 | `Analytic:*` | 0 to $10^{16}$ Pa | 300 K (fixed) | ~50 $M_\oplus$ | 2 to 12% accuracy vs. tabulated |
 

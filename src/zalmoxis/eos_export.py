@@ -724,10 +724,9 @@ def _merge_gap(grids, nad_finite, ext_grids, ext_nad_finite):
 def _rising_branch_start(P, T_lo, T_hi, s_interp):
     """Lowest probe temperature in [T_lo, T_hi] above which S(P, T) rises up to T_hi.
 
-    The PALEOS liquid entropy drops below the liquidus at low pressure, so an
-    inversion window that starts at the solidus can hold two temperatures for one
-    entropy. The 400 probes are geometric; a NaN entropy or a step without a rise counts
-    as a drop.
+    If the liquid entropy falls and then rises with temperature, two temperatures
+    can give the same entropy. The 400 probes are geometric. A NaN entropy or
+    a step without a rise counts as a drop.
 
     Parameters
     ----------
@@ -1477,9 +1476,7 @@ def generate_spider_eos_tables(
             nad_phase_interp=nad_melt_interp,
         )
 
-    # Temporary: the PALEOS liquid table (Zenodo 19680050) has two volume roots below
-    # T_liq at low P (maraattia/PALEOS#7), so S drops with T; the window keeps the branch
-    # that rises to T_liq. Revisit with the regenerated PALEOS tables.
+    # Invert only the branch on which entropy rises up to the liquidus.
     def _melt_window_lo(P):
         T_liq = liquidus_func(P)
         T_node = _liquidus_node_temperature(
