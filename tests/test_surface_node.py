@@ -149,7 +149,7 @@ def test_a_padded_node_of_a_cmb_anchored_adiabat_takes_the_top_of_the_adiabat(mo
     cfg.update(
         temperature_mode='adiabatic_from_cmb',
         cmb_temperature=4000.0,
-        num_layers=50,
+        num_layers=100,
         wall_timeout=1e6,
         data_output_enabled=False,
         plotting_enabled=False,

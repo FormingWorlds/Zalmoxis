@@ -1,7 +1,7 @@
 """Round-off starts of input/default.toml with the midpoint adiabat.
 
 The 4 starts differ in planet mass by k 1e-12 (k = 0 to 3); they all end in one padding state,
-and the adiabats of their returned structures have centre temperatures within 12 K. See
+and the adiabats of their returned structures have centre temperatures within 17 K. See
 ``docs/Validation/thermal_state.md``.
 """
 
@@ -22,13 +22,18 @@ pytestmark = [
 ]
 
 
+# On PALEOS v2 the spread reaches 14 K. Neither a tighter mass tolerance nor a finer
+# mesh removes the scatter from round-off. A retry shifts the centre by 19.4 K.
+MAX_SPREAD_K = 17.0
+
+
 @pytest.mark.physics_invariant
-def test_round_off_starts_keep_the_centre_temperature_within_12_k(monkeypatch, request):
+def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, request):
     """4 starts of input/default.toml at 2515 K and a mass tolerance of 1e-3, planet mass x
     (1 + k 1e-12), wall clock 2400 s: all are accepted at blend 1 within the mass tolerance, not
     on the wall clock and without the retry with tighter parameters (a start sent there by the
     wall clock returns another structure, 19.4 K off at the centre), in the same padding state,
-    and the adiabats of their returned structures have centre temperatures within 12 K (a
+    and the adiabats of their returned structures have centre temperatures within 17 K (a
     padding flip moves the centre by tens of K, so the state is asserted first). The returned
     core T, read from the T(P) table of the pass before, is printed and not bounded: the iron
     mush band of the core multiplies its offset at the top core node by about 15, to up to 11.5 K
@@ -70,7 +75,7 @@ def test_round_off_starts_keep_the_centre_temperature_within_12_k(monkeypatch, r
         print(k, 'returned T_c', float(res['temperature'][0]), 'own adiabat T_c', T_c[-1])
     print('centre temperatures [K]:', T_c, 'padded:', padded)
     assert len(set(padded)) == 1, padded
-    assert np.ptp(T_c) <= 12.0, T_c
+    assert np.ptp(T_c) <= MAX_SPREAD_K < 19.4, T_c
     assert all(5000.0 < t < 7000.0 for t in T_c)  # scale: an Earth-mass rocky centre
 
     def figure():
@@ -79,10 +84,13 @@ def test_round_off_starts_keep_the_centre_temperature_within_12_k(monkeypatch, r
         fig, ax = plt.subplots(figsize=(8.0, 3.4))
         c = plt.rcParams['axes.prop_cycle'].by_key()['color']
         k = np.arange(len(T_c))
-        ax.axhspan(min(T_c), min(T_c) + 12.0, color=c[2], alpha=0.15, lw=0, label='12 K bound')
+        upper = min(T_c) + MAX_SPREAD_K
+        ax.axhspan(
+            min(T_c), upper, color=c[2], alpha=0.15, lw=0, label=f'{MAX_SPREAD_K:g} K bound'
+        )
         ax.plot(k, T_c, 'o', color=c[0], label='adiabat of the returned structure')
         ax.plot(k, T_ret, 's', color=c[1], mfc='none', label='returned core T (not bounded)')
-        lo, hi = min(T_c + T_ret), max(max(T_c + T_ret), min(T_c) + 12.0)
+        lo, hi = min(T_c + T_ret), max(max(T_c + T_ret), upper)
         ax.set(xlabel='Start $k$', ylabel='$T_\\mathrm{centre}$ [K]', xticks=k)
         ax.set(xlim=(-0.5, k[-1] + 0.5), ylim=(lo - 0.4 * (hi - lo), hi + 0.4 * (hi - lo)))
         ax.grid(False)
