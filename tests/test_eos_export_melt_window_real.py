@@ -23,14 +23,13 @@ _NAMES = {
 # (label, base table, P_max [Pa]) as PROTEUS builds them for 1 M_E on the unified table and
 # for 3 M_E on the two-phase tables; both read every property from the solid and liquid tables.
 _CASES = [('350 GPa', 'unified', 3.5e11), ('650 GPa', 'solid', 6.5e11)]
-# Largest solid error at the written solidus [K], factor 0.8: 1.79 (350 GPa), 5.68 (650 GPa).
 _SOLID_CAP = {'350 GPa': 2.5, '650 GPa': 7.5}
-# At factor 1.0 the melt T at the written liquidus is not above the solid T at the written
-# solidus in these columns (min -8.35 K at 5.19 GPa and -4.68 K at 6.75 GPa).
+# Columns where the melt temperature at the written liquidus is at or below
+# the solid temperature at the written solidus for a solidus factor of 1.
 _GAP_WARNING = {
     label: f'{n} columns have the melt temperature at the written liquidus not above the solid '
     f'temperature at the written solidus, first at P = {P} Pa'
-    for label, n, P in (('350 GPa', 1, '5.189e+09'), ('650 GPa', 2, '5.3e+09'))
+    for label, n, P in (('350 GPa', 1, '3.632e+09'), ('650 GPa', 1, '8.191e+09'))
 }
 
 
@@ -163,10 +162,10 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
     liquidus leaves no solid window: one warning counts the padded solid columns.
 
     Reference: the PALEOS MgSiO3 liquid and solid tables (Attia et al. 2026, A&A,
-    https://doi.org/10.1051/0004-6361/202660790), inverted by root solves. The 0.2 K tolerance
-    is above the largest error of the same melt interpolation at cell midpoints above the
-    liquidus (0.16 K); the solid bound scales with the midpoint error, which reaches about
-    27 K near 147 GPa, where the solid entropy has a kink. Discrimination: with the first
+    https://doi.org/10.1051/0004-6361/202660790), inverted by root solves. The local solid bound
+    scales with the midpoint error near the phase boundary at 147 GPa. With PALEOS v2
+    the solid error at 350 GPa maximum pressure reaches 12.31 K near that boundary,
+    above the absolute limit of 2.5 K. Discrimination: with the first
     pass only (no nodes from the windows beyond the phase boundaries) the melt error reaches
     over 40 K with a flat slope, the solid error exceeds its bound in over 80 % of the
     columns, and over 25 % of the reads between columns use a padded node in each phase.

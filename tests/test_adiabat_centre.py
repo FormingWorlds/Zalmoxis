@@ -144,7 +144,6 @@ def _figure(p, t, top, p_cmb, t_1e11, dop, t_top):
     ax.plot(p[0] / 1e9, d_c[-1], 'D', color=c[1], mfc='none', label='centre')
     ax.axvline(p_cmb / 1e9, color=plt.rcParams['text.color'], lw=0.8, ls=':', label='CMB')
     ax.set(xlabel='Pressure [GPa]', ylabel='$\\Delta T$ [K]', xscale='log')
-    ax.set_ylim(-2.0, 1.0)
     ax.grid(False)
     ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.0), frameon=False)
     fig.tight_layout()

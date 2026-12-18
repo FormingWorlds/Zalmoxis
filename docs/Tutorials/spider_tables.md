@@ -108,7 +108,7 @@ The temperature at $S_\mathrm{sol}$ is 32.9 K below the solidus, because the wri
 
 ## Step 4: a column at low pressure
 
-At low pressure the PALEOS v2 melt table also contains liquid states below the liquidus.
+At low pressure the PALEOS v2 melt table contains liquid states below the liquidus.
 The block counts the valid melt nodes below $S_\mathrm{liq}$ in the column nearest to 1 GPa.
 
 ```python

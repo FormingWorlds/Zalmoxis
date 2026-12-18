@@ -107,7 +107,7 @@ The values depend on the platform at the level of round-off, so a plot of them c
 ![Temperature against pressure over the top cell of the PROTEUS dummy profile: lookup, independent integration and a straight line in log10 P](../assets/validation/adiabat_top_cell_lookup.svg#only-light){ width="80%" }
 ![Temperature against pressure over the top cell of the PROTEUS dummy profile: lookup, independent integration and a straight line in log10 P](../assets/validation/adiabat_top_cell_lookup_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the pressure in Pa over the top cell of the PROTEUS `dummy` profile, and the y-axis the temperature in K. The solid line is the lookup of the solve and the dotted line the independent integration; the test asserts that they lie at most 0.3 K apart, and they lie on each other. The dashed straight line in $\log_{10} P$ between the ends of the cell is context: the lookup without the shell, up to 14 K off here. A pass means that the solid and dotted lines meet. The test makes this plot only with `--validation-plots`.
+**How to read the plot.** The x-axis is the pressure in Pa over the top cell of the PROTEUS `dummy` profile, and the y-axis the temperature in K. The solid line is the lookup of the solve and the dotted line the independent integration; the test asserts that they lie at most 0.3 K apart, and they lie on each other. The dashed straight line in $\log_{10} P$ between the ends of the cell is context: the lookup without the shell, up to 30.1 K away with PALEOS v2. A pass means that the solid and dotted lines meet. The test makes this plot only with `--validation-plots`.
 
 Measured values with PALEOS v2:
 
@@ -117,7 +117,7 @@ Measured values with PALEOS v2:
 | default start 0, top at $1.2 \times 10^5$ / $9.09 \times 10^4$ Pa | lookup from the independent integration | 0.0775 K, 0.0806 K | 0.3 K |
 | the 6 stored profiles, as stored and padded | shell end from the next node | at most 4.1e-7 K | $10^{-5}$ K (unpadded cases above) |
 | water layer, `Seager2007:H2O`: surface anchor; CMB anchor unpadded, padded | shell end from the next node; lookup | 8.86e-8, 8.69e-8, 0 K and 0.0772, 0.107, 1.36e-12 K | $10^{-5}$ K; 0.5 K |
-| water layer, `PALEOS:H2O`, surface anchor | shell end from the next node; lookup | 5.44e-7 K and 0.273 K | 0.01 K; 0.5 K |
+| water layer, `PALEOS:H2O`, surface anchor | shell end from the next node; lookup | 5.44e-7 K and 0.273 K | $10^{-5}$ K; 0.5 K |
 | water layer, `PALEOS:H2O`, CMB anchor, unpadded and padded | shell end from the next node; lookup | 3.13e-6 and 3.99e-6 K for the shell, 0.246 and 0.266 K for the lookup | $10^{-4}$ K; 0.5 K |
 | tops at $P = 0$, 1 Pa, $10^5$ Pa / 1 atm, default start 0 | lookup above 1 bar from the padded one | 0 / 0.00127 K | $10^{-9}$ K / 0.01 K |
 | the same, `dummy` and `all_options` | lookup above 1 bar from the padded one | 0 / 0.00170 K and 0.00150 K | $10^{-9}$ K / 0.01 K |
@@ -131,7 +131,7 @@ Measured once and not asserted: with a padded top, against a table with 4096 she
 
 ??? info "Test details"
     - Reference: `scipy.integrate.solve_ivp` (DOP853), relative tolerance $10^{-12}$ and absolute tolerance $10^{-14}$ on $\ln T$, from the top temperature, changing mixture at the boundary pressure over an unpadded cell with a water layer and otherwise in the layer of the node whose mixture the adiabat of the solve takes over the cell; the padded table for the tops at 1 Pa, $10^5$ Pa and 1 atm; the temperature of the next node with the water layer.
-    - Tolerance: 0.3 K over the top cell; the shell end to $10^{-5}$ K of the next node, also with the water layer except `PALEOS:H2O` ($10^{-4}$ K with the CMB anchor, 0.01 K with the surface anchor), and the lookup within 0.5 K with the water layer; $10^{-9}$ K for the tops at 1 Pa and $10^5$ Pa and 0.01 K for the top at 1 atm against the padded top.
+    - Tolerance: 0.3 K over the top cell; the shell end to $10^{-5}$ K of the next node, also with the water layer except `PALEOS:H2O` with the CMB anchor ($10^{-4}$ K), and the lookup within 0.5 K with the water layer; $10^{-9}$ K for the tops at 1 Pa and $10^5$ Pa and 0.01 K for the top at 1 atm against the padded top.
     - Test ids: `tests/test_adiabat_real_profiles.py::test_the_lookup_follows_the_adiabat_over_an_unpadded_top_cell`, `::test_the_top_cell_lookup_does_not_flip_with_the_padding`, `::test_the_top_cell_shell_meets_the_next_node_across_a_layer_boundary`; `tests/test_adiabatic.py::TestAdiabatTable` (unit tier, among them `::test_an_unpadded_top_cell_gains_the_shell`, `::test_an_unpadded_top_at_or_near_the_floor`, `::test_the_shell_takes_the_masses_of_the_rule_over_the_cell`, `::test_the_ice_boundary_pressure_is_one_more_shell_point`, `::test_table_property_over_profiles` and `::test_a_padded_top_keeps_the_table_of_the_padded_rule`); `tests/test_accepted_on.py::test_the_solve_gives_the_table_the_masses_and_the_direction_of_its_adiabat` (smoke).
     - Unit-test checks: where the shell starts and ends, also at 1 bar, within $10^{-9}$ of it and 1 ULP (unit in the last place, the smallest step between 2 floating-point numbers) below it; the masses the shell takes over an unpadded cell and the node whose mass it takes over a padded one for each anchor, the boundary pressure as one more shell point, and that the table stays inside the node array on pressures out of node order (a guard; a solve gives pressures that fall outward); and that the table of a padded top with the surface anchor is, bit for bit, the nodes plus the shell from 1 bar. With the CMB anchor the padded shell takes the mass of the padded node; the table is the same when the 2 nodes of the top cell lie in one layer, as on both PROTEUS profiles. A smoke test checks that the solve gives the table the enclosed masses and the direction of its adiabat.
     - Command: `pytest -o "addopts=" tests/test_adiabat_real_profiles.py -k "top_cell"`; add `--validation-plots` to write the plot.
@@ -238,7 +238,7 @@ Measured values, macOS arm64:
 
 **Why this check exists.** The density solve of a pass reads its temperature from the T(P) table of the pass before, and the CMB of that pass lies at another pressure. If the lookup ignored the layer of a node, a mantle node just above the CMB could read the core part of the table, and the core adiabat would start from the wrong temperature. If the table ended at its own central pressure, the centre nodes of a pass with a higher central pressure would all take the end value of the table. The test fails when a returned structure leaves its own adiabat near the CMB or at the centre.
 
-**What it tests.** It runs 4 full solves: the 10 $M_\oplus$ planet of `tests/data/bench_performance.toml` with 3000 K at the surface, at 3 planet masses that differ by $k \times 10^{-12}$ of the value ($k$ = 0 to 2), and the 1 $M_\oplus$ planet of `input/default.toml`. On each returned structure it integrates $\mathrm{d} \ln T / \mathrm{d} \ln P = \nabla_\mathrm{ad}$ with an independent integrator and the same EOS tables, in 3 chains:
+**What it tests.** It runs 4 full solves: the 10 $M_\oplus$ planet of `tests/data/bench_performance.toml` with 3000 K at the surface and 300 radial levels, at 3 planet masses that differ by $k \times 10^{-12}$ of the value ($k$ = 0 to 2), and the 1 $M_\oplus$ planet of `input/default.toml`. On each returned structure it integrates $\mathrm{d} \ln T / \mathrm{d} \ln P = \nabla_\mathrm{ad}$ with an independent integrator and the same EOS tables, in 3 chains:
 
 - the mantle from $10^{11}$ Pa, at the returned temperature there, to the first mantle node above the CMB;
 - the mantle on to the CMB pressure, then the core to the top core node;
@@ -262,14 +262,16 @@ The lag of a node is the absolute difference between its returned temperature an
 **How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $\Delta T$ in K: the returned temperature minus the DOP853 chain, for the 10 $M_\oplus$ planet at $k$ = 0.
 The mantle line compares the mantle nodes below $10^{11}$ Pa with the first chain, and the core line the core nodes with the third chain.
 The filled circle is the first mantle node (bound 1.5 K), and the open diamond is the centre (bound 0.5 K).
-The filled square is the returned top core node against the second chain, through the CMB; the test bounds the recomputed adiabat there at 1 K, not this returned value, which differs from it by its lag.
+The filled square compares the returned top core temperature with the second chain through the CMB.
 The dotted line marks the CMB pressure.
-A pass means that no marked point exceeds its bound in any of the 4 solves.
+The square includes the lag of the returned temperature. The 1 K test uses the adiabat recomputed on the returned structure.
+
+For the 3 starts at 10 $M_\oplus$ with PALEOS v2 on Linux x86_64, the largest difference between the recomputed temperature at the top core node and the second chain is 1.28 K at 150 radial levels and 0.206 K at 300 levels.
 
 ??? info "Test details"
     - Reference: DOP853 integrations of $\nabla_\mathrm{ad}$ on the returned structure (cross-code check).
     - Tolerance: 1.5 K at the first mantle node; 1 K for the recomputed adiabat at the top core node; 0.5 K at the centre; `adiabat_self_consistency_core` equal to the largest core lag and at most 10 K; the 3 innermost nodes differ in temperature.
-    - Measured (4 solves, macOS arm64): 0.55 K at the first mantle node, 1.60 K at the top core node and 0.07 K at the centre; the recomputed adiabat at the top core node lies 0.01 to 0.56 K from the second chain, the lag of the top core node is 0.11 to 1.68 K and that of the whole core 0.18 to 2.96 K.
+    - Across the 4 solves with PALEOS v2 on Linux x86_64, the largest absolute differences for the returned temperatures are 0.198 K at the first mantle node, 2.45 K at the top core node and 0.0189 K at the centre. The recomputed adiabat at the top core node lies 0.0154 to 0.206 K from the second chain. The lag at that node ranges from 0.070 to 2.24 K. The maximum over the core ranges from 0.100 to 4.10 K.
     - Test id: `tests/test_adiabat_centre.py::test_the_adiabat_meets_independent_integrations_at_the_cmb_and_the_centre` (markers `integration`, `physics_invariant` and `reference_pinned`; nightly job `main`).
     - Command: `pytest -o "addopts=" tests/test_adiabat_centre.py -s`; add `--validation-plots` to write the plot.
 

@@ -7,6 +7,9 @@ converged radius depends on the CPU, within the mass tolerance of the outer loop
 with no reference, such as the Linux runners of the nightly job, the solve meets the nearest
 stored one within that tolerance instead, and a warning says that bit-identity was not
 checked.
+
+The darwin-arm64 reference uses Zalmoxis commit 34d08d9 and the PALEOS v2
+iron and unified MgSiO3 tables from Zenodo record 24929219.
 """
 
 from __future__ import annotations

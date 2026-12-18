@@ -182,7 +182,8 @@ def _compare_rhs(setup, layer_mixtures, mat_dicts, profile, jax_extra, seed, tol
             (scale[:, 1], factor * numpy_dydr[both, 0], 2 * gravity / radius)
         )
         residual = delta[:, 1] - factor * delta[:, 0]
-        assert np.all(np.abs(residual) <= 16 * np.finfo(float).eps * scale[:, 1])
+        mismatch = np.max(np.abs(residual) / scale[:, 1])
+        assert mismatch <= 16 * np.finfo(float).eps, mismatch
     rel = np.abs(delta) / scale
     max_rel = float(rel.max()) if rel.size else 0.0
     print(f'n_both={n_both}/200, max_rel={max_rel:.3e}')
@@ -220,9 +221,11 @@ def test_unified_mantle_dry_parity(validation_plot):
         ax.axhline(tol, color=plt.rcParams['text.color'], ls='--', label='tolerance')
         ax.set(xscale='log', yscale='log', xlabel='Pressure [GPa]')
         ax.minorticks_off()
-        ax.set_ylabel('Largest relative difference')
-        ax.legend()
+        ax.set_ylabel('Largest scaled difference')
+        legend = ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.02))
         fig.tight_layout()
+        fig.canvas.draw()
+        assert legend.get_window_extent().y0 >= ax.get_window_extent().y1
         return fig
 
     validation_plot(figure, 'jax_unified_mantle_dry_parity')

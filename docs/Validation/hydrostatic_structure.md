@@ -285,7 +285,7 @@ The Tier column names the test group: unit tests need no table data, and integra
 
 | Test id | Mantle | Tolerance | Tier |
 |---|---|---|---|
-| `tests/test_jax_unified_mantle_parity.py::test_unified_mantle_dry_parity` | unified MgSiO$_3$, mushy zone factor 0.8 | largest relative difference `1e-6` | integration |
+| `tests/test_jax_unified_mantle_parity.py::test_unified_mantle_dry_parity` | unified MgSiO$_3$, mushy zone factor 0.8 | largest scaled difference `1e-6` | integration |
 | `tests/test_jax_unified_mantle_parity.py::test_unified_mantle_wet_parity` | unified MgSiO$_3$ with 1% PALEOS H$_2$O | `1e-5` | integration |
 | `tests/test_jax_unified_mantle_parity.py::test_unified_wet_parity_without_melting_curves` | as above, without external melting curves | `1e-5` | integration |
 | `tests/test_jax_wet_mantle_parity.py::test_coupled_odes_jax_wet_parity` | 2-phase MgSiO$_3$ (solid and melted sub-tables) with 1% PALEOS H$_2$O | `1e-5` | integration |
@@ -296,16 +296,17 @@ The Tier column names the test group: unit tests need no table data, and integra
 
 **Why it matters.** Every run with `use_jax = True` integrates the structure with the JAX right-hand side, also when PROTEUS calls Zalmoxis on the JAX path.
 
-![Relative difference between the JAX and numpy right-hand sides](../assets/validation/jax_unified_mantle_dry_parity.svg#only-light){ width="80%" }
-![Relative difference between the JAX and numpy right-hand sides](../assets/validation/jax_unified_mantle_dry_parity_dark.svg#only-dark){ width="80%" }
+![Scaled difference between the JAX and NumPy right-hand sides](../assets/validation/jax_unified_mantle_dry_parity.svg#only-light){ width="80%" }
+![Scaled difference between the JAX and NumPy right-hand sides](../assets/validation/jax_unified_mantle_dry_parity_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Each marker is one compared state of the dry unified mantle case, with a PALEOS iron core and a unified PALEOS MgSiO$_3$ mantle. It shows the largest relative difference of the 3 right-hand-side terms between `coupled_odes_jax` and `coupled_odes`, against the pressure of that state. The dashed line is the tolerance, 1e-6. A difference below half the tolerance is drawn at that floor, because its exact value changes between platforms. On the machine that made the plot, the largest difference is 1.4e-7. A pass means that every marker lies below the dashed line.
+**How to read the plot.** Each marker is one compared state of the dry unified mantle case, with a PALEOS iron core and a unified PALEOS MgSiO$_3$ mantle. It shows the largest scaled difference of the 3 right-hand-side terms between `coupled_odes_jax` and `coupled_odes`, against the pressure of that state. The dashed line is the tolerance, 1e-6. A difference below half the tolerance is drawn at that floor, because its exact value changes between platforms. The largest scaled difference with PALEOS v2 on macOS arm64 is $1.08 \times 10^{-9}$. A pass means that every marker lies below the dashed line.
 
 **Known limit.** In at most 4 of 200 states numpy returns a nonzero value where JAX returns zero: the numpy tables fall back to the nearest table cell outside their range, and the JAX path has no such fallback.
 
 ??? info "Test details"
     - Reference: numpy `coupled_odes` (cross-code check).
-    - Tolerance: largest relative difference `1e-6` over all compared states.
+    - The dry case divides the absolute differences in $dM/dr$ and $dP/dr$ by the magnitudes of the NumPy values, with a floor of $10^{-30}$ in SI units. The terms of $dg/dr = 4\pi G\rho - 2g/r$ can nearly cancel. The scale for gravity is therefore $D = \max(|dg/dr|, 4\pi G\rho, 2g/r)$.
+    - Each scaled difference must be at most $10^{-6}$. At fixed $r$ and $g$, only the density changes between the two calculations. For each JAX minus NumPy difference $\Delta$, the test also requires $|\Delta(dg/dr) - (G/r^2)\Delta(dM/dr)| \leq 16\epsilon D$, where $\epsilon$ is the spacing above 1 in double precision.
     - Test id: `tests/test_jax_unified_mantle_parity.py::test_unified_mantle_dry_parity`
     - Command: `pytest -o "addopts=" -m reference_pinned tests/test_jax_unified_mantle_parity.py --validation-plots`
 

@@ -28,7 +28,7 @@ Which temperatures fill each phase table? Each table is filled by inversion of a
     - the written liquidus at the column;
     - the written liquidus at the 2 neighbouring columns.
 
-    Where the solidus is colder than that node, the window reaches down to the solidus. A drop in entropy can raise it ([next section](#the-melt-window-at-low-pressure)).
+    Where the solidus is colder than that node, the window reaches down to the solidus. A drop in entropy can raise it ([next section](#the-melt-window-for-a-non-monotonic-entropy-curve)).
 
 Each table is filled in 2 passes:
 
@@ -50,7 +50,7 @@ The written curves are not the entropies of the phase tables at the melting temp
 
 **Where this is checked.** [SPIDER phase tables at the phase-boundary curves](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves).
 
-## The melt window at low pressure
+## The melt window for a non-monotonic entropy curve
 
 The melt table assigns one temperature to each entropy at a given pressure. If the liquid entropy falls and then rises with temperature, two temperatures can give the same entropy. The function `_rising_branch_start` restricts the melt window to the interval where entropy rises up to the liquidus.
 

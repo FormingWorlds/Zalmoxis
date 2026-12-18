@@ -135,11 +135,7 @@ ICE_IDS = ['top_surface', 'top_cmb', 'seg2', 'seg5', 'seg20', 'seg40']
 
 
 def _ice_profile(profiles, case, eos):
-    """Keep the mantle inside both PALEOS tables under the water layer.
-
-    At 1800 K the mantle exceeds the upper temperature limit of PALEOS v1
-    in segments 1, 2 and 5. At 1300 K it stays inside both v1 and v2.
-    """
+    """At 1300 K the mantle below the water layer stays within PALEOS v1 and v2."""
     kw = profiles[case][1]
     if case == 'default_k0' and eos == 'PALEOS:H2O':
         return dict(kw, surface_temperature=1300.0)
@@ -594,9 +590,8 @@ def test_the_top_cell_shell_meets_the_next_node_across_a_layer_boundary(
     linear in m between the 2 nodes, so the shell cuts at the boundary pressure of the adiabat;
     over a padded cell they take the mass of the node whose mixture the adiabat gives the cell.
     The boundary pressure is one more shell point. The shell integrated on to the inner node
-    meets its T within 1e-5 K; for PALEOS H2O within 1e-4 K with the CMB anchor (the midpoint
-    step out and back) and 0.01 K with the surface anchor, where the shell and the node
-    segment split their substeps differently. The lookup lies within 0.5 K of a DOP853
+    meets its T within 1e-5 K. For PALEOS H2O with the CMB anchor, the midpoint
+    step out and back has a tolerance of 1e-4 K. The lookup lies within 0.5 K of a DOP853
     march that changes mixture at the same pressure."""
     if eos.startswith('PALEOS'):
         _need_paleos('EOS_PALEOS_H2O')
@@ -610,7 +605,7 @@ def test_the_top_cell_shell_meets_the_next_node_across_a_layer_boundary(
         f'{case} top {p_top} {eos}: shell end {cell.end:.3g} K, lookup minus march {miss:.3g} K'
     )
     paleos = eos.startswith('PALEOS')
-    assert abs(cell.end) < ((1e-4 if cmb_anchor else 0.01) if paleos else 1e-5), cell.end
+    assert abs(cell.end) < (1e-4 if paleos and cmb_anchor else 1e-5), cell.end
     assert miss < 0.5, miss
 
 
