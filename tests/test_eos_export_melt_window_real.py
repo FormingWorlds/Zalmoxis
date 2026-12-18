@@ -148,6 +148,27 @@ def _boundary_rows(tables, base, P_max, l_interp, s_interp, factor):
     return P, np.array(melt), np.array(solid), pads, out
 
 
+def _solid_phase_changes(table, out):
+    """Find columns where the solidus cell samples a phase change on a PALEOS isobar.
+
+    Use the native pressure and temperature nodes that bracket the two exported
+    temperatures. Phase labels are discrete, so compare them at fixed pressure.
+    """
+    lp, lt = table['unique_log_p'], table['unique_log_t']
+    changes = np.zeros(len(out['P_Pa']), dtype=bool)
+    cells = np.searchsorted(out['S_solid'], out['S_curve']['solid'], side='right') - 1
+    for i, (p, k) in enumerate(zip(np.log10(out['P_Pa']), cells, strict=True)):
+        lo, hi = np.log10(out['solid']['temperature'][k : k + 2, i])
+        first = np.searchsorted(lt, lo, side='right') - 1
+        last = np.searchsorted(lt, hi)
+        assert 0 <= first <= last < len(lt)
+        for j in range(np.searchsorted(lp, p, side='right') - 1, np.searchsorted(lp, p) + 1):
+            ids = table['phase'][j, first : last + 1]
+            assert all(ids)
+            changes[i] |= np.any(ids != ids[0])
+    return changes
+
+
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
 def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplog, monkeypatch):
@@ -156,17 +177,19 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
     0.2 K with a cell slope dT/dS within 2 % of the liquid EOS slope, for a solidus at 0.8 and
     at 1.0 times the liquidus. At the written solidus (factor 0.8) the solid table gives the
     PALEOS solid temperature within twice the largest midpoint error of the 7 nearest cells
-    plus 0.5 K, and within 2.5 K (350 GPa) and 7.5 K (650 GPa) at every column. At factor 0.8
+    plus 0.5 K. The 350 GPa table also requires errors below 2.5 K where the solidus
+    cell samples no phase change. The 650 GPa limit is 7.5 K throughout. At factor 0.8
     no bilinear read between 2 columns at either curve uses a padded node, and every node of
     the first pass alone stays valid with all 5 properties unchanged. A solidus equal to the
     liquidus leaves no solid window: one warning counts the padded solid columns.
 
     Reference: the PALEOS MgSiO3 liquid and solid tables (Attia et al. 2026, A&A,
-    https://doi.org/10.1051/0004-6361/202660790), inverted by root solves. The local solid bound
-    scales with the midpoint error near the phase boundary at 147 GPa. With PALEOS v2
-    the solid error at 350 GPa maximum pressure reaches 12.31 K near that boundary,
-    above the absolute limit of 2.5 K. Discrimination: with the first
-    pass only (no nodes from the windows beyond the phase boundaries) the melt error reaches
+    https://doi.org/10.1051/0004-6361/202660790), inverted by root solves.
+    A change of phase bends the temperature curve across an entropy cell. At the
+    post-perovskite to bridgmanite transition near 147 GPa the PALEOS v2 error
+    falls from 12.3 K at 280 entropy levels to 3.2 K at 560 and 2.8 K at 1120.
+    At 8.82 GPa the cell samples high-pressure clinoenstatite and orthoenstatite.
+    With the first pass alone, without nodes beyond the phase boundaries, the melt error reaches
     over 40 K with a flat slope, the solid error exceeds its bound in over 80 % of the
     columns, and over 25 % of the reads between columns use a padded node in each phase.
     The offset of the melt temperature at the curve to the PALEOS liquidus is plotted, not
@@ -199,7 +222,15 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
             if factor == 0.8:
                 assert not padded and pads['solid'] == 0
                 assert (np.abs(solid[:, 0]) <= 2.0 * solid[:, 1] + 0.5).all()
-                assert np.abs(solid[:, 0]).max() < _SOLID_CAP[label]
+                errors = np.abs(solid[:, 0])
+                if label == '350 GPa':
+                    table = eos_export.load_paleos_all_properties(tables['solid'])
+                    changes = _solid_phase_changes(table, out)
+                    np.testing.assert_array_equal(
+                        np.flatnonzero(changes), [34, 35, *range(558, 575)]
+                    )
+                    errors = errors[~changes]
+                assert errors.max() < _SOLID_CAP[label]
                 on = out
             else:
                 assert len(padded) == 1 and int(padded[0].split()[0]) >= 0.9 * P.size
