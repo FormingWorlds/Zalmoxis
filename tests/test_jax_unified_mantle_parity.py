@@ -132,13 +132,13 @@ def _compare_rhs(setup, layer_mixtures, mat_dicts, profile, jax_extra, seed, tol
     M_planet = 5.972e24
     cmb_mass = setup['cmb_mass']
 
-    numpy_dydr, jax_dydr, pressures = [], [], []
+    numpy_dydr, jax_dydr, samples = [], [], []
     for _ in range(200):
         r = rng.uniform(1e5, 6.4e6)
         y = np.array(
             [rng.uniform(0.0, M_planet), rng.uniform(0.5, 25.0), rng.uniform(1e6, 3e11)]
         )
-        pressures.append(y[2])
+        samples.append((r, y[1], y[2]))
         nv = coupled_odes(
             r,
             y,
@@ -172,20 +172,32 @@ def _compare_rhs(setup, layer_mixtures, mat_dicts, profile, jax_extra, seed, tol
     both = nz_numpy & nz_jax
     n_both = int(both.sum())
     assert n_both > 100, f'too few comparable points: {n_both}/200'
-    with np.errstate(divide='ignore', invalid='ignore'):
-        rel = np.abs(numpy_dydr[both] - jax_dydr[both]) / np.maximum(
-            np.abs(numpy_dydr[both]), 1e-30
+    radius, gravity, pressure = np.asarray(samples)[both].T
+    delta = jax_dydr[both] - numpy_dydr[both]
+    scale = np.maximum(np.abs(numpy_dydr[both]), 1e-30)
+    if profile is None:
+        # G/r² times dM/dr gives 4πGρ independently of the gravity derivative.
+        factor = setup['jax_args']['G'] / radius**2
+        scale[:, 1] = np.maximum.reduce(
+            (scale[:, 1], factor * numpy_dydr[both, 0], 2 * gravity / radius)
         )
+        residual = delta[:, 1] - factor * delta[:, 0]
+        assert np.all(np.abs(residual) <= 16 * np.finfo(float).eps * scale[:, 1])
+    rel = np.abs(delta) / scale
     max_rel = float(rel.max()) if rel.size else 0.0
     print(f'n_both={n_both}/200, max_rel={max_rel:.3e}')
     assert max_rel <= tol, f'unified-mantle parity failed: max_rel={max_rel:.3e}'
-    return np.asarray(pressures)[both], rel
+    return pressure, rel
 
 
 @pytest.mark.integration
 @pytest.mark.reference_pinned
 def test_unified_mantle_dry_parity(validation_plot):
-    """Dry unified mantle: JAX RHS matches numpy, mushy zone included."""
+    """The terms 4πGρ and 2g/r can nearly cancel in dg/dr in the dry mantle.
+
+    Scale the difference by the largest of |dg/dr| and the two terms so that
+    a small density error keeps its relative size near a zero of dg/dr.
+    """
     from zalmoxis.mixing import LayerMixture
 
     setup = _unified_setup(mushy_zone_factor=0.8)
