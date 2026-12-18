@@ -1,8 +1,8 @@
 # Low-temperature solid extension
 
-How does Zalmoxis extend the PALEOS solid table below its 300 K edge, and how accurate is the extended table?
+How does Zalmoxis extend the PALEOS solid table below 300 K, and how accurate is the extended table?
 
-The PALEOS MgSiO$_3$ solid table starts at 300 K. A cold surface or a cold planet needs solid states below that. Zalmoxis can merge a table of the PALEOS phase potentials, evaluated down to about 50 K, under the PALEOS table. This page explains the merge, the limits of the extension, and the accuracy of the solid table that Aragog reads there. PROTEUS does not give SPIDER the extended table: it accepts `interior_struct.zalmoxis.lowt_extension = true` only with `interior_energetics.module = "aragog"` and `interior_struct.module = "zalmoxis"` or `"dummy"`. The windows of the solid and melt tables are in [Phase tables for SPIDER and Aragog](ps_tables.md).
+The solid P-S tables that Zalmoxis generates start at 300 K, although the PALEOS v2.0.0 MgSiO$_3$ solid table starts at 100 K. A cold surface or a cold planet needs solid states below that. Zalmoxis can merge a table of the PALEOS phase potentials, evaluated down to about 50 K, under the PALEOS table. This page explains the merge, the limits of the extension, and the accuracy of the solid table that Aragog reads there. PROTEUS does not give SPIDER the extended table: it accepts `interior_struct.zalmoxis.lowt_extension = true` only with `interior_energetics.module = "aragog"` and `interior_struct.module = "zalmoxis"` or `"dummy"`. The windows of the solid and melt tables are in [Phase tables for SPIDER and Aragog](ps_tables.md).
 
 ## How the extension is merged
 
