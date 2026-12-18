@@ -135,10 +135,14 @@ ICE_IDS = ['top_surface', 'top_cmb', 'seg2', 'seg5', 'seg20', 'seg40']
 
 
 def _ice_profile(profiles, case, eos):
-    """Use a cooler surface for the water adiabat above the PALEOS v2 mantle."""
+    """Keep the mantle inside both PALEOS tables under the water layer.
+
+    At 1800 K the mantle exceeds the upper temperature limit of PALEOS v1
+    in segments 1, 2 and 5. At 1300 K it stays inside both v1 and v2.
+    """
     kw = profiles[case][1]
     if case == 'default_k0' and eos == 'PALEOS:H2O':
-        return dict(kw, surface_temperature=1800.0)
+        return dict(kw, surface_temperature=1300.0)
     return kw
 
 

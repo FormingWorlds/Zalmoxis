@@ -117,7 +117,7 @@ Measured values with PALEOS v2:
 | default start 0, top at $1.2 \times 10^5$ / $9.09 \times 10^4$ Pa | lookup from the independent integration | 0.0775 K, 0.0806 K | 0.3 K |
 | the 6 stored profiles, as stored and padded | shell end from the next node | at most 4.1e-7 K | $10^{-5}$ K (unpadded cases above) |
 | water layer, `Seager2007:H2O`: surface anchor; CMB anchor unpadded, padded | shell end from the next node; lookup | 8.86e-8, 8.69e-8, 0 K and 0.0772, 0.107, 1.36e-12 K | $10^{-5}$ K; 0.5 K |
-| water layer, `PALEOS:H2O`, surface anchor | shell end from the next node; lookup | 1.45e-7 K and 0.219 K | 0.01 K; 0.5 K |
+| water layer, `PALEOS:H2O`, surface anchor | shell end from the next node; lookup | 5.44e-7 K and 0.273 K | 0.01 K; 0.5 K |
 | water layer, `PALEOS:H2O`, CMB anchor, unpadded and padded | shell end from the next node; lookup | 3.13e-6 and 3.99e-6 K for the shell, 0.246 and 0.266 K for the lookup | $10^{-4}$ K; 0.5 K |
 | tops at $P = 0$, 1 Pa, $10^5$ Pa / 1 atm, default start 0 | lookup above 1 bar from the padded one | 0 / 0.00127 K | $10^{-9}$ K / 0.01 K |
 | the same, `dummy` and `all_options` | lookup above 1 bar from the padded one | 0 / 0.00170 K and 0.00150 K | $10^{-9}$ K / 0.01 K |
@@ -140,14 +140,14 @@ Measured once and not asserted: with a padded top, against a table with 4096 she
 
 **Why this check exists.** A fault where the integration crosses the boundary between the mantle and an ice layer gives wrong temperatures below it. A test fails for each of 3 faults (the cases and the table test are defined under "What it tests"):
 
-- **No cut of the node segment that holds the boundary** (case A fails). The segment takes one mixture over its whole length, and every node beyond it misses the adiabat. On the stored profiles of case B with PALEOS v2, the largest error ranges from 9.82 K to about 10400 K.
+- **No cut of the node segment that holds the boundary** (case A fails). The segment takes one mixture over its whole length, and every node beyond it misses the adiabat. On the stored profiles of case B with PALEOS v2, the largest error ranges from 6.83 K to about 9290 K.
 - **A cut at the wrong pressure** (case B2 fails with the cut at $\ln P$ linear in $m$). The 2 layers trade a part of the segment.
 - **A temperature table that holds only the nodes** (the table test fails without the boundary point). Its lookup inside the segment runs straight over the change of slope.
 
 **What it tests.**
 
 - **Case A, stub planet.** `compute_adiabatic_temperature` on 31 nodes from 360 GPa to 2 bar with a constant $\nabla_\mathrm{ad}$ per layer: 0.2 in the mantle, 0.1 or none (a T-independent layer) in the ice, and an inert core. The boundary lies in the middle of the 1st, 2nd, 5th or 20th node segment from the top, with the surface and the CMB anchor. A Hypothesis test puts it at any fraction of any segment, on a node included. 2 more property tests check that a 2-layer profile does not change with `core_mantle_mass`, and that a mantle thinner than one segment keeps the profile falling outward with every piece in pressure order.
-- **Case B, stored profiles.** An H2O layer is put on 2 stored 2-layer structures for the temperature only, from the middle of a node segment outward: the top cell of default start 0 with its top at $1.2 \times 10^5$ Pa (surface anchor), the top cell of the PROTEUS `dummy` profile (CMB anchor), and the 2nd, 5th, 20th and 40th segment of default start 0, each with `PALEOS:H2O` and `Seager2007:H2O`. The test keeps the stored pressures and masses. With `PALEOS:H2O` and the surface anchor, it sets the surface to 1800 K so the mantle stays inside the PALEOS v2 table.
+- **Case B, stored profiles.** An H2O layer is put on 2 stored 2-layer structures for the temperature only, from the middle of a node segment outward: the top cell of default start 0 with its top at $1.2 \times 10^5$ Pa (surface anchor), the top cell of the PROTEUS `dummy` profile (CMB anchor), and the 2nd, 5th, 20th and 40th segment of default start 0, each with `PALEOS:H2O` and `Seager2007:H2O`. The test keeps the stored pressures and masses. With `PALEOS:H2O` and the surface anchor, it sets the surface to 1300 K so the mantle stays inside the mantle tables of PALEOS v1 and v2.
 - **Case B2, boundary pressure.** The same 12 cases against a reference whose boundary pressure comes from hydrostatic equilibrium.
 - **The table inside the boundary segment.** The temperature table of the density solve, built as the solve does, read at 400 pressures inside the segment that holds the boundary, for the 2nd to the 40th segment.
 - **Case C, solved planets.** 1 $M_\oplus$ with a core mass fraction of 0.325 and an ice layer of 0.1 of the planet mass, PALEOS iron and MgSiO$_3$, a 300 K surface and 150 nodes, each accepted on the full adiabat. One test uses a `Seager2007:H2O` layer; a second test uses a `PALEOS:H2O` layer, whose ice follows the H$_2$O adiabat inward from 300 K. Each test records the inputs of the last adiabat of its solve, on the pressures of the accepted structure, and runs the DOP853 reference of case B on them, with and without the cut.
@@ -171,7 +171,7 @@ Measured once and not asserted: with a padded top, against a table with 4096 she
 - **x-axis.** The pressure in GPa at the nodes of default start 0. A `PALEOS:H2O` layer starts in the middle of the 5th node segment from the top, at the vertical line.
 - **y-axis.** The distance in K from the DOP853 reference with the cut, on a logarithmic scale; a node that meets the reference to round-off is drawn at $10^{-3}$ K.
 - **Solid line.** The integration of Zalmoxis, which the test bounds by 1 K at every node.
-- **Dashed line.** The reference without the cut, one mixture per segment: it meets the solid line above the boundary and lies 21 to 67 K off below it.
+- **Dashed line.** The reference without the cut, one mixture per segment: it meets the solid line above the boundary and lies about 27 to 79 K off below it.
 - **Pass mark.** The test passes when the solid line stays below 1 K. The test makes this plot only with `--validation-plots`.
 
 ![Temperature difference from the cut DOP853 reference against pressure on the last adiabat of the solved case C planet with the `Seager2007:H2O` layer, with and without the cut](../assets/validation/adiabat_ice_planet.svg#only-light){ width="80%" }
@@ -195,15 +195,15 @@ Measured values, macOS arm64:
 | Case | Quantity | Measured | Test bound |
 |---|---|---|---|
 | A | every node from the closed form (relative) | to round-off | $10^{-12}$ |
-| B, top cell, surface anchor | from the reference: `PALEOS:H2O`, `Seager2007:H2O` | 0.000304 K, 0.60 K | 1 K |
+| B, top cell, surface anchor | from the reference: `PALEOS:H2O`, `Seager2007:H2O` | 0.000274 K, 0.60 K | 1 K |
 | B, top cell, CMB anchor | the same | 2.80e-5 K, 3.24e-5 K | 1 K |
-| B, 2nd to 40th segment | the same | at most 0.00078 K, 0.11 K | 1 K |
-| B, every case | the reference without the cut from the one with it | 9.82 to about 10400 K | above 1 K |
-| B2, top cell | from the hydrostatic reference: surface anchor, CMB anchor | 9.44 and 2.94 K, 1.15 and 0.113 K | 10 K |
-| B2, 2nd to 40th segment | the same | at most 1.45 K | 2.5 K |
-| table, 2nd segment | lookup inside the segment: `PALEOS:H2O`, `Seager2007:H2O` | 4.05 K, 0.627 K | 10 K, 1 K |
+| B, 2nd to 40th segment | the same | up to 0.00022 K and 0.11 K | 1 K |
+| B, every case | the reference without the cut from the one with it | 6.83 to about 9290 K | above 1 K |
+| B2, top cell | from the hydrostatic reference: surface anchor, CMB anchor | 7.89 and 2.94 K, 1.15 and 0.113 K | 10 K |
+| B2, 2nd to 40th segment | the same | up to 2.03 K | 2.5 K |
+| table, 2nd segment | lookup inside the segment: `PALEOS:H2O`, `Seager2007:H2O` | 2.61 K, 0.627 K | 10 K, 1 K |
 | table, 5th to 40th segment | the same | at most 0.38 K | 1 K |
-| table, every case | lookup at the inner node | at most 0.00021 K | 0.01 K |
+| table, every case | lookup at the inner node | at most 0.000093 K | 0.01 K |
 | dropped node, top 4 segments | $P$ linear in $m$, relative | at most 0.0097 | 0.01 |
 | C, `Seager2007:H2O` | ice nodes from 300 K | to round-off | $10^{-9}$ K |
 | C, `Seager2007:H2O`, last adiabat of the solve | from the reference with the cut, without it | $1.6 \times 10^{-4}$ K, 0.72 K | 0.005 K, above 0.005 K |
@@ -224,7 +224,7 @@ Measured values, macOS arm64:
 - **Padded top cell, measured case.** One measured case on macOS arm64 with the surface anchor, not asserted by a test: the case C planet with a `Seager2007:H2O` layer of 0.003 of the planet mass (mantle mass fraction 0.672) at 150 nodes has 1 ice node, and its boundary lies in a top cell of 0.006 of the mass. The reference sets the padded node to $10^5$ Pa and integrates with DOP853, cut at the boundary; the centre of the solve lies 2.1 K above it.
 - **CMB and ice boundary in one node segment.** When no node lies in the mantle, the cut at the CMB also takes $P$ linear in $m$, not $\ln P$ linear in $m$ ([layer boundaries inside a node segment](../Explanations/adiabat_integration.md#layer-boundaries-inside-a-node-segment)). On the case C planet with a `PALEOS:H2O` layer (core mass fraction 0.325, the ice takes the rest) at 150 nodes, a mantle of 0.005 or 0.002 of the planet mass still held 1 node; a mantle of 0.0005 held none. There the centre temperature differs by 0.011 K from a solve with the code changed to keep $\ln P$ linear in $m$ at the CMB (measured on macOS arm64, not asserted).
 - **`adiabatic_from_cmb` with an ice layer.** No test solves it. Measured on macOS arm64: the case C planet with a `PALEOS:H2O` layer and the CMB at 737 K (the CMB temperature of its solve with the surface anchor) is accepted on the strict test in 15 passes, 14 without the cut, with its ice at 301 to 511 K. With the CMB at 4000 K the layer reaches 2600 K, far above the critical point of H$_2$O, and the solve ends on the iteration limit, with and without the cut.
-- **The fluid range of `PALEOS:H2O`.** The surface at 1800 K in cases B and B2 lies above the critical point of water. These tests use a water layer only for the temperature integration. A solved planet with an H2O ice layer must have a surface below 647 K (`validate_config`).
+- **The fluid range of `PALEOS:H2O`.** The surface at 1300 K in cases B and B2 lies above the critical point of water. These tests use a water layer only for the temperature integration. A solved planet with an H2O ice layer must have a surface below 647 K (`validate_config`).
 - **Solve noise.** The centre temperature of a solved `PALEOS:H2O` planet spreads by 4.40 K without the cut and 2.16 K with it over these 6 runs, so no test bounds its change with the mesh; the result above is a measurement, not a pass mark.
 
 ??? info "Test details"
