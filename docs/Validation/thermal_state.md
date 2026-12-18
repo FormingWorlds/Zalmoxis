@@ -43,14 +43,14 @@ Each tested case says why the check exists, what it tests, how we know the right
 ![Temperature against pressure for default start 0: forward Euler step, midpoint, DOP853 reference and the iron melting curve in the core](../assets/validation/adiabat_real_profile.svg#only-light){ width="80%" }
 ![Temperature against pressure for default start 0: forward Euler step, midpoint, DOP853 reference and the iron melting curve in the core](../assets/validation/adiabat_real_profile_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The plot shows $T$ in K against $P$ for default start 0. The test asserts that the midpoint line lies within 1 K of the dotted DOP853 reference at every node; at this scale the 2 lines lie on each other. The dashed line is a forward Euler step: one first-order step in $P$ per node, from `forward_euler` in `tools/validation/adiabat_profiles.py`, with the padded top shell held isothermal. The test asserts only that it lies at least 5 times, and more than 2 K, farther from the reference than the midpoint line; at the centre it lies 402 K below. The grey line is context: the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013] at core pressures (`zalmoxis.melting_curves.iron_melting_anzellini13`). A pass means that the midpoint line lies on the dotted reference.
+**How to read the plot.** The plot shows $T$ in K against $P$ for default start 0. The test asserts that the midpoint line lies within 1 K of the dotted DOP853 reference at every node; at this scale the 2 lines lie on each other. The dashed line is a forward Euler step: one first-order step in $P$ per node, from `forward_euler` in `tools/validation/adiabat_profiles.py`, with the padded top shell held isothermal. The test asserts only that it lies at least 5 times, and more than 2 K, farther from the reference than the midpoint line; its largest error is about 300 K with PALEOS v2. The grey line is context: the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013] at core pressures (`zalmoxis.melting_curves.iron_melting_anzellini13`). A pass means that the midpoint line lies on the dotted reference.
 
-The largest difference from the reference on each profile, against the test bound of 1 K:
+The largest difference from the reference on each PALEOS v2 profile, against the test bound of 1 K:
 
 | Profile | macOS 26, arm64, Python 3.12 |
 |---|---|
-| default starts 0 to 3 | 0.2536, 0.0362, 0.1795, 0.1678 K |
-| PROTEUS `all_options` | below 0.0001 K |
+| default starts 0 to 3 | 0.1580, 0.1670, 0.1486, 0.1981 K |
+| PROTEUS `all_options` | about 0.0001 K |
 | PROTEUS `dummy` | below 0.0001 K |
 
 The values depend on the platform at the level of round-off, so a plot of them cannot match on every platform; the test asserts the 1 K bound and prints the values.
@@ -76,12 +76,12 @@ The values depend on the platform at the level of round-off, so a plot of them c
 
 **How we know the right answer.** For a solid or a liquid, $\nabla_\mathrm{ad}$ is close to zero below 1 bar, so the true adiabat changes the temperature there by about 0.002 K ([How the adiabat is integrated](../Explanations/adiabat_integration.md#low-pressure-padded-tops-missing-gradients-and-caps)). A correct profile therefore changes smoothly with the top pressure.
 
-**Why it matters.** The PROTEUS `dummy` setup has a surface pressure of 1 atm. A jump at 1 bar would move its top node by about 22 K between passes and between starts that differ only by round-off.
+**Why it matters.** The PROTEUS `dummy` setup has a surface pressure of 1 atm. A jump at 1 bar would move its top node by about 46 K between passes and between starts that differ only by round-off.
 
 ![Top node temperature against the top pressure from 0.9 to 1.1 bar, step skipped below 1 bar and midpoint with the 1 bar floor](../assets/validation/adiabat_low_pressure.svg#only-light){ width="80%" }
 ![Top node temperature against the top pressure from 0.9 to 1.1 bar, step skipped below 1 bar and midpoint with the 1 bar floor](../assets/validation/adiabat_low_pressure_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x axis is the top pressure in bar, and the y axis the top node temperature minus its value at 1.1 bar, with the CMB anchor. The dashed line is a step that is skipped below 1 bar, computed in the test: it jumps by about 22 K at 1 bar. The solid line is the midpoint integration with the 1 bar floor and stays flat. The test asserts that no node of the solid profile changes by more than 0.01 K between neighbour points, and that the dashed line jumps by more than 10 K. A pass means a flat solid line.
+**How to read the plot.** The x axis is the top pressure in bar, and the y axis the top node temperature minus its value at 1.1 bar, with the CMB anchor. The dashed line is a step that is skipped below 1 bar, computed in the test: it jumps by about 46 K at 1 bar. The solid line is the midpoint integration with the 1 bar floor and stays flat. The test asserts that no node of the solid profile changes by more than 0.01 K between neighbour points, and that the dashed line jumps by more than 10 K. A pass means a flat solid line.
 
 ??? info "Test details"
     - Reference: continuity in the top pressure; the exact solution $T = T_a (P'/P'_a)^{0.1}$ with $P' = \max(P, 10^5\,\mathrm{Pa})$ for the stub planet.
@@ -91,7 +91,7 @@ The values depend on the platform at the level of round-off, so a plot of them c
 
 ## Temperature lookup over the top cell
 
-**Why this check exists.** Without the shell, the temperature table holds only the 2 ends of the top cell. The lookup then follows a straight line in $\log_{10} P$, 9 to 28 K off the adiabat on these profiles (the 28 K with the top node of the default start set near 1 bar), and a solve that pads or not by round-off reads different temperatures above 1 bar. The tests fail when the lookup leaves the adiabat by more than 0.3 K, or moves with the padding of the top; the layer-boundary test fails when the shell does not change layer at the pressure where the adiabat cuts the cell, so that it misses the temperature of the next node.
+**Why this check exists.** Without the shell, the temperature table holds only the 2 ends of the top cell. The lookup then follows a straight line in $\log_{10} P$, and a solve that pads or not by round-off reads different temperatures above 1 bar. The tests fail when the lookup leaves the adiabat by more than 0.3 K, or moves with the padding of the top; the layer-boundary test fails when the shell does not change layer at the pressure where the adiabat cuts the cell, so that it misses the temperature of the next node.
 
 **What it tests.** The density solve reads the temperature from a table of the adiabat against $\log_{10} P$, built on the nodes of the pass before. The top cell, from the top of the planet to the next node, spans 2 to 4 decades in pressure with no node inside, so the table gets the shell there: 64 pressures with the adiabat over the cell ([How the density solve reads the temperature over the top cell](../Explanations/adiabat_integration.md#how-the-density-solve-reads-the-temperature-over-the-top-cell)). Each test builds the table as the solve does, on stored structures, and reads it over the top cell:
 
@@ -109,18 +109,18 @@ The values depend on the platform at the level of round-off, so a plot of them c
 
 **How to read the plot.** The x-axis is the pressure in Pa over the top cell of the PROTEUS `dummy` profile, and the y-axis the temperature in K. The solid line is the lookup of the solve and the dotted line the independent integration; the test asserts that they lie at most 0.3 K apart, and they lie on each other. The dashed straight line in $\log_{10} P$ between the ends of the cell is context: the lookup without the shell, up to 14 K off here. A pass means that the solid and dotted lines meet. The test makes this plot only with `--validation-plots`.
 
-Measured values:
+Measured values with PALEOS v2:
 
 | Case | Quantity | Measured | Test bound |
 |---|---|---|---|
-| `dummy`, `all_options` | lookup from the independent integration | 0.047 K, 0.014 K | 0.3 K |
-| default start 0, top at $1.2 \times 10^5$ / $9.09 \times 10^4$ Pa | lookup from the independent integration | 0.080 K, 0.083 K | 0.3 K |
-| the 6 stored profiles, as stored and padded | shell end from the next node | at most $4 \times 10^{-7}$ K | $10^{-5}$ K (unpadded cases above) |
-| water layer, `Seager2007:H2O`: surface anchor; CMB anchor unpadded, padded | shell end from the next node; lookup | $7.2 \times 10^{-8}$, $6.9 \times 10^{-8}$, 0 K; 0.078, 0.047, $1.8 \times 10^{-12}$ K | $10^{-5}$ K; 0.5 K |
-| water layer, `PALEOS:H2O`, surface anchor | shell end from the next node; lookup | $2.7 \times 10^{-3}$ K; 0.34 K | 0.01 K; 0.5 K |
-| water layer, `PALEOS:H2O`, CMB anchor, unpadded and padded | shell end from the next node; lookup | $5.9 \times 10^{-6}$ and $1.25 \times 10^{-5}$ K; 0.24 and 0.36 K | $10^{-4}$ K; 0.5 K |
-| tops at $P = 0$, 1 Pa, $10^5$ Pa / 1 atm, default start 0 | lookup above 1 bar from the padded one | 0 / $1.6 \times 10^{-3}$ K | $10^{-9}$ K / 0.01 K |
-| the same, `dummy` and `all_options` | lookup above 1 bar from the padded one | 0 / $8.1 \times 10^{-4}$ K and $7.1 \times 10^{-4}$ K | $10^{-9}$ K / 0.01 K |
+| `dummy`, `all_options` | lookup from the independent integration | 0.107 K, 0.032 K | 0.3 K |
+| default start 0, top at $1.2 \times 10^5$ / $9.09 \times 10^4$ Pa | lookup from the independent integration | 0.0775 K, 0.0806 K | 0.3 K |
+| the 6 stored profiles, as stored and padded | shell end from the next node | at most 4.1e-7 K | $10^{-5}$ K (unpadded cases above) |
+| water layer, `Seager2007:H2O`: surface anchor; CMB anchor unpadded, padded | shell end from the next node; lookup | 8.86e-8, 8.69e-8, 0 K and 0.0772, 0.107, 1.36e-12 K | $10^{-5}$ K; 0.5 K |
+| water layer, `PALEOS:H2O`, surface anchor | shell end from the next node; lookup | 1.45e-7 K and 0.219 K | 0.01 K; 0.5 K |
+| water layer, `PALEOS:H2O`, CMB anchor, unpadded and padded | shell end from the next node; lookup | 3.13e-6 and 3.99e-6 K for the shell, 0.246 and 0.266 K for the lookup | $10^{-4}$ K; 0.5 K |
+| tops at $P = 0$, 1 Pa, $10^5$ Pa / 1 atm, default start 0 | lookup above 1 bar from the padded one | 0 / 0.00127 K | $10^{-9}$ K / 0.01 K |
+| the same, `dummy` and `all_options` | lookup above 1 bar from the padded one | 0 / 0.00170 K and 0.00150 K | $10^{-9}$ K / 0.01 K |
 
 Measured once and not asserted: with a padded top, against a table with 4096 shell points, the largest difference of the lookup is about 0.08 K on `input/default.toml` at 2515 K and 0.1 K with a 3871 K WolfBower surface; the shell takes 0.53 to 0.68 % of the run time of a PROTEUS initial-structure solve.
 
@@ -131,7 +131,7 @@ Measured once and not asserted: with a padded top, against a table with 4096 she
 
 ??? info "Test details"
     - Reference: `scipy.integrate.solve_ivp` (DOP853), relative tolerance $10^{-12}$ and absolute tolerance $10^{-14}$ on $\ln T$, from the top temperature, changing mixture at the boundary pressure over an unpadded cell with a water layer and otherwise in the layer of the node whose mixture the adiabat of the solve takes over the cell; the padded table for the tops at 1 Pa, $10^5$ Pa and 1 atm; the temperature of the next node with the water layer.
-    - Tolerance: 0.3 K over the top cell; the shell end to $10^{-5}$ K of the next node, also with the water layer except `PALEOS:H2O` ($10^{-4}$ K with the CMB anchor, 0.01 K with the surface anchor, where $T$ rises by about 3500 K over the cell and the shell and the node segment split their substeps differently: $5.5 \times 10^{-5}$ K at a 5 times smaller step), and the lookup within 0.5 K with the water layer; $10^{-9}$ K for the tops at 1 Pa and $10^5$ Pa and 0.01 K for the top at 1 atm against the padded top.
+    - Tolerance: 0.3 K over the top cell; the shell end to $10^{-5}$ K of the next node, also with the water layer except `PALEOS:H2O` ($10^{-4}$ K with the CMB anchor, 0.01 K with the surface anchor), and the lookup within 0.5 K with the water layer; $10^{-9}$ K for the tops at 1 Pa and $10^5$ Pa and 0.01 K for the top at 1 atm against the padded top.
     - Test ids: `tests/test_adiabat_real_profiles.py::test_the_lookup_follows_the_adiabat_over_an_unpadded_top_cell`, `::test_the_top_cell_lookup_does_not_flip_with_the_padding`, `::test_the_top_cell_shell_meets_the_next_node_across_a_layer_boundary`; `tests/test_adiabatic.py::TestAdiabatTable` (unit tier, among them `::test_an_unpadded_top_cell_gains_the_shell`, `::test_an_unpadded_top_at_or_near_the_floor`, `::test_the_shell_takes_the_masses_of_the_rule_over_the_cell`, `::test_the_ice_boundary_pressure_is_one_more_shell_point`, `::test_table_property_over_profiles` and `::test_a_padded_top_keeps_the_table_of_the_padded_rule`); `tests/test_accepted_on.py::test_the_solve_gives_the_table_the_masses_and_the_direction_of_its_adiabat` (smoke).
     - Unit-test checks: where the shell starts and ends, also at 1 bar, within $10^{-9}$ of it and 1 ULP (unit in the last place, the smallest step between 2 floating-point numbers) below it; the masses the shell takes over an unpadded cell and the node whose mass it takes over a padded one for each anchor, the boundary pressure as one more shell point, and that the table stays inside the node array on pressures out of node order (a guard; a solve gives pressures that fall outward); and that the table of a padded top with the surface anchor is, bit for bit, the nodes plus the shell from 1 bar. With the CMB anchor the padded shell takes the mass of the padded node; the table is the same when the 2 nodes of the top cell lie in one layer, as on both PROTEUS profiles. A smoke test checks that the solve gives the table the enclosed masses and the direction of its adiabat.
     - Command: `pytest -o "addopts=" tests/test_adiabat_real_profiles.py -k "top_cell"`; add `--validation-plots` to write the plot.
@@ -140,14 +140,14 @@ Measured once and not asserted: with a padded top, against a table with 4096 she
 
 **Why this check exists.** A fault where the integration crosses the boundary between the mantle and an ice layer gives wrong temperatures below it. A test fails for each of 3 faults (the cases and the table test are defined under "What it tests"):
 
-- **No cut of the node segment that holds the boundary** (case A fails). The segment takes one mixture over its whole length, and every node beyond it misses the adiabat. On the stored profiles of case B the miss below the top cell is 9.1 to 595 K for `PALEOS:H2O` and 11.5 to 62 K for `Seager2007:H2O`. In the top cell it is 8270 K (`PALEOS:H2O`) and 514 K (`Seager2007:H2O`) with the surface anchor, and 235 K and 11 K with the CMB anchor.
+- **No cut of the node segment that holds the boundary** (case A fails). The segment takes one mixture over its whole length, and every node beyond it misses the adiabat. On the stored profiles of case B with PALEOS v2, the largest error ranges from 9.82 K to about 10400 K.
 - **A cut at the wrong pressure** (case B2 fails with the cut at $\ln P$ linear in $m$). The 2 layers trade a part of the segment.
-- **A temperature table that holds only the nodes** (the table test fails without the boundary point). Its lookup inside the segment runs straight over the change of slope, 2.4 to 79 K off the adiabat.
+- **A temperature table that holds only the nodes** (the table test fails without the boundary point). Its lookup inside the segment runs straight over the change of slope.
 
 **What it tests.**
 
 - **Case A, stub planet.** `compute_adiabatic_temperature` on 31 nodes from 360 GPa to 2 bar with a constant $\nabla_\mathrm{ad}$ per layer: 0.2 in the mantle, 0.1 or none (a T-independent layer) in the ice, and an inert core. The boundary lies in the middle of the 1st, 2nd, 5th or 20th node segment from the top, with the surface and the CMB anchor. A Hypothesis test puts it at any fraction of any segment, on a node included. 2 more property tests check that a 2-layer profile does not change with `core_mantle_mass`, and that a mantle thinner than one segment keeps the profile falling outward with every piece in pressure order.
-- **Case B, stored profiles.** An H2O layer is put on 2 stored 2-layer structures for the temperature only, from the middle of a node segment outward: the top cell of default start 0 with its top at $1.2 \times 10^5$ Pa (surface anchor), the top cell of the PROTEUS `dummy` profile (CMB anchor), and the 2nd, 5th, 20th and 40th segment of default start 0, each with `PALEOS:H2O` and `Seager2007:H2O`. These are not solved 3-layer planets, and the 2515 K surface of default start 0 puts `PALEOS:H2O` in its fluid range.
+- **Case B, stored profiles.** An H2O layer is put on 2 stored 2-layer structures for the temperature only, from the middle of a node segment outward: the top cell of default start 0 with its top at $1.2 \times 10^5$ Pa (surface anchor), the top cell of the PROTEUS `dummy` profile (CMB anchor), and the 2nd, 5th, 20th and 40th segment of default start 0, each with `PALEOS:H2O` and `Seager2007:H2O`. The test keeps the stored pressures and masses. With `PALEOS:H2O` and the surface anchor, it sets the surface to 1800 K so the mantle stays inside the PALEOS v2 table.
 - **Case B2, boundary pressure.** The same 12 cases against a reference whose boundary pressure comes from hydrostatic equilibrium.
 - **The table inside the boundary segment.** The temperature table of the density solve, built as the solve does, read at 400 pressures inside the segment that holds the boundary, for the 2nd to the 40th segment.
 - **Case C, solved planets.** 1 $M_\oplus$ with a core mass fraction of 0.325 and an ice layer of 0.1 of the planet mass, PALEOS iron and MgSiO$_3$, a 300 K surface and 150 nodes, each accepted on the full adiabat. One test uses a `Seager2007:H2O` layer; a second test uses a `PALEOS:H2O` layer, whose ice follows the H$_2$O adiabat inward from 300 K. Each test records the inputs of the last adiabat of its solve, on the pressures of the accepted structure, and runs the DOP853 reference of case B on them, with and without the cut.
@@ -171,7 +171,7 @@ Measured once and not asserted: with a padded top, against a table with 4096 she
 - **x-axis.** The pressure in GPa at the nodes of default start 0. A `PALEOS:H2O` layer starts in the middle of the 5th node segment from the top, at the vertical line.
 - **y-axis.** The distance in K from the DOP853 reference with the cut, on a logarithmic scale; a node that meets the reference to round-off is drawn at $10^{-3}$ K.
 - **Solid line.** The integration of Zalmoxis, which the test bounds by 1 K at every node.
-- **Dashed line.** The reference without the cut, one mixture per segment: it meets the solid line above the boundary and lies 48 to 157 K off below it.
+- **Dashed line.** The reference without the cut, one mixture per segment: it meets the solid line above the boundary and lies 21 to 67 K off below it.
 - **Pass mark.** The test passes when the solid line stays below 1 K. The test makes this plot only with `--validation-plots`.
 
 ![Temperature difference from the cut DOP853 reference against pressure on the last adiabat of the solved case C planet with the `Seager2007:H2O` layer, with and without the cut](../assets/validation/adiabat_ice_planet.svg#only-light){ width="80%" }
@@ -195,16 +195,16 @@ Measured values, macOS arm64:
 | Case | Quantity | Measured | Test bound |
 |---|---|---|---|
 | A | every node from the closed form (relative) | to round-off | $10^{-12}$ |
-| B, top cell, surface anchor | from the reference: `PALEOS:H2O`, `Seager2007:H2O` | 0.15 K, 0.083 K | 1 K |
-| B, top cell, CMB anchor | the same | $5.6 \times 10^{-5}$ K, $3.9 \times 10^{-5}$ K | 1 K |
-| B, 2nd to 40th segment | the same | at most 0.62 K, 0.0098 K | 1 K |
-| B, every case | the reference without the cut from the one with it | 9.1 to 8270 K | above 1 K |
-| B2, top cell | from the hydrostatic reference: surface anchor, CMB anchor | 7.58 and 1.42 K, 1.70 and 0.052 K | 10 K |
-| B2, 2nd to 40th segment | the same | at most 1.20 K | 2.5 K |
-| table, 2nd segment | lookup inside the segment: `PALEOS:H2O`, `Seager2007:H2O` | 8.75 K, 0.52 K | 10 K, 1 K |
-| table, 5th to 40th segment | the same | at most 0.76 K | 1 K |
-| table, every case | lookup at the inner node | at most 0.0037 K | 0.01 K |
-| dropped node, top 4 segments | $P$ linear in $m$, relative | at most $9.4 \times 10^{-3}$ | 0.01 |
+| B, top cell, surface anchor | from the reference: `PALEOS:H2O`, `Seager2007:H2O` | 0.000304 K, 0.60 K | 1 K |
+| B, top cell, CMB anchor | the same | 2.80e-5 K, 3.24e-5 K | 1 K |
+| B, 2nd to 40th segment | the same | at most 0.00078 K, 0.11 K | 1 K |
+| B, every case | the reference without the cut from the one with it | 9.82 to about 10400 K | above 1 K |
+| B2, top cell | from the hydrostatic reference: surface anchor, CMB anchor | 9.44 and 2.94 K, 1.15 and 0.113 K | 10 K |
+| B2, 2nd to 40th segment | the same | at most 1.45 K | 2.5 K |
+| table, 2nd segment | lookup inside the segment: `PALEOS:H2O`, `Seager2007:H2O` | 4.05 K, 0.627 K | 10 K, 1 K |
+| table, 5th to 40th segment | the same | at most 0.38 K | 1 K |
+| table, every case | lookup at the inner node | at most 0.00021 K | 0.01 K |
+| dropped node, top 4 segments | $P$ linear in $m$, relative | at most 0.0097 | 0.01 |
 | C, `Seager2007:H2O` | ice nodes from 300 K | to round-off | $10^{-9}$ K |
 | C, `Seager2007:H2O`, last adiabat of the solve | from the reference with the cut, without it | $1.6 \times 10^{-4}$ K, 0.72 K | 0.005 K, above 0.005 K |
 | C, `PALEOS:H2O` | top node from 300 K; ice nodes inward | to round-off; do not fall, deepest above the top | $10^{-9}$ K; exact |
@@ -224,7 +224,7 @@ Measured values, macOS arm64:
 - **Padded top cell, measured case.** One measured case on macOS arm64 with the surface anchor, not asserted by a test: the case C planet with a `Seager2007:H2O` layer of 0.003 of the planet mass (mantle mass fraction 0.672) at 150 nodes has 1 ice node, and its boundary lies in a top cell of 0.006 of the mass. The reference sets the padded node to $10^5$ Pa and integrates with DOP853, cut at the boundary; the centre of the solve lies 2.1 K above it.
 - **CMB and ice boundary in one node segment.** When no node lies in the mantle, the cut at the CMB also takes $P$ linear in $m$, not $\ln P$ linear in $m$ ([layer boundaries inside a node segment](../Explanations/adiabat_integration.md#layer-boundaries-inside-a-node-segment)). On the case C planet with a `PALEOS:H2O` layer (core mass fraction 0.325, the ice takes the rest) at 150 nodes, a mantle of 0.005 or 0.002 of the planet mass still held 1 node; a mantle of 0.0005 held none. There the centre temperature differs by 0.011 K from a solve with the code changed to keep $\ln P$ linear in $m$ at the CMB (measured on macOS arm64, not asserted).
 - **`adiabatic_from_cmb` with an ice layer.** No test solves it. Measured on macOS arm64: the case C planet with a `PALEOS:H2O` layer and the CMB at 737 K (the CMB temperature of its solve with the surface anchor) is accepted on the strict test in 15 passes, 14 without the cut, with its ice at 301 to 511 K. With the CMB at 4000 K the layer reaches 2600 K, far above the critical point of H$_2$O, and the solve ends on the iteration limit, with and without the cut.
-- **The fluid range of `PALEOS:H2O`.** Cases B and B2 put `PALEOS:H2O` at the 2515 K surface of a stored structure, far above the H2O critical point; the steep adiabat there sets the largest values of the table. A solved planet with an H2O ice layer must have a surface below 647 K (`validate_config`).
+- **The fluid range of `PALEOS:H2O`.** The surface at 1800 K in cases B and B2 lies above the critical point of water. These tests use a water layer only for the temperature integration. A solved planet with an H2O ice layer must have a surface below 647 K (`validate_config`).
 - **Solve noise.** The centre temperature of a solved `PALEOS:H2O` planet spreads by 4.40 K without the cut and 2.16 K with it over these 6 runs, so no test bounds its change with the mesh; the result above is a measurement, not a pass mark.
 
 ??? info "Test details"

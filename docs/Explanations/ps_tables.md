@@ -28,7 +28,7 @@ Which temperatures fill each phase table? Each table is filled by inversion of a
     - the written liquidus at the column;
     - the written liquidus at the 2 neighbouring columns.
 
-    Where the solidus is colder than that node, the window reaches down to the solidus. At low pressure it starts higher ([next section](#the-melt-window-at-low-pressure)).
+    Where the solidus is colder than that node, the window reaches down to the solidus. A drop in entropy can raise it ([next section](#the-melt-window-at-low-pressure)).
 
 Each table is filled in 2 passes:
 
@@ -52,9 +52,7 @@ The written curves are not the entropies of the phase tables at the melting temp
 
 ## The melt window at low pressure
 
-Below about 5.7 GPa the PALEOS liquid entropy is not monotonic in temperature below the liquidus. At 1 bar it falls from 3552 to 1847 J kg$^{-1}$ K$^{-1}$ between 1595 and 1620 K, and rises again to 3201 J kg$^{-1}$ K$^{-1}$ at the table node at 1831 K, next to the liquidus. One entropy then belongs to 2 temperatures. The melt window therefore starts at the lowest temperature above which the liquid entropy rises without a drop up to the liquidus (`_rising_branch_start`). With a solidus of 0.8 times the liquidus, this start lies above the solidus up to about 2.7 GPa.
-
-**Known limit.** An entropy that falls with temperature at constant pressure means a negative heat capacity, so the drop is not physical. [PALEOS issue 7](https://github.com/maraattia/PALEOS/issues/7) reads it as a switch of the current liquid table between 2 volume roots; the window start is a guard for this table. On the branch that the window keeps, the liquid at the liquidus is denser than the solid at the same temperature up to about 7 GPa (3616 against 2956 kg m$^{-3}$ at 1 bar), while the liquidus temperature rises with pressure. By the Clausius-Clapeyron relation, a liquidus that rises with pressure needs a liquid that is less dense than the solid.
+The melt table assigns one temperature to each entropy at a given pressure. If the liquid entropy falls and then rises with temperature, two temperatures can give the same entropy. The function `_rising_branch_start` restricts the melt window to the interval where entropy rises up to the liquidus.
 
 ## The solid window above the solidus
 
