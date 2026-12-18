@@ -224,8 +224,7 @@ class TestPerCellClamping:
 
         cache = load_paleos_table(liq_file)
 
-        # Query a point in the NaN zone: P=8 GPa, T=1000 K, below the liquid
-        # table, which starts at 0.5 T_m (about 1400 K at this P)
+        # Query a point in the NaN zone: P=8 GPa, T=1000 K, below the liquid table, which starts at 0.5 T_m (about 1420 K at this P)
         logp = np.log10(8e9)
         logt = np.log10(1000.0)
 
