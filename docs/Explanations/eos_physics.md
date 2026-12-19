@@ -93,7 +93,7 @@ Both density and $\nabla_{\mathrm{ad}}$ follow the same three-regime structure:
 
 The default analytic curves of Monteux et al. (2016)[^cite-monteux2016] are defined for all pressures, eliminating the NaN-at-boundary issue of the legacy tabulated curves.
 
-**Grid coverage.** The PALEOS-2phase tables have missing cells at domain corners (solid table: 75% filled, liquid table: 53% filled), handled by the same per-cell clamping and nearest-neighbor fallback as the unified tables.
+**Grid coverage.** The PALEOS-2phase tables have missing cells at domain corners (solid table: 56% filled, liquid table: 30% filled), handled by the same per-cell clamping and nearest-neighbor fallback as the unified tables.
 
 **Mass limit.** Both solid and liquid tables extend to 100 TPa, supporting planets up to ~50 $M_\oplus$.
 
