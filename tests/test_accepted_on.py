@@ -1138,6 +1138,20 @@ def test_cool_paleos_surface_keeps_the_eos_density():
     melt = get_solidus_liquidus_functions()
     r = zs.main(cfg, load_material_dictionaries(), melt, INPUT)
     rho = np.asarray(r['density'])[np.asarray(r['pressure']) > 0]
+    # The liquid table bounds the density in each complete interpolation cell.
+    file = load_material_dictionaries()[eos['mantle']]['melted_mantle']['eos_file']
+    p, t, density = np.loadtxt(file, usecols=(0, 1, 2), unpack=True)
+    pressures, temperatures = np.unique(p), np.unique(t)
+    for i in np.flatnonzero(r['pressure'] > 0)[-4:]:
+        pressure, temperature = r['pressure'][i], r['temperature'][i]
+        assert temperature > melt[1](pressure)
+        j = max(1, np.searchsorted(pressures, pressure))
+        k = np.searchsorted(temperatures, temperature)
+        cell = (pressures[j - 1] <= p) & (p <= pressures[j])
+        cell &= (temperatures[k - 1] <= t) & (t <= temperatures[k])
+        corners = density[cell]
+        assert corners.size == 4
+        assert corners.min() <= r['density'][i] <= corners.max()
     assert rho[-1] < 0.6 * rho[-4]  # the outer-shell density drop is kept
     _assert_eos_density(r, eos, melt, 0.8)
 
@@ -1493,6 +1507,16 @@ def test_an_iteration_cap_whose_newest_blend_step_diverges_returns_an_earlier_be
         max_iterations_outer=13,
         tolerance_outer=CAP_ACCEPT,
     )
+    radii = _count_outer_iterations(monkeypatch)
+    masses, solve = {}, zs.solve_structure
+
+    def record_mass(*args, **kwargs):
+        """Keep the last integrated mass in kg for each outer iteration."""
+        result = solve(*args, **kwargs)
+        masses[len(radii) - 1] = result[0][-1]
+        return result
+
+    monkeypatch.setattr(zs, 'solve_structure', record_mass)
     monkeypatch.setattr(zs, '_TIMEOUT_ACCEPT_MASS_ERR', CAP_ACCEPT)
     assert cfg['temperature_mode'] == 'adiabatic'
     melt = load_solidus_liquidus_functions(
@@ -1508,6 +1532,13 @@ def test_an_iteration_cap_whose_newest_blend_step_diverges_returns_an_earlier_be
     assert 'No pass of adiabat blend 1.00' in caplog.text
     assert not r['converged'] and r['accepted_on'] is None
     assert r['adiabat_blend'] == 0.0
+    assert len(masses) == len(radii) == cfg['max_iterations_outer']
+    errors = [abs(masses[i] / cfg['planet_mass'] - 1) for i in range(len(radii))]
+    linear = int(start.group(1))
+    assert [i for i, err in enumerate(errors) if err < CAP_ACCEPT] == [linear]
+    assert r['mass_enclosed'][-1] == masses[linear]
+    assert r['radii'][-1] == radii[linear]
+    assert r['mass_error_at_accept'] == pytest.approx(errors[linear], abs=1e-14, rel=0)
     assert r['mass_error_at_accept'] == pytest.approx(0.056, abs=0.01)
     assert r['radii'][-1] == pytest.approx(1.3094e7, rel=3e-3)
 
