@@ -22,8 +22,7 @@ pytestmark = [
 ]
 
 
-# On PALEOS v2 the spread reaches 14 K. Neither a tighter mass tolerance nor a finer
-# mesh removes the scatter from round-off.
+# The four centre temperatures span 13.95 K in a PALEOS v2 run.
 MAX_SPREAD_K = 17.0
 
 

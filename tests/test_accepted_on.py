@@ -1935,9 +1935,8 @@ def test_the_returned_mantle_temperature_is_the_adiabat_of_the_returned_pressure
 ):
     """PROTEUS initial structure (CMB anchor), Picard at the mass tolerance of the Newton
     hand-off: the returned mantle T equals the adiabat recomputed on the returned pressure
-    within 1 K, apart from 2 nodes with their own bounds. The CMB anchor node reads the T(P)
-    table across the jump from T_surf on the core nodes to T_cmb (within 6 K of T_cmb); the
-    top node follows the adiabat within 1 K like the other nodes.
+    within 1 K, including the top node. The first mantle node reads the mantle T(P)
+    table of the prior pass at its own pressure and must lie within 6 K of T_cmb.
     adiabat_self_consistency is the largest mantle difference, both nodes included;
     adiabat_self_consistency_core is None, since no core adiabat is integrated."""
     from tests.test_spider_coupling_convergence import _has_paleos_data
@@ -1963,8 +1962,7 @@ def test_the_returned_mantle_temperature_is_the_adiabat_of_the_returned_pressure
         case, solver, f'CMB {dT_cmb:.3f} K, top {lag[-1]:.3f} K, other {lag[1:-1].max():.3f} K'
     )
     assert lag[1:-1].max() <= 1.0
-    # the core nodes carry T_surf, so the one T(P) table jumps by T_cmb - T_surf at the CMB
-    assert dT_cmb <= 6.0, f'CMB anchor node {dT_cmb:.3f} K off T_cmb: core/mantle T jump'
+    assert dT_cmb <= 6.0, f'CMB anchor node {dT_cmb:.3f} K off T_cmb'
     assert lag[-1] <= 1.0, f'top node {lag[-1]:.3f} K off the adiabat'
     assert r['adiabat_table_blend'] == 1.0
     assert r['adiabat_self_consistency'] == pytest.approx(lag.max(), rel=1e-12)

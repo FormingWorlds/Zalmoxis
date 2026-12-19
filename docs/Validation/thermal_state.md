@@ -281,7 +281,7 @@ The square includes the lag of the returned temperature. The 1 K limit applies t
 
 **What it tests.** It runs 4 full solves of `input/default.toml` at 2515 K, with a mass tolerance of $10^{-3}$. Their planet masses differ by $k \times 10^{-12}$ of the value ($k$ = 0 to 3). Each solve must be accepted on the full adiabat (blend 1), within the mass tolerance, not on the wall clock, and without the retry with tighter parameters. All 4 must end in the same padding state. The test then integrates the adiabat again on each returned structure and compares the 4 centre temperatures.
 
-**How we know the right answer.** The 4 starts test reproducibility. On PALEOS v2 their centre temperatures span up to 14 K in the runs sampled. Neither a finer mesh nor a tighter mass tolerance removes the scatter. The 17 K regression limit leaves about 3 K above the measured spread. The test rejects a retry separately, even if the temperatures agree.
+**How we know the right answer.** The 4 starts test reproducibility. The centre temperatures span 13.95 K in one PALEOS v2 run and 6.32 K in another. The 17 K regression limit leaves about 3 K above the measured spread. The test rejects a retry separately, even if the temperatures agree.
 
 **Why it matters.** The centre temperature of the default configuration sets the core temperature that a model run starts from, and it must not depend on round-off in the planet mass.
 

@@ -1,9 +1,9 @@
 """Newton against Picard on the PROTEUS initial structure solve.
 
 The PROTEUS initial structure solve (``adiabatic_from_cmb``, PALEOS, 1 Earth mass, the PROTEUS
-solver settings of ``input/all_options.toml`` and ``input/dummy.toml``) gives the same mantle
-temperature at 39 mantle mass points within 5 K and the same CMB pressure within 0.1 GPa with
-the Newton and the Picard outer solver.
+setups ``input/all_options.toml`` and ``input/dummy.toml``) compares Newton and Picard at 39
+mantle mass points within 5 K and at the CMB within 0.1 GPa. The dummy Picard reference
+uses an outer mass tolerance of 3e-4 to resolve the first mantle node.
 
 Usage::
 
@@ -97,7 +97,11 @@ def solve(case, solver, **overrides):
 def run_case(case):
     """Picard and Newton solve of one setup; returns their records keyed by solver."""
     cfg = {**PROTEUS_IC['common'], **PROTEUS_IC[case]}
-    return {s: {**record(solve(case, s), cfg), 'case': case} for s in ('picard', 'newton')}
+    picard = {'tolerance_outer': 3e-4} if case == 'dummy' else {}
+    return {
+        'picard': {**record(solve(case, 'picard', **picard), cfg), 'case': case},
+        'newton': {**record(solve(case, 'newton'), cfg), 'case': case},
+    }
 
 
 def compare(picard, newton):
