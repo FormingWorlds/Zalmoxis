@@ -64,7 +64,7 @@ def _fwl_io():
     except ImportError as exc:
         raise MissingFwlIoError(
             f'fwl-io cannot be imported ({exc}), so no EOS table can be checked against the '
-            'fwl-io registry. Install it with pip install "fwl-io>=26.12.19", or '
+            'fwl-io registry. Install it with pip install "fwl-io>=26.10.7", or '
             'pip install -e <your fwl-io checkout>.'
         ) from exc
     return fwl_io
