@@ -193,7 +193,7 @@ def make_default_grid_h2o() -> GridSpec:
 
 # PALEOS commit the PALEOS-API path is tested with; a Zalmoxis change moves it after the
 # PALEOS-API tests pass on a newer commit.
-PALEOS_TESTED_SHA = 'b303091f12cc4cb73a3fdf04684ba89fda3e651a'
+PALEOS_TESTED_SHA = 'c6b32f6c89973a3c2f4508aa2d6ad7a5cd8c8c28'
 
 
 class PaleosVersionError(Exception):
