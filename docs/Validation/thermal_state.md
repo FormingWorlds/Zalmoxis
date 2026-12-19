@@ -266,7 +266,7 @@ The mantle line compares the mantle nodes below $10^{11}$ Pa with the first chai
 The filled circle is the first mantle node (bound 1.5 K), and the open diamond is the centre (bound 0.5 K).
 The filled square compares the returned top core temperature with the second chain through the CMB.
 The dotted line marks the CMB pressure.
-The square includes the lag of the returned temperature. The 1 K test uses the adiabat recomputed on the returned structure. Each marked point must stay within its own bound in all 4 solves.
+The square includes the lag of the returned temperature. The 1 K limit applies to the adiabat recomputed on the returned structure, which the plot does not show. The test checks all 4 solves.
 
 ??? info "Test details"
     - Reference: DOP853 integrations of $\nabla_\mathrm{ad}$ on the returned structure (cross-code check).

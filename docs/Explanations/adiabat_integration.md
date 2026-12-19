@@ -5,7 +5,7 @@ How does Zalmoxis turn the adiabatic gradient of an equation of state (EOS) tabl
 In the temperature modes `adiabatic` and `adiabatic_from_cmb`, the temperature follows an adiabat: the temperature profile of material that is compressed without heat exchange, so that its entropy stays constant.
 `compute_adiabatic_temperature` in `zalmoxis.eos.temperature` integrates this adiabat from one node of the radial grid to the next.
 It uses the midpoint rule in $\ln P$ with substeps of at most 0.0025 in $\ln P$, and it holds the temperature constant below 1 bar.
-On the stored profiles of the default configuration and of the PROTEUS initial structure, the result lies within 0.254 K of an independent high-accuracy integration on macOS ([the values per profile](../Validation/thermal_state.md#adiabat-integration-on-real-profiles)); the test bound is 1 K.
+On the stored profiles of the default configuration and of the PROTEUS initial structure, the PALEOS v2 result lies within 0.20 K of an independent high-accuracy integration on macOS ([the values per profile](../Validation/thermal_state.md#adiabat-integration-on-real-profiles)); the test bound is 1 K.
 
 ## The equation
 
@@ -38,8 +38,7 @@ PALEOS gives $\nabla_\mathrm{ad}$ by bilinear interpolation in $(\log_{10} P, \l
 This value is continuous, but its slope jumps at every grid line of the table.
 In the default core the adiabat also runs along the melting curve of the PALEOS iron table, its boundary between liquid and solid iron: on the 4 stored default profiles the integrated path switches between liquid and solid cells of the table 5 times from 226 to 252 GPa, and $\nabla_\mathrm{ad}$ changes steeply there.
 A substep that crosses such a kink or a steep step loses part of its second-order accuracy, so on the real tables the error does not fall exactly as $h^2$.
-It also does not fall with every smaller $h$: on the 6 stored profiles the largest error against the independent integration is 0.254 K at $h = 0.0025$, 1.29 K at 0.0055, 1.25 K at 0.0065 and 2.34 K at 0.007.
-The 1 K bound of the real-profile test is a measurement on these 6 profiles, with a margin of about 4 at the default $h$, not a bound for every profile.
+At the default $h = 0.0025$, the largest error on the 6 stored profiles with PALEOS v2 is 0.1981 K. The 1 K limit applies only to these profiles.
 The checks therefore use 2 tests: the order on smooth $\nabla_\mathrm{ad}$ with known solutions, and an error bound of 1 K on real profiles against an independent integration.
 
 ## Low pressure, padded tops, missing gradients and caps
@@ -69,7 +68,7 @@ Over an unpadded cell each shell point takes its enclosed mass $m$ from $P$ line
 Over a padded cell, which the adiabat does not cut, the shell takes the mixture of the deeper node of the cell with the surface anchor and of the first padded node with the CMB anchor.
 
 On the stored profiles the cell spans 2 to 4 decades in pressure.
-A straight line in $\log_{10} P$ across the cell can miss the integrated temperature by tens of kelvin. The comparison below gives the errors for the straight line and the table lookup on the same profiles.
+A straight line in $\log_{10} P$ across the cell can miss the integrated temperature by tens of kelvin. The [top cell comparison](../Validation/thermal_state.md#temperature-lookup-over-the-top-cell) gives the errors for the straight line and the table lookup on the same profiles.
 
 **Where this is checked.** [Temperature lookup over the top cell](../Validation/thermal_state.md#temperature-lookup-over-the-top-cell).
 

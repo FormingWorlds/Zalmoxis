@@ -51,9 +51,9 @@ For the 350 GPa table, the test finds the entropy cell that contains the written
 - At 8.82 GPa the interpolation uses high-pressure clinoenstatite and orthoenstatite. The error is 2.65 K.
 - From 145.55 to 148.41 GPa, 12 columns above 2.5 K sample post-perovskite and bridgmanite. The largest error, at 146.85 GPa, falls from 12.3 K at 280 entropy levels to 3.2 K at 560 and 2.8 K at 1120. The pressure grid stays at 1350 columns.
 
-**How we know the right answer.** A root solve of the PALEOS entropy gives $T_\mathrm{EOS}$ directly, without the entropy grid of the table. For the liquid the root solve stays on the branch of the liquid entropy that rises to the liquidus. A change of solid phase alters the slope of temperature against entropy. Linear interpolation across the cell can then give a larger error than in a single phase.
-
 The 650 GPa table must meet both the local bound and the 7.5 K limit at every column.
+
+**How we know the right answer.** A root solve of the PALEOS entropy gives $T_\mathrm{EOS}$ directly, without the entropy grid of the table. For the liquid the root solve stays on the branch of the liquid entropy that rises to the liquidus. A change of solid phase alters the slope of temperature against entropy. Linear interpolation across the cell can then give a larger error than in a single phase.
 
 **Why it matters.** In every partly molten mesh cell Aragog reads the solid table at $S_\mathrm{sol}$ and the melt table at $S_\mathrm{liq}$: the temperature and the density, and near the melt fractions 0 and 1 also the heat capacity and the adiabatic gradient ([Where SPIDER and Aragog read the tables](../Explanations/ps_tables.md#where-spider-and-aragog-read-the-tables)). A padded node biases these values. A fully molten mesh cell with an entropy just above $S_\mathrm{liq}$ reads the same table cell, so heat that enters it would not change its temperature.
 
