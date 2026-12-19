@@ -27,8 +27,8 @@ print(f'surface {T[-1]:.1f} K, centre {T[0]:.1f} K')
 ```
 
 ```text
-150 nodes, centre 406.9 GPa, top node 0 Pa
-surface 2515.0 K, centre 6237.9 K
+150 nodes, centre 397.5 GPa, top node 0 Pa
+surface 2515.0 K, centre 6706.5 K
 ```
 
 The top node has $P = 0$: this structure ends in a padded top, which the integration takes as a top at 1 bar.
@@ -46,15 +46,15 @@ for h in (0.04, 0.02, 0.01, 0.005, 0.0025):
 ```
 
 ```text
-h = 0.04    centre 6223.08 K   largest difference 14.506 K
-h = 0.02    centre 6241.69 K   largest difference 4.297 K
-h = 0.01    centre 6239.08 K   largest difference 1.493 K
-h = 0.005   centre 6236.79 K   largest difference 0.799 K
-h = 0.0025  centre 6237.94 K   largest difference 0.355 K
+h = 0.04    centre 6694.67 K   largest difference 11.928 K
+h = 0.02    centre 6713.46 K   largest difference 6.865 K
+h = 0.01    centre 6708.71 K   largest difference 2.116 K
+h = 0.005   centre 6706.51 K   largest difference 0.158 K
+h = 0.0025  centre 6706.45 K   largest difference 0.145 K
 ```
 
-On this profile the difference falls by a factor of 1.9 to 3.4 per halving of $h$, not 4: the PALEOS gradient has kinks at the table grid lines and a steep step at the iron melting boundary, where a substep loses part of its second-order accuracy.
-At the default 0.0025 the profile is within 0.36 K of the finer run. The finer run is close to the exact answer: it lies within 0.018 K of the DOP853 integration that [Adiabat integration on real profiles](../Validation/thermal_state.md#adiabat-integration-on-real-profiles) uses as its reference.
+With PALEOS v2 the largest difference falls at each halving of $h$, but the factor varies. The gradient changes slope at the table grid lines and changes steeply at the iron melting boundary.
+The last halving, from $h = 0.005$ to the default 0.0025, reduces the largest difference from the finer integration only from 0.158 to 0.145 K. The finer integration itself differs by up to 0.013 K from the DOP853 reference in [Adiabat integration on real profiles](../Validation/thermal_state.md#adiabat-integration-on-real-profiles).
 
 ## Step 3: move the top pressure around 1 bar
 
@@ -74,11 +74,11 @@ for p_top, t in zip(tops, top_T):
 ```
 
 ```text
-top 0.95 bar: top node 4422.885 K, -0.136 mK from 1.05 bar
-top 0.99 bar: top node 4422.885 K, -0.136 mK from 1.05 bar
-top 1.00 bar: top node 4422.885 K, -0.136 mK from 1.05 bar
-top 1.01 bar: top node 4422.885 K, -0.109 mK from 1.05 bar
-top 1.05 bar: top node 4422.885 K, +0.000 mK from 1.05 bar
+top 0.95 bar: top node 3762.473 K, -0.242 mK from 1.05 bar
+top 0.99 bar: top node 3762.473 K, -0.242 mK from 1.05 bar
+top 1.00 bar: top node 3762.473 K, -0.242 mK from 1.05 bar
+top 1.01 bar: top node 3762.473 K, -0.194 mK from 1.05 bar
+top 1.05 bar: top node 3762.473 K, +0.000 mK from 1.05 bar
 ```
 
 Below 1 bar the temperature is held, so the 3 lowest values are equal; above it the top node changes by a fraction of a millikelvin.

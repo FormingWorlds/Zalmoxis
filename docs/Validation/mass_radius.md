@@ -133,11 +133,13 @@ The two-layer cores take the inner-core mass fraction of PREM, 0.0508. At each c
 
 **How we know the right answer.** The PREM of Dziewonski & Anderson (1981)[^cite-dziewonski1981]: the core density polynomials of Table I. The pressure comes from a hydrostatic integral of that density inward from the CMB pressure of Table II, 135.751 GPa. It meets the centre and ICB pressures of Table II to $4.1 \times 10^{-4}$ and $3.9 \times 10^{-4}$ and the gravity at the CMB to $6.5 \times 10^{-4}$. The comparison is at equal pressure, since the radii of the planet and of its CMB differ from those of the Earth. There is no tolerance against PREM: the test pins the differences of the code as regression values. For comparison, Attia et al. (2026)[^cite-attia2026] find the iron core of their PALEOS Earth denser than PREM by a median of 10.6 % and at most 12.1 %, compared by radius (their Fig. 4, with 10 km around each CMB left out).
 
+The test groups nodes by phase for a two-layer core and by pressure relative to the PREM inner-core boundary for a one-layer core. In 5 PALEOS v2 runs on macOS with the target mass multiplied by $1 + k \times 10^{-12}$ ($k$ = 0 to 4), the test compared 13 or 14 inner nodes for the one-layer core and 24 or 25 for the Fe-S core. For each region it records the median of $\rho/\rho_{\rm PREM} - 1$ and the signed value with the largest magnitude. The largest range over the 5 starts was 0.000393. The largest absolute difference from a pinned value was 0.000324, within the tolerance of 0.001.
+
 | Core | Inner core: median | Inner core: largest | Outer core: median | Outer core: largest |
 | --- | --- | --- | --- | --- |
-| Fe, 1 layer | $+1.77$ % (14 nodes) | $+1.87$ % | $+7.76$ % (42 nodes) | $+9.50$ % |
-| Fe, 2 layers | $+2.72$ % (7 nodes) | $+2.84$ % | $+7.76$ % (42 nodes) | $+9.50$ % |
-| Fe-S, 2 layers | $+2.88$ % (24 nodes) | $+3.17$ % | $+0.19$ % (50 nodes) | $+1.87$ % |
+| Fe, 1 layer | $+1.77$ % | $+1.87$ % | $+7.76$ % | $+9.50$ % |
+| Fe, 2 layers | $+2.72$ % | $+2.84$ % | $+7.76$ % | $+9.50$ % |
+| Fe-S, 2 layers | $+2.88$ % | $+3.17$ % | $+0.19$ % | $+1.87$ % |
 
 | Core | Radius | CMB radius | CMB pressure | Centre pressure | By radius: median, largest |
 | --- | --- | --- | --- | --- | --- |
@@ -146,7 +148,7 @@ The two-layer cores take the inner-core mass fraction of PREM, 0.0508. At each c
 | Fe, 2 layers | 6543 km | 3385 km | 134.7 GPa | 385.1 GPa | $+8.14$ %, $+8.27$ % |
 | Fe-S, 2 layers | 6579 km | 3482 km | 127.5 GPa | 356.6 GPa | $+0.06$ %, $+2.65$ % |
 
-The second table comes from the same 3 solves, on the side tables of 40 points per decade of the test. By radius, each core node is compared with PREM at its radius, as Attia et al. (2026)[^cite-attia2026] do; nodes within 10 km of either CMB are left out. The node counts in the first table are the core nodes in each PREM region. The iron cores reach 384.1 GPa (one layer) and 385.1 GPa (two layers) at the centre, above the 364 GPa of PREM, so only their nodes up to 364 GPa enter the inner-core numbers. The outer cores of the 2 iron cores are the same: on this adiabat the outer core lies above the melting curve of iron, where `PALEOS:iron` is the PALEOS liquid. The S, Si, O and H midpoint cores of Hirose et al. (2021)[^cite-hirose2021] have the same density by the calibration of the linear law ([case](equation_of_state.md#light-element-outer-cores-on-the-liquid-iron-side)), so the S core stands for all 4.
+The second table comes from the same 3 solves, on the side tables of 40 points per decade of the test. By radius, each core node is compared with PREM at its radius, as Attia et al. (2026)[^cite-attia2026] do; nodes within 10 km of either CMB are left out. The iron cores reach 384.1 GPa (one layer) and 385.1 GPa (two layers) at the centre, above the 364 GPa of PREM, so only their nodes up to 364 GPa enter the inner-core numbers. The outer cores of the 2 iron cores are the same: on this adiabat the outer core lies above the melting curve of iron, where `PALEOS:iron` is the PALEOS liquid. The S, Si, O and H midpoint cores of Hirose et al. (2021)[^cite-hirose2021] have the same density by the calibration of the linear law ([case](equation_of_state.md#light-element-outer-cores-on-the-liquid-iron-side)), so the S core stands for all 4.
 
 **Why it matters.** The core density sets the core radius and the gravity of the planet. An iron outer core is 8 % denser than the core of the Earth, and its light elements close most of that gap.
 

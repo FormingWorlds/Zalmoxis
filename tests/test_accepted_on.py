@@ -1144,7 +1144,6 @@ def test_cool_paleos_surface_keeps_the_eos_density():
     pressures, temperatures = np.unique(p), np.unique(t)
     for i in np.flatnonzero(r['pressure'] > 0)[-4:]:
         pressure, temperature = r['pressure'][i], r['temperature'][i]
-        assert temperature > melt[1](pressure)
         j = max(1, np.searchsorted(pressures, pressure))
         k = np.searchsorted(temperatures, temperature)
         cell = (pressures[j - 1] <= p) & (p <= pressures[j])

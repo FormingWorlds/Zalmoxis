@@ -22,20 +22,19 @@ pytestmark = [
 ]
 
 
-# The four centre temperatures span 13.95 K in a PALEOS v2 run.
+# The 8 PALEOS v2 starts span 15.08 K on Linux. Add 10 % and round up to a whole kelvin.
 MAX_SPREAD_K = 17.0
 
 
 @pytest.mark.physics_invariant
 def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, request):
-    """4 starts of input/default.toml at 2515 K and a mass tolerance of 1e-3, planet mass x
-    (1 + k 1e-12), wall clock 2400 s: all are accepted at blend 1 within the mass tolerance, not
-    on the wall clock and without the retry with tighter parameters, in the same padding state,
-    and the adiabats of their returned structures have centre temperatures within 17 K (a
-    padding flip moves the centre by tens of K, so the state is asserted first). The returned
-    core T, read from the T(P) table of the pass before, is printed and not bounded: the iron
-    mush band of the core multiplies its offset at the top core node by about 15, to up to 11.5 K
-    at the centre on macOS arm64."""
+    """Compare 4 starts of input/default.toml at 2515 K and a mass tolerance of 1e-3.
+
+    Each solve must reach blend 1 within the mass tolerance, without a timeout or
+    a retry. All must end in the same padding state. The 17 K limit applies to
+    the adiabats recomputed on the returned structures. The solver returns the
+    temperature of the preceding pass, which the test reports separately.
+    """
     import zalmoxis.solver as zs
     from tests.test_adiabat_real_profiles import _need_paleos
     from zalmoxis import get_zalmoxis_root

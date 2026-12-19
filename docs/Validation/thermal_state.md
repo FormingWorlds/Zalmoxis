@@ -50,7 +50,7 @@ The largest difference from the reference on each PALEOS v2 profile, against the
 | Profile | macOS 26, arm64, Python 3.12 |
 |---|---|
 | default starts 0 to 3 | 0.1580, 0.1670, 0.1486, 0.1981 K |
-| PROTEUS `all_options` | about 0.0001 K |
+| PROTEUS `all_options` | below 0.0001 K |
 | PROTEUS `dummy` | below 0.0001 K |
 
 The values depend on the platform at the level of round-off, so a plot of them cannot match on every platform; the test asserts the 1 K bound and prints the values.
@@ -279,9 +279,9 @@ The square includes the lag of the returned temperature. The 1 K limit applies t
 
 **Why this check exists.** If the temperature of a solve depended on round-off, 2 runs of the same planet would give different centre temperatures. The test fails when 4 starts that differ only by round-off end in different padding states, or when the centre temperatures of their adiabats spread by more than 17 K.
 
-**What it tests.** It runs 4 full solves of `input/default.toml` at 2515 K, with a mass tolerance of $10^{-3}$. Their planet masses differ by $k \times 10^{-12}$ of the value ($k$ = 0 to 3). Each solve must be accepted on the full adiabat (blend 1), within the mass tolerance, not on the wall clock, and without the retry with tighter parameters. All 4 must end in the same padding state. The test then integrates the adiabat again on each returned structure and compares the 4 centre temperatures.
+**What it tests.** It runs 4 full solves of `input/default.toml` at 2515 K, with a mass tolerance of $10^{-3}$. Their target planet masses differ by $k \times 10^{-12}$ of the value ($k$ = 0 to 3). Each solve must be accepted on the full adiabat (blend 1), within the mass tolerance, not on the wall clock, and without the retry with tighter parameters. All 4 must end in the same padding state. The test then integrates the adiabat again on each returned structure and compares the 4 centre temperatures.
 
-**How we know the right answer.** The 4 starts test reproducibility. The centre temperatures span 13.95 K in one PALEOS v2 run and 6.32 K in another. The 17 K regression limit leaves about 3 K above the measured spread. The test rejects a retry separately, even if the temperatures agree.
+**How we know the right answer.** On Linux, 8 PALEOS v2 starts ($k$ = 0 to 7) all ended with a padded surface. The centre temperatures of their recomputed adiabats spanned 15.08 K. Adding 10 % to 15.08 K and rounding up to a whole kelvin gives the 17 K regression limit. The 4 nightly starts ($k$ = 0 to 3) spanned 13.95 K on Linux and 6.32 K on macOS.
 
 **Why it matters.** The centre temperature of the default configuration sets the core temperature that a model run starts from, and it must not depend on round-off in the planet mass.
 
@@ -292,7 +292,7 @@ The square includes the lag of the returned temperature. The 1 K limit applies t
 
 **Known limit.**
 
-- **Core temperature of a returned structure.** The return value uses the temperature table of the preceding pass. Its lag can change the centre temperature. The regression limit applies to the adiabats recomputed on the returned structures.
+- **Core temperature of a returned structure.** The return value uses the temperature table of the preceding pass. Its lag can change the centre temperature. In the 8 Linux starts the largest difference between the returned and recomputed centre temperatures was 17.21 K. The regression limit applies only to the spread of the recomputed values.
 - **Retry on the wall clock.** A retry starts from the best pass with tighter parameters. Each start has 2400 s. The test rejects a retry because it changes the initial conditions of the comparison.
 
 ??? info "Test details"
