@@ -183,6 +183,7 @@ def test_get_tdep_density_parity_at_collapsed_boundary(liquidus):
         const_sol = lambda p, _t=t_star: _t  # noqa: E731
         const_liq = lambda p, _t=t_star: _t  # noqa: E731
 
+        densities = []
         for frac in (1.0 - 1e-9, 1.0, 1.0 + 1e-9):
             temperature = frac * t_star
             nv = get_Tdep_density(
@@ -193,25 +194,12 @@ def test_get_tdep_density_parity_at_collapsed_boundary(liquidus):
             rel = abs(nv - jv) / max(abs(nv), 1e-30)
             active = sol_cached if temperature <= t_star else liq_cached
             filled = liquidus == 'config' and _next_to_filled(active, pressure, temperature)
-            limit = 1e-2 if filled else 1e-8
-            assert rel <= limit, (
+            densities.append((nv, jv))
+            assert rel <= (1e-2 if filled else 1e-8), (
                 f'collapsed-boundary parity failed at P={pressure:.2e} Pa, '
                 f'frac={frac}: numpy={nv:.6e}, jax={jv:.6e}, rel={rel:.3e}'
             )
 
-        # The melting jump must be resolvable, else the equality branch is
-        # not discriminating. Solid (on/below) differs from liquid (above).
-        rho_on = float(get_tdep_density_jax(pressure, t_star, t_star, t_star, **jax_args))
-        rho_below = float(
-            get_tdep_density_jax(pressure, t_star * (1.0 - 1e-9), t_star, t_star, **jax_args)
-        )
-        rho_above = float(
-            get_tdep_density_jax(pressure, t_star * (1.0 + 1e-9), t_star, t_star, **jax_args)
-        )
-        assert abs(rho_on - rho_below) / rho_below <= 1e-6, (
-            f'equality did not take the solid branch at P={pressure:.2e} Pa'
-        )
-        assert abs(rho_on - rho_above) / rho_above > 1e-3, (
-            f'melting jump not resolvable at P={pressure:.2e} Pa; test is not '
-            f'discriminating (rho_on={rho_on:.6e}, rho_above={rho_above:.6e})'
-        )
+        for below, on, above in zip(*densities, strict=True):
+            assert abs(on - below) / below <= 1e-6, pressure
+            assert abs(on - above) / above > 1e-3, pressure

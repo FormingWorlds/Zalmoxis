@@ -84,7 +84,7 @@ python scripts/two_layer_core.py
 
 The first run makes the 2 iron side tables in `data/EOS_PALEOS_API/`, once per PALEOS version: 1351 by 379 nodes per side. Later runs read the cached tables. With the tables cached, the 2 solves took 3 min 16 s together on an Apple M1 Ultra, next to other jobs.
 
-The example output below uses the PALEOS v1.3 mantle. With PALEOS v2 the radius and the temperature at the core boundary differ.
+The output here and the values in steps 3 and 4 refer to a PALEOS v1.3 mantle. Radii, pressures and temperatures can differ with PALEOS v2.
 
 ```console
 {'inner_core_mass_fraction': 0.0508}

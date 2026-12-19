@@ -46,12 +46,12 @@ Both builds read every property from the solid and liquid tables; the base table
 - Solid table, solidus factor 1.0: no solid window exists; a warning must count the padded columns.
 - Reads between 2 pressure columns: every node of the cells from the curve at one column to the curve at the next must be valid, in the melt table for both solidus factors and in the solid table for factor 0.8. Between columns the test checks the nodes, not the temperature, because linear interpolation in pressure adds its own error there.
 
-**How we know the right answer.** A root solve of the PALEOS entropy gives $T_\mathrm{EOS}$ directly, without the entropy grid of the table. For the liquid the root solve stays on the branch of the liquid entropy that rises to the liquidus. A change of solid phase alters the slope of temperature against entropy. Linear interpolation across the cell can then give a larger error than in a single phase.
-
-For the 350 GPa table, the test finds the entropy cell that contains the written solidus in each column. It takes the temperature at each end of that cell and finds the PALEOS temperature nodes that bracket the interval at both neighbouring pressures. If the phase IDs change with temperature at either pressure, the local midpoint bound applies on its own. Every other column must also meet the 2.5 K limit. The PALEOS v2 phase IDs select 19 columns, of which 13 have errors above 2.5 K.
+For the 350 GPa table, the test finds the entropy cell that contains the written solidus in each column. It takes the temperature at each end of that cell and finds the PALEOS temperature nodes that bracket the interval at both neighbouring pressures. If the phase IDs change with temperature at either pressure, the error must meet the local midpoint bound and stay below 12.5 K. Every other column must also meet the 2.5 K limit. The PALEOS v2 phase IDs select 19 columns, of which 13 have errors above 2.5 K.
 
 - At 8.82 GPa the interpolation uses high-pressure clinoenstatite and orthoenstatite. The error is 2.65 K.
 - From 145.55 to 148.41 GPa, 12 columns above 2.5 K sample post-perovskite and bridgmanite. The largest error, at 146.85 GPa, falls from 12.3 K at 280 entropy levels to 3.2 K at 560 and 2.8 K at 1120. The pressure grid stays at 1350 columns.
+
+**How we know the right answer.** A root solve of the PALEOS entropy gives $T_\mathrm{EOS}$ directly, without the entropy grid of the table. For the liquid the root solve stays on the branch of the liquid entropy that rises to the liquidus. A change of solid phase alters the slope of temperature against entropy. Linear interpolation across the cell can then give a larger error than in a single phase.
 
 The 650 GPa table must meet both the local bound and the 7.5 K limit at every column.
 
@@ -72,7 +72,7 @@ The 650 GPa table must meet both the local bound and the 7.5 K limit at every co
 
 **How to read the plot.** The x-axis is the pressure in GPa. The y-axis is the melt temperature of the table at the written liquidus minus the PALEOS liquidus $T_\mathrm{liq}$, in K, at every 15th pressure column, with a solidus of 0.8 times the liquidus. Each colour is one build, to 350 GPa and to 650 GPa. The offset comes from the smoothed liquidus curve (Known limit below); it is context, not asserted.
 
-**Known limit.** The liquidus curve is smoothed and held at its running maximum above its peak. With PALEOS v2 the offsets at a solidus factor of 0.8 range from $-23.5$ K at 3.89 GPa to 133 K in the 350 GPa table and from $-7.11$ K at 5.78 GPa to 418 K in the 650 GPa table. The test compares the tables with the phase EOS at the written curves.
+**Known limit.** The liquidus curve is smoothed and held at its running maximum above its peak. With PALEOS v2 the offsets at a solidus factor of 0.8 range from $-23.5$ K at 3.89 GPa to 133 K in the 350 GPa table and from $-7.11$ K at 5.78 GPa to 418 K in the 650 GPa table. The test compares the tables with the phase EOS at the written curves. It does not check the written curves against the PALEOS liquidus.
 
 **Known limit.** A narrow melting interval can leave the node above the written solidus hotter than the liquidus. The node then stays padded. The warning counts these columns. Each PALEOS v2 table has 1350 columns.
 
@@ -87,7 +87,7 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 ??? info "Test details"
     - Reference: the PALEOS MgSiO$_3$ liquid and solid tables, inverted by root solves (cross-code check).
-    - Tolerance: melt $|\Delta T| < 0.2$ K; melt slope within 2 %. Solid (factor 0.8) $|\Delta T|$ at most twice the largest midpoint error of the 7 nearest valid cells plus 0.5 K, with an additional limit of 2.5 K outside the phase changes in the 350 GPa table and 7.5 K throughout the 650 GPa table. Reads between columns: every node valid, in the melt table at both factors and in the solid table at 0.8.
+    - Tolerance: melt $|\Delta T| < 0.2$ K; melt slope within 2 %. Solid (factor 0.8) $|\Delta T|$ at most twice the largest midpoint error of the 7 nearest valid cells plus 0.5 K, with an additional limit of 12.5 K at the phase changes and 2.5 K elsewhere in the 350 GPa table and 7.5 K throughout the 650 GPa table. Reads between columns: every node valid, in the melt table at both factors and in the solid table at 0.8.
     - With PALEOS v2 and factor 0.8, the largest melt errors are 0.111 K and 0.157 K for the 350 GPa and 650 GPa tables, respectively. The largest solid errors are 12.31 K and 5.81 K.
     - With the first pass alone, the largest melt errors are 64.3 K and 46.2 K. The solid errors exceed the local bound in 1305 and 1328 columns. Of the 1349 intervals between columns, reads touch padded nodes in 715 (melt) and 1313 (solid) in the 350 GPa table and 489 (melt) and 1338 (solid) in the 650 GPa table.
     - Reads between columns at factor 0.8: no read uses a padded node. Every valid node of the first pass stays valid, with all 5 properties unchanged. These reads have no plot, because the test asserts a count; the lines above give the counts.

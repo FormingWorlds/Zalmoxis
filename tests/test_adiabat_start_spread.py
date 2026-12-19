@@ -23,7 +23,7 @@ pytestmark = [
 
 
 # On PALEOS v2 the spread reaches 14 K. Neither a tighter mass tolerance nor a finer
-# mesh removes the scatter from round-off. A retry shifts the centre by 19.4 K.
+# mesh removes the scatter from round-off.
 MAX_SPREAD_K = 17.0
 
 
@@ -31,8 +31,7 @@ MAX_SPREAD_K = 17.0
 def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, request):
     """4 starts of input/default.toml at 2515 K and a mass tolerance of 1e-3, planet mass x
     (1 + k 1e-12), wall clock 2400 s: all are accepted at blend 1 within the mass tolerance, not
-    on the wall clock and without the retry with tighter parameters (a start sent there by the
-    wall clock returns another structure, 19.4 K off at the centre), in the same padding state,
+    on the wall clock and without the retry with tighter parameters, in the same padding state,
     and the adiabats of their returned structures have centre temperatures within 17 K (a
     padding flip moves the centre by tens of K, so the state is asserted first). The returned
     core T, read from the T(P) table of the pass before, is printed and not bounded: the iron
@@ -75,7 +74,7 @@ def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, r
         print(k, 'returned T_c', float(res['temperature'][0]), 'own adiabat T_c', T_c[-1])
     print('centre temperatures [K]:', T_c, 'padded:', padded)
     assert len(set(padded)) == 1, padded
-    assert np.ptp(T_c) <= MAX_SPREAD_K < 19.4, T_c
+    assert np.ptp(T_c) <= MAX_SPREAD_K, T_c
     assert all(5000.0 < t < 7000.0 for t in T_c)  # scale: an Earth-mass rocky centre
 
     def figure():

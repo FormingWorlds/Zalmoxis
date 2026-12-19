@@ -229,6 +229,7 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
                     np.testing.assert_array_equal(
                         np.flatnonzero(changes), [34, 35, *range(558, 575)]
                     )
+                    assert errors[changes].max() < 12.5
                     errors = errors[~changes]
                 assert errors.max() < _SOLID_CAP[label]
                 on = out

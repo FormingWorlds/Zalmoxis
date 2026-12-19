@@ -604,8 +604,7 @@ def test_the_top_cell_shell_meets_the_next_node_across_a_layer_boundary(
     print(
         f'{case} top {p_top} {eos}: shell end {cell.end:.3g} K, lookup minus march {miss:.3g} K'
     )
-    paleos = eos.startswith('PALEOS')
-    assert abs(cell.end) < (1e-4 if paleos and cmb_anchor else 1e-5), cell.end
+    assert abs(cell.end) < (1e-4 if eos.startswith('PALEOS') and cmb_anchor else 1e-5), cell.end
     assert miss < 0.5, miss
 
 

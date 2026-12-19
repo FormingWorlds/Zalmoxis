@@ -1362,27 +1362,24 @@ def test_the_gravity_message_of_a_node_at_radius_zero_gives_no_warning():
 @pytest.mark.smoke
 @pytest.mark.accept_solves
 @pytest.mark.timeout(2400)
-def test_the_gravity_margin_of_the_paleos_adiabat_fixture():
+@pytest.mark.parametrize('mass', [0.5, 1.0])
+def test_the_gravity_margin_of_the_paleos_adiabat_fixture(mass):
     """Check the peak gravity residual on a PALEOS v2 adiabat with a Seager iron core.
 
-    The peak must exceed 10 local integration tolerances to exercise the gravity
+    At half an Earth mass the peak must exceed 10 local integration tolerances to exercise the gravity
     check and stay below half its limit of 100.
     """
     from tests._paleos_helpers import WALL_TIMEOUT, _paleos_data_available, _run_paleos
 
     if not _paleos_data_available():
         pytest.skip('PALEOS data files not found')
-    mass = 0.5  # Earth masses
     r = _run_paleos(mass, temperature_mode='adiabatic', wall_timeout=WALL_TIMEOUT)
     assert r['converged'] and r['accepted_on'] == 'strict'
     rtol, atol = r['integration_tolerances']  # those of a retry, if there was one
-    cfg = {
-        'planet_mass': mass * earth_mass,
-        'core_mass_fraction': 0.325,
-        'mantle_mass_fraction': 0,
-    }
+    cfg = dict(planet_mass=mass * earth_mass, core_mass_fraction=0.325, mantle_mass_fraction=0)
     dev, _, tol = deviations(r, cfg, r['accept_mass_limit'], rtol, atol)['gravity']
-    assert 10.0 < dev / (tol / TOLERANCES['gravity']) < 50.0
+    ratio = dev / (tol / TOLERANCES['gravity'])
+    assert (10.0 if mass == 0.5 else 0.0) < ratio < 50.0
 
 
 @pytest.mark.unit

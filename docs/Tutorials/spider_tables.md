@@ -104,11 +104,11 @@ solidus:                  4396.7 K
 Nodes 91 and 92 hold $S_\mathrm{sol}$ between them, and both are solid states.
 Node 92, at 4430.9 K, lies above the solidus and below the liquidus: the solid window above the solidus fills it from the PALEOS solid table.
 Node 93 lies above that window. It is padded with the values of node 92.
-The temperature at $S_\mathrm{sol}$ is 32.9 K below the solidus, because the written solidus is smoothed too.
+The temperature at $S_\mathrm{sol}$ is 32.9 K below the solidus (4396.655 K minus 4363.735 K before rounding), because the written solidus is smoothed too.
 
 ## Step 4: a column at low pressure
 
-At low pressure the PALEOS v2 melt table contains liquid states below the liquidus.
+At low pressure the PALEOS v2 melt table contains liquid states below the liquidus. See [how the melt window starts](../Explanations/ps_tables.md#the-melt-window-for-a-non-monotonic-entropy-curve).
 The block counts the valid melt nodes below $S_\mathrm{liq}$ in the column nearest to 1 GPa.
 
 ```python

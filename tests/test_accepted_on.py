@@ -1900,24 +1900,7 @@ def test_a_tight_tolerance_starts_the_blend_ramp_and_accepts_only_the_adiabat():
 @pytest.mark.smoke
 @pytest.mark.accept_solves_long
 @pytest.mark.timeout(4800)
-@pytest.mark.parametrize(
-    'case',
-    [
-        'all_options',
-        pytest.param(
-            'dummy',
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason=(
-                    'On PALEOS v2, Picard stops at the mass tolerance without checking the '
-                    '39 K temperature lag. The Newton profile differs by about 0.08 K '
-                    'from the Newton solve at 100 times tighter tolerances.'
-                ),
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize('case', ['all_options', 'dummy'])
 def test_newton_gives_the_mantle_adiabat_of_picard_on_the_proteus_initial_structure(case):
     """Compare Newton and Picard for the PROTEUS initial structure at 1 Earth mass
     (adiabatic_from_cmb, PALEOS). The limits are 5 K at each of 39 mantle mass points
@@ -1932,6 +1915,10 @@ def test_newton_gives_the_mantle_adiabat_of_picard_on_the_proteus_initial_struct
     for s, rec in runs.items():
         assert rec['converged'] and rec['adiabat_computed'] and rec['blend'] == 1.0, s
     print(case, json.dumps({k: c[k] for k in ('dT', 'dP')}))
+    if case == 'dummy':
+        assert c['dT'] == pytest.approx(39.73, abs=0.1)
+        assert c['dP'] == pytest.approx(174e6, abs=1e6)
+        pytest.xfail('Picard and Newton differ by 39.73 K and 0.174 GPa on PALEOS v2')
     assert c['dT'] < tool.LIMIT_T, f'mantle T differs by {c["dT"]:.3f} K'
     assert c['dP'] < tool.LIMIT_P, f'CMB pressure differs by {c["dP"] / 1e9:.4f} GPa'
 

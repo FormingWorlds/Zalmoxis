@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_jax_unified_mantle_parity.py::test_unified_mantle_dry_parity; command: pytest tests/test_jax_unified_mantle_parity.py::test_unified_mantle_dry_parity --validation-plots=/Users/timlichtenberg/git/PROTEUS-dev-7/output_files/a5a84bfd/plots; summary: {"v": 1, "axes": [{"scales": ["log", "log"], "categories": [null, null], "lines": [[200, -0.5371450387147141, 2.476279406236643, 2.0522301515011394, -0.015424552030378404, -6.301029995663981, -6.301029995663981, -6.301029995663981, -2.238575545612769e-16], [1, 0.0, 0.0, 0.0, 0.0, -6.0, -6.0, -6.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_jax_unified_mantle_parity.py::test_unified_mantle_dry_parity; command: pytest tests/test_jax_unified_mantle_parity.py::test_unified_mantle_dry_parity --validation-plots summary: {"v": 1, "axes": [{"scales": ["log", "log"], "categories": [null, null], "lines": [[200, -0.5371450387147141, 2.476279406236643, 2.0522301515011394, -0.015424552030378404, -6.301029995663981, -6.301029995663981, -6.301029995663981, -2.238575545612769e-16], [1, 0.0, 0.0, 0.0, 0.0, -6.0, -6.0, -6.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
