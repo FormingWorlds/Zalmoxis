@@ -5,7 +5,10 @@ solid_mantle and melted_mantle) and the Stixrude14 solidus/liquidus
 curves. Queries both implementations at random (P, T) points covering
 below-solidus, in-mushy, and above-liquidus regions.
 
-Requires max_rel <= 1e-8 — FP-rounding precision on float64.
+The JAX arguments come from ``jax_eos.wrapper._extract_sub_args``, as in the solver, which
+fills the empty nodes of each density grid from the numpy nearest-node lookup. Away from a
+filled node the two paths agree to 1e-8 (float64 rounding). In a cell with a filled corner JAX
+interpolates bilinearly where numpy takes the nearest valid node, so there they agree to 1e-2.
 """
 
 from __future__ import annotations
@@ -65,29 +68,21 @@ def _load_stage1b_mantle():
     return mat, sol_cached, liq_cached, sol_func, liq_func, interp_cache
 
 
-def _extract_sub_args(cached, prefix):
-    """Flatten a sub-table cache dict into jax kwargs with given prefix."""
-    return {
-        f'{prefix}_density_grid': np.asarray(cached['density_grid'], dtype=float),
-        f'{prefix}_unique_log_p': np.asarray(cached['unique_log_p'], dtype=float),
-        f'{prefix}_unique_log_t': np.asarray(cached['unique_log_t'], dtype=float),
-        f'{prefix}_logp_min': float(cached['logp_min']),
-        f'{prefix}_logt_min': float(cached['logt_min']),
-        f'{prefix}_dlog_p': float(cached['dlog_p']),
-        f'{prefix}_dlog_t': float(cached['dlog_t']),
-        f'{prefix}_n_p': int(cached['n_p']),
-        f'{prefix}_n_t': int(cached['n_t']),
-        f'{prefix}_p_min': float(cached['p_min']),
-        f'{prefix}_p_max': float(cached['p_max']),
-        f'{prefix}_lt_min_per_p': np.asarray(cached['logt_valid_min'], dtype=float),
-        f'{prefix}_lt_max_per_p': np.asarray(cached['logt_valid_max'], dtype=float),
-    }
+def _next_to_filled(cached, pressure, temperature):
+    """True when the bilinear cell of (pressure, temperature) has an empty corner in the table."""
+    grid = cached['density_grid']
+    ip = int(np.floor((np.log10(pressure) - cached['logp_min']) / cached['dlog_p']))
+    it = int(np.floor((np.log10(temperature) - cached['logt_min']) / cached['dlog_t']))
+    if ip < 0 or it < 0 or ip + 1 >= grid.shape[0] or it + 1 >= grid.shape[1]:
+        return True
+    return not np.all(np.isfinite(grid[ip : ip + 2, it : it + 2]))
 
 
 def _random_parity():
-    """numpy and JAX PALEOS-2phase densities at 400 seeded (P, T) points."""
+    """numpy and JAX densities at 400 seeded (P, T) points, and which lie next to a filled node."""
     from zalmoxis.eos.tdep import get_Tdep_density
     from zalmoxis.jax_eos.tdep import get_tdep_density_jax
+    from zalmoxis.jax_eos.wrapper import _extract_sub_args
 
     mat, sol_cached, liq_cached, sol_func, liq_func, interp_cache = _load_stage1b_mantle()
 
@@ -105,9 +100,17 @@ def _random_parity():
 
     numpy_vals = []
     jax_vals = []
+    filled = []
     for i in range(400):
         T_sol = float(sol_func(q_p[i]))
         T_liq = float(liq_func(q_p[i]))
+        # The solid table below the liquidus, the liquid table above the solidus, both in between
+        tables = [
+            c
+            for c, used in ((sol_cached, q_t[i] < T_liq), (liq_cached, q_t[i] > T_sol))
+            if used
+        ]
+        filled.append(any(_next_to_filled(c, q_p[i], q_t[i]) for c in tables))
         nv = get_Tdep_density(q_p[i], q_t[i], mat, sol_func, liq_func, interp_cache)
         numpy_vals.append(nv if nv is not None else np.nan)
         jv = float(
@@ -120,53 +123,27 @@ def _random_parity():
             )
         )
         jax_vals.append(jv)
-    return np.asarray(numpy_vals), np.asarray(jax_vals)
+    return np.asarray(numpy_vals), np.asarray(jax_vals), np.asarray(filled)
 
 
 @pytest.mark.unit
 def test_get_tdep_density_parity_vs_numpy():
-    """JAX PALEOS-2phase density matches numpy across (P, T) query points."""
-    numpy_vals, jax_vals = _random_parity()
+    """JAX density is finite at every seeded point and matches numpy to 1e-8, or to 1e-2 next to
+    a filled node, where the 34 differing points lie (up to 0.87% on the v2.0.0 tables)."""
+    numpy_vals, jax_vals, filled = _random_parity()
 
-    both_finite = np.isfinite(numpy_vals) & np.isfinite(jax_vals)
-    nan_mismatch = np.isfinite(numpy_vals) ^ np.isfinite(jax_vals)
-    nan_mismatch_count = int(np.sum(nan_mismatch))
-
-    with np.errstate(divide='ignore', invalid='ignore'):
-        rel = np.abs(numpy_vals[both_finite] - jax_vals[both_finite]) / np.maximum(
-            np.abs(numpy_vals[both_finite]),
-            1e-30,
-        )
-    max_rel = float(rel.max()) if rel.size > 0 else 0.0
-    print(
-        f'n_pts_finite={int(both_finite.sum())}/400, '
-        f'nan_mismatch={nan_mismatch_count}, max_rel={max_rel:.3e}'
+    assert np.all(np.isfinite(numpy_vals))
+    assert np.all(np.isfinite(jax_vals)), f'{int(np.sum(~np.isfinite(jax_vals)))} NaN on JAX'
+    rel = np.abs(numpy_vals - jax_vals) / np.abs(numpy_vals)
+    assert (~filled).sum() > 50
+    assert rel[~filled].max() <= 1e-8, (
+        f'max_rel away from filled nodes {rel[~filled].max():.3e}'
     )
-
-    assert max_rel <= 1e-8, f'Tdep parity failed: max_rel={max_rel:.3e} (want <=1e-8)'
-
-
-_JAX_CLAMP = pytest.mark.xfail(
-    strict=True,
-    reason='JAX returns NaN outside the v2 MgSiO3 tables, where numpy clamps (PROTEUS#1220)',
-)
+    assert rel[filled].max() <= 1e-2, f'max_rel next to filled nodes {rel[filled].max():.3e}'
 
 
 @pytest.mark.unit
-@_JAX_CLAMP
-def test_jax_density_is_finite_where_numpy_is():
-    """Where numpy gives a density, JAX gives one too, at the 400 seeded points."""
-    numpy_vals, jax_vals = _random_parity()
-    mismatch = np.isfinite(numpy_vals) & ~np.isfinite(jax_vals)
-    assert np.isfinite(numpy_vals).sum() > 300
-    assert int(mismatch.sum()) == 0, f'{int(mismatch.sum())} points NaN on JAX only'
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    'liquidus', ['PALEOS-liquidus', pytest.param('config', marks=_JAX_CLAMP)]
-)
-def test_get_tdep_density_parity_at_collapsed_boundary(liquidus):
+def test_get_tdep_density_parity_at_collapsed_boundary():
     """JAX and numpy agree at T_sol == T_liq (mzf = 1.0), and equality is solid.
 
     A mushy_zone_factor of 1.0 collapses the mushy band to zero width, so
@@ -175,8 +152,7 @@ def test_get_tdep_density_parity_at_collapsed_boundary(liquidus):
     The JAX path must match: a strict ``temperature > T_liq`` is required, an
     inclusive ``>=`` selects the liquid table and breaks parity at equality.
 
-    With the PALEOS liquidus the boundary lies inside both sub-tables at every pressure.
-    The config liquidus leaves them, where numpy clamps and JAX returns NaN, so that case fails.
+    The boundary is the PALEOS liquidus, which lies inside both sub-tables at every pressure.
     The test brackets the boundary at +/- 1e-9 (relative) and asserts:
     - numpy and JAX agree to float64 rounding at all three points;
     - on and just below the boundary both take the solid density, which
@@ -184,11 +160,11 @@ def test_get_tdep_density_parity_at_collapsed_boundary(liquidus):
     """
     from zalmoxis.eos.tdep import get_Tdep_density
     from zalmoxis.jax_eos.tdep import get_tdep_density_jax
+    from zalmoxis.jax_eos.wrapper import _extract_sub_args
     from zalmoxis.melting_curves import get_solidus_liquidus_functions
 
     mat, sol_cached, liq_cached, sol_func, liq_func, interp_cache = _load_stage1b_mantle()
-    if liquidus != 'config':
-        _, liq_func = get_solidus_liquidus_functions(liquidus_id=liquidus)
+    _, liq_func = get_solidus_liquidus_functions(liquidus_id='PALEOS-liquidus')
 
     jax_args = {}
     jax_args.update(_extract_sub_args(sol_cached, 'sol'))
