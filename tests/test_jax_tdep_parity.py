@@ -143,7 +143,8 @@ def test_get_tdep_density_parity_vs_numpy():
 
 
 @pytest.mark.unit
-def test_get_tdep_density_parity_at_collapsed_boundary():
+@pytest.mark.parametrize('liquidus', ['config', 'PALEOS-liquidus'])
+def test_get_tdep_density_parity_at_collapsed_boundary(liquidus):
     """JAX and numpy agree at T_sol == T_liq (mzf = 1.0), and equality is solid.
 
     A mushy_zone_factor of 1.0 collapses the mushy band to zero width, so
@@ -164,7 +165,8 @@ def test_get_tdep_density_parity_at_collapsed_boundary():
     from zalmoxis.melting_curves import get_solidus_liquidus_functions
 
     mat, sol_cached, liq_cached, sol_func, liq_func, interp_cache = _load_stage1b_mantle()
-    _, liq_func = get_solidus_liquidus_functions(liquidus_id='PALEOS-liquidus')
+    if liquidus != 'config':
+        _, liq_func = get_solidus_liquidus_functions(liquidus_id=liquidus)
 
     jax_args = {}
     jax_args.update(_extract_sub_args(sol_cached, 'sol'))
