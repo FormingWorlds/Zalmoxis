@@ -155,8 +155,9 @@ def test_get_tdep_density_parity_at_collapsed_boundary(liquidus):
     inclusive ``>=`` selects the liquid table and breaks parity at equality.
 
     The test brackets each liquidus at +/- 1e-9 (relative) and checks that
-    - the relative difference is at most 1e-8, except in cells with a filled
-      corner on the configured curve, where the limit is 1e-2,
+    - the relative difference is at most 1e-8. On the configured curve the
+      limit is 1e-2 outside the grid or in cells with a filled corner. At
+      least 17 of the 36 comparisons must use the strict limit,
     - on and just below the boundary both take the solid density, which
       differs from the just-above liquid density by the finite melting jump.
     """
@@ -177,6 +178,7 @@ def test_get_tdep_density_parity_at_collapsed_boundary(liquidus):
     p_max = min(sol_cached['p_max'], liq_cached['p_max'])
     pressures = 10.0 ** np.linspace(np.log10(p_min) + 0.3, np.log10(p_max) - 0.3, 12)
 
+    strict_points = 0
     for pressure in pressures:
         # Collapse the melting curve: solidus == liquidus at this pressure.
         t_star = float(liq_func(pressure))
@@ -194,6 +196,7 @@ def test_get_tdep_density_parity_at_collapsed_boundary(liquidus):
             rel = abs(nv - jv) / max(abs(nv), 1e-30)
             active = sol_cached if temperature <= t_star else liq_cached
             filled = liquidus == 'config' and _next_to_filled(active, pressure, temperature)
+            strict_points += int(not filled)
             densities.append((nv, jv))
             assert rel <= (1e-2 if filled else 1e-8), (
                 f'collapsed-boundary parity failed at P={pressure:.2e} Pa, '
@@ -203,3 +206,5 @@ def test_get_tdep_density_parity_at_collapsed_boundary(liquidus):
         for below, on, above in zip(*densities, strict=True):
             assert abs(on - below) / below <= 1e-6, pressure
             assert abs(on - above) / above > 1e-3, pressure
+
+    assert strict_points >= 17, strict_points
