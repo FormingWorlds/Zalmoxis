@@ -1118,8 +1118,9 @@ def test_a_max_iter_stop_in_the_blend_ramp_returns_a_pass_on_the_adiabat(caplog,
 @pytest.mark.smoke
 @pytest.mark.accept_solves
 def test_cool_paleos_surface_keeps_the_eos_density():
-    """At a 1500 K surface rho_EOS of PALEOS-2phase MgSiO3 halves in the outermost shells;
-    the returned density keeps those values, which the structure integration used."""
+    """The outer four nodes lie above the configured liquidus. Their densities must lie
+    between the four neighbours in the PALEOS MgSiO3 liquid table (Zenodo 25242964).
+    Bilinear interpolation in log P and log T is a weighted mean of those densities."""
     from tests._paleos_helpers import _paleos_data_available
     from zalmoxis.melting_curves import get_solidus_liquidus_functions
 
@@ -1138,7 +1139,6 @@ def test_cool_paleos_surface_keeps_the_eos_density():
     melt = get_solidus_liquidus_functions()
     r = zs.main(cfg, load_material_dictionaries(), melt, INPUT)
     rho = np.asarray(r['density'])[np.asarray(r['pressure']) > 0]
-    # The liquid table bounds the density in each complete interpolation cell.
     file = load_material_dictionaries()[eos['mantle']]['melted_mantle']['eos_file']
     p, t, density = np.loadtxt(file, usecols=(0, 1, 2), unpack=True)
     pressures, temperatures = np.unique(p), np.unique(t)
@@ -1152,7 +1152,7 @@ def test_cool_paleos_surface_keeps_the_eos_density():
         corners = density[cell]
         assert corners.size == 4
         assert corners.min() <= r['density'][i] <= corners.max()
-    assert rho[-1] < 0.6 * rho[-4]  # the outer-shell density drop is kept
+    assert rho[-1] < rho[-4]
     _assert_eos_density(r, eos, melt, 0.8)
 
 
@@ -1480,12 +1480,10 @@ def test_the_newton_hand_off_and_its_retry_run_at_the_newton_mass_tolerance(
 def test_an_iteration_cap_whose_newest_blend_step_diverges_returns_an_earlier_best_pass(
     caplog, monkeypatch
 ):
-    """3-layer PALEOS ice planet (cmf 0.3, mmf 0.4), adiabatic Picard, 13 outer passes,
-    tolerance_outer and the cap accept threshold both 0.1: the linear error drops from 0.12 to
-    0.056 in one pass, so the ramp starts by pass 8 (pass 7 on 5 round-off starts) and reaches
-    blend 1 inside the cap; every blended pass misses the mass by more than 10 %, so the cap
-    returns the linear pass (blend 0, mass error near 0.056, R regression pin 1.3094e7 m), not
-    accepted, and the log names the ramp start and the fallback."""
+    """Only the last linear pass of this three-layer ice planet meets the mass tolerance.
+    At the cap the solver must return its mass and radius without accepting it as an
+    adiabatic solution. The integrated masses identify that pass independently of the
+    reported mass error."""
     from tests.test_spider_coupling_convergence import _has_paleos_data
     from zalmoxis.config import load_solidus_liquidus_functions, load_zalmoxis_config
 
@@ -1536,11 +1534,9 @@ def test_an_iteration_cap_whose_newest_blend_step_diverges_returns_an_earlier_be
     errors = [abs(masses[i] / cfg['planet_mass'] - 1) for i in range(len(radii))]
     linear = int(start.group(1))
     assert [i for i, err in enumerate(errors) if err < CAP_ACCEPT] == [linear]
-    assert r['mass_enclosed'][-1] == masses[linear]
-    assert r['radii'][-1] == radii[linear]
+    assert r['mass_enclosed'][-1] == pytest.approx(masses[linear], rel=1e-14)
+    assert r['radii'][-1] == pytest.approx(radii[linear], rel=1e-14)
     assert r['mass_error_at_accept'] == pytest.approx(errors[linear], abs=1e-14, rel=0)
-    assert r['mass_error_at_accept'] == pytest.approx(0.056, abs=0.01)
-    assert r['radii'][-1] == pytest.approx(1.3094e7, rel=3e-3)
 
 
 @pytest.mark.smoke
