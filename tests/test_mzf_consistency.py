@@ -239,8 +239,9 @@ class TestUnifiedVersusTwoPhase:
         """Inside the mushy zone the unified density moves with mzf.
 
         At P = 50 GPa and T = 0.9 T_liq the mzf = 0.8 point is partly melted
-        (about 8% lower density than the mzf = 1.0 solid-side value). Ignoring
-        mzf in the unified blend would leave the two equal.
+        (4.46% lower density than the mzf = 1.0 solid-side value on the v2.0.0 tables,
+        checked to 0.3%). Ignoring mzf in the unified blend would leave the two equal, and a
+        melt fraction far too small in the blend would give a smaller drop.
         """
         from zalmoxis.eos.paleos import get_paleos_unified_density
 
@@ -253,7 +254,7 @@ class TestUnifiedVersusTwoPhase:
         rho_mushy = get_paleos_unified_density(p, t, mat, 0.8, cache)
         rho_solid = get_paleos_unified_density(p, t, mat, 1.0, cache)
         assert rho_mushy < rho_solid
-        assert (rho_solid - rho_mushy) / rho_solid > 0.05
+        assert (rho_solid - rho_mushy) / rho_solid == pytest.approx(0.045, abs=0.003)
 
     @pytest.mark.parametrize('pressure', [5e9, 50e9, 200e9], ids=['5GPa', '50GPa', '200GPa'])
     @pytest.mark.parametrize('frac', [0.6, 1.3], ids=['solid', 'liquid'])

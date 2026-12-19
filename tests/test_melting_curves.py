@@ -224,15 +224,14 @@ class TestPerCellClamping:
 
         cache = load_paleos_table(liq_file)
 
-        # Query a point that we know is in the NaN zone:
-        # P=8 GPa, T=7000 K (outside liquid table valid range at this P)
+        # Query a point in the NaN zone: P=8 GPa, T=1000 K, below the liquid table, which starts at 0.5 T_m (about 1420 K at this P)
         logp = np.log10(8e9)
-        logt = np.log10(7000.0)
+        logt = np.log10(1000.0)
 
         rho_linear = float(cache['density_interp']((logp, logt)))
         rho_nn = float(cache['density_nn']((logp, logt)))
 
-        assert np.isnan(rho_linear), 'Expected NaN from linear interp at (8 GPa, 7000 K)'
+        assert np.isnan(rho_linear), 'Expected NaN from linear interp at (8 GPa, 1000 K)'
         assert np.isfinite(rho_nn), f'NN fallback returned non-finite: {rho_nn}'
         assert rho_nn > 1000, f'NN density {rho_nn:.0f} unreasonably low'
 

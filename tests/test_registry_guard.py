@@ -258,11 +258,11 @@ def test_the_installed_manifests_list_only_paleos_datasets():
     assert 'density_melt.dat' not in registry_guard._pins()
 
 
-def test_the_installed_registry_pins_the_v1_3_0_iron_table():
-    """The pin is the digest itself: PALEOS v1.3.0 iron (Zenodo 22776069) has md5 259a2267..."""
+def test_the_installed_registry_pins_the_v2_0_0_iron_table():
+    """The pin is the digest itself: PALEOS v2.0.0 iron (Zenodo 24929219) has md5 9db5825c..."""
     assert (
         registry_guard._pins()[NAME]['interior.eos.paleos_iron']
-        == '259a2267dcf58af3b2c4dd389105b597'
+        == '9db5825c37ed873d13940b1d58863afa'
     )
 
 
@@ -449,7 +449,7 @@ def test_a_fetcher_that_cannot_be_built_gives_the_stale_error(tmp_path, pinned, 
     """An fwl-io error while the fetcher is built is a StaleTableError, not a ValueError."""
     import fwl_io
 
-    rid = '22776069'
+    rid = '24929219'
     rel = f'interior/eos/paleos_iron/r{rid}'
     (tmp_path / rel).mkdir(parents=True)
     path = tmp_path / rel / NAME
