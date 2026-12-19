@@ -69,7 +69,7 @@ Over an unpadded cell each shell point takes its enclosed mass $m$ from $P$ line
 Over a padded cell, which the adiabat does not cut, the shell takes the mixture of the deeper node of the cell with the surface anchor and of the first padded node with the CMB anchor.
 
 On the stored profiles the cell spans 2 to 4 decades in pressure.
-A straight line in $\log_{10} P$ over it lies 9 to 14 K off on the 2 PROTEUS profiles and up to 28 K off on the default start with its top node near 1 bar; the lookup lies at most 0.083 K from an independent integration.
+A straight line in $\log_{10} P$ across the cell can miss the integrated temperature by tens of kelvin. The comparison below gives the errors for the straight line and the table lookup on the same profiles.
 
 **Where this is checked.** [Temperature lookup over the top cell](../Validation/thermal_state.md#temperature-lookup-over-the-top-cell).
 
