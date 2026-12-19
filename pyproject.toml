@@ -38,7 +38,7 @@ dependencies = [
     "matplotlib",
     "python-ternary",
     "tqdm",
-    "fwl-io>=26.10.7",
+    "fwl-io>=26.12.19",
     "jax>=0.4.38",
     "diffrax>=0.7"
 ]
