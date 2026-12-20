@@ -14,13 +14,6 @@ import pytest
 from tests._paleos_helpers import WALL_TIMEOUT
 from tools.validation import adiabat_profiles as ap
 
-pytestmark = [
-    pytest.mark.slow,
-    pytest.mark.paleos_adiabat,
-    pytest.mark.timeout(4200),  # inside the 90 min paleos_adiabat CI job, setup included
-]
-
-
 # At tolerance_outer = 1e-3 the 8 Linux starts span 15.08 K. Add 10 % and round up.
 STRUCTURE_SPREAD_K = 17.0
 # Use the 1 K scale of the DOP853 comparison at fixed pressures.
@@ -46,16 +39,26 @@ def _check_spreads(T_c, cmb_gpa, centre_gpa):
     assert corrected_range < RESIDUAL_SPREAD_K, details
 
 
-@pytest.mark.physics_invariant
+@pytest.mark.unit
+@pytest.mark.timeout(30)
 def test_centre_temperature_spread_at_fixed_pressures():
-    """A 3 K difference at identical pressures cannot come from the structure correction."""
-    temperatures = [6700.0, 6703.0]
-    assert np.ptp(temperatures) < STRUCTURE_SPREAD_K
-    _check_spreads(temperatures, [139.0, 139.0], [398.0, 398.5])
-    with pytest.raises(AssertionError, match='corrected'):
-        _check_spreads(temperatures, [139.0, 139.0], [398.0, 398.0])
+    """Each pressure shift must explain its own temperature change in K."""
+    cmb = [139.0, 139.0]
+    centre = [398.0, 398.0]
+    _check_spreads([6700.0, 6703.0], cmb, [398.0, 398.5])
+    _check_spreads([6700.0, 6694.5], [139.0, 139.1], centre)
+    for temperatures in ([6700.0, 6703.0], [6700.0, 6694.5], [6700.0, 6701.0]):
+        with pytest.raises(AssertionError, match='^corrected spread'):
+            _check_spreads(temperatures, cmb, centre)
+
+    # A 3 GPa increase at the centre explains all 18 K but exceeds the raw limit.
+    with pytest.raises(AssertionError, match='^raw spread'):
+        _check_spreads([6700.0, 6718.0], cmb, [398.0, 401.0])
 
 
+@pytest.mark.slow
+@pytest.mark.paleos_adiabat
+@pytest.mark.timeout(4200)
 @pytest.mark.physics_invariant
 def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, request):
     """Compare 4 starts of input/default.toml at 2515 K and a mass tolerance of 1e-3.
