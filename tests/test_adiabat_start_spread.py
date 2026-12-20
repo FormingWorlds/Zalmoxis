@@ -28,6 +28,22 @@ RESIDUAL_SPREAD_K = 5.0
 CMB_SLOPE_K_PER_GPA = -55.0
 
 
+def _check_spreads(T_c, cmb_gpa, centre_gpa):
+    """Check the raw and pressure-corrected centre temperatures in K."""
+    assert np.ptp(T_c) <= STRUCTURE_SPREAD_K, T_c
+    residual = np.asarray(T_c) - CMB_SLOPE_K_PER_GPA * (np.asarray(cmb_gpa) - cmb_gpa[0])
+    assert np.ptp(residual) < RESIDUAL_SPREAD_K, (T_c, cmb_gpa, residual)
+
+
+@pytest.mark.physics_invariant
+def test_centre_temperature_spread_at_fixed_pressures():
+    """A 3 K difference at identical pressures cannot come from the structure correction."""
+    temperatures = [6700.0, 6703.0]
+    assert np.ptp(temperatures) < STRUCTURE_SPREAD_K
+    with pytest.raises(AssertionError, match='corrected'):
+        _check_spreads(temperatures, [139.0, 139.0], [398.0, 398.0])
+
+
 @pytest.mark.physics_invariant
 def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, request):
     """Compare 4 starts of input/default.toml at 2515 K and a mass tolerance of 1e-3.
@@ -57,7 +73,7 @@ def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, r
     monkeypatch.setattr(zs, '_tighten_solver_params', lambda p: retries.append(p) or tight(p))
     md = load_material_dictionaries()
     inp = os.path.join(get_zalmoxis_root(), 'input')
-    T_c, T_ret, padded, cmb_gpa = [], [], [], []
+    T_c, T_ret, padded, cmb_gpa, centre_gpa = [], [], [], [], []
     for k in ap.DEFAULT_STARTS:
         cfg = dict(ap._default_config(k), wall_timeout=WALL_TIMEOUT)
         res = zs.main(cfg, md, ap._melt('config', cfg), inp)
@@ -78,15 +94,14 @@ def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, r
         assert 0 < i < len(mass) and pressure[i - 1] > pressure[i] > 0
         pair = slice(i - 1, i + 1)
         cmb_gpa.append(np.exp(np.interp(cmb_mass, mass[pair], np.log(pressure[pair]))) / 1e9)
+        centre_gpa.append(float(pressure[0]) / 1e9)
         T_c.append(float(own[0]))
         T_ret.append(float(res['temperature'][0]))
         padded.append(bool(res['padded']))
         print(k, 'returned T_c', float(res['temperature'][0]), 'own adiabat T_c', T_c[-1])
     print('centre temperatures [K]:', T_c, 'padded:', padded)
     assert len(set(padded)) == 1, padded
-    assert np.ptp(T_c) <= STRUCTURE_SPREAD_K, T_c
-    residual = np.asarray(T_c) - CMB_SLOPE_K_PER_GPA * (np.asarray(cmb_gpa) - cmb_gpa[0])
-    assert np.ptp(residual) < RESIDUAL_SPREAD_K, (T_c, cmb_gpa, residual)
+    _check_spreads(T_c, cmb_gpa, centre_gpa)
     assert all(5000.0 < t < 7000.0 for t in T_c)  # scale: an Earth-mass rocky centre
 
     def figure():
