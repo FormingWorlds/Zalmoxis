@@ -281,23 +281,36 @@ The square includes the lag of the returned temperature. The 1 K limit applies t
 
 **What it tests.** It runs 4 full solves of `input/default.toml` at 2515 K, with a mass tolerance of $10^{-3}$. Their target planet masses differ by $k \times 10^{-12}$ of the value ($k$ = 0 to 3). Each solve must be accepted on the full adiabat (blend 1), within the mass tolerance, not on the wall clock, and without the retry with tighter parameters. All 4 must end in the same padding state. The test then integrates the adiabat again on each returned structure and compares the 4 centre temperatures.
 
-**How we know the right answer.** On Linux, 8 PALEOS v2 starts ($k$ = 0 to 7) all ended with a padded surface. The centre temperatures of their recomputed adiabats spanned 15.08 K. Adding 10 % to 15.08 K and rounding up to a whole kelvin gives the 17 K regression limit. The 4 nightly starts ($k$ = 0 to 3) spanned 13.95 K on Linux and 6.32 K on macOS.
+**How we know the right answer.** The 17 K limit measures the reproducibility of the structure solve at `tolerance_outer = 1e-3`. It is about 0.25 % of the centre temperature (about 6700 K). The [integration test on real profiles](#adiabat-integration-on-real-profiles) checks the numerical error separately. It holds the pressures fixed and compares the midpoint result with DOP853 to 1 K at every node of the default profiles.
 
-**Why it matters.** The centre temperature of the default configuration sets the core temperature that a model run starts from, and it must not depend on round-off in the planet mass.
+The structure solver accepts a full adiabat on the relative mass error. In 8 Linux runs with PALEOS v2, the accepted structures span 0.311 GPa in core-mantle boundary (CMB) pressure. At fixed central pressure, the centre temperature falls by about 55 K for each GPa increase in CMB pressure. To measure this response, we integrated the mantle and core at the central pressure of start 0 and varied the CMB pressure over the 8 values. The slopes between successive pressures range from $-56.6$ to $-54.4$ K/GPa.
+
+The table gives the range (maximum minus minimum) of the recomputed centre temperatures on Linux. Only the first row uses the tolerance of the 17 K regression test.
+
+| Relative mass tolerance | Starts | Centre temperature range (K) |
+|---|---:|---:|
+| $10^{-3}$ | 8 | 15.083 |
+| $3 \times 10^{-4}$ | 4 | 6.398 |
+| $10^{-4}$ | 4 | 4.423 |
+
+For each start, the test adds $55$ K/GPa times the difference between its CMB pressure and that of start 0 to its centre temperature. It requires the corrected range to stay below 5 K. Across the 8 starts at $10^{-3}$, this linear correction leaves 2.706 K. Integrating each case at its own central pressure and a common CMB pressure instead gives a range of 2.933 K.
+
+**Why it matters.** The default configuration sets the initial core temperature. The two regression checks distinguish a change in the spread of the boundary pressures from a change in the temperature spread that remains after the pressure correction.
 
 ![Centre temperatures of 4 round-off starts of the default configuration with the 17 K band](../assets/validation/adiabat_start_spread.svg#only-light){ width="80%" }
 ![Centre temperatures of 4 round-off starts of the default configuration with the 17 K band](../assets/validation/adiabat_start_spread_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the start $k$ and the y-axis the centre temperature in K. The filled circles are the centre temperatures of the adiabats of the 4 returned structures, which the test asserts: their spread must fit inside the shaded 17 K band, drawn from the lowest of them. The open squares are the returned core temperatures, read from the T(P) table of the pass before; they are context and not bounded. A pass means that the 4 circles lie inside the band. The values move with round-off on each CPU, so the test makes this plot only with `--validation-plots`.
+**How to read the plot.** The x-axis is the start $k$ and the y-axis the centre temperature in K. The filled circles are the centre temperatures of the adiabats of the 4 returned structures, which the test asserts: their spread must fit inside the shaded 17 K band, drawn from the lowest of them. The open squares are the returned core temperatures, read from the T(P) table of the pass before; they are context and not bounded. The 4 circles must lie inside the band. The test also checks the pressure correction, which the plot does not show. The values move with round-off on each CPU, so the test makes this plot only with `--validation-plots`.
 
-**Known limit.**
+**Known limits.**
 
+- **Boundary pressure.** The structure solve has no convergence criterion on the CMB pressure. The mass tolerance alone therefore gives no error bound on the centre temperature.
 - **Core temperature of a returned structure.** The return value uses the temperature table of the preceding pass. Its lag can change the centre temperature. In the 8 Linux starts the largest difference between the returned and recomputed centre temperatures was 17.21 K. The regression limit applies only to the spread of the recomputed values.
 - **Retry on the wall clock.** A retry starts from the best pass with tighter parameters. Each start has 2400 s. The test rejects a retry because it changes the initial conditions of the comparison.
 
 ??? info "Test details"
     - Reference: the 4 starts against each other (reproducibility).
-    - Tolerance: the centre temperatures of the adiabats of the 4 returned structures lie within 17 K of each other, and each lies between 5000 and 7000 K; all 4 starts end in the same padding state; each is accepted at blend 1, not on the wall clock and without the retry, with a mass error at most `tolerance_outer`.
+    - Tolerance: the centre temperatures of the adiabats of the 4 returned structures span at most 17 K before the pressure correction and less than 5 K after it. Each uncorrected temperature lies between 5000 and 7000 K; all 4 starts end in the same padding state; each is accepted at blend 1, not on the wall clock and without the retry, with a mass error at most `tolerance_outer`.
     - Test id: `tests/test_adiabat_start_spread.py::test_round_off_starts_keep_the_centre_temperature_within_17_k` (markers `slow`, `paleos_adiabat` and `physics_invariant`; nightly job `paleos_adiabat`).
     - Command: `pytest -o "addopts=" tests/test_adiabat_start_spread.py -s`; add `--validation-plots` to write the plot.
 
