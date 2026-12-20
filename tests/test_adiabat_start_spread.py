@@ -1,8 +1,7 @@
 """Round-off starts of input/default.toml with the midpoint adiabat.
 
-The 4 starts differ in planet mass by k 1e-12 (k = 0 to 3); they all end in one padding state,
-and the adiabats of their returned structures have centre temperatures within 17 K. See
-``docs/Validation/thermal_state.md``.
+The centre temperatures must span at most 17 K across 4 starts and less than 1 K
+after correction for the CMB and central pressures. See ``docs/Validation/thermal_state.md``.
 """
 
 from __future__ import annotations
@@ -22,17 +21,29 @@ pytestmark = [
 ]
 
 
-# Regression limits for the structure solve at tolerance_outer = 1e-3.
+# At tolerance_outer = 1e-3 the 8 Linux starts span 15.08 K. Add 10 % and round up.
 STRUCTURE_SPREAD_K = 17.0
-RESIDUAL_SPREAD_K = 5.0
+# Use the 1 K scale of the DOP853 comparison at fixed pressures.
+RESIDUAL_SPREAD_K = 1.0
 CMB_SLOPE_K_PER_GPA = -55.0
+CENTRE_SLOPE_K_PER_GPA = 6.0
 
 
 def _check_spreads(T_c, cmb_gpa, centre_gpa):
     """Check the raw and pressure-corrected centre temperatures in K."""
-    assert np.ptp(T_c) <= STRUCTURE_SPREAD_K, T_c
-    residual = np.asarray(T_c) - CMB_SLOPE_K_PER_GPA * (np.asarray(cmb_gpa) - cmb_gpa[0])
-    assert np.ptp(residual) < RESIDUAL_SPREAD_K, (T_c, cmb_gpa, residual)
+    corrected = (
+        np.asarray(T_c)
+        - CMB_SLOPE_K_PER_GPA * (np.asarray(cmb_gpa) - cmb_gpa[0])
+        - CENTRE_SLOPE_K_PER_GPA * (np.asarray(centre_gpa) - centre_gpa[0])
+    )
+    raw_range, corrected_range = np.ptp(T_c), np.ptp(corrected)
+    details = (
+        f'T_c [K] {T_c}, CMB pressure [GPa] {cmb_gpa}, central pressure [GPa] {centre_gpa}, '
+        f'raw range {raw_range:g} K, corrected range {corrected_range:g} K'
+    )
+    print(details)
+    assert raw_range <= STRUCTURE_SPREAD_K, details
+    assert corrected_range < RESIDUAL_SPREAD_K, details
 
 
 @pytest.mark.physics_invariant
@@ -40,6 +51,7 @@ def test_centre_temperature_spread_at_fixed_pressures():
     """A 3 K difference at identical pressures cannot come from the structure correction."""
     temperatures = [6700.0, 6703.0]
     assert np.ptp(temperatures) < STRUCTURE_SPREAD_K
+    _check_spreads(temperatures, [139.0, 139.0], [398.0, 398.5])
     with pytest.raises(AssertionError, match='corrected'):
         _check_spreads(temperatures, [139.0, 139.0], [398.0, 398.0])
 
@@ -51,9 +63,8 @@ def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, r
     Each solve must reach blend 1 within the mass tolerance, without a timeout or
     a retry. All must end in the same padding state. The 17 K regression limit
     (about 0.25 % of the centre temperature) tests structure reproducibility.
-    Mass acceptance leaves the CMB pressure free to vary. Across 8 Linux starts
-    it spans 0.311 GPa. At fixed central pressure the response is about -55 K/GPa.
-    Subtract this response before the 5 K check. Both checks use the adiabat
+    Mass acceptance leaves the CMB and central pressures free to vary. Remove
+    their linear contributions before the 1 K check. Both checks use the adiabat
     recomputed on the returned structure, excluding the lag of the preceding pass.
     """
     import zalmoxis.solver as zs
@@ -89,19 +100,22 @@ def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, r
         )
         # The adiabat locates the CMB by interpolating ln P in enclosed mass.
         mass, pressure = res['mass_enclosed'], res['pressure']
-        cmb_mass = last['a'][4]
+        cmb_mass = res['cmb_mass']
         i = np.searchsorted(mass, cmb_mass)
-        assert 0 < i < len(mass) and pressure[i - 1] > pressure[i] > 0
+        assert 0 < i < len(mass) and pressure[i - 1] > pressure[i] > 0, (
+            f'Start {k} has no valid CMB bracket at {cmb_mass:g} kg '
+            f'(index {i} of {len(mass)}, pressures [Pa] {pressure[max(0, i - 1) : i + 1]})'
+        )
         pair = slice(i - 1, i + 1)
-        cmb_gpa.append(np.exp(np.interp(cmb_mass, mass[pair], np.log(pressure[pair]))) / 1e9)
+        log_p = np.interp(cmb_mass, mass[pair], np.log(pressure[pair]))
+        cmb_gpa.append(float(np.exp(log_p) / 1e9))
         centre_gpa.append(float(pressure[0]) / 1e9)
         T_c.append(float(own[0]))
         T_ret.append(float(res['temperature'][0]))
         padded.append(bool(res['padded']))
         print(k, 'returned T_c', float(res['temperature'][0]), 'own adiabat T_c', T_c[-1])
-    print('centre temperatures [K]:', T_c, 'padded:', padded)
-    assert len(set(padded)) == 1, padded
     _check_spreads(T_c, cmb_gpa, centre_gpa)
+    assert len(set(padded)) == 1, padded
     assert all(5000.0 < t < 7000.0 for t in T_c)  # scale: an Earth-mass rocky centre
 
     def figure():

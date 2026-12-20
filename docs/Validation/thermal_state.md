@@ -277,25 +277,31 @@ The square includes the lag of the returned temperature. The 1 K limit applies t
 
 ## Centre temperature over round-off starts
 
-**Why this check exists.** If the temperature of a solve depended on round-off, 2 runs of the same planet would give different centre temperatures. The test fails when 4 starts that differ only by round-off end in different padding states, or when the centre temperatures of their adiabats spread by more than 17 K.
+**Why this check exists.** Two starts of the same planet can meet the mass tolerance at different pressures. How much does that change the centre temperature? The test allows a spread of at most 17 K between the hottest and coolest centres. After correction for the pressures at the core-mantle boundary (CMB) and the centre, the spread must be less than 1 K.
 
-**What it tests.** It runs 4 full solves of `input/default.toml` at 2515 K, with a mass tolerance of $10^{-3}$. Their target planet masses differ by $k \times 10^{-12}$ of the value ($k$ = 0 to 3). Each solve must be accepted on the full adiabat (blend 1), within the mass tolerance, not on the wall clock, and without the retry with tighter parameters. All 4 must end in the same padding state. The test then integrates the adiabat again on each returned structure and compares the 4 centre temperatures.
+**What it tests.** The test runs 4 full solves of `input/default.toml` at 2515 K, with a mass tolerance of $10^{-3}$. Their target planet masses differ by $k \times 10^{-12}$ of the value ($k$ = 0 to 3). Each solve must be accepted on the full adiabat (blend 1), within the mass tolerance, not on the wall clock, and without the retry with tighter parameters. All 4 must end in the same padding state. The test then integrates the adiabat again on each returned structure and compares the 4 centre temperatures.
 
-**How we know the right answer.** The 17 K limit measures the reproducibility of the structure solve at `tolerance_outer = 1e-3`. It is about 0.25 % of the centre temperature (about 6700 K). The [integration test on real profiles](#adiabat-integration-on-real-profiles) checks the numerical error separately. It holds the pressures fixed and compares the midpoint result with DOP853 to 1 K at every node of the default profiles.
+**How we know the right answer.** The first check measures how closely the structure solve repeats. In 8 Linux starts with PALEOS v2, at the default mass tolerance, the centre temperatures span 15.08 K. Adding 10 % and rounding up to the next kelvin gives 17 K, about 0.25 % of the centre temperature.
 
-The structure solver accepts a full adiabat on the relative mass error. In 8 Linux runs with PALEOS v2, the accepted structures span 0.311 GPa in core-mantle boundary (CMB) pressure. At fixed central pressure, the centre temperature falls by about 55 K for each GPa increase in CMB pressure. To measure this response, we integrated the mantle and core at the central pressure of start 0 and varied the CMB pressure over the 8 values. The slopes between successive pressures range from $-56.6$ to $-54.4$ K/GPa.
-
-The table gives the range (maximum minus minimum) of the recomputed centre temperatures on Linux. Only the first row uses the tolerance of the 17 K regression test.
+The table gives the range (maximum minus minimum) on Linux. The first row uses the 4 starts of the test. The second includes 4 more starts at the same tolerance.
 
 | Relative mass tolerance | Starts | Centre temperature range (K) |
 |---|---:|---:|
-| $10^{-3}$ | 8 | 15.083 |
-| $3 \times 10^{-4}$ | 4 | 6.398 |
-| $10^{-4}$ | 4 | 4.423 |
+| $10^{-3}$ | 4 | 13.9 |
+| $10^{-3}$ | 8 | 15.1 |
+| $3 \times 10^{-4}$ | 4 | 6.4 |
+| $10^{-4}$ | 4 | 4.4 |
 
-For each start, the test adds $55$ K/GPa times the difference between its CMB pressure and that of start 0 to its centre temperature. It requires the corrected range to stay below 5 K. Across the 8 starts at $10^{-3}$, this linear correction leaves 2.706 K. Integrating each case at its own central pressure and a common CMB pressure instead gives a range of 2.933 K.
+Acceptance on mass leaves both pressures free. For the 8 starts, the CMB pressure spans 0.311 GPa and the central pressure spans 0.477 GPa. To measure the slopes, we integrated the adiabat through the mantle and core, with one pressure fixed at its value for start 0. We varied the other over its 8 values and took slopes between adjacent pressures in increasing order.
 
-**Why it matters.** The default configuration sets the initial core temperature. The two regression checks distinguish a change in the spread of the boundary pressures from a change in the temperature spread that remains after the pressure correction.
+- At a central pressure of 397.574 GPa, the slopes with respect to CMB pressure range from $-56.6$ to $-54.4$ K/GPa. The test uses $-55$ K/GPa.
+- At a CMB pressure of 139.029 GPa, the slopes with respect to central pressure range from $6.10$ to $6.17$ K/GPa. The test uses $+6$ K/GPa.
+
+For each start, take the pressure differences from start 0 in GPa. Add $55\,\Delta P_\mathrm{CMB}$ and subtract $6\,\Delta P_\mathrm{centre}$ from the centre temperature in K. This leaves a range of 0.09 K for the first 4 starts and 0.16 K for all 8.
+
+The second check uses the 1 K scale of the [integration test on real profiles](#adiabat-integration-on-real-profiles). At fixed pressures, that test compares the same midpoint integration with DOP853 to within 1 K at each node of the default profiles.
+
+**Why it matters.** The default configuration sets the initial core temperature. The two checks distinguish a change in the structure from a temperature difference that the pressure response cannot explain.
 
 ![Centre temperatures of 4 round-off starts of the default configuration with the 17 K band](../assets/validation/adiabat_start_spread.svg#only-light){ width="80%" }
 ![Centre temperatures of 4 round-off starts of the default configuration with the 17 K band](../assets/validation/adiabat_start_spread_dark.svg#only-dark){ width="80%" }
@@ -304,14 +310,15 @@ For each start, the test adds $55$ K/GPa times the difference between its CMB pr
 
 **Known limits.**
 
-- **Boundary pressure.** The structure solve has no convergence criterion on the CMB pressure. The mass tolerance alone therefore gives no error bound on the centre temperature.
-- **Core temperature of a returned structure.** The return value uses the temperature table of the preceding pass. Its lag can change the centre temperature. In the 8 Linux starts the largest difference between the returned and recomputed centre temperatures was 17.21 K. The regression limit applies only to the spread of the recomputed values.
+- **CMB pressure and central pressure.** The mass tolerance bounds the spread only loosely. The 17 K limit applies to the default mass tolerance. The 1 K limit checks the spread after a local linear correction. Neither limit bounds the absolute error of the centre temperature.
+- **Core temperature of a returned structure.** The return value uses the temperature table of the preceding pass. Its lag can change the centre temperature. In the 8 Linux starts, the largest difference between the returned and recomputed centre temperatures was 17.21 K. Both limits apply only to the spread of the recomputed values.
 - **Retry on the wall clock.** A retry starts from the best pass with tighter parameters. Each start has 2400 s. The test rejects a retry because it changes the initial conditions of the comparison.
 
 ??? info "Test details"
     - Reference: the 4 starts against each other (reproducibility).
-    - Tolerance: the centre temperatures of the adiabats of the 4 returned structures span at most 17 K before the pressure correction and less than 5 K after it. Each uncorrected temperature lies between 5000 and 7000 K; all 4 starts end in the same padding state; each is accepted at blend 1, not on the wall clock and without the retry, with a mass error at most `tolerance_outer`.
+    - Tolerance: the centre temperatures of the adiabats of the 4 returned structures span at most 17 K before the pressure correction and less than 1 K after it. Each uncorrected temperature lies between 5000 and 7000 K; all 4 starts end in the same padding state; each is accepted at blend 1, not on the wall clock and without the retry, with a mass error at most `tolerance_outer`.
     - Test id: `tests/test_adiabat_start_spread.py::test_round_off_starts_keep_the_centre_temperature_within_17_k` (markers `slow`, `paleos_adiabat` and `physics_invariant`; nightly job `paleos_adiabat`).
+    - Control: `test_centre_temperature_spread_at_fixed_pressures` rejects a 3 K difference at identical pressures. It accepts the same difference for a 0.5 GPa increase in central pressure at fixed CMB pressure.
     - Command: `pytest -o "addopts=" tests/test_adiabat_start_spread.py -s`; add `--validation-plots` to write the plot.
 
 ## Mass dependence with the Seager et al. (2007) EOS
@@ -335,7 +342,7 @@ Plot 2: $U_d$, $U_u$ and $\Delta U = U_d - U_u$ against planet mass. $U_d$ is th
 **Known limit.** The figures come from a script; no test asserts them, and the script does not run with the current `initial_thermal_state`.
 
 ??? info "Script details"
-    - References: Seager et al. (2007); Boujibar et al. (2020) and White & Li (2025), reference named in the script docstring.
+    - References: Seager et al. (2007); Boujibar et al. (2020) and White & Li (2025)[^cite-white2025], reference named in the script docstring.
     - Tolerance: none (no test).
     - Test id: none; status: script figure, no test, not run in CI.
     - Command: `python tools/validation/validate_thermal_state.py`. The script does not run with the current `initial_thermal_state`, which returns `T_surf_accr` and no `T_surface` key.
@@ -344,7 +351,7 @@ Plot 2: $U_d$, $U_u$ and $\Delta U = U_d - U_u$ against planet mass. $U_d$ is th
 
 **Why this comparison exists.** Constant material properties and PALEOS properties give different initial temperatures; the comparison shows how large that difference is.
 
-**What it shows.** `tools/validation/validate_thermal_state_paleos.py` compares the initial thermal state from the Seager et al. (2007) EOS with PALEOS material properties. It reproduces the mass-temperature trend from White & Li (2025, Fig. 3)[^cite-white2025] using:
+**What it shows.** `tools/validation/validate_thermal_state_paleos.py` compares the initial thermal state from the Seager et al. (2007) EOS with PALEOS material properties. It reproduces the mass-temperature trend from White & Li (2025), Fig. 3, using:
 
 1. The Seager et al. (2007) structure with the default material properties of `initial_thermal_state`: heat capacities of 450 J/kg/K for iron and 1250 J/kg/K for silicate. The temperature follows the Gruneisen adiabat, an adiabat set by the Gruneisen parameter $\gamma$ = 1.3. The script docstring names other constants (C_Fe=840, C_sil=1200, nabla_ad=0.3), but the script does not pass them to `initial_thermal_state`.
 2. The same structure with the adiabatic gradient `nabla_ad` from the PALEOS unified table and the default heat capacities. A step falls back to the Gruneisen step where the PALEOS change exceeds it by more than 50 %. The script defines a PALEOS heat-capacity function (`build_paleos_cp`) but does not call it.
@@ -355,7 +362,7 @@ The script also highlights the surface temperature issue: for 1 $M_\oplus$ plane
 
 ![Energy budget, constant and PALEOS material properties](../img/validation/thermal_state_energy_comparison.png)
 
-**How we know the right answer.** The script compares with the trend of White & Li (2025, Fig. 3) in style only, and overlays the Boujibar et al. (2020) polynomial; it plots no White & Li numbers.
+**How we know the right answer.** The script compares with the trend of White & Li (2025), Fig. 3, in style only, and overlays the Boujibar et al. (2020) polynomial; it plots no White & Li numbers.
 
 **Why it matters.** It shows which material properties the initial thermal state needs.
 
