@@ -629,11 +629,11 @@ def _against_prem(core, prem, by_phase):
     return out
 
 
-# median and largest rho / rho_PREM - 1 per region at equal pressure, macOS arm64 reference
+# Median and largest rho / rho_PREM - 1 at equal pressure, PALEOS v2 on macOS arm64.
 PREM_PINS = {
-    'Fe, 1 layer': {'inner': (0.020085, 0.021050), 'outer': (0.080386, 0.098835)},
-    'Fe, 2 layers': {'inner': (0.030004, 0.030866), 'outer': (0.080388, 0.098844)},
-    'Fe-S, 2 layers': {'inner': (0.031335, 0.034389), 'outer': (0.004254, 0.021169)},
+    'Fe, 1 layer': {'inner': (0.017741, 0.018749), 'outer': (0.077625, 0.095018)},
+    'Fe, 2 layers': {'inner': (0.027209, 0.028397), 'outer': (0.077632, 0.095020)},
+    'Fe-S, 2 layers': {'inner': (0.028789, 0.031732), 'outer': (0.001936, 0.018656)},
 }
 
 
@@ -715,13 +715,14 @@ def test_an_earth_core_against_prem(setup, request):
 
 
 def test_the_bulk_s_of_the_core_follows_the_icb(fe_s_iso):
-    """The layer compositions are inputs, so the bulk S of a Fe-S core changes with the ICB: an
-    isothermal core at 5000 and 5500 K puts 0.480 and 0.159 of the core mass in the inner core
-    (pins to 0.01, 3 times the spread over 5 perturbed starts at 5000 K), and the bulk S falls
-    from 13.85 wt% of the outer core to 7.20 and 11.65 wt% of the core, read on the core arrays.
-    The pins are regression values of this code, not an outside reference."""
+    """Check the inner-core mass and bulk sulfur fractions for an isothermal Fe-S core.
+
+    The PALEOS v2 regression values use iron side tables with 40 points per decade.
+    Only the outer core contains sulfur, so its share of the core mass sets the bulk
+    sulfur fraction. The trapezoidal integral includes one segment across the ICB.
+    """
     w_oc = 0.1385
-    for t, f_pin, s_pin in ((5000.0, 0.480, 0.0720), (5500.0, 0.159, 0.1165)):
+    for t, f_pin, s_pin in ((5000.0, 0.541, 0.0636), (5500.0, 0.262, 0.1022)):
         res = fe_s_iso(t)[0]
         core = res['core']
         f = core['M_ic'] / res['cmb_mass']
@@ -1003,16 +1004,14 @@ def test_a_liquid_branch_off_the_t_table_above_the_icb_stops_the_solve(setup, mo
 @pytest.mark.reference_pinned
 @pytest.mark.timeout(3000)  # 5 solves, 4 of them seeded
 def test_the_inner_core_of_a_pure_iron_core_grows_as_the_surface_cools(setup, request):
-    """Case 4 of the ICB Validation: the freezing band of the pure-iron core of the default
-    1 M_E planet. The inner-core mass fraction does not rise with the surface temperature (to
-    0.05); the core is solid to the CMB at 2460 K and liquid at 2530 K, about 9 K outside the
-    band of 2470 K (0.991) to 2520 K (0.005) on the default side-table grid; each step passes
-    the zero-superheat test of case 1, and its ICB pressure is not below its CMB node (at
-    2460 K the CMB point of the ICB readers lies 3.0e-6 below it). Each solve after the first
-    starts from the structure of the one before (``adiabat_seed``: no Newton root, no blend
-    ramp), as a cooling sequence does; the unseeded path at 2500 K is case 1,
-    test_a_pure_iron_core_has_its_icb_where_its_liquid_adiabat_meets_iron_melting."""
-    temps = (2460.0, 2480.0, 2500.0, 2510.0, 2530.0)
+    """Sample the freezing band of a pure-iron core in a one-Earth-mass planet.
+
+    With PALEOS v2 and 40 points per decade on the iron side tables, the core is
+    solid at 2450 K and liquid at 2530 K surface temperature. The three intermediate
+    states must have a partial inner core. After the first solve, each step uses the
+    preceding structure. All steps must meet the superheat and ICB pressure bounds.
+    """
+    temps = (2450.0, 2470.0, 2480.0, 2500.0, 2530.0)
     frac, seed = [], None
     for t in temps:
         res = _solve(

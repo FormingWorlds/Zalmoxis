@@ -189,6 +189,23 @@ def test_run_writes_one_record_per_case_and_plot_reads_them(tmp_path, monkeypatc
     assert seen == {'outdir': str(tmp_path), 'assets': 'docs/assets/validation'}
 
 
+def test_only_dummy_picard_uses_the_tighter_outer_mass_tolerance(monkeypatch):
+    """The comparison changes only the Picard mass tolerance for the dummy setup."""
+    from tools.validation import grid_start_up_reference
+
+    calls = []
+    monkeypatch.setattr(grid_start_up_reference, 'solve', lambda cfg: calls.append(cfg))
+    monkeypatch.setattr(tool, 'record', lambda result, cfg: {})
+    for case in ('all_options', 'dummy'):
+        tool.run_case(case)
+    assert [(cfg['outer_solver'], cfg['tolerance_outer']) for cfg in calls] == [
+        ('picard', 3e-3),
+        ('newton', 3e-3),
+        ('picard', 3e-4),
+        ('newton', 3e-3),
+    ]
+
+
 def test_the_solve_merges_the_case_the_solver_and_the_overrides(monkeypatch):
     """solve hands the grid solve the common settings, those of the case, the outer solver
     and the overrides, the later ones winning."""

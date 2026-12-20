@@ -8,7 +8,8 @@ below-solidus, in-mushy, and above-liquidus regions.
 The JAX arguments come from ``jax_eos.wrapper._extract_sub_args``, as in the solver, which
 fills the empty nodes of each density grid from the numpy nearest-node lookup. Away from a
 filled node the two paths agree to 1e-8 (float64 rounding). In a cell with a filled corner JAX
-interpolates bilinearly where numpy takes the nearest valid node, so there they agree to 1e-2.
+interpolates bilinearly where numpy takes the nearest valid node. The tests allow a relative
+difference of 1e-2 at those sampled points on the configured curves.
 """
 
 from __future__ import annotations
@@ -143,7 +144,8 @@ def test_get_tdep_density_parity_vs_numpy():
 
 
 @pytest.mark.unit
-def test_get_tdep_density_parity_at_collapsed_boundary():
+@pytest.mark.parametrize('liquidus', ['config', 'PALEOS-liquidus'])
+def test_get_tdep_density_parity_at_collapsed_boundary(liquidus):
     """JAX and numpy agree at T_sol == T_liq (mzf = 1.0), and equality is solid.
 
     A mushy_zone_factor of 1.0 collapses the mushy band to zero width, so
@@ -152,9 +154,10 @@ def test_get_tdep_density_parity_at_collapsed_boundary():
     The JAX path must match: a strict ``temperature > T_liq`` is required, an
     inclusive ``>=`` selects the liquid table and breaks parity at equality.
 
-    The boundary is the PALEOS liquidus, which lies inside both sub-tables at every pressure.
-    The test brackets the boundary at +/- 1e-9 (relative) and asserts:
-    - numpy and JAX agree to float64 rounding at all three points;
+    The test brackets each liquidus at +/- 1e-9 (relative) and checks that
+    - the relative difference is at most 1e-8. On the configured curve the
+      limit is 1e-2 outside the grid or in cells with a filled corner. At
+      least 17 of the 36 comparisons must use the strict limit,
     - on and just below the boundary both take the solid density, which
       differs from the just-above liquid density by the finite melting jump.
     """
@@ -164,7 +167,8 @@ def test_get_tdep_density_parity_at_collapsed_boundary():
     from zalmoxis.melting_curves import get_solidus_liquidus_functions
 
     mat, sol_cached, liq_cached, sol_func, liq_func, interp_cache = _load_stage1b_mantle()
-    _, liq_func = get_solidus_liquidus_functions(liquidus_id='PALEOS-liquidus')
+    if liquidus != 'config':
+        _, liq_func = get_solidus_liquidus_functions(liquidus_id=liquidus)
 
     jax_args = {}
     jax_args.update(_extract_sub_args(sol_cached, 'sol'))
@@ -174,12 +178,14 @@ def test_get_tdep_density_parity_at_collapsed_boundary():
     p_max = min(sol_cached['p_max'], liq_cached['p_max'])
     pressures = 10.0 ** np.linspace(np.log10(p_min) + 0.3, np.log10(p_max) - 0.3, 12)
 
+    strict_points = 0
     for pressure in pressures:
         # Collapse the melting curve: solidus == liquidus at this pressure.
         t_star = float(liq_func(pressure))
         const_sol = lambda p, _t=t_star: _t  # noqa: E731
         const_liq = lambda p, _t=t_star: _t  # noqa: E731
 
+        densities = []
         for frac in (1.0 - 1e-9, 1.0, 1.0 + 1e-9):
             temperature = frac * t_star
             nv = get_Tdep_density(
@@ -188,24 +194,17 @@ def test_get_tdep_density_parity_at_collapsed_boundary():
             jv = float(get_tdep_density_jax(pressure, temperature, t_star, t_star, **jax_args))
             assert nv is not None and np.isfinite(jv)
             rel = abs(nv - jv) / max(abs(nv), 1e-30)
-            assert rel <= 1e-8, (
+            active = sol_cached if temperature <= t_star else liq_cached
+            filled = liquidus == 'config' and _next_to_filled(active, pressure, temperature)
+            strict_points += int(not filled)
+            densities.append((nv, jv))
+            assert rel <= (1e-2 if filled else 1e-8), (
                 f'collapsed-boundary parity failed at P={pressure:.2e} Pa, '
                 f'frac={frac}: numpy={nv:.6e}, jax={jv:.6e}, rel={rel:.3e}'
             )
 
-        # The melting jump must be resolvable, else the equality branch is
-        # not discriminating. Solid (on/below) differs from liquid (above).
-        rho_on = float(get_tdep_density_jax(pressure, t_star, t_star, t_star, **jax_args))
-        rho_below = float(
-            get_tdep_density_jax(pressure, t_star * (1.0 - 1e-9), t_star, t_star, **jax_args)
-        )
-        rho_above = float(
-            get_tdep_density_jax(pressure, t_star * (1.0 + 1e-9), t_star, t_star, **jax_args)
-        )
-        assert abs(rho_on - rho_below) / rho_below <= 1e-6, (
-            f'equality did not take the solid branch at P={pressure:.2e} Pa'
-        )
-        assert abs(rho_on - rho_above) / rho_above > 1e-3, (
-            f'melting jump not resolvable at P={pressure:.2e} Pa; test is not '
-            f'discriminating (rho_on={rho_on:.6e}, rho_above={rho_above:.6e})'
-        )
+        for below, on, above in zip(*densities, strict=True):
+            assert abs(on - below) / below <= 1e-6, pressure
+            assert abs(on - above) / above > 1e-3, pressure
+
+    assert strict_points >= 17, strict_points

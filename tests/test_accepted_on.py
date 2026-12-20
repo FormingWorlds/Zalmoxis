@@ -1118,8 +1118,9 @@ def test_a_max_iter_stop_in_the_blend_ramp_returns_a_pass_on_the_adiabat(caplog,
 @pytest.mark.smoke
 @pytest.mark.accept_solves
 def test_cool_paleos_surface_keeps_the_eos_density():
-    """At a 1500 K surface rho_EOS of PALEOS-2phase MgSiO3 halves in the outermost shells;
-    the returned density keeps those values, which the structure integration used."""
+    """The outer four nodes lie above the configured liquidus. Their densities must lie
+    between the four neighbours in the PALEOS MgSiO3 liquid table (Zenodo 25242964).
+    Bilinear interpolation in log P and log T is a weighted mean of those densities."""
     from tests._paleos_helpers import _paleos_data_available
     from zalmoxis.melting_curves import get_solidus_liquidus_functions
 
@@ -1138,7 +1139,19 @@ def test_cool_paleos_surface_keeps_the_eos_density():
     melt = get_solidus_liquidus_functions()
     r = zs.main(cfg, load_material_dictionaries(), melt, INPUT)
     rho = np.asarray(r['density'])[np.asarray(r['pressure']) > 0]
-    assert rho[-1] < 0.6 * rho[-4]  # the outer-shell density drop is kept
+    file = load_material_dictionaries()[eos['mantle']]['melted_mantle']['eos_file']
+    p, t, density = np.loadtxt(file, usecols=(0, 1, 2), unpack=True)
+    pressures, temperatures = np.unique(p), np.unique(t)
+    for i in np.flatnonzero(r['pressure'] > 0)[-4:]:
+        pressure, temperature = r['pressure'][i], r['temperature'][i]
+        j = max(1, np.searchsorted(pressures, pressure))
+        k = np.searchsorted(temperatures, temperature)
+        cell = (pressures[j - 1] <= p) & (p <= pressures[j])
+        cell &= (temperatures[k - 1] <= t) & (t <= temperatures[k])
+        corners = density[cell]
+        assert corners.size == 4
+        assert corners.min() <= r['density'][i] <= corners.max()
+    assert rho[-1] < rho[-4]
     _assert_eos_density(r, eos, melt, 0.8)
 
 
@@ -1466,12 +1479,10 @@ def test_the_newton_hand_off_and_its_retry_run_at_the_newton_mass_tolerance(
 def test_an_iteration_cap_whose_newest_blend_step_diverges_returns_an_earlier_best_pass(
     caplog, monkeypatch
 ):
-    """3-layer PALEOS ice planet (cmf 0.3, mmf 0.4), adiabatic Picard, 13 outer passes,
-    tolerance_outer and the cap accept threshold both 0.1: the linear error drops from 0.12 to
-    0.056 in one pass, so the ramp starts by pass 8 (pass 7 on 5 round-off starts) and reaches
-    blend 1 inside the cap; every blended pass misses the mass by more than 10 %, so the cap
-    returns the linear pass (blend 0, mass error near 0.056, R regression pin 1.3094e7 m), not
-    accepted, and the log names the ramp start and the fallback."""
+    """Only the last linear pass of this three-layer ice planet meets the mass tolerance.
+    At the cap the solver must return its mass and radius without accepting it as an
+    adiabatic solution. The integrated masses identify that pass independently of the
+    reported mass error."""
     from tests.test_spider_coupling_convergence import _has_paleos_data
     from zalmoxis.config import load_solidus_liquidus_functions, load_zalmoxis_config
 
@@ -1493,6 +1504,16 @@ def test_an_iteration_cap_whose_newest_blend_step_diverges_returns_an_earlier_be
         max_iterations_outer=13,
         tolerance_outer=CAP_ACCEPT,
     )
+    radii = _count_outer_iterations(monkeypatch)
+    masses, solve = {}, zs.solve_structure
+
+    def record_mass(*args, **kwargs):
+        """Keep the last integrated mass in kg for each outer iteration."""
+        result = solve(*args, **kwargs)
+        masses[len(radii) - 1] = result[0][-1]
+        return result
+
+    monkeypatch.setattr(zs, 'solve_structure', record_mass)
     monkeypatch.setattr(zs, '_TIMEOUT_ACCEPT_MASS_ERR', CAP_ACCEPT)
     assert cfg['temperature_mode'] == 'adiabatic'
     melt = load_solidus_liquidus_functions(
@@ -1508,8 +1529,13 @@ def test_an_iteration_cap_whose_newest_blend_step_diverges_returns_an_earlier_be
     assert 'No pass of adiabat blend 1.00' in caplog.text
     assert not r['converged'] and r['accepted_on'] is None
     assert r['adiabat_blend'] == 0.0
-    assert r['mass_error_at_accept'] == pytest.approx(0.056, abs=0.01)
-    assert r['radii'][-1] == pytest.approx(1.3094e7, rel=3e-3)
+    assert len(masses) == len(radii) == cfg['max_iterations_outer']
+    errors = [abs(masses[i] / cfg['planet_mass'] - 1) for i in range(len(radii))]
+    linear = int(start.group(1))
+    assert [i for i, err in enumerate(errors) if err < CAP_ACCEPT] == [linear]
+    assert r['mass_enclosed'][-1] == pytest.approx(masses[linear], rel=1e-14)
+    assert r['radii'][-1] == pytest.approx(radii[linear], rel=1e-14)
+    assert r['mass_error_at_accept'] == pytest.approx(errors[linear], abs=1e-14, rel=0)
 
 
 @pytest.mark.smoke
@@ -1902,18 +1928,18 @@ def test_a_tight_tolerance_starts_the_blend_ramp_and_accepts_only_the_adiabat():
 @pytest.mark.timeout(4800)
 @pytest.mark.parametrize('case', ['all_options', 'dummy'])
 def test_newton_gives_the_mantle_adiabat_of_picard_on_the_proteus_initial_structure(case):
-    """The PROTEUS initial structure solve (adiabatic_from_cmb, PALEOS, 1 Earth mass, the
-    PROTEUS solver settings): the Newton result has the mantle temperature of the Picard result
-    at 39 mantle mass points within 5 K and its CMB pressure within 0.1 GPa."""
+    """Compare Newton and Picard for the PROTEUS initial structure at 1 Earth mass
+    (adiabatic_from_cmb, PALEOS). The limits are 5 K at each of 39 mantle mass points
+    and 0.1 GPa at the core-mantle boundary."""
     from tests.test_spider_coupling_convergence import _has_paleos_data
     from tools.validation import proteus_ic_solvers as tool
 
     if not _has_paleos_data():
         pytest.skip('PALEOS iron and unified MgSiO3 tables not on disk')
     runs = tool.run_case(case)
+    c = tool.compare(runs['picard'], runs['newton'])
     for s, rec in runs.items():
         assert rec['converged'] and rec['adiabat_computed'] and rec['blend'] == 1.0, s
-    c = tool.compare(runs['picard'], runs['newton'])
     print(case, json.dumps({k: c[k] for k in ('dT', 'dP')}))
     assert c['dT'] < tool.LIMIT_T, f'mantle T differs by {c["dT"]:.3f} K'
     assert c['dP'] < tool.LIMIT_P, f'CMB pressure differs by {c["dP"] / 1e9:.4f} GPa'
@@ -1935,9 +1961,8 @@ def test_the_returned_mantle_temperature_is_the_adiabat_of_the_returned_pressure
 ):
     """PROTEUS initial structure (CMB anchor), Picard at the mass tolerance of the Newton
     hand-off: the returned mantle T equals the adiabat recomputed on the returned pressure
-    within 1 K, apart from 2 nodes with their own bounds. The CMB anchor node reads the T(P)
-    table across the jump from T_surf on the core nodes to T_cmb (within 6 K of T_cmb); the
-    top node follows the adiabat within 1 K like the other nodes.
+    within 1 K, including the top node. The first mantle node reads the mantle T(P)
+    table of the prior pass at its own pressure and must lie within 6 K of T_cmb.
     adiabat_self_consistency is the largest mantle difference, both nodes included;
     adiabat_self_consistency_core is None, since no core adiabat is integrated."""
     from tests.test_spider_coupling_convergence import _has_paleos_data
@@ -1963,8 +1988,7 @@ def test_the_returned_mantle_temperature_is_the_adiabat_of_the_returned_pressure
         case, solver, f'CMB {dT_cmb:.3f} K, top {lag[-1]:.3f} K, other {lag[1:-1].max():.3f} K'
     )
     assert lag[1:-1].max() <= 1.0
-    # the core nodes carry T_surf, so the one T(P) table jumps by T_cmb - T_surf at the CMB
-    assert dT_cmb <= 6.0, f'CMB anchor node {dT_cmb:.3f} K off T_cmb: core/mantle T jump'
+    assert dT_cmb <= 6.0, f'CMB anchor node {dT_cmb:.3f} K off T_cmb'
     assert lag[-1] <= 1.0, f'top node {lag[-1]:.3f} K off the adiabat'
     assert r['adiabat_table_blend'] == 1.0
     assert r['adiabat_self_consistency'] == pytest.approx(lag.max(), rel=1e-12)

@@ -39,8 +39,8 @@ for phase in ('melt', 'solid'):
 ```
 
 ```text
-melt: 280 entropy nodes, step 69.03 J/(kg K), valid 0.596
-solid: 280 entropy nodes, step 80.12 J/(kg K), valid 0.135
+melt: 280 entropy nodes, step 22.24 J/(kg K), valid 0.695
+solid: 280 entropy nodes, step 33.34 J/(kg K), valid 0.317
 ```
 
 A valid node holds a PALEOS state of the phase; the other nodes are padded: each missing property holds the nearest finite value of that property in their pressure column, because SPIDER cannot read NaN.
@@ -64,17 +64,17 @@ print(f'PALEOS liquidus:            {paleos_liquidus(P[ip]):.1f} K')
 ```
 
 ```text
-P = 99.89 GPa, liquidus entropy 9856.1 J/(kg K)
-  node 95: S = 9759.6, T = 5422.8 K, valid = True
-  node 96: S = 9828.7, T = 5468.7 K, valid = True
-  node 97: S = 9897.7, T = 5515.0 K, valid = True
-  node 98: S = 9966.7, T = 5561.9 K, valid = True
-T at the liquidus entropy: 5487.1 K
+P = 99.89 GPa, liquidus entropy 4749.0 J/(kg K)
+  node 68: S = 4714.3, T = 5403.4 K, valid = True
+  node 69: S = 4736.5, T = 5455.7 K, valid = True
+  node 70: S = 4758.8, T = 5508.6 K, valid = True
+  node 71: S = 4781.0, T = 5562.2 K, valid = True
+T at the liquidus entropy: 5485.5 K
 PALEOS liquidus:            5495.8 K
 ```
 
-Nodes 96 and 97 hold $S_\mathrm{liq}$ between them, and both are liquid states: the temperature rises by about 46 K per node through the cell.
-The temperature at $S_\mathrm{liq}$ is 8.7 K below the PALEOS liquidus because the liquidus curve is smoothed; the table itself matches the liquid EOS at the curve within the 0.2 K tolerance of [SPIDER phase tables at the phase-boundary curves](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves).
+Nodes 69 and 70 hold $S_\mathrm{liq}$ between them, and both are liquid states: the temperature rises by about 53 K per node through the cell.
+The temperature at $S_\mathrm{liq}$ is 10.3 K below the PALEOS liquidus because the liquidus curve is smoothed; the table itself matches the liquid EOS at the curve within the 0.2 K tolerance of [SPIDER phase tables at the phase-boundary curves](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves).
 
 ## Step 3: read the solid table at the solidus
 
@@ -93,23 +93,22 @@ print(f'solidus:                  {solidus(P[ip]):.1f} K')
 
 ```text
 P = 99.89 GPa, solidus entropy 3152.3 J/(kg K)
-  node 37: S = 3070.7, T = 4106.2 K, valid = True
-  node 38: S = 3150.8, T = 4358.5 K, valid = True
-  node 39: S = 3230.9, T = 4624.3 K, valid = True
-  node 40: S = 3311.1, T = 4624.3 K, valid = False
-T at the solidus entropy: 4363.6 K
+  node 90: S = 3106.4, T = 4217.0 K, valid = True
+  node 91: S = 3139.7, T = 4322.8 K, valid = True
+  node 92: S = 3173.1, T = 4430.9 K, valid = True
+  node 93: S = 3206.4, T = 4430.9 K, valid = False
+T at the solidus entropy: 4363.7 K
 solidus:                  4396.7 K
 ```
 
-Nodes 38 and 39 hold $S_\mathrm{sol}$ between them, and both are solid states.
-Node 39, at 4624.3 K, lies above the solidus and below the liquidus: the solid window above the solidus fills it from the PALEOS solid table.
-Node 40 lies above that window. It is padded with the values of node 39.
-The temperature at $S_\mathrm{sol}$ is 33.1 K below the solidus, because the written solidus is smoothed too.
+Nodes 91 and 92 hold $S_\mathrm{sol}$ between them, and both are solid states.
+Node 92, at 4430.9 K, lies above the solidus and below the liquidus: the solid window above the solidus fills it from the PALEOS solid table.
+Node 93 lies above that window. It is padded with the values of node 92.
+The temperature at $S_\mathrm{sol}$ is 32.9 K below the solidus (4396.655 K minus 4363.735 K before rounding), because the written solidus is smoothed too.
 
 ## Step 4: a column at low pressure
 
-Below about 5.7 GPa the liquid entropy of the PALEOS table falls and then rises again as the temperature rises towards the liquidus, so one entropy can belong to 2 temperatures.
-The melt window, the temperature range in which the melt table is filled from the liquid table, then starts where the entropy rises without a drop up to the liquidus.
+At low pressure the PALEOS v2 melt table contains liquid states below the liquidus. See [how the melt window starts](../Explanations/ps_tables.md#the-melt-window-for-a-non-monotonic-entropy-curve).
 The block counts the valid melt nodes below $S_\mathrm{liq}$ in the column nearest to 1 GPa.
 
 ```python
@@ -124,9 +123,9 @@ print(f'lowest melt entropy node: {S[0]:.1f} J/(kg K)')
 
 ```text
 P = 1.04 GPa, solidus 1566.5 K, liquidus 1958.2 K
-10 valid nodes below the liquidus entropy, T from 1846.3 to 1954.2 K
-lowest melt entropy node: 3202.1 J/(kg K)
+7 valid nodes below the liquidus entropy, T from 1863.4 to 1957.3 K
+lowest melt entropy node: 3202.0 J/(kg K)
 ```
 
-In this column all 10 nodes lie between the solidus and the liquidus.
-The melt entropy axis starts at 3202.1 J/(kg K), the liquidus entropy of the 1 bar column, so this column has no node further below.
+In this column all 7 nodes lie between the solidus and the liquidus.
+The melt entropy axis starts at 3202.0 J/(kg K), the liquidus entropy of the 1 bar column, so this column has no node further below.

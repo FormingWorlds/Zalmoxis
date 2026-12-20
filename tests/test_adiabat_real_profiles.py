@@ -134,6 +134,14 @@ ICE_POSITIONS = [
 ICE_IDS = ['top_surface', 'top_cmb', 'seg2', 'seg5', 'seg20', 'seg40']
 
 
+def _ice_profile(profiles, case, eos):
+    """At 1300 K the mantle below the water layer stays within PALEOS v1 and v2."""
+    kw = profiles[case][1]
+    if case == 'default_k0' and eos == 'PALEOS:H2O':
+        return dict(kw, surface_temperature=1300.0)
+    return kw
+
+
 def _ice_case(profiles, case, p_top, k, eos):
     """Call kwargs of a stored profile with an ``eos`` layer from the middle of the k-th node
     segment from the top outward (for the temperature only, not a solved 3-layer planet)."""
@@ -141,7 +149,7 @@ def _ice_case(profiles, case, p_top, k, eos):
 
     if eos.startswith('PALEOS'):
         _need_paleos('EOS_PALEOS_H2O')
-    kw = dict(profiles[case][1])
+    kw = _ice_profile(profiles, case, eos)
     P, m = np.array(kw['pressure'], float), np.asarray(kw['mass_enclosed'], float)
     if p_top is not None:
         P[-1] = p_top
@@ -346,8 +354,7 @@ def test_the_lookup_follows_the_cut_inside_the_boundary_segment(profiles, case, 
     cell as one more point, with T stepped from the outer node, so the lookup does not
     interpolate across the change of slope: inside the segment it stays within 1 K of a DOP853
     march cut at the same pressure (10 K for PALEOS H2O in the 2nd segment, where the ice
-    piece is steep and curved: 8.75 K measured there; a lookup without the point misses by 2.4
-    to 79 K at the boundary), and within 0.01 K at the inner node."""
+    piece is steep and curved), and within 0.01 K at the inner node."""
     from zalmoxis.eos.temperature import compute_adiabatic_temperature as adiabat
     from zalmoxis.solver import _adiabat_table, _shell_adiabat, _table_lookup
     from zalmoxis.structure_model import get_layer_mixture
@@ -539,9 +546,8 @@ def test_the_lookup_follows_the_adiabat_over_an_unpadded_top_cell(
 ):
     """An unpadded top: the T(P) lookup over the top cell, from max(P_top, 1e5 Pa) to the next
     node (2 to 4 decades in P), lies within 0.3 K of an independent DOP853 march of that layer
-    from the top T, with a top node above and below 1e5 Pa, on both anchors; a straight line in
-    log10 P over the cell lies 9 to 28 K off on these profiles. The shell, carried to the next
-    node, meets the T of that node within 1e-5 K (at most 2e-7 K measured on these cases)."""
+    from the top T, with a top node above and below 1e5 Pa, on both anchors. The shell must meet
+    the temperature at the next node within 1e-5 K."""
     x, look, ref, end, got, want, _ = _top_cell(profiles[case][1], p_top)
     assert np.array_equal(got, want)  # the shell points take the masses of the rule
     assert np.max(np.abs(look - ref)) < 0.3, np.max(np.abs(look - ref))
@@ -584,14 +590,12 @@ def test_the_top_cell_shell_meets_the_next_node_across_a_layer_boundary(
     linear in m between the 2 nodes, so the shell cuts at the boundary pressure of the adiabat;
     over a padded cell they take the mass of the node whose mixture the adiabat gives the cell.
     The boundary pressure is one more shell point. The shell integrated on to the inner node
-    meets its T within 1e-5 K; for PALEOS H2O within 1e-4 K with the CMB anchor (the midpoint
-    step out and back) and 0.01 K with the surface anchor, where T rises by about 3500 K over
-    the cell and the shell and the node segment split their substeps differently (2.7e-3 K
-    measured, 5.5e-5 K at a 5 times smaller step). The lookup lies within 0.5 K of a DOP853
+    meets its T within 1e-5 K. For PALEOS H2O with the CMB anchor, the midpoint
+    step out and back has a tolerance of 1e-4 K. The lookup lies within 0.5 K of a DOP853
     march that changes mixture at the same pressure."""
     if eos.startswith('PALEOS'):
         _need_paleos('EOS_PALEOS_H2O')
-    kw = profiles[case][1]
+    kw = _ice_profile(profiles, case, eos)
     assert kw['anchor'] == ('cmb' if case == 'ic_dummy' else 'surface')
     cell = _top_cell(kw, p_top, eos)
     assert cell.layers_differ and np.array_equal(cell.mass_used, cell.mass_rule)
@@ -600,8 +604,7 @@ def test_the_top_cell_shell_meets_the_next_node_across_a_layer_boundary(
     print(
         f'{case} top {p_top} {eos}: shell end {cell.end:.3g} K, lookup minus march {miss:.3g} K'
     )
-    paleos = eos.startswith('PALEOS')
-    assert abs(cell.end) < ((1e-4 if cmb_anchor else 0.01) if paleos else 1e-5), cell.end
+    assert abs(cell.end) < (1e-4 if eos.startswith('PALEOS') and cmb_anchor else 1e-5), cell.end
     assert miss < 0.5, miss
 
 
@@ -611,7 +614,7 @@ def test_the_top_cell_lookup_does_not_flip_with_the_padding(profiles, case):
     """One structure (default start 0, surface anchor; the 2 PROTEUS profiles, CMB anchor) with
     its top node at P = 0 (padded), 1 Pa, 1e5 Pa and 1 atm: above 1e5 Pa the lookup is the
     padded one to round-off for a top at or below 1e5 Pa (the adiabat holds T below 1 bar, so
-    the shell is the same), and within 0.01 K for 1 atm (at most 1.6e-3 K measured); a solve
+    the shell is the same), and within 0.01 K for 1 atm; a solve
     that pads or not by round-off reads the same temperatures."""
     kw = profiles[case][1]
     x, padded, *_ = _top_cell(kw, 0.0)
@@ -628,7 +631,9 @@ def test_the_cmb_point_of_the_icb_readers_is_on_the_core_adiabat(profiles, case)
     """Case V2 of the CMB point. On each stored default profile the CMB point of the ICB
     readers, with the core gradient stepped from the last core node (``cmb_point_temperature``),
     meets the adiabat with a node inserted at the core mass to 1e-6 K (self-consistency of the
-    step); T linear in ln P across the segment lies more than 3 K above it."""
+    step). With PALEOS v2, linear interpolation in ln P gives temperatures
+    2.91 to 3.07 K too high. The 2.5 K lower bound separates this error from
+    the 1e-6 K tolerance on the core step."""
     from zalmoxis.core_profile import _core_nodes
     from zalmoxis.eos.temperature import cmb_point_temperature, compute_adiabatic_temperature
     from zalmoxis.mixing import get_mixed_nabla_ad
@@ -648,4 +653,4 @@ def test_the_cmb_point_of_the_icb_readers_is_on_the_core_adiabat(profiles, case)
     )
     exact = compute_adiabatic_temperature(**inserted)[n]
     assert abs(tc - exact) <= 1e-6, (tc, exact)
-    assert _core_nodes(m, p, T, cmb)[2][-1] - exact > 3.0
+    assert _core_nodes(m, p, T, cmb)[2][-1] - exact > 2.5

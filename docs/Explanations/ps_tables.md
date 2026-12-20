@@ -2,7 +2,7 @@
 
 How does Zalmoxis turn the PALEOS tables into the tables of pressure and entropy that SPIDER and Aragog read, and what do these tables hold at the solidus and the liquidus?
 
-Zalmoxis inverts the PALEOS tables of Attia et al. (2026)[^cite-attia2026] from temperature to specific entropy $S$, on a regular grid of pressure $P$ and $S$, one table per phase. In every partly molten mesh cell, SPIDER and Aragog read the solid table at the written solidus and the melt table at the written liquidus. The melt table also holds liquid states below the liquidus, and the solid table solid states above the solidus; without them a read at the written liquidus can hit a node that holds no liquid state, off by up to 54 K ([validation](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves)).
+Zalmoxis inverts the PALEOS tables of Attia et al. (2026)[^cite-attia2026] from temperature to specific entropy $S$, on a regular grid of pressure $P$ and $S$, one table per phase. In every partly molten mesh cell, SPIDER and Aragog read the solid table at the written solidus and the melt table at the written liquidus. The melt table also holds liquid states below the liquidus, and the solid table solid states above the solidus; without them a read at the written liquidus can hit a node that holds no liquid state, off by tens of kelvin ([validation](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves)).
 
 Four terms are used throughout. A node is one grid point $(P, S)$ of a table. A table cell is the interval between 2 neighbouring entropy nodes of one pressure column. A mesh cell is a cell of the radial mesh of SPIDER or Aragog. The written solidus and liquidus are the entropy curves $S_\mathrm{sol}(P)$ and $S_\mathrm{liq}(P)$ that Zalmoxis writes next to the tables; they are smoothed and held at their running maximum ([the plateau](#liquidus-entropy-plateau)).
 
@@ -28,7 +28,7 @@ Which temperatures fill each phase table? Each table is filled by inversion of a
     - the written liquidus at the column;
     - the written liquidus at the 2 neighbouring columns.
 
-    Where the solidus is colder than that node, the window reaches down to the solidus. At low pressure it starts higher ([next section](#the-melt-window-at-low-pressure)).
+    Where the solidus is colder than that node, the window reaches down to the solidus. A drop in entropy can raise it ([next section](#the-melt-window-for-a-non-monotonic-entropy-curve)).
 
 Each table is filled in 2 passes:
 
@@ -46,15 +46,15 @@ What do SPIDER and Aragog read at the phase boundaries? Zalmoxis stores the writ
 
 SPIDER reads the curves and the tables in the same way: the temperature and the density of each table at its curve. It derives the heat capacity, the thermal expansivity and the adiabatic gradient of the mush from these values and the 2 curve entropies.
 
-The written curves are not the entropies of the phase tables at the melting temperatures: the smoothing and the plateau move them by up to 403 J kg$^{-1}$ K$^{-1}$, 7 entropy steps, on the grid to 650 GPa with a solidus of 0.8 times the liquidus. For this reason each window ends at the node beyond the farthest of these entropies, at the column and at its 2 neighbours, and not at the melting temperature alone.
+The written curves are not the entropies of the phase tables at the melting temperatures: smoothing and the plateau can shift them by several entropy steps. For this reason each window ends at the node beyond the farthest of these entropies, at the column and at its 2 neighbours, and not at the melting temperature alone.
 
 **Where this is checked.** [SPIDER phase tables at the phase-boundary curves](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves).
 
-## The melt window at low pressure
+## The melt window for a non-monotonic entropy curve
 
-Below about 5.7 GPa the PALEOS liquid entropy is not monotonic in temperature below the liquidus. At 1 bar it falls from 3552 to 1847 J kg$^{-1}$ K$^{-1}$ between 1595 and 1620 K, and rises again to 3201 J kg$^{-1}$ K$^{-1}$ at the table node at 1831 K, next to the liquidus. One entropy then belongs to 2 temperatures. The melt window therefore starts at the lowest temperature above which the liquid entropy rises without a drop up to the liquidus (`_rising_branch_start`). With a solidus of 0.8 times the liquidus, this start lies above the solidus up to about 2.7 GPa.
+The melt table assigns one temperature to each entropy at a given pressure. If the liquid entropy falls and then rises with temperature, two temperatures can give the same entropy. The function `_rising_branch_start` restricts the melt window to the interval where entropy rises up to the liquidus.
 
-**Known limit.** An entropy that falls with temperature at constant pressure means a negative heat capacity, so the drop is not physical. [PALEOS issue 7](https://github.com/maraattia/PALEOS/issues/7) reads it as a switch of the current liquid table between 2 volume roots; the window start is a guard for this table. On the branch that the window keeps, the liquid at the liquidus is denser than the solid at the same temperature up to about 7 GPa (3616 against 2956 kg m$^{-3}$ at 1 bar), while the liquidus temperature rises with pressure. By the Clausius-Clapeyron relation, a liquidus that rises with pressure needs a liquid that is less dense than the solid.
+**Where this is checked.** [SPIDER phase tables at the phase boundary curves](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves) and `test_window_starts_on_the_branch_that_reaches_the_liquidus`.
 
 ## The solid window above the solidus
 
@@ -88,11 +88,11 @@ A column where the solidus is not finite has no melt window, so the check stops 
 
 ## Liquidus entropy plateau
 
-The written solidus and liquidus entropies come from a PCHIP fit through 20 anchors spread over the pressure range of the table, and each curve is then held at its running maximum in pressure, so it is non-decreasing and flat above its highest value. For MgSiO3 the liquid-table entropy along the liquidus peaks near 164 GPa and then falls while the liquidus temperature keeps rising, since $\mathrm{d}S_\mathrm{liq}/\mathrm{d}P = -\alpha/\rho + (c_p/T)\,\mathrm{d}T_\mathrm{liq}/\mathrm{d}P$. With the falling curve, the first solid in a cooling molten mantle forms in a thin layer at the peak above still molten material, and the time step of coupled SPIDER and Aragog runs of 3 and 5 Earth-mass planets collapses at that onset. The plateau is therefore a solver-stability choice, not a property of the tables: the whole range from the peak pressure to the core-mantle boundary reaches the liquidus together.
+The written solidus and liquidus entropies come from a PCHIP fit through 20 anchors spread over the pressure range of the table, and each curve is then held at its running maximum in pressure, so it is non-decreasing and flat above its highest value. Before smoothing, the entropy of liquid MgSiO3 along the liquidus peaks near 145 GPa in PALEOS v2 (Zenodo 25242964) and between 163 and 164 GPa in v1 (Zenodo 19680050). Beyond the peak the entropy falls while the liquidus temperature keeps rising, since $\mathrm{d}S_\mathrm{liq}/\mathrm{d}P = -\alpha/\rho + (c_p/T)\,\mathrm{d}T_\mathrm{liq}/\mathrm{d}P$. On a cooling isentrope the first solid can then form in a thin layer above molten material. To avoid short time steps as this layer forms, the code starts the plateau at the maximum of the smoothed curve. The pressure of that maximum depends on the anchor points.
 
 ## Size of the plateau offsets
 
-The numbers below hold for the tables of 1 to 10 Earth-mass planets, sampled in steps of 0.25 Earth masses, with `mushy_zone_factor = 0.8`, the default `lookup_nP = 1350`, and the pressure range $P_\mathrm{max} = \min(10\,\mathrm{TPa},\ 150\,\mathrm{GPa} \cdot M/M_\oplus + 200\,\mathrm{GPa})$. The peak of the smoothed liquidus moves with the table range: it lies between about 110 and 255 GPa and can jump between neighbouring masses. The smoothed solidus can peak lower, between about 78 and 175 GPa, so its plateau can start at a much lower pressure than that of the liquidus. The solidus offset reaches 13 to 104 J kg$^{-1}$ K$^{-1}$. The liquidus offsets are:
+The numbers below describe a separate PALEOS v1.3 scan of 1 to 10 Earth-mass planets, sampled in steps of 0.25 Earth masses, with `mushy_zone_factor = 0.8`, the default `lookup_nP = 1350`, and the pressure range $P_\mathrm{max} = \min(10\,\mathrm{TPa},\ 150\,\mathrm{GPa} \cdot M/M_\oplus + 200\,\mathrm{GPa})$. The peak of the smoothed liquidus moves with the table range: it lies between about 110 and 255 GPa and can jump between neighbouring masses. The smoothed solidus can peak lower, between about 78 and 175 GPa, so its plateau can start at a much lower pressure than that of the liquidus. The solidus offset reaches 13 to 104 J kg$^{-1}$ K$^{-1}$. The liquidus offsets are:
 
 | Quantity | At 350 GPa | At the table top |
 |---|---|---|
