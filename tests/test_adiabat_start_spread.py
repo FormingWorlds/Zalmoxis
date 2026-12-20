@@ -16,7 +16,8 @@ from tools.validation import adiabat_profiles as ap
 
 # At tolerance_outer = 1e-3 the 8 Linux starts span 15.08 K. Add 10 % and round up.
 STRUCTURE_SPREAD_K = 17.0
-# Use the 1 K scale of the DOP853 comparison at fixed pressures.
+# The largest slope errors (K/GPa) times the pressure spans (GPa) of the 8 starts
+# give 1.61 * 0.311 + 0.17 * 0.477 = 0.58 K. Round up to 1 K. The spread is 0.16 K.
 RESIDUAL_SPREAD_K = 1.0
 CMB_SLOPE_K_PER_GPA = -55.0
 CENTRE_SLOPE_K_PER_GPA = 6.0
@@ -35,8 +36,8 @@ def _check_spreads(T_c, cmb_gpa, centre_gpa):
         f'raw range {raw_range:g} K, corrected range {corrected_range:g} K'
     )
     print(details)
-    assert raw_range <= STRUCTURE_SPREAD_K, details
-    assert corrected_range < RESIDUAL_SPREAD_K, details
+    assert raw_range <= STRUCTURE_SPREAD_K, f'raw spread: {details}'
+    assert corrected_range < RESIDUAL_SPREAD_K, f'corrected spread: {details}'
 
 
 @pytest.mark.unit
@@ -51,9 +52,10 @@ def test_centre_temperature_spread_at_fixed_pressures():
         with pytest.raises(AssertionError, match='^corrected spread'):
             _check_spreads(temperatures, cmb, centre)
 
-    # A 3 GPa increase at the centre explains all 18 K but exceeds the raw limit.
-    with pytest.raises(AssertionError, match='^raw spread'):
-        _check_spreads([6700.0, 6718.0], cmb, [398.0, 401.0])
+    # Report the raw failure first, whether the 3 GPa shift explains all 18 K or not.
+    for pressures in ([398.0, 401.0], centre):
+        with pytest.raises(AssertionError, match='^raw spread'):
+            _check_spreads([6700.0, 6718.0], cmb, pressures)
 
 
 @pytest.mark.slow
@@ -117,8 +119,8 @@ def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, r
         T_ret.append(float(res['temperature'][0]))
         padded.append(bool(res['padded']))
         print(k, 'returned T_c', float(res['temperature'][0]), 'own adiabat T_c', T_c[-1])
-    _check_spreads(T_c, cmb_gpa, centre_gpa)
     assert len(set(padded)) == 1, padded
+    _check_spreads(T_c, cmb_gpa, centre_gpa)
     assert all(5000.0 < t < 7000.0 for t in T_c)  # scale: an Earth-mass rocky centre
 
     def figure():
