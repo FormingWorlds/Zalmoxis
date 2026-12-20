@@ -22,8 +22,10 @@ pytestmark = [
 ]
 
 
-# The 8 PALEOS v2 starts span 15.08 K on Linux. Add 10 % and round up to a whole kelvin.
-MAX_SPREAD_K = 17.0
+# Regression limits for the structure solve at tolerance_outer = 1e-3.
+STRUCTURE_SPREAD_K = 17.0
+RESIDUAL_SPREAD_K = 5.0
+CMB_SLOPE_K_PER_GPA = -55.0
 
 
 @pytest.mark.physics_invariant
@@ -31,9 +33,12 @@ def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, r
     """Compare 4 starts of input/default.toml at 2515 K and a mass tolerance of 1e-3.
 
     Each solve must reach blend 1 within the mass tolerance, without a timeout or
-    a retry. All must end in the same padding state. The 17 K limit applies to
-    the adiabats recomputed on the returned structures. The solver returns the
-    temperature of the preceding pass, which the test reports separately.
+    a retry. All must end in the same padding state. The 17 K regression limit
+    (about 0.25 % of the centre temperature) tests structure reproducibility.
+    Mass acceptance leaves the CMB pressure free to vary. Across 8 Linux starts
+    it spans 0.311 GPa. At fixed central pressure the response is about -55 K/GPa.
+    Subtract this response before the 5 K check. Both checks use the adiabat
+    recomputed on the returned structure, excluding the lag of the preceding pass.
     """
     import zalmoxis.solver as zs
     from tests.test_adiabat_real_profiles import _need_paleos
@@ -52,7 +57,7 @@ def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, r
     monkeypatch.setattr(zs, '_tighten_solver_params', lambda p: retries.append(p) or tight(p))
     md = load_material_dictionaries()
     inp = os.path.join(get_zalmoxis_root(), 'input')
-    T_c, T_ret, padded = [], [], []
+    T_c, T_ret, padded, cmb_gpa = [], [], [], []
     for k in ap.DEFAULT_STARTS:
         cfg = dict(ap._default_config(k), wall_timeout=WALL_TIMEOUT)
         res = zs.main(cfg, md, ap._melt('config', cfg), inp)
@@ -66,13 +71,22 @@ def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, r
             *last['a'][3:],
             **last['kw'],
         )
+        # The adiabat locates the CMB by interpolating ln P in enclosed mass.
+        mass, pressure = res['mass_enclosed'], res['pressure']
+        cmb_mass = last['a'][4]
+        i = np.searchsorted(mass, cmb_mass)
+        assert 0 < i < len(mass) and pressure[i - 1] > pressure[i] > 0
+        pair = slice(i - 1, i + 1)
+        cmb_gpa.append(np.exp(np.interp(cmb_mass, mass[pair], np.log(pressure[pair]))) / 1e9)
         T_c.append(float(own[0]))
         T_ret.append(float(res['temperature'][0]))
         padded.append(bool(res['padded']))
         print(k, 'returned T_c', float(res['temperature'][0]), 'own adiabat T_c', T_c[-1])
     print('centre temperatures [K]:', T_c, 'padded:', padded)
     assert len(set(padded)) == 1, padded
-    assert np.ptp(T_c) <= MAX_SPREAD_K, T_c
+    assert np.ptp(T_c) <= STRUCTURE_SPREAD_K, T_c
+    residual = np.asarray(T_c) - CMB_SLOPE_K_PER_GPA * (np.asarray(cmb_gpa) - cmb_gpa[0])
+    assert np.ptp(residual) < RESIDUAL_SPREAD_K, (T_c, cmb_gpa, residual)
     assert all(5000.0 < t < 7000.0 for t in T_c)  # scale: an Earth-mass rocky centre
 
     def figure():
@@ -81,9 +95,14 @@ def test_round_off_starts_keep_the_centre_temperature_within_17_k(monkeypatch, r
         fig, ax = plt.subplots(figsize=(8.0, 3.4))
         c = plt.rcParams['axes.prop_cycle'].by_key()['color']
         k = np.arange(len(T_c))
-        upper = min(T_c) + MAX_SPREAD_K
+        upper = min(T_c) + STRUCTURE_SPREAD_K
         ax.axhspan(
-            min(T_c), upper, color=c[2], alpha=0.15, lw=0, label=f'{MAX_SPREAD_K:g} K bound'
+            min(T_c),
+            upper,
+            color=c[2],
+            alpha=0.15,
+            lw=0,
+            label=f'{STRUCTURE_SPREAD_K:g} K bound',
         )
         ax.plot(k, T_c, 'o', color=c[0], label='adiabat of the returned structure')
         ax.plot(k, T_ret, 's', color=c[1], mfc='none', label='returned core T (not bounded)')
