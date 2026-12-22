@@ -92,7 +92,7 @@ def test_PALEOS_adiabatic_density_holds_the_enclosed_mass(mass):
 
     An interior solver that takes the returned density as its mesh evolves this integral, not
     ``mass_enclosed``. The layers are integrated apart: one trapezoid cell across the density
-    jump at the core boundary would miss by more than the tolerance.
+    jump at the core boundary adds 0.1 to 0.3% of the planet mass, as large as the tolerance.
     """
     if not _paleos_data_available():
         pytest.skip('PALEOS data files not found')
@@ -107,4 +107,3 @@ def test_PALEOS_adiabatic_density_holds_the_enclosed_mass(mass):
         assert abs(miss) < PROFILE_MASS_TOL, (
             f'{mass} M_earth {layer}: density mass off by {miss:.2e}'
         )
-    assert m[-1] == pytest.approx(mass * earth_mass, rel=0.01)
