@@ -158,6 +158,27 @@ def test_the_density_agrees_with_numpy_around_2_gpa(P, phi):
     assert (abs(local / want - 1.0) > 1e-3) == (P < 2.0e9)
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_thin_silicate_keeps_its_vapour_weight():
+    """Cross-implementation check to 1e-10 with silicate of 400 kg/m^3, near its critical density:
+    it counts with a weight of 0.83 beside H2 in full. A full weight misses by more than 1e-3."""
+    world, P, T = _world(), 5.0e9, 2500.0
+    mats, cache = world['mats'], world['interp_cache']
+    cache[mats[SIL]['eos_file']] = _synthetic_unified_cache(400.0, 0.0, 0.0, 1500.0, 4000.0)
+    curves = (lambda P: 1000.0, lambda P: 1500.0)  # molten
+    profile = VolatileProfile(w_liquid={H2: 0.05}, w_solid={}, primary_component=SIL)
+    mixture = LayerMixture([SIL, H2], [0.95, 0.05])
+    want = calculate_mixed_density(
+        P, T, mixture, mats, *curves, cache, volatile_profile=profile
+    )
+    volatiles = _volatile_args({H2: (0.05, 0.0)}, profile, mats, cache)
+    got = float(_wet_density_jax(400.0, P, T, 1.0, volatiles, 322.0, 50.0))
+    assert got == pytest.approx(want, rel=1e-10)
+    full = float(_wet_density_jax(400.0, P, T, 1.0, volatiles, -1e6, 50.0))
+    assert abs(full / want - 1.0) > 1e-3
+
+
 @pytest.mark.parametrize('gap', [np.nan, -5.0], ids=['no_value', 'negative'])
 def test_an_invalid_density_of_a_held_volatile_fails_the_mixture(gap):
     """An invalid density of either volatile gives NaN, as numpy gives None, and not a drier
