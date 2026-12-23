@@ -17,7 +17,7 @@ from .interpolation import (
     _fast_bilinear,
     _paleos_clamp_temperature,
     _paleos_clamp_warned,
-    brg_nabla_ad_factor,
+    brg_nabla_ad,
     fast_bilinear_batch,
 )
 from .registry_guard import StaleTableError
@@ -401,10 +401,9 @@ def _get_paleos_unified_nabla_ad(pressure, temperature, material_dict, interpola
             f'at P={pressure:.2e} Pa.'
         )
 
+    cached = brg_nabla_ad(cached, eos_file)
     val = _fast_bilinear(log_p, log_t_clamped, cached['nabla_ad_grid'], cached)
     if not np.isfinite(val):
         val = float(cached['nabla_ad_nn']((log_p, log_t_clamped)))
 
-    if not np.isfinite(val):
-        return None
-    return val * brg_nabla_ad_factor(log_p, log_t_clamped, cached, eos_file)
+    return val if np.isfinite(val) else None

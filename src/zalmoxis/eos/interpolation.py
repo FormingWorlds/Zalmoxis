@@ -107,7 +107,7 @@ def load_paleos_table(eos_file):
         - ``'density_interp'``: RegularGridInterpolator for rho(log10P, log10T)
         - ``'nabla_ad_interp'``: RegularGridInterpolator for nabla_ad(log10P, log10T)
         - ``'s_grid'``, ``'cp_grid'``, ``'brg_cells'``: entropy, heat capacity and the
-          bridgmanite and post-perovskite cells, for :func:`brg_nabla_ad_factor`
+          bridgmanite and post-perovskite cells, for :func:`brg_nabla_ad`
         - ``'p_min'``, ``'p_max'``: pressure bounds in Pa
         - ``'t_min'``, ``'t_max'``: temperature bounds in K
 
@@ -249,7 +249,7 @@ def load_paleos_unified_table(eos_file):
         - ``'density_interp'``: RegularGridInterpolator for rho(log10P, log10T)
         - ``'nabla_ad_interp'``: RegularGridInterpolator for nabla_ad(log10P, log10T)
         - ``'s_grid'``, ``'cp_grid'``, ``'brg_cells'``: entropy, heat capacity and the
-          bridgmanite and post-perovskite cells, for :func:`brg_nabla_ad_factor`
+          bridgmanite and post-perovskite cells, for :func:`brg_nabla_ad`
         - ``'density_nn'``, ``'nabla_ad_nn'``: NearestNDInterpolator fallbacks
         - ``'p_min'``, ``'p_max'``: pressure bounds in Pa
         - ``'t_min'``, ``'t_max'``: temperature bounds in K
@@ -491,20 +491,49 @@ def _fast_bilinear(log_p, log_t, grid, cached):
     )
 
 
-def brg_nabla_ad_factor(log_p, log_t, cached, eos_file):
-    """Factor on the PALEOS nabla_ad at one point for the selected bridgmanite entropy.
+def brg_nabla_ad(cached, eos_file):
+    """Return the entry of a structure table with nabla_ad for the selected bridgmanite entropy.
 
-    ``cached`` is the entry of ``eos_file``; it keeps the grid of the factor after the first
-    call. 1.0 for the option ``'paleos'``, outside bridgmanite and post-perovskite, and for a
-    table that already has the higher entropy. The other parameters are those of
-    :func:`_fast_bilinear`.
+    The result is ``cached`` itself for the option ``'paleos'`` and for a table with no node to
+    correct. Otherwise it is a copy with a corrected ``'nabla_ad_grid'`` and the 2 interpolators
+    of that grid, so each reader interpolates the node values of the export tables. ``cached``
+    keeps the copy for the next call.
+
+    Parameters
+    ----------
+    cached : dict
+        Entry of :func:`load_paleos_table` or :func:`load_paleos_unified_table`.
+    eos_file : str
+        File of the entry, for the error message.
+
+    Returns
+    -------
+    dict
+        Table entry with the keys of ``cached``.
     """
     if as_in_file():
-        return 1.0
-    if 'nabla_ad_factor' not in cached:
-        cached['nabla_ad_factor'] = nabla_ad_factor(cached, eos_file)
-    factor = cached['nabla_ad_factor']
-    return 1.0 if factor is None else _fast_bilinear(log_p, log_t, factor, cached)
+        return cached
+    if 'brg_nabla_ad' not in cached:
+        factor = nabla_ad_factor(cached, eos_file)
+        cached['brg_nabla_ad'] = cached if factor is None else _scale_nabla_ad(cached, factor)
+    return cached['brg_nabla_ad']
+
+
+def _scale_nabla_ad(cached, factor):
+    """Return a copy of a table entry with nabla_ad times ``factor`` at each node."""
+    log_p, log_t = cached['unique_log_p'], cached['unique_log_t']
+    grid = cached['nabla_ad_grid'] * factor
+    valid = np.isfinite(cached['density_grid']) & np.isfinite(grid)
+    ip, it = np.nonzero(valid)
+    return cached | {
+        'nabla_ad_grid': grid,
+        'nabla_ad_interp': RegularGridInterpolator(
+            (log_p, log_t), grid, bounds_error=False, fill_value=np.nan
+        ),
+        'nabla_ad_nn': NearestNDInterpolator(
+            np.column_stack([log_p[ip], log_t[it]]), grid[valid]
+        ),
+    }
 
 
 def fast_bilinear_batch(log_p_arr, log_t_arr, grid, cached):

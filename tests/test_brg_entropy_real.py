@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.constants import R
 from scipy.integrate import quad
 from scipy.interpolate import RegularGridInterpolator
 
@@ -29,10 +30,8 @@ def solid():
     path = _tables()['solid']
     table = load_paleos_all_properties(path)
     rows = read_table_columns(path, range(9))
-    ip, it = (
-        np.abs(np.log10(rows[:, k])[:, None] - table[axis]).argmin(axis=1)
-        for k, axis in ((0, 'unique_log_p'), (1, 'unique_log_t'))
-    )
+    ip = np.searchsorted(table['unique_log_p'], np.log10(rows[:, 0]))
+    it = np.searchsorted(table['unique_log_t'], np.log10(rows[:, 1]))
     raw = {name: np.full(table['s'].shape, np.nan) for name in _COLUMNS}
     for name, k in _COLUMNS.items():
         raw[name][ip, it] = rows[:, k]
@@ -90,13 +89,14 @@ def test_bridgmanite_and_post_perovskite_entropy_match_the_2024_mineral_data(
     See ``docs/Validation/bridgmanite_entropy.md``.
     """
     table, raw = solid
+    limits = {'brg': 20.0, 'ppv': 40.0}  # J/(kg K)
     rows = []
     for tag, phase, P, T, S, _ in _slb():
         if tag != 'SLB_2024' or phase == 'hpcen' or P <= 12e9:
             continue
         new, old = (_read(table, t['s'], phase, P, T) - S for t in (table, raw))
         rows.append((phase, P / 1e9, T, new, old))
-        assert abs(new) < {'brg': 20.0, 'ppv': 40.0}[phase], rows[-1]
+        assert abs(new) < limits[phase], rows[-1]
         assert old < -85.0, rows[-1]
     assert len(rows) == 34
 
@@ -107,9 +107,8 @@ def test_bridgmanite_and_post_perovskite_entropy_match_the_2024_mineral_data(
         ink = plt.rcParams['text.color']
         for ax, phase in ((a, 'brg'), (b, 'ppv')):
             x = {T: [r for r in rows if r[0] == phase and r[2] == T] for T in (1000, 2500)}
-            limit = {'brg': 20.0, 'ppv': 40.0}[phase]
             for sign in (-1, 1):
-                ax.axhline(sign * limit, color=ink, alpha=0.5, lw=0.8)
+                ax.axhline(sign * limits[phase], color=ink, alpha=0.5, lw=0.8)
             if phase == 'brg':
                 for i, (T, r) in enumerate(x.items()):
                     P = [q[1] for q in r]
@@ -142,20 +141,22 @@ def _cp_akaogi(T):
     return 148.7 - 621.0 * T**-0.5 - 4.303e6 * T**-2 + 4.691e8 * T**-3
 
 
-def _at_1_bar(table, s, T):
-    """Entropy [J/(mol K)] of metastable bridgmanite at 1 bar and T [K].
+def _at_1_bar(table, raw, T):
+    """Entropy [J/(mol K)] of metastable bridgmanite at 1 bar and T [K], as Zalmoxis reads it
+    and as the file holds it.
 
     The entropy at the lowest bridgmanite node, 12.02 GPa, plus the integral of alpha / rho over
-    pressure from 0. Below that node 1 / (alpha / rho) is a parabola in P, fitted to the
+    pressure from 1 bar. Below that node 1 / (alpha / rho) is a parabola in P, fitted to the
     nodes from 12.02 to 40 GPa.
     """
     lp = table['unique_log_p']
     nodes = lp[(lp > np.log10(12e9)) & (lp < np.log10(40e9))]
     P = 10.0**nodes
-    v_alpha = [_read(table, table['alpha'] / table['rho'], 'brg', p, T) for p in P]
+    alpha_over_rho = table['alpha'] / table['rho']
+    v_alpha = [_read(table, alpha_over_rho, 'brg', p, T) for p in P]
     fit = np.polynomial.Polynomial.fit(P, 1.0 / np.array(v_alpha), 2)
-    volume_term = quad(lambda p: 1.0 / fit(p), 0.0, P[0])[0]
-    return _M * (_read(table, s, 'brg', P[0], T) + volume_term)
+    volume_term = quad(lambda p: 1.0 / fit(p), 1e5, P[0])[0]
+    return [_M * (_read(table, t['s'], 'brg', P[0], T) + volume_term) for t in (table, raw)]
 
 
 @pytest.mark.reference_pinned
@@ -173,7 +174,7 @@ def test_bridgmanite_entropy_at_1_bar_matches_the_calorimetry(solid, validation_
     table, raw = solid
     T = np.array([298.15, 400, 600, 800, 1000, 1200, 1400, 1600, 1800, 2000])
     measured = np.array([_S298 + quad(lambda t: _cp_akaogi(t) / t, T[0], x)[0] for x in T])
-    new, old = (np.array([_at_1_bar(table, t['s'], x) for x in T]) for t in (table, raw))
+    new, old = np.array([_at_1_bar(table, raw, x) for x in T]).T
     assert old[0] == pytest.approx(44.70, abs=0.05)
     assert abs(new[0] - _S298) < 5.0
 
@@ -304,7 +305,7 @@ def _f_debye(theta, T):
     """Free energy [J/kg] of a Debye solid of MgSiO3 without its zero-point part."""
     x = theta / T
     d3 = 3.0 / x**3 * quad(lambda y: y**3 / np.expm1(y), 0.0, x, epsabs=0, epsrel=1e-13)[0]
-    return 5.0 * 8.31446261815324 / _M * T * (3.0 * np.log(-np.expm1(-x)) - d3)
+    return 5.0 * R / _M * T * (3.0 * np.log(-np.expm1(-x)) - d3)
 
 
 @pytest.mark.physics_invariant
@@ -341,10 +342,10 @@ def test_entropy_heat_capacity_and_energy_shift_follow_one_free_energy(solid, va
         d2 = f @ [-1, 16, -30, 16, -1] / (12 * (h * T[j]) ** 2)
         want = {'s': -d1, 'cp': -T[j] * d2, 'cv': -T[j] * d2, 'u': f[2] - T[j] * d1}
         at = cells[:, j]
+        change = {name: table[name][at, j] - raw[name][at, j] for name in want}
         for name, value in want.items():
-            change = (table[name] - raw[name])[at, j]
-            np.testing.assert_allclose(change, value, rtol=1e-5, err_msg=name)
-        found = [(table[name] - raw[name])[at, j].mean() for name in ('s', 'cp')]
+            np.testing.assert_allclose(change[name], value, rtol=1e-5, err_msg=name)
+        found = [change[name].mean() for name in ('s', 'cp')]
         shifts.append((T[j], want['s'], want['cp'], *found))
     assert len(shifts) > 5
     product = [t['nabla_ad'][cells] * t['cp'][cells] for t in (table, raw)]

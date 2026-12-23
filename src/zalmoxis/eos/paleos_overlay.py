@@ -60,7 +60,13 @@ def as_in_file():
 
 
 def _debye(theta, T):
-    """Entropy, heat capacity [J/(kg K)] and thermal energy [J/kg] of a Debye solid of MgSiO3."""
+    """Entropy s, heat capacity c [J/(kg K)] and thermal energy u [J/kg] of a Debye solid of
+    MgSiO3 with Debye temperature ``theta`` [K] at ``T`` [K].
+
+    They follow from f = n R T [3 ln(1 - exp(-x)) - D3(x)] with x = theta / T, 5 atoms per
+    formula (n R per kg) and x D3' = 3 x / (exp(x) - 1) - 3 D3: s = -df/dT, u = f + T s and
+    c = du/dT.
+    """
     x = theta / T
     d3 = 3.0 / x**3 * quad(lambda y: y**3 / np.expm1(y), 0.0, x)[0]
     s = _R_5_ATOMS * (4.0 * d3 - 3.0 * np.log(-np.expm1(-x)))
@@ -169,5 +175,5 @@ def nabla_ad_factor(cached, name):
     cells, log_t = cached['brg_cells'], cached['unique_log_t']
     if not (cells.any() and needs_shift(cached['unique_log_p'], log_t, cached['s_grid'], name)):
         return None
-    cp, dc = cached['cp_grid'], np.broadcast_to(debye_shift(10**log_t)[1], cells.shape)
+    cp, dc = cached['cp_grid'], debye_shift(10**log_t)[1]
     return np.divide(cp, cp + dc, out=np.ones_like(cp), where=cells & np.isfinite(cp))

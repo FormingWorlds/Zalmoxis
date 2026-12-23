@@ -15,7 +15,7 @@ import numpy as np
 from .interpolation import (
     _paleos_clamp_temperature,
     _paleos_clamp_warned,
-    brg_nabla_ad_factor,
+    brg_nabla_ad,
     load_paleos_table,
 )
 from .registry_guard import StaleTableError
@@ -306,6 +306,7 @@ def _get_paleos_nabla_ad(pressure, temperature, material_dict, phase, interpolat
             f'at P={pressure:.2e} Pa.'
         )
 
+    cached = brg_nabla_ad(cached, eos_file)
     val = float(cached['nabla_ad_interp']((log_p, log_t_clamped)))
 
     # Nearest-neighbor fallback for ragged boundary
@@ -313,5 +314,5 @@ def _get_paleos_nabla_ad(pressure, temperature, material_dict, phase, interpolat
         val = float(cached['nabla_ad_nn']((log_p, log_t_clamped)))
 
     if np.isfinite(val):
-        return val * brg_nabla_ad_factor(log_p, log_t_clamped, cached, eos_file)
+        return val
     return None
