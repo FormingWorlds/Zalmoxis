@@ -1,0 +1,195 @@
+"""Planet with volatiles dissolved in a molten mantle: a Zalmoxis solve and an own integration.
+
+Both take the same tables and the same adiabat T(P), so their radii can be compared.
+``own_planet`` shares no code with ``zalmoxis``: it reads the density columns of the table files,
+integrates dr/dm and dP/dm outward with scipy, and shoots on the central pressure.
+"""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+G = 6.6743e-11  # m^3 kg^-1 s^-2, the value of zalmoxis.constants
+M_EARTH = 5.972e24  # kg
+R_EARTH = 6.371e6  # m
+H2_FLOOR = 2.0e9  # Pa: dissolved H2 keeps the volume it has here at lower pressures
+MELT = 'PALEOS-2phase:MgSiO3'
+IRON = 'PALEOS:iron'
+SILICATE = 'PALEOS:MgSiO3'
+FOLDERS = {
+    IRON: ('EOS_PALEOS_iron', 'paleos_iron_eos_table_pt.dat'),
+    MELT: ('EOS_PALEOS_MgSiO3', 'paleos_mgsio3_tables_pt_proteus_liquid.dat'),
+    SILICATE: ('EOS_PALEOS_MgSiO3_unified', 'paleos_mgsio3_eos_table_pt.dat'),
+    'PALEOS:H2O': ('EOS_PALEOS_H2O', 'paleos_water_eos_table_pt.dat'),
+    'Chabrier:H': ('EOS_Chabrier2021_HHe', 'chabrier2021_H.dat'),
+}
+
+
+def reference_rows(name):
+    """Rows of ``tests/validation/data/<name>`` as a record array, without its ``#`` header."""
+    lines = (Path(__file__).parent / 'validation' / 'data' / name).read_text().splitlines()
+    lines = [line for line in lines if not line.startswith('#')]
+    return np.genfromtxt(lines, delimiter=',', names=True, dtype=None, encoding='utf-8')
+
+
+def table_path(eos):
+    """Path of the table file of ``eos``; skip the test without it."""
+    from zalmoxis import get_zalmoxis_root
+
+    path = os.path.join(get_zalmoxis_root(), 'data', *FOLDERS[eos])
+    if not os.path.isfile(path):
+        pytest.skip(f'EOS table not found: {path}')
+    return path
+
+
+@lru_cache(maxsize=8)
+def _column(eos, column, p_max=1.0e13):
+    """Interpolator of one column of a table file in (ln P [Pa], ln T [K]), linear between its
+    nodes. Column 2 is the density [kg/m^3], 8 the adiabatic gradient dlnT/dlnP."""
+    from scipy.interpolate import RegularGridInterpolator
+
+    rows = np.loadtxt(table_path(eos), usecols=(0, 1, column))
+    rows = rows[(rows[:, 0] >= 1e7) & (rows[:, 0] <= p_max)]
+    p, t = np.unique(rows[:, 0]), np.unique(rows[:, 1])
+    grid = np.full((p.size, t.size), np.nan)
+    grid[np.searchsorted(p, rows[:, 0]), np.searchsorted(t, rows[:, 1])] = rows[:, 2]
+    return RegularGridInterpolator((np.log(p), np.log(t)), grid)
+
+
+def table_density(eos, pressure, temperature):
+    """Density [kg/m^3] of ``eos`` at ``pressure`` [Pa] and ``temperature`` [K]."""
+    return float(_column(eos, 2)((np.log(pressure), np.log(temperature))))
+
+
+@lru_cache(maxsize=16)
+def melt_adiabat(t_surface, p_surface):
+    """T(P) [K] of an adiabat of the MgSiO3 melt through (``p_surface`` [Pa], ``t_surface`` [K]),
+    held constant at lower pressures."""
+    from scipy.integrate import solve_ivp
+
+    nabla = _column(MELT, 8)
+    ends = np.log((p_surface, 9.0e12))
+    sol = solve_ivp(
+        lambda x, y: [float(nabla((x, y[0])))],
+        ends,
+        [np.log(t_surface)],
+        rtol=1e-8,
+        dense_output=True,
+    )
+    assert sol.success and np.all(np.isfinite(sol.y))
+    grid = np.linspace(*ends, 4000)
+    values = sol.sol(grid)[0]
+    return lambda p: np.exp(np.interp(np.log(np.maximum(p, 1.0)), grid, values))
+
+
+def additive(w, pressure, temperature):
+    """Density of melt with the H2 mass fraction ``w`` from additive volumes [kg/m^3]."""
+    volume = (1.0 - w) / table_density(MELT, pressure, temperature)
+    if w:
+        volume += w / table_density('Chabrier:H', max(pressure, H2_FLOOR), temperature)
+    return 1.0 / volume
+
+
+def own_planet(
+    mass, core_fraction, w, t_surface, p_surface, density=additive, core=IRON, rtol=1e-7
+):
+    """Radius [m] and central pressure [Pa] of a planet of ``mass`` [kg] on the melt adiabat.
+
+    ``density(w, P, T)`` gives the mantle density. The mass coordinate runs from the centre,
+    where P is known to second order in r, to the surface; the central pressure is the root of
+    P(mass) = ``p_surface``."""
+    from scipy.integrate import solve_ivp
+    from scipy.optimize import brentq
+
+    adiabat = melt_adiabat(t_surface, p_surface)
+    cmb, m0 = core_fraction * mass, 1e-7 * mass
+
+    def shoot(p_centre):
+        def rhs(m, y, mantle):
+            p = max(y[1], p_surface)  # only a trial step goes below the surface pressure
+            t = float(adiabat(p))
+            rho = density(w, p, t) if mantle else table_density(core, p, t)
+            return [3.0 / (4.0 * np.pi * rho), -G * m / (4.0 * np.pi * y[0] ** (4.0 / 3.0))]
+
+        def empty(m, y, mantle):
+            return y[1] - 0.3 * p_surface
+
+        empty.terminal = True
+        rho = table_density(core, p_centre, float(adiabat(p_centre)))
+        cube = 3.0 * m0 / (4.0 * np.pi * rho)
+        y = [cube, p_centre - 2.0 * np.pi / 3.0 * G * rho**2 * cube ** (2.0 / 3.0)]
+        for a, b, mantle in ((m0, cmb, False), (cmb, mass, True)):
+            sol = solve_ivp(rhs, (a, b), y, args=(mantle,), rtol=rtol, events=empty)
+            y = sol.y[:, -1]
+            if sol.status == 1:  # the pressure ran out below the surface
+                return -(mass - sol.t[-1]) / mass, np.nan
+        return np.log(y[1] / p_surface), y[0] ** (1.0 / 3.0)
+
+    lo, hi = 1e10, 1e10
+    while shoot(hi)[0] < 0:
+        lo, hi = hi, 1.5 * hi
+    p_centre = brentq(lambda p: shoot(p)[0], lo, hi, xtol=1e4, rtol=1e-9)
+    return shoot(p_centre)[1], p_centre
+
+
+def solve_planet(
+    mass,
+    core_fraction,
+    fractions,
+    t_surface,
+    p_surface,
+    core=IRON,
+    use_jax=False,
+    perturb=0.0,
+):
+    """``zalmoxis.solver.main`` on the melt adiabat with dissolved volatiles.
+
+    ``fractions`` gives the mass fraction of each volatile in the melt; ``perturb`` scales the
+    planet mass by 1 + ``perturb``. The mantle is molten at each depth, as in ``own_planet``."""
+    from zalmoxis import get_zalmoxis_root
+    from zalmoxis.config import load_material_dictionaries, load_zalmoxis_config
+    from zalmoxis.mixing import VolatileProfile
+    from zalmoxis.solver import main
+
+    for eos in (core, MELT, *fractions):
+        table_path(eos)
+    fractions = {eos: float(w) for eos, w in fractions.items()}
+    root = get_zalmoxis_root()
+    config = load_zalmoxis_config(os.path.join(root, 'input', 'default.toml'))
+    mantle = ''.join(
+        [f'{MELT}:{1.0 - sum(fractions.values())!r}']
+        + [f'+{eos}:{w!r}' for eos, w in fractions.items()]
+    )
+    config.update(
+        planet_mass=mass * (1.0 + perturb),
+        core_mass_fraction=core_fraction,
+        layer_eos_config={'core': core, 'mantle': mantle if fractions else MELT},
+        surface_temperature=t_surface,
+        target_surface_pressure=p_surface,
+        outer_solver='newton',
+        relative_tolerance=1e-9,
+        absolute_tolerance=1e-10,
+        use_jax=use_jax,
+        wall_timeout=1000.0,
+        data_output_enabled=False,
+        plotting_enabled=False,
+    )
+    adiabat = melt_adiabat(t_surface, p_surface)
+    profile = None
+    if fractions:
+        profile = VolatileProfile(w_liquid=dict(fractions), w_solid={}, primary_component=MELT)
+    result = main(
+        config,
+        material_dictionaries=load_material_dictionaries(),
+        melting_curves_functions=(lambda p: 1000.0, lambda p: 1500.0),  # molten at each depth
+        input_dir=os.path.join(root, 'input'),
+        volatile_profile=profile,
+        temperature_function=lambda r, p: adiabat(p) if np.ndim(p) else float(adiabat(p)),
+    )
+    assert result['converged']
+    return result
