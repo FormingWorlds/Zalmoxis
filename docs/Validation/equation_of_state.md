@@ -173,13 +173,16 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 **How to read the plot.** The x-axis is the temperature in K, and the y-axis the entropy step in J/kg/K on a log scale. The solid line is PALEOS v2, which the test asserts. The dashed line is the Clausius-Clapeyron step. The grey line is the limit of 5 J/kg/K. The dotted line is PALEOS v1, for context; its steps of 46 to 47 J/kg/K lie above the limit. A pass means that the solid line lies below the grey line and within 2.5 J/kg/K of the dashed line.
 
-**Known limit.** The entropy of every phase tends to a constant as the temperature falls, so the PALEOS step shrinks towards 100 K. The boundary keeps a constant slope there, so the Clausius-Clapeyron step does not shrink. The 2 steps differ most, by 2.4 J/kg/K, at 100 K.
+**Known limits.** The entropy of every phase tends to a constant as the temperature falls, so the PALEOS step shrinks towards 100 K. The boundary keeps a constant slope there, so the Clausius-Clapeyron step does not shrink. The 2 steps differ most, by 2.4 J/kg/K, at 100 K.
+
+An adiabat that is already at 100 K cannot cool to keep its entropy across the step. From 100 K at 6.82 GPa, `compute_entropy_adiabat` stays at 100 K up to 7 GPa, where the entropy is up to 0.77 % higher than at the start, and gives a warning.
 
 ??? info "Test details"
     - Reference: Clausius-Clapeyron equation (analytical) on the boundary of Sokolova et al. (2022), p. 8.
     - Tolerance: step above 0 and below 5 J/kg/K, and within 2.5 J/kg/K of the Clausius-Clapeyron step. The steps of PALEOS v2 are 0.84 to 3.97 J/kg/K.
     - PALEOS v1 ([Zenodo 19680050](https://doi.org/10.5281/zenodo.19680050)) steps: `tests/validation/data/clinoenstatite_step_v1.csv`.
     - Test id: `tests/test_eos_export_cold_solid_real.py::test_clinoenstatite_step_follows_clausius_clapeyron` (slow tier)
+    - Adiabat from 100 K: `tests/test_eos_export_cold_solid_real.py::test_a_cold_adiabat_crosses_the_clinoenstatite_transition_at_the_table_start` (slow tier); the largest entropy difference is pinned to 0.77 %, within 0.01 percentage points.
     - Command: `pytest -o "addopts=" tests/test_eos_export_cold_solid_real.py`
 
 ## Liquid iron and iron-water members of Luo et al. (2024)
