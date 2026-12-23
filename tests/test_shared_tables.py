@@ -11,6 +11,7 @@ from __future__ import annotations
 import gc
 import hashlib
 import os
+import signal
 import tempfile
 import threading
 import time
@@ -181,6 +182,42 @@ def test_two_threads_read_a_table_once(table, monkeypatch):
         a, b = pool.map(read, range(2))
     assert a is b
     assert len(seen) == 1
+
+
+@pytest.mark.filterwarnings('ignore:.*fork')
+def test_a_fork_during_a_read_leaves_the_child_a_free_store(table, monkeypatch):
+    """A child forked while a thread of the parent reads a table can look up a held one and
+    read another; a child that waits for the lock is ended by its alarm."""
+    held = interpolation._ensure_unified_cache(table, {})
+    other = Path(table).with_name('other.dat')
+    other.write_text(_text(rho0=9.0e3))
+    real = interpolation.load_paleos_unified_table
+    reading, go_on = threading.Event(), threading.Event()
+
+    def slow(eos_file):
+        reading.set()
+        assert go_on.wait(20)
+        return real(eos_file)
+
+    monkeypatch.setattr(interpolation, 'load_paleos_unified_table', slow)
+    with ThreadPoolExecutor(1) as pool:
+        read = pool.submit(interpolation._ensure_unified_cache, str(other), {})
+        assert reading.wait(5)
+        child = os.fork()
+        if child == 0:
+            signal.alarm(10)
+            code = 1
+            try:
+                go_on.set()
+                same = interpolation._ensure_unified_cache(table, {}) is held
+                rho = interpolation._ensure_unified_cache(str(other), {})['density_grid'][0, 0]
+                code = 0 if same and abs(rho / held['density_grid'][0, 0] - 9 / 8) < 1e-6 else 2
+            finally:
+                os._exit(code)
+        status = os.waitpid(child, 0)[1]
+        go_on.set()
+        assert read.result(5) is interpolation._ensure_unified_cache(str(other), {})
+    assert status == 0
 
 
 # ---- a changed file is never served ----
@@ -516,6 +553,21 @@ def test_a_label_the_codes_cannot_hold_stops_with_its_line(tmp_path):
         paleos.get_paleos_unified_density(5e9, 2e3, {'eos_file': str(path)}, 1.0, {})
 
 
+@pytest.mark.parametrize('pressure', ['0.0', '-1.0', 'nan'])
+def test_the_label_of_a_dropped_row_does_not_count(tmp_path, pressure):
+    """127 labels fit beside the label of a row without a positive pressure, which is dropped."""
+    path = tmp_path / 'full.dat'
+    rows = [f'{pressure} 1e3 1e3 1 1 1 1 1 0.1 padding'] + [
+        f'{p:.6e} {t:.6e} 8e3 1 1 1 1 1 0.3 label{min(12 * i + j, 126)}'
+        for i, p in enumerate(np.logspace(9, 10, 11))
+        for j, t in enumerate(np.logspace(3, 4, 12))
+    ]
+    path.write_text('\n'.join(rows) + '\n')
+    entry = interpolation._ensure_unified_cache(str(path), {})
+    assert entry['phase_labels'] == ('', *(f'label{k}' for k in range(127)))
+    assert interpolation.phase_label(entry, 10, 6) == 'label126'
+
+
 def test_the_fallback_trees_are_shared_only_for_equal_nodes(tmp_path, monkeypatch):
     """Density and gradient share one search tree where both are finite on the same nodes; a
     node with a NaN gradient takes the nearest finite gradient and keeps its density."""
@@ -574,8 +626,8 @@ def _queries(entry):
 
 def test_scalar_and_array_reads_leave_the_shared_entry_unchanged(tmp_path, monkeypatch):
     """The bits of a read are the same from the parse and from the cache file, before and after
-    scalar and array reads; no read writes into the shared arrays, and they stay writable
-    because SciPy evaluates a read-only grid on another path."""
+    scalar and array reads, and they are the bits of an unshared table with writable arrays;
+    no read writes into the shared arrays."""
     path = tmp_path / 'hole.dat'
     path.write_text(_text(skip={(5, 4), (0, 4)}, bad={(3, 3)}))
     parsed = interpolation._ensure_unified_cache(str(path), {})
@@ -585,12 +637,38 @@ def test_scalar_and_array_reads_leave_the_shared_entry_unchanged(tmp_path, monke
     digest = _digest(parsed)
     assert _digest(cached) == digest
     first = _queries(parsed)
+    assert first == _queries(interpolation.load_paleos_unified_table(str(path)))
     assert _queries(cached) == first == _queries(parsed)
     assert _digest(parsed) == _digest(cached) == digest
-    for entry in (parsed, cached):
-        assert entry['density_interp'].values is entry['density_grid']
-        assert entry['nabla_ad_interp'].values is entry['nabla_ad_grid']
-        assert entry['density_grid'].flags.writeable and entry['nabla_ad_grid'].flags.writeable
+
+
+@pytest.mark.parametrize(
+    'lookup',
+    [
+        interpolation._ensure_unified_cache,
+        lambda path, _: interpolation.shared_table(path, interpolation.load_paleos_table),
+    ],
+    ids=['unified', '2-phase'],
+)
+def test_a_write_into_a_shared_array_is_an_error(table, monkeypatch, lookup):
+    """A caller cannot change a table for the others: a write into any array of the entry
+    raises, from the text and from the cache file. The arrays are views of the grids and axes
+    in the interpolators, which stay writable because SciPy evaluates a read-only grid on
+    another path."""
+    for _ in range(2):
+        entry, digest = lookup(table, {}), _digest(lookup(table, {}))
+        arrays = {k: v for k, v in entry.items() if isinstance(v, np.ndarray)}
+        assert {'density_grid', 'nabla_ad_grid', 'unique_log_p', 'logt_valid_min'} <= set(
+            arrays
+        )
+        for array in arrays.values():
+            with pytest.raises(ValueError, match='read-only'):
+                array[...] = 1
+        assert _digest(lookup(table, {})) == digest
+        for name in ('density', 'nabla_ad'):
+            values = entry[f'{name}_interp'].values
+            assert np.shares_memory(values, entry[f'{name}_grid']) and values.flags.writeable
+        _new_process(monkeypatch)
 
 
 def test_the_export_tables_can_be_released(table):
