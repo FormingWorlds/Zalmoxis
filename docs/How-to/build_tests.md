@@ -51,7 +51,7 @@ file where possible.
 A test that checks the accuracy of a finished structure calls `solve_converged` of `tests/_converged_solve.py`.
 It runs `main` without a wall clock, so the result does not depend on the speed of the machine.
 It fails when the solve ended on a [test](../Explanations/process_flow.md#convergence-checks) other than its convergence, for example at the iteration limit, where a structure can be 3 % off in mass.
-Give the test a limit with `@pytest.mark.timeout`, because no clock of the solver ends it.
+Give the test a limit in seconds, for example `@pytest.mark.timeout(3000)`, because no clock of the solver ends it.
 
 ## Float comparisons
 

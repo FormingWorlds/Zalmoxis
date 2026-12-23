@@ -65,6 +65,7 @@ develop = [
     "pre-commit",
     "ruff",
     "pytest-rich",
+    "pytest-timeout",
     "pytest-xdist",
     "hypothesis",
     "proteus-mpl>=1.5.0"

@@ -63,8 +63,9 @@ def solve_arrays():
     )
     mixes = parse_all_layer_mixtures(cfg['layer_eos_config'])
     res = main(cfg, load_material_dictionaries(), melt, os.path.join(root, 'input'), mixes)
-    if res['accepted_on'] not in ('strict', 'mass_only'):
-        raise RuntimeError(f'the default solve did not converge: {res["accepted_on"]}')
+    ended = res['converged'], res['accepted_on']
+    if ended not in ((True, 'strict'), (True, 'mass_only')):
+        raise RuntimeError(f'the default solve did not converge: {ended}')
     out = {}
     for k, v in res.items():
         a = np.asarray(np.nan if v is None else v)

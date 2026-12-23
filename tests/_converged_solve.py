@@ -12,9 +12,9 @@ CONVERGED = ('strict', 'mass_only', 'newton_tol')  # accepted within the mass to
 def assert_finished(res):
     """Raise an AssertionError unless the solve with the result ``res`` converged.
 
-    ``main`` also accepts a structure up to 3 % off the planet mass at the wall clock
-    ('timeout') and at the iteration limit ('max_iter'), and up to 7 % off without a retry
-    ('retry_skip').
+    ``main`` also accepts a structure up to 3 % off the planet mass at the iteration limit
+    ('max_iter') and up to 7 % off without a retry ('retry_skip'). When the wall clock ended
+    the solve, the label is 'timeout' in both cases.
     """
     ended = res['converged'], res['accepted_on'], res['stopped_on_wall_clock']
     if not ended[0] or ended[1] not in CONVERGED or ended[2]:
