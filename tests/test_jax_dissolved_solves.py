@@ -30,9 +30,10 @@ CASES = {'h2': {H2: 0.02}, 'h2_and_h2o': {H2: 0.01, H2O: 0.01}}
 @pytest.mark.parametrize('case', CASES)
 def test_the_shell_density_agrees_on_the_real_tables(case, melting, monkeypatch):
     """Cross-implementation check of the density in the full right-hand side at 300 states of a
-    solid, partly molten or molten mantle (1 bar to 300 GPa): 1e-5. The solidus is 0.8 times the
-    PALEOS liquidus, as in PROTEUS, or that of Monteux et al. (2016). At a melt fraction above
-    0.1, a dropped volatile changes the density by more than 0.2 times its mass fraction."""
+    solid, partly molten or molten mantle (1 bar to 300 GPa), and at 40 states beside the
+    pressures where the curves join 2 fits: 1e-5. The solidus is 0.8 times the PALEOS liquidus,
+    as in PROTEUS, or that of Monteux et al. (2016). At a melt fraction above 0.1, a dropped
+    volatile changes the density by more than 0.2 times its mass fraction."""
     from zalmoxis.config import load_material_dictionaries
     from zalmoxis.melting_curves import get_solidus_liquidus_functions, paleos_liquidus
     from zalmoxis.mixing import LayerMixture, VolatileProfile
@@ -60,8 +61,11 @@ def test_the_shell_density_agrees_on_the_real_tables(case, melting, monkeypatch)
         for eos in (w_liquid if len(w_liquid) > 1 else ())
     }
     rng = np.random.default_rng(1851)
+    states = [*zip(10 ** rng.uniform(5.0, np.log10(3e11), 300), rng.uniform(-0.1, 1.1, 300))]
+    beside = [p * (1.0 + d) for p in (2.551686137e9, 2e10) for d in (-3e-3, -1e-9, 1e-9, 3e-3)]
+    states += [(p, phi) for p in beside for phi in (0.0, 0.1, 0.5, 0.9, 1.0)]
     molten = 0
-    for p, phi in zip(10 ** rng.uniform(5.0, np.log10(3e11), 300), rng.uniform(-0.1, 1.1, 300)):
+    for p, phi in states:
         t = curves[0](p) + phi * (curves[1](p) - curves[0](p))
         want = numpy_density(p, t)
         assert jax_density(p, t) == pytest.approx(want, rel=1e-5), (p, t, phi)

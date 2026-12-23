@@ -89,9 +89,7 @@ def _unified_setup(mushy_zone_factor=0.8):
         'T_values': T_values,
         'mushy_zone_factor_core': 1.0,
         'mushy_zone_factor_mantle': float(mushy_zone_factor),
-        'melt_log_p_min': float(melt_lp[0]),
-        'melt_dlog_p': float(melt_lp[1] - melt_lp[0]),
-        'melt_n': int(len(melt_lp)),
+        'melt_log_p': melt_lp,
         'log_T_liq_table': np.ascontiguousarray(log_T_liq),
         'log_T_sol_table': np.ascontiguousarray(log_T_sol),
         'G': G,
@@ -290,9 +288,7 @@ def test_unified_wet_parity_without_melting_curves():
     nan4 = np.full(4, np.nan)
     setup['jax_args'].update(
         {
-            'melt_log_p_min': 8.0,
-            'melt_dlog_p': 1.0,
-            'melt_n': 4,
+            'melt_log_p': np.arange(8.0, 12.0),
             'log_T_liq_table': nan4,
             'log_T_sol_table': nan4,
         }

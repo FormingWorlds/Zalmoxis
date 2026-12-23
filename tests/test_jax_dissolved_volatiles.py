@@ -25,7 +25,11 @@ from zalmoxis.structure_model import solve_structure
 
 pytest.importorskip('jax')
 from zalmoxis.jax_eos.rhs import _melt_fraction_jax, _wet_density_jax  # noqa: E402
-from zalmoxis.jax_eos.wrapper import _volatile_args, solve_structure_via_jax  # noqa: E402
+from zalmoxis.jax_eos.wrapper import (  # noqa: E402
+    _melting_curve_nodes,
+    _volatile_args,
+    solve_structure_via_jax,
+)
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(120)]
 
@@ -277,6 +281,31 @@ def test_a_partly_molten_shell_agrees_with_numpy_around_the_join_of_a_curve(
     T = 0.5 * (curves[0](below) + curves[1](below))
     change = abs(numpy_density(above, T) / numpy_density(below, T) - 1.0)
     assert change > 1e-3 if melting == 'Monteux16' else change < 1e-6
+
+
+def test_the_nodes_follow_a_kink_and_a_jump_of_a_melting_curve():
+    """Linear interpolation between the nodes meets both curves to 4e-7 in log10 T on both sides
+    of a kink (2.55 GPa) and a jump (20 GPa), and misses them by more than 1e-5 on equal cells of
+    the same number. A power law keeps the 401 nodes of the start, as does a curve without a value."""
+    from zalmoxis.melting_curves import monteux16_solidus, paleos_liquidus
+
+    curves = monteux16_solidus, paleos_liquidus
+    log_p, *tables = _melting_curve_nodes(*curves)
+    assert np.all(np.diff(log_p) > 0) and 401 < log_p.size < 3000
+    assert log_p[0] == pytest.approx(5.0) and 10.0 ** log_p[-1] == pytest.approx(5.0e12)
+    rng = np.random.default_rng(2551)
+    joins = np.log10([2.551686137257537e9, 2.0e10])
+    x = np.concatenate(
+        [rng.uniform(5.0, 12.69, 2000), *(rng.normal(j, 1e-3, 500) for j in joins)]
+    )
+    equal = np.linspace(log_p[0], log_p[-1], log_p.size)
+    for curve, table in zip(curves, tables):
+        want = np.log10(curve(10.0**x))
+        np.testing.assert_allclose(np.interp(x, log_p, table), want, rtol=0, atol=4e-7)
+        coarse = np.interp(x, equal, np.log10(curve(10.0**equal)))
+        assert np.abs(coarse - want).max() > 1e-5
+    for other in (lambda P: 2000.0 * (P / 1e10) ** 0.2, lambda P: np.nan):
+        assert _melting_curve_nodes(other, other)[0].size == 401
 
 
 @pytest.mark.parametrize('gap', [np.nan, -5.0], ids=['no_value', 'negative'])

@@ -290,6 +290,48 @@ def _vapour_weight(eos_name, condensed_rho_min, condensed_rho_scale):
     )
 
 
+def _melting_curve_nodes(solidus_func, liquidus_func, n=400, tol=2e-7):
+    """Nodes on which linear interpolation in (log10 P, log10 T) gives both melting curves.
+
+    Parameters
+    ----------
+    solidus_func, liquidus_func : callable
+        Melting temperature [K] at a pressure [Pa].
+    n : int
+        Number of equal cells in log10 P from 1 bar to 5 TPa to start from.
+    tol : float
+        Largest error in log10 T at the middle of a cell; a cell that misses it is halved.
+
+    Returns
+    -------
+    tuple of ndarray
+        log10 P [Pa], log10 of the solidus and log10 of the liquidus [K] at the nodes.
+
+    Notes
+    -----
+    Where a curve goes from one published fit to the next it has a kink (PALEOS, 2.55 GPa) or a
+    jump (Monteux et al. 2016, 20 GPa). Within a cell with either one, the largest error is at
+    most twice that at the middle. A jump ends in a cell 1e-12 wide in log10 P.
+    """
+
+    def curves(x):
+        return np.log10([float(solidus_func(10.0**x)), float(liquidus_func(10.0**x))])
+
+    def between(a, b):
+        middle = 0.5 * (a[0] + b[0]), curves(0.5 * (a[0] + b[0]))
+        off = np.abs(middle[1] - 0.5 * (a[1] + b[1])).max()
+        if b[0] - a[0] < 1e-12 or not off > tol:
+            return []
+        return [*between(a, middle), middle, *between(middle, b)]
+
+    start = [(x, curves(x)) for x in np.linspace(5.0, np.log10(5e12), n + 1)]
+    nodes = start[:1]
+    for a, b in zip(start, start[1:]):
+        nodes += [*between(a, b), b]
+    log_p, log_t = map(np.array, zip(*nodes))
+    return log_p, *log_t.T
+
+
 def solve_structure_via_jax(
     layer_mixtures,
     cmb_mass,
@@ -538,7 +580,7 @@ def solve_structure_via_jax(
         _PHASE_TIMES['adiabat_tab'] += _time.perf_counter() - _p_t0
         _p_t0 = _time.perf_counter()
 
-    # Both melting curves sampled in log T on a log-P axis from 1 bar to 5 TPa.
+    # Both melting curves as log T on nodes in log P from 1 bar to 5 TPa.
     # Missing curves are valid for an all-unified mantle: NaN tables send phi to the same
     # 0.5 fallback numpy uses; a 2-phase Tdep mantle needs the curves.
     if solidus_func is None or liquidus_func is None:
@@ -548,9 +590,7 @@ def solve_structure_via_jax(
             )
         _nan4 = np.full(4, np.nan)
         melt_curves = {
-            'melt_log_p_min': 8.0,
-            'melt_dlog_p': 1.0,
-            'melt_n': 4,
+            'melt_log_p': np.array([8.0, 9.0, 10.0, 11.0]),
             'log_T_liq_table': _nan4,
             'log_T_sol_table': _nan4,
         }
@@ -563,23 +603,11 @@ def solve_structure_via_jax(
         _entry = _hit[2] if _same else None
     _melt_cache = _MELT_TABLE_CACHE
     if _entry is None:
-        n_melt = 1700
-        log_p_axis = np.linspace(5.0, np.log10(5e12), n_melt)
-        p_axis = 10.0**log_p_axis
-        T_liq_samples = np.array([float(liquidus_func(P)) for P in p_axis], dtype=float)
-        T_sol_samples = np.array([float(solidus_func(P)) for P in p_axis], dtype=float)
+        log_p, log_T_sol, log_T_liq = _melting_curve_nodes(solidus_func, liquidus_func)
         _entry = {
-            'melt_log_p_min': float(log_p_axis[0]),
-            'melt_dlog_p': float(log_p_axis[1] - log_p_axis[0]),
-            'melt_n': int(n_melt),
-            'log_T_liq_table': np.ascontiguousarray(
-                np.log10(T_liq_samples),
-                dtype=np.float64,
-            ),
-            'log_T_sol_table': np.ascontiguousarray(
-                np.log10(T_sol_samples),
-                dtype=np.float64,
-            ),
+            'melt_log_p': log_p,
+            'log_T_liq_table': log_T_liq,
+            'log_T_sol_table': log_T_sol,
         }
         if len(_melt_cache) > 64:
             _melt_cache.pop(next(iter(_melt_cache)))

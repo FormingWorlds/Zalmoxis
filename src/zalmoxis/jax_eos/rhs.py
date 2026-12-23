@@ -199,22 +199,9 @@ def coupled_odes_jax(
     mun_liquidus_min_log_p: float = 0.0,
     mun_liquidus_max_log_p: float = 0.0,
     mun_has_liquidus_f: jnp.ndarray = None,  # type: ignore[assignment]
-    # Mantle liquidus and solidus tabulated on a UNIFORM log10(P [Pa])
-    # axis as ``log10(T)`` values. The wrapper samples
-    # ``log10(liquidus_func(P))`` and ``log10(solidus_func(P))`` on the
-    # same regular grid (log_p_min + i * dlog_p, i = 0..N-1) and passes
-    # the index parameters here so the RHS does an O(1) regular-grid
-    # lookup (no binary search) — matches the pre-fix Stix14 inlined
-    # power law in cost while keeping full liquidus generality. The
-    # pattern mirrors paleos.get_paleos_unified_density_jax which uses
-    # the same (log_p_min, dlog_p, n) trick. Linear interp on
-    # (log_P, log_T) is bit-exact for any single power law T = A*P^B
-    # and ≤1e-7 off the piecewise PALEOS-liquidus at the kink.
-    # Tabulating BOTH curves (vs T_sol = T_liq * mzf) supports
-    # independently-defined solidus/liquidus pairs.
-    melt_log_p_min: float = 8.0,  # log10(P_min)
-    melt_dlog_p: float = 0.0,  # log10(P) sample spacing
-    melt_n: int = 0,  # number of samples
+    # Mantle melting curves as log10(T [K]) at the nodes melt_log_p in log10(P [Pa]), from
+    # wrapper._melting_curve_nodes; both curves, as the solidus need not scale with the liquidus.
+    melt_log_p: jnp.ndarray = None,  # type: ignore[assignment]
     log_T_liq_table: jnp.ndarray = None,  # type: ignore[assignment]
     log_T_sol_table: jnp.ndarray = None,  # type: ignore[assignment]
     # physical constant G (SI)
@@ -248,22 +235,13 @@ def coupled_odes_jax(
     else:
         temperature = jnp.interp(jnp.log10(jnp.maximum(pressure, 1.0)), T_axis_grid, T_values)
 
-    # Melting curves at this pressure: O(1) regular-grid lookup on
-    # log_T tables (see arg comments above for the rationale). Compute
-    # the float index, clip into [0, N-2], and linearly interp the two
-    # bracketing samples. This avoids the O(log N) binary search
-    # jnp.interp would do, matching the cost of the pre-fix Stix14
-    # inlined power law.
-    log_p_for_melt = jnp.log10(jnp.maximum(pressure, 1.0))
-    melt_idx_f = (log_p_for_melt - melt_log_p_min) / melt_dlog_p
-    melt_i = jnp.clip(jnp.floor(melt_idx_f).astype(jnp.int32), 0, melt_n - 2)
-    melt_frac = melt_idx_f - melt_i.astype(log_p_for_melt.dtype)
-    log_T_liq_lo = log_T_liq_table[melt_i]
-    log_T_liq_hi = log_T_liq_table[melt_i + 1]
-    log_T_sol_lo = log_T_sol_table[melt_i]
-    log_T_sol_hi = log_T_sol_table[melt_i + 1]
-    log_T_liq = (1.0 - melt_frac) * log_T_liq_lo + melt_frac * log_T_liq_hi
-    log_T_sol = (1.0 - melt_frac) * log_T_sol_lo + melt_frac * log_T_sol_hi
+    # Melting curves: linear in log10(T) between the nodes, continued beyond the first and last
+    log_p = jnp.log10(jnp.maximum(pressure, 1.0))
+    i = jnp.searchsorted(melt_log_p, log_p, side='right') - 1
+    i = jnp.clip(i, 0, melt_log_p.shape[0] - 2)
+    f = (log_p - melt_log_p[i]) / (melt_log_p[i + 1] - melt_log_p[i])
+    log_T_liq = (1.0 - f) * log_T_liq_table[i] + f * log_T_liq_table[i + 1]
+    log_T_sol = (1.0 - f) * log_T_sol_table[i] + f * log_T_sol_table[i + 1]
     T_liq = 10.0**log_T_liq  # no switch at P <= 0: a jump there stalls the surface steps
     T_sol = 10.0**log_T_sol
 
