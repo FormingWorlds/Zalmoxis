@@ -57,26 +57,29 @@ def table(tmp_path):
     return str(path)
 
 
+def _track_reads(monkeypatch, paths, read, *aliases):
+    """Record paths through the reader and its imported aliases."""
+
+    def counted(path, *args):
+        paths.append(path)
+        return read(path, *args)
+
+    for module in (interpolation, *aliases):
+        monkeypatch.setattr(module, read.__name__, counted)
+
+
 @pytest.fixture
 def parses(monkeypatch):
     """The paths of the text tables parsed since the test began."""
     seen = []
-    for name in ('load_paleos_unified_table', 'load_paleos_table'):
-        real = getattr(interpolation, name)
-
-        def counted(eos_file, real=real):
-            seen.append(eos_file)
-            return real(eos_file)
-
-        for module in (interpolation, seager, tdep):
-            if hasattr(module, name):
-                monkeypatch.setattr(module, name, counted)
+    _track_reads(monkeypatch, seen, interpolation.load_paleos_unified_table)
+    _track_reads(monkeypatch, seen, interpolation.load_paleos_table, seager, tdep)
     return seen
 
 
 def _new_process(monkeypatch):
     """Forget the tables this process holds; the cache files stay."""
-    monkeypatch.setattr(interpolation, '_TABLES', {}, raising=False)
+    monkeypatch.setattr(interpolation, '_TABLES', {})
 
 
 def _digest(entry):
@@ -96,8 +99,7 @@ def _digest(entry):
 def test_two_caches_get_the_same_unified_table(table, parses, monkeypatch):
     """A density call with a cache of its own gets the solver's table and reads no file."""
     reads = []
-    real = interpolation.read_cache
-    monkeypatch.setattr(interpolation, 'read_cache', lambda p: reads.append(p) or real(p))
+    _track_reads(monkeypatch, reads, interpolation.read_cache)
     first = interpolation._ensure_unified_cache(table, {})
     second = interpolation._ensure_unified_cache(table, {})
     assert second is first
@@ -140,13 +142,10 @@ def test_phase_columns_reads_the_shared_table(table, parses, monkeypatch):
     """The phase columns look up the table the solver holds, once per profile."""
     held = interpolation._ensure_unified_cache(table, {})
     lookups = []
-    real = interpolation.shared_table
-    monkeypatch.setattr(
-        interpolation, 'shared_table', lambda *a: lookups.append(a[0]) or real(*a)
-    )
+    _track_reads(monkeypatch, lookups, interpolation.shared_table)
     entry = {'format': 'paleos_unified', 'eos_file': table}
     monkeypatch.setattr('zalmoxis.eos_properties.EOS_REGISTRY', {'PALEOS:own': entry})
-    kwargs = dict(
+    _, phases = phase_columns.compute_layer_phase_columns(
         pressure=np.array([5e10, 2e9, 2e9]),
         temperature=np.array([1.1e3, 1.1e3, 3.9e3]),
         mass_enclosed=np.array([1.0, 3.0, 4.0]),
@@ -154,11 +153,7 @@ def test_phase_columns_reads_the_shared_table(table, parses, monkeypatch):
         core_mantle_mass=4.0,
         layer_eos_config={'core': 'PALEOS:own', 'mantle': 'PALEOS:own'},
     )
-    assert phase_columns.compute_layer_phase_columns(**kwargs)[1] == [
-        'solid',
-        'solid',
-        'liquid',
-    ]
+    assert phases == ['solid', 'solid', 'liquid']
     assert lookups == [table]
     assert len(parses) == 1
     assert interpolation._ensure_unified_cache(table, {}) is held
@@ -189,14 +184,14 @@ def test_two_threads_read_a_table_once(table, monkeypatch):
 # ---- a changed file is never served ----
 
 
-def _replace(path, tmp_path):
+def _replace(path):
     """A new file renamed over the table."""
-    new = tmp_path / 'new.dat'
+    new = Path(path).with_name('new.dat')
     new.write_text(_text(rho0=9.0e3))
     os.replace(new, path)
 
 
-def _rewrite_same_size(path, tmp_path):
+def _rewrite_same_size(path):
     """The table rewritten in place with the same number of bytes and a later mtime."""
     size = os.path.getsize(path)
     with open(path, 'w') as f:
@@ -207,7 +202,7 @@ def _rewrite_same_size(path, tmp_path):
 
 @pytest.mark.parametrize('reader', ['unified', '2phase'])
 @pytest.mark.parametrize('change', [_replace, _rewrite_same_size])
-def test_a_changed_table_is_read_again(table, tmp_path, change, reader):
+def test_a_changed_table_is_read_again(table, change, reader):
     """After a change of the file, a new cache gets the new densities, not the held ones."""
 
     def density():
@@ -218,18 +213,18 @@ def test_a_changed_table_is_read_again(table, tmp_path, change, reader):
         return seager.get_tabulated_eos(1e9, material, 'solid_mantle', 1e3, {})
 
     before = density()
-    change(table, tmp_path)
+    change(table)
     assert density() == pytest.approx(before * 9.0 / 8.0, rel=1e-6)
 
 
-def test_a_change_during_the_read_leads_to_a_new_read(table, tmp_path):
+def test_a_change_during_the_read_leads_to_a_new_read(table):
     """The version is the one before the read, so a table replaced while it was read is stale."""
     texts = []
 
     def read(path):
         texts.append(Path(path).read_text())
         if len(texts) == 1:
-            _replace(path, tmp_path)
+            _replace(path)
         return {'text': texts[-1]}
 
     old = interpolation.shared_table(table, read)
@@ -287,7 +282,7 @@ def test_a_solve_starts_with_the_current_tables(table, tmp_path, monkeypatch):
     monkeypatch.setattr(solver, '_interpolation_cache', cache)
     kept = interpolation._ensure_unified_cache(str(other), cache)
     interpolation._ensure_unified_cache(table, cache)
-    _replace(table, tmp_path)
+    _replace(table)
     with pytest.raises(ValueError, match='outer_solver'):
         solver.main({'outer_solver': 'none'}, {}, None, str(tmp_path))
     assert table not in cache
@@ -301,20 +296,18 @@ def test_a_solve_starts_with_the_current_tables(table, tmp_path, monkeypatch):
 def test_a_cache_of_the_first_format_is_neither_read_nor_changed(table, parses, monkeypatch):
     """The file name older versions use keeps its bytes and its times, and each version
     reads its own file without a rebuild."""
-    old = table.replace('.dat', '.cache.pkl')
-    with open(old, 'wb') as f:
-        f.write(b'the cache of an older version')
-    before = os.stat(old)
+    old = Path(table).with_suffix('.cache.pkl')
+    old.write_bytes(b'the cache of an older version')
+    before = old.stat()
     opened = []
-    real = interpolation.read_cache
-    monkeypatch.setattr(interpolation, 'read_cache', lambda p: opened.append(p) or real(p))
+    _track_reads(monkeypatch, opened, interpolation.read_cache)
     interpolation._ensure_unified_cache(table, {})
     _new_process(monkeypatch)
     interpolation._ensure_unified_cache(table, {})
-    after = os.stat(old)
-    assert open(old, 'rb').read() == b'the cache of an older version'
+    after = old.stat()
+    assert old.read_bytes() == b'the cache of an older version'
     assert (after.st_ino, after.st_mtime_ns) == (before.st_ino, before.st_mtime_ns)
-    assert old not in opened
+    assert str(old) not in opened
     assert len(parses) == 1, 'the second process parsed the text table again'
 
 
@@ -455,18 +448,18 @@ def _queries(entry):
         (0.3 * lp[4] + 0.7 * lp[5], 0.4 * lt[3] + 0.6 * lt[4]),
         (0.37 * lp[1] + 0.63 * lp[2], 0.81 * lt[1] + 0.19 * lt[2]),
     ]
+    batch_points = np.array(points)
     out = []
     for name in ('density', 'nabla_ad'):
         for kind in ('interp', 'nn'):
             f = entry[f'{name}_{kind}']
-            out += [np.asarray(f(q), float).tobytes() for q in points]
-            out.append(np.asarray(f(np.array(points)), float).tobytes())
+            out += [f(q).tobytes() for q in points]
+            out.append(f(batch_points).tobytes())
         grid = entry[f'{name}_grid']
         out += [
             np.float64(interpolation._fast_bilinear(*q, grid, entry)).tobytes() for q in points
         ]
-        batch = interpolation.fast_bilinear_batch(*np.array(points).T, grid, entry)
-        out.append(batch.tobytes())
+        out.append(interpolation.fast_bilinear_batch(*batch_points.T, grid, entry).tobytes())
     return out
 
 
@@ -474,12 +467,11 @@ def test_scalar_and_array_reads_leave_the_shared_entry_unchanged(tmp_path, monke
     """The bits of a read are the same from the parse and from the cache file, before and after
     scalar and array reads; no read writes into the shared arrays, and they stay writable
     because SciPy evaluates a read-only grid on another path."""
-    path = str(tmp_path / 'hole.dat')
-    with open(path, 'w') as f:
-        f.write(_text(skip={(5, 4), (0, 4)}, bad={(3, 3)}))
-    parsed = interpolation._ensure_unified_cache(path, {})
+    path = tmp_path / 'hole.dat'
+    path.write_text(_text(skip={(5, 4), (0, 4)}, bad={(3, 3)}))
+    parsed = interpolation._ensure_unified_cache(str(path), {})
     _new_process(monkeypatch)
-    cached = interpolation._ensure_unified_cache(path, {})
+    cached = interpolation._ensure_unified_cache(str(path), {})
     assert cached is not parsed
     digest = _digest(parsed)
     assert _digest(cached) == digest
@@ -492,7 +484,7 @@ def test_scalar_and_array_reads_leave_the_shared_entry_unchanged(tmp_path, monke
         assert entry['density_grid'].flags.writeable and entry['nabla_ad_grid'].flags.writeable
 
 
-def test_the_export_tables_can_be_released(table, monkeypatch):
+def test_the_export_tables_can_be_released(table):
     """After clear_table_cache the 9-column table is parsed again; the arrays a caller holds
     stay valid."""
     eos_export.clear_table_cache()
