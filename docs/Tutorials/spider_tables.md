@@ -19,6 +19,7 @@ With `output_dir=None` the function returns the tables and writes no file.
 ```python
 import numpy as np
 
+from zalmoxis.eos.paleos_overlay import set_brg_entropy
 from zalmoxis.eos_export import generate_spider_eos_tables
 from zalmoxis.melting_curves import derive_solidus_from_liquidus, paleos_liquidus
 
@@ -29,6 +30,7 @@ liquid = f'{d}/paleos_mgsio3_tables_pt_proteus_liquid.dat'
 solidus = derive_solidus_from_liquidus(paleos_liquidus, 0.8)
 kw = dict(P_range=(1e5, 3.5e11), n_P=1350, solid_eos_file=solid, liquid_eos_file=liquid)
 
+set_brg_entropy('debye893')  # the default
 tables = generate_spider_eos_tables(unified, solidus, paleos_liquidus, n_S=280, **kw)
 P = tables['P_Pa']
 S_liq, S_sol = tables['S_curve']['melt'], tables['S_curve']['solid']
@@ -133,12 +135,10 @@ The melt entropy axis starts at 3202.0 J/(kg K), the liquidus entropy of the 1 b
 ## Step 5: the entropy of bridgmanite
 
 Zalmoxis raises the entropy of bridgmanite and post-perovskite when it reads the PALEOS tables ([why](../Explanations/bridgmanite_entropy.md)).
-The block builds the tables again with the entropy of the PALEOS files and compares the 2 written solidus curves.
+The block builds the tables again with the entropy of the PALEOS files and compares the 2 written solidus curves, in J/(kg K).
 `set_brg_entropy` holds for the whole Python process, so the block sets the default again at its end.
 
 ```python
-from zalmoxis.eos.paleos_overlay import set_brg_entropy
-
 set_brg_entropy('paleos')
 as_in_file = generate_spider_eos_tables(unified, solidus, paleos_liquidus, n_S=280, **kw)
 set_brg_entropy('debye893')
@@ -159,4 +159,5 @@ P [GPa]   S_sol, corrected   S_sol, PALEOS file
 
 At 11.42 GPa the solid is pyroxene, and both curves agree to 0.1 J/(kg K); the difference comes from the 2 entropy axes.
 From 12 GPa on the solid is bridgmanite, and the corrected curve lies 140 J/(kg K) higher.
-With the entropy of the files, the solidus drops by 131 J/(kg K) between the first 2 rows; with the correction it does not drop.
+With the entropy of the files, the solidus drops by 131 J/(kg K) between the first 2 rows; with the correction it rises.
+These 2 rows do not resolve the drop at 12 GPa itself, which the correction makes smaller but does not remove ([the written solidus](../Explanations/ps_tables.md#the-written-solidus)).

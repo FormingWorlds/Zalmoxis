@@ -11,6 +11,7 @@ Run every block from the repository root, in one Python session, in the order of
 
 `tests/data/adiabat_profiles.npz` holds the structure (radius, pressure, enclosed mass) and the call arguments of 6 real solves.
 `call_kwargs` rebuilds the arguments of `compute_adiabatic_temperature` for one of them; `default_k0` is `input/default.toml` at a surface temperature of 2515 K.
+The pressures come from a solve with the bridgmanite entropy of the PALEOS files; the integration below uses the [default entropy](../Explanations/bridgmanite_entropy.md).
 
 ```python
 import numpy as np

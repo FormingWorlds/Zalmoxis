@@ -5,7 +5,7 @@ How does Zalmoxis turn the adiabatic gradient of an equation of state (EOS) tabl
 In the temperature modes `adiabatic` and `adiabatic_from_cmb`, the temperature follows an adiabat: the temperature profile of material that is compressed without heat exchange, so that its entropy stays constant.
 `compute_adiabatic_temperature` in `zalmoxis.eos.temperature` integrates this adiabat from one node of the radial grid to the next.
 It uses the midpoint rule in $\ln P$ with substeps of at most 0.0025 in $\ln P$, and it holds the temperature constant below 1 bar.
-On the stored profiles of the default configuration and of the PROTEUS initial structure, the PALEOS v2 result lies within 0.20 K of an independent high-accuracy integration on macOS ([the values per profile](../Validation/thermal_state.md#adiabat-integration-on-real-profiles)); the test bound is 1 K.
+On the stored profiles of the default configuration and of the PROTEUS initial structure, the PALEOS v2 result lies within 0.20 K of an independent high-accuracy integration on macOS with the entropy of the PALEOS files, and within 0.10 K with the [default entropy](bridgmanite_entropy.md) ([the values per profile](../Validation/thermal_state.md#adiabat-integration-on-real-profiles)); the test bound is 1 K.
 
 ## The equation
 
@@ -39,7 +39,7 @@ In the default core the adiabat runs close to the melting curve of the PALEOS v2
 On each of the 4 stored default profiles, the nearest table node changes between liquid and solid iron 9 times from about 319 to 360 GPa.
 This count uses linear interpolation of temperature between pressure nodes and the nearest neighbour in log pressure and log temperature. It counts changes in the table label, not separate layers in the core.
 A substep that crosses such a kink or a steep step loses part of its second-order accuracy, so on the real tables the error does not fall exactly as $h^2$.
-At the default $h = 0.0025$, the largest error on the 6 stored profiles with PALEOS v2 is 0.0935 K. The 1 K limit applies only to these profiles.
+At the default $h = 0.0025$, the largest error on the 6 stored profiles with PALEOS v2 and the default entropy is 0.0935 K. The 1 K limit applies only to these profiles.
 The checks therefore use 2 tests: the order on smooth $\nabla_\mathrm{ad}$ with known solutions, and an error bound of 1 K on real profiles against an independent integration.
 
 ## Low pressure, padded tops, missing gradients and caps

@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$, bridgmanite and post-perovskite. The tables of the PALEOS equation of state (EOS) hold an entropy for them that is lower than the measured one, and Zalmoxis raises it when it reads the tables ([why](../Explanations/bridgmanite_entropy.md)). Validation means that a test reads the real tables with Zalmoxis and compares them with a source that PALEOS did not use: mineral data sets, laboratory calorimetry, or a law of thermodynamics. SPIDER and Aragog follow the entropy of the mantle in time, so a wrong solid entropy changes the heat that freezing releases and the heat flow across 12 GPa, where bridgmanite starts in PALEOS. In all plots a solid line is the entropy that Zalmoxis uses and a dotted line is the entropy of the PALEOS file. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
+This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$, bridgmanite and post-perovskite. The tables of the PALEOS equation of state (EOS) hold an entropy for them that is too low, and Zalmoxis raises it when it reads the tables ([why](../Explanations/bridgmanite_entropy.md)). Validation means that a test reads the real tables with Zalmoxis and compares them with a source that PALEOS did not use: mineral data sets, laboratory calorimetry, or a law of thermodynamics. SPIDER and Aragog follow the entropy of the mantle in time, so a wrong solid entropy changes the heat that freezing releases and the heat flow across 12 GPa, where bridgmanite starts in PALEOS. In the first 4 plots orange or coloured solid lines with marks are the entropy that Zalmoxis uses, and dotted lines are the entropy of the PALEOS file. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
 
 ## Entropy against a mineral data set
 
@@ -17,7 +17,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 ![Entropy difference to the mineral data set, for bridgmanite against pressure and for post-perovskite against temperature](../assets/validation/brg_entropy_difference.svg#only-light){ width="85%" }
 ![Entropy difference to the mineral data set, for bridgmanite against pressure and for post-perovskite against temperature](../assets/validation/brg_entropy_difference_dark.svg#only-dark){ width="85%" }
 
-**How to read the plot.** The y-axis is $s - s_\mathrm{ref}$ in J kg$^{-1}$ K$^{-1}$. The left panel shows bridgmanite against pressure at 1000 K and 2500 K, the right panel post-perovskite against temperature. A pass means that the solid lines stay between the 2 thin grey lines, the limits. Bridgmanite lies between -5 and +14, post-perovskite between +34 and +36. The dotted lines, the PALEOS file, lie 98 to 144 below the data set.
+**How to read the plot.** The y-axis is $s - s_\mathrm{ref}$ in J kg$^{-1}$ K$^{-1}$. The left panel shows bridgmanite against pressure at 1000 K and 2500 K, the right panel post-perovskite against temperature. A pass means that the solid lines stay between the 2 thin grey lines, the limits. Bridgmanite lies between -5 and +14, post-perovskite between +34 and +36. The dotted lines, the PALEOS file, lie 98 to 144 below the data set; the test asserts more than 85. It also checks bridgmanite at 1500 and 2000 K, which the plot leaves out.
 
 ??? info "Test details"
     - Reference: Stixrude & Lithgow-Bertelloni (2024), computed with BurnMan 3.2.0; the values are in `tests/validation/data/slb_mgsio3_entropy.csv`.
@@ -27,18 +27,18 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 
 ## Entropy at 1 bar against calorimetry
 
-**Why this check exists.** The first case shares its Debye temperature with the correction. A measured entropy tests this number without any mineral model.
+**Why this check exists.** The first case shares its Debye temperature with the correction. Measured heat capacities test this number without any mineral model.
 
 **What it tests.** The test takes the entropy of bridgmanite at 298.15 K and compares it with the measured entropy at 1 bar. The PALEOS table holds bridgmanite only above 12 GPa. The test therefore adds the entropy that bridgmanite gains when its pressure falls from 12 GPa to 1 bar, the integral of $\alpha/\rho$ over pressure, with $\alpha$ the thermal expansivity and $\rho$ the density. Both are read from the table between 12 and 40 GPa and continued to 1 bar. The result must agree with the measured value within 5 J mol$^{-1}$ K$^{-1}$ (50 J kg$^{-1}$ K$^{-1}$).
 
 **How we know the right answer.** Akaogi et al. (2008)[^cite-akaogi2008] measured the heat capacity of bridgmanite from 1.9 to 302 K in a calorimeter. The integral of the heat capacity over $\ln T$ is the entropy: $57.9 \pm 0.3$ J mol$^{-1}$ K$^{-1}$ at 298 K (Table 3, p. 292). A second value checks the step from 12 GPa to 1 bar: with the PALEOS file it gives 44.70, the exact entropy of a Debye solid with the PALEOS Debye temperature of 1000 K.
 
-**Why it matters.** A calorimeter measures the entropy itself. The data behind the PALEOS bridgmanite are volumes, which constrain the entropy only weakly.
+**Why it matters.** The entropy of a solid is an integral of its heat capacity, which a calorimeter measures. The data behind the PALEOS bridgmanite are volumes, which constrain the entropy only weakly.
 
 ![Entropy difference to calorimetry at 1 bar from 298 to 2000 K](../assets/validation/brg_entropy_1_bar.svg#only-light){ width="75%" }
 ![Entropy difference to calorimetry at 1 bar from 298 to 2000 K](../assets/validation/brg_entropy_1_bar_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the temperature in K. The y-axis is the entropy minus the measured one, $s - s_\mathrm{measured}$, in J kg$^{-1}$ K$^{-1}$. The test asserts the first point, at 298 K: it must lie inside the bar, the limit. Zalmoxis lies 42 below the measurement there (53.66 J mol$^{-1}$ K$^{-1}$), the PALEOS file 131 below. The points at higher temperature are context: the measured entropy is continued with a fit of the heat capacity from the same paper (Table 5, p. 294), which holds to about 1000 K (p. 295). Along it the difference shrinks from -42 to +15 at 2000 K; the PALEOS file stays 124 to 154 below.
+**How to read the plot.** The x-axis is the temperature in K. The y-axis is the entropy minus the measured one, $s - s_\mathrm{measured}$, in J kg$^{-1}$ K$^{-1}$. The test asserts the first point, at 298 K: it must lie inside the bar, the limit. Zalmoxis lies 42 below the measurement there (53.66 J mol$^{-1}$ K$^{-1}$), the PALEOS file 131 below, and the test asserts its value, 44.70 J mol$^{-1}$ K$^{-1}$. The points at higher temperature are context: the measured entropy is continued with a fit of the heat capacity from the same paper (Table 5, p. 294), which holds to about 1000 K (p. 295). Along it the difference shrinks from -42 to +15 at 2000 K; the PALEOS file stays 124 to 154 below.
 
 **Known limit.** Akaogi et al. (2008) derive a Debye temperature of $912 \pm 3$ K from their data (Table 3). A correction with 912 K in place of 893 K is 26 J kg$^{-1}$ K$^{-1}$ smaller at 1800 K, 113 in place of 139.
 
@@ -61,7 +61,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 ![Entropy step at 12 GPa and its ratio to the volume step, against temperature](../assets/validation/brg_entropy_step.svg#only-light){ width="85%" }
 ![Entropy step at 12 GPa and its ratio to the volume step, against temperature](../assets/validation/brg_entropy_step_dark.svg#only-dark){ width="85%" }
 
-**How to read the plot.** The x-axes are the temperature in K. The left panel shows $\Delta s$ in J kg$^{-1}$ K$^{-1}$, the right panel $\Delta s/\Delta v$ in MPa/K. Dashed lines are the 3 data sets (SLB with the year). A pass means that the solid line in the right panel stays between the 2 thin grey lines. Zalmoxis falls from 1.60 at 1000 K to 0.32 at 2500 K; the PALEOS file gives 4.48 to 3.36.
+**How to read the plot.** The x-axes are the temperature in K. The left panel shows $\Delta s$ in J kg$^{-1}$ K$^{-1}$, the right panel $\Delta s/\Delta v$ in MPa/K. Dashed lines are the 3 data sets of Stixrude & Lithgow-Bertelloni (SLB with the year). A pass means that the solid line and the dashed lines in the right panel stay between the 2 thin grey lines, and that the dotted line stays above 3 MPa/K. Zalmoxis falls from 1.60 at 1000 K to 0.32 at 2500 K; the PALEOS file gives 4.48 to 3.36.
 
 **Known limit.** In PALEOS the boundary at 12 GPa is a fixed line and not computed from the 2 entropies, so the correction does not move it.
 
@@ -84,7 +84,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 ![Heat of melting from the table entropies and from the Clausius-Clapeyron relation, 13 to 135 GPa](../assets/validation/brg_heat_of_melting.svg#only-light){ width="75%" }
 ![Heat of melting from the table entropies and from the Clausius-Clapeyron relation, 13 to 135 GPa](../assets/validation/brg_heat_of_melting_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the pressure in GPa, the y-axis the heat of melting in MJ/kg. The line without marks is the Clausius-Clapeyron relation. The test asserts the point at 25 GPa: it must lie inside the bar, the limit. Zalmoxis gives 3.95 there, the relation 3.83 and the PALEOS file 4.48. The other pressures are context.
+**How to read the plot.** The x-axis is the pressure in GPa, the y-axis the heat of melting in MJ/kg. The line without marks is the Clausius-Clapeyron relation. The test asserts the point at 25 GPa: it must lie inside the bar, the limit. Zalmoxis gives 3.95 there, the relation 3.83 and the PALEOS file 4.48, which must miss the relation by more than 15 %. The other pressures are context.
 
 **Known limit.** Above about 40 GPa the heat of melting is too high in both cases. Zalmoxis lies 8 % above the relation at 40 GPa, 37 % at 100 GPa and 52 % at 135 GPa; the PALEOS file 22 %, 54 % and 71 %.
 
@@ -107,7 +107,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 ![Change of entropy and of heat capacity against temperature, from the code and from the free energy](../assets/validation/brg_entropy_free_energy.svg#only-light){ width="85%" }
 ![Change of entropy and of heat capacity against temperature, from the code and from the free energy](../assets/validation/brg_entropy_free_energy_dark.svg#only-dark){ width="85%" }
 
-**How to read the plot.** The x-axes are the temperature in K, on a log scale. The y-axes are the change of the entropy and of the heat capacities in J kg$^{-1}$ K$^{-1}$. The line is the numerical derivative of $f$, the points are the values in the table that Zalmoxis holds. A pass means that the points lie on the line. The tolerance, 0.001 %, is too small to see.
+**How to read the plot.** The x-axes are the temperature in K, on a log scale. The y-axes are the change of the entropy and of the heat capacities in J kg$^{-1}$ K$^{-1}$. The line is the numerical derivative of $f$; a point is the mean change of $s$ or $c_p$ over all pressures at one temperature. A pass means that the points lie on the line. The tolerance, 0.001 %, is too small to see, and the test applies it to every pressure and also to $c_v$ and the internal energy, which the plot leaves out.
 
 ??? info "Test details"
     - Reference: the Debye free energy, differentiated numerically with 5 points.

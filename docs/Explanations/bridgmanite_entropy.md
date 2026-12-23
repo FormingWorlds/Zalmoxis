@@ -2,26 +2,32 @@
 
 Why does Zalmoxis raise the entropy of bridgmanite when it reads the PALEOS tables, and by how much?
 
-The PALEOS tables of Attia et al. (2026)[^cite-attia2026] give bridgmanite, the MgSiO$_3$ phase above 12 GPa in PALEOS, an entropy that is about 130 J kg$^{-1}$ K$^{-1}$ lower than the measured one. The solid entropy then drops too far at 12 GPa, and the heat of melting of the deep mantle is about 17 % too large at 25 GPa. Zalmoxis adds an entropy that depends only on temperature, 134 to 140 J kg$^{-1}$ K$^{-1}$ above 1000 K, to bridgmanite and post-perovskite. The density does not change.
+The PALEOS tables of Attia et al. (2026)[^cite-attia2026] give bridgmanite, the MgSiO$_3$ phase above 12 GPa in PALEOS, an entropy that is about 130 J kg$^{-1}$ K$^{-1}$ lower than both a mineral data set and laboratory calorimetry give. The solid entropy then drops too far at 12 GPa, and the heat of melting of the deep mantle is about 17 % too large at 25 GPa. Zalmoxis adds an entropy that depends only on temperature, 134 to 140 J kg$^{-1}$ K$^{-1}$ above 1000 K, to bridgmanite and post-perovskite. The density does not change.
 
 ## Where the low entropy comes from
 
 The atoms of a solid vibrate, and stiffer bonds give faster vibrations and less entropy. A Debye solid describes this with one number, the Debye temperature $\theta$: the higher $\theta$, the lower the entropy at a given temperature.
 
-PALEOS takes bridgmanite from Wolf et al. (2015)[^cite-wolf2015], with $\theta = 1000$ K. That study measured volumes, and volumes say little about $\theta$: the fit gives $991 \pm 77$ K (p. 7470). Two other sources constrain the entropy itself:
+PALEOS takes bridgmanite from Wolf et al. (2015)[^cite-wolf2015], with $\theta = 1000$ K. That study measured volumes, and volumes say little about $\theta$: the fit gives $991 \pm 77$ K (p. 7470). Two other sources constrain the entropy better:
 
-- **Calorimetry.** Akaogi et al. (2008)[^cite-akaogi2008] measured the heat capacity of bridgmanite at low temperature. The entropy at 298 K and 1 bar is $57.9 \pm 0.3$ J mol$^{-1}$ K$^{-1}$ (Table 3, p. 292). A Debye solid with $\theta = 1000$ K has 44.7.
+- **Calorimetry.** Akaogi et al. (2008)[^cite-akaogi2008] measured the heat capacity of bridgmanite at low temperature and integrated it. The entropy at 298 K and 1 bar is $57.9 \pm 0.3$ J mol$^{-1}$ K$^{-1}$ (Table 3, p. 292). A Debye solid with $\theta = 1000$ K has 44.7 in the same unit.
 - **Phase equilibria.** Stixrude & Lithgow-Bertelloni (2024)[^cite-stixrude2024] fitted a set of mantle minerals to many measurements at once. Their Table C1 gives $\theta = 893 \pm 6$ K.
 
 ## The correction
 
-Zalmoxis replaces $\theta = 1000$ K by $\theta = 893$ K in one term of the free energy. With $f_\theta(T)$, the free energy of a Debye solid of MgSiO$_3$ without its zero-point part, the change is
+Zalmoxis replaces $\theta = 1000$ K by $\theta = 893$ K in one term of the free energy. With $f_\theta(T)$, the free energy in J kg$^{-1}$ of a Debye solid of MgSiO$_3$ at the temperature $T$ in K, without its zero-point part, the change is
 
 $$
 f(T) = f_{893}(T) - f_{1000}(T).
 $$
 
-All thermal properties follow from this one function: the entropy changes by $-\mathrm{d}f/\mathrm{d}T$, both heat capacities $c_p$ and $c_v$ by $-T\,\mathrm{d}^2f/\mathrm{d}T^2$, and the internal energy by $f - T\,\mathrm{d}f/\mathrm{d}T$. The function does not depend on pressure, so the density $\rho$ and the thermal expansivity $\alpha$ keep their values. The adiabatic gradient $\nabla_\mathrm{ad} = \alpha P / (\rho c_p)$ follows the new heat capacity.
+All thermal properties follow from this one function:
+
+- the entropy changes by $-\mathrm{d}f/\mathrm{d}T$;
+- the heat capacities at constant pressure and at constant volume, $c_p$ and $c_v$, both change by $-T\,\mathrm{d}^2f/\mathrm{d}T^2$;
+- the internal energy changes by $f - T\,\mathrm{d}f/\mathrm{d}T$.
+
+The function does not depend on the pressure $P$, so the density $\rho$ and the thermal expansivity $\alpha$ keep their values. The adiabatic gradient $\nabla_\mathrm{ad} = \alpha P / (\rho c_p)$ follows the new heat capacity at each node of the table, and every reader interpolates these corrected values.
 
 | Temperature \[K\] | Change of entropy \[J kg$^{-1}$ K$^{-1}$\] | Change of $c_p$ and $c_v$ \[J kg$^{-1}$ K$^{-1}$\] |
 |---|---|---|
@@ -62,16 +68,17 @@ A higher heat capacity gives a smaller adiabatic gradient, so for one surface te
 
 ## Limits
 
-- **Above about 40 GPa the heat of melting stays too high.** It is 8 % above Clausius-Clapeyron at 40 GPa and 37 % at 100 GPa (54 % with the file). The rest comes from the liquid, the melting curve or the densities, which this correction does not touch.
-- **A false heat flow stays.** Aragog computes conduction from the entropy gradient. The remaining step gives about 6 mW m$^{-2}$ at 12 GPa in a mantle of uniform temperature (20 with the file).
+- **Above about 40 GPa the heat of melting stays too high.** It is 8 % above Clausius-Clapeyron at 40 GPa and 37 % at 100 GPa (54 % with the file). The rest comes from the liquid, the melting curve or the densities.
+- **A false heat flow stays.** Aragog computes conduction from the entropy gradient, and the remaining step gives about 6 mW m$^{-2}$ at 12 GPa in a mantle of uniform temperature (20 with the file).
 - **Cold, strongly compressed bridgmanite is outside the validity.** The change does not depend on pressure, but $\theta$ rises with compression. Above 1000 K $c_p$ changes by at most 1.1 % up to 350 GPa and 1.4 % up to 1.7 TPa. At 300 K and TPa pressures the added heat capacity is too large.
 - **The Debye temperature is uncertain.** Akaogi et al. (2008) derive $912 \pm 3$ K from their own data. With 912 K in place of 893 K the change at 1800 K is 26 J kg$^{-1}$ K$^{-1}$ smaller, 113 in place of 139.
-- **SPIDER needs the corrected entropy.** With the file entropy, the solid entropy at the written solidus falls by 84 J kg$^{-1}$ K$^{-1}$ between 2 SPIDER nodes at 12 GPa (1 Earth mass, 40 nodes). In a PROTEUS run the entropy at this node then increased outwards. SPIDER treats that as a stable layer: convection and mixing stop there, and only the separation of melt and solid moves heat. The mantle above 12 GPa warmed from 2500 to 3750 K while the planet froze, and the run stalled at a melt fraction of 0.32. With the corrected entropy, no output of the same run has this layer.
+- **SPIDER needs the corrected entropy.** With the file entropy, the solid entropy at the solidus falls by 84 J kg$^{-1}$ K$^{-1}$ between 2 SPIDER nodes at 12 GPa (1 Earth mass, 40 nodes). SPIDER treats this as a stable layer without convection or mixing: the mantle above it warmed from 2500 to 3750 K, and the run stalled at a melt fraction of 0.32. With the corrected entropy no output has this layer.
+- **The Gibbs energies of melt and solid do not meet at the melting curve.** At 25 GPa the melt lies 0.82 MJ kg$^{-1}$ above the solid in the files and 1.31 with the correction. Take a heat of melting from the entropies, not from the internal energies.
 - **The pressure of the phase change stays.** Bridgmanite starts at 12 GPa in PALEOS, and at more than 20 GPa in mineral data, where other phases lie between pyroxene and bridgmanite.
 
 ## Which entropy a run uses
 
-The choice holds for the whole Python process, so that no two readers of the tables use different entropies:
+The choice holds for the whole Python process and for every table that is read after it ([API](../Reference/api/zalmoxis.eos.paleos_overlay.md)):
 
 ```python
 from zalmoxis.eos.paleos_overlay import get_brg_entropy, set_brg_entropy

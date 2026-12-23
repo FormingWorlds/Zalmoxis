@@ -41,6 +41,7 @@ src/zalmoxis/
 
 ### EOS
 - [`zalmoxis.eos`](zalmoxis.eos.md) - EOS package (dispatch, interpolation, PALEOS, Seager, T-dep, temperature)
+- [`zalmoxis.eos.paleos_overlay`](zalmoxis.eos.paleos_overlay.md) - Choice of the bridgmanite entropy
 - [`zalmoxis.eos_analytic`](zalmoxis.eos_analytic.md) - Analytic modified polytrope
 - [`zalmoxis.eos_properties`](zalmoxis.eos_properties.md) - EOS registry
 - [`zalmoxis.melting_curves`](zalmoxis.melting_curves.md) - Melting curves
