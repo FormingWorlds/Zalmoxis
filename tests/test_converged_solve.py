@@ -43,13 +43,18 @@ def test_a_converged_solve_runs_without_a_wall_clock(monkeypatch, label, clock):
         dict(accepted_on='timeout'),
         dict(wall=True),
         dict(accepted_on='max_iter'),
+        dict(accepted_on='oscillation'),
+        dict(accepted_on='retry_skip'),
+        dict(accepted_on='brentq_best'),
+        dict(accepted_on=None),
         dict(converged=False),
         dict(converged=False, accepted_on=None),
     ],
 )
 def test_an_unfinished_solve_fails_the_test(monkeypatch, flags):
-    """A structure accepted on the wall clock or at the iteration limit, or not accepted at all,
-    does not reach the checks of the test."""
+    """A structure accepted on another test than the convergence of the solve (the wall clock, the
+    iteration limit, an oscillation, the 7 % of the retry skip, an early end of brentq), or not
+    accepted at all, does not reach the checks of the test."""
     _fake_main(monkeypatch, **flags)
     with pytest.raises(AssertionError, match='unfinished solve'):
         solve_converged({})
