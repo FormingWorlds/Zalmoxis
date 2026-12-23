@@ -102,7 +102,9 @@ def _extract_sub_args(cached, prefix):
 def _extract_liquidus(cached, prefix='core'):
     """Flatten liquidus curve data for paleos_unified tables.
 
-    Cached on the cache entry itself for the same reason as _extract_sub_args.
+    Cached on the cache entry itself for the same reason as _extract_sub_args. A table without
+    a liquidus gets one zero as its curve, since jnp.interp needs a point; its flag is 0, and
+    the density then never uses the curve.
     """
     cache_key = f'_jax_liquidus::{prefix}'
     cached_args = cached.get(cache_key)
@@ -111,8 +113,8 @@ def _extract_liquidus(cached, prefix='core'):
     liq_lp = np.asarray(cached.get('liquidus_log_p', []), dtype=float)
     liq_lt = np.asarray(cached.get('liquidus_log_t', []), dtype=float)
     out = {
-        f'{prefix}_liquidus_log_p': liq_lp,
-        f'{prefix}_liquidus_log_t': liq_lt,
+        f'{prefix}_liquidus_log_p': liq_lp if len(liq_lp) else np.zeros(1),
+        f'{prefix}_liquidus_log_t': liq_lt if len(liq_lt) else np.zeros(1),
         f'{prefix}_liquidus_min_log_p': float(liq_lp[0]) if len(liq_lp) else 0.0,
         f'{prefix}_liquidus_max_log_p': float(liq_lp[-1]) if len(liq_lp) else 0.0,
         f'{prefix}_has_liquidus_f': 1.0 if len(liq_lp) else 0.0,
