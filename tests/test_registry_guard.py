@@ -279,15 +279,16 @@ def test_a_file_of_another_size_with_the_same_mtime_is_hashed_again(tmp_path, pi
 
 
 def test_the_binary_cache_has_its_own_file_name(tmp_path):
-    """The cache is <table>.cache.pkl, so older code that reads <table>.pkl never reads it."""
+    """The cache is <table>.cache-v2.pkl: the name holds the format, so older versions, which
+    read <table>.pkl or <table>.cache.pkl, never read or replace it."""
     assert interpolation.cache_path_for(str(tmp_path / NAME)) == str(
-        tmp_path / 'paleos_iron_eos_table_pt.cache.pkl'
+        tmp_path / 'paleos_iron_eos_table_pt.cache-v2.pkl'
     )
-    assert not interpolation.cache_path_for('a/b.dat').endswith('b.pkl')
+    assert f'v{interpolation.CACHE_FORMAT}' in interpolation.cache_path_for('a/b.dat')
 
 
-# Keys of the entry load_paleos_unified_table returns, for CACHE_FORMAT 1.
-_ENTRY_KEYS_FORMAT_1 = set(
+# Keys of the entry load_paleos_unified_table returns, for CACHE_FORMAT 2.
+_ENTRY_KEYS_FORMAT_2 = set(
     [
         'density_grid',
         'density_interp',
@@ -309,7 +310,8 @@ _ENTRY_KEYS_FORMAT_1 = set(
         'nabla_ad_nn',
         'p_max',
         'p_min',
-        'phase_grid',
+        'phase_codes',
+        'phase_labels',
         't_max',
         't_min',
         'type',
@@ -500,7 +502,7 @@ def test_a_cache_without_its_table_and_without_an_md5_is_refused(tmp_path, pinne
             'entry': {'p_min': -1.0},
         },
     )
-    with pytest.raises(StaleTableError, match='cache.pkl'):
+    with pytest.raises(StaleTableError, match=r'cache-v2\.pkl'):
         interpolation._ensure_unified_cache(str(path), {})
 
 
@@ -615,8 +617,8 @@ def test_the_cache_entry_layout_is_that_of_cache_format(tmp_path, pinned):
     path = tmp_path / NAME
     path.write_text(pinned)
     keys = set(interpolation.load_paleos_unified_table(str(path)))
-    assert interpolation.CACHE_FORMAT == 1, 'update the key set below with the new format'
-    assert keys == _ENTRY_KEYS_FORMAT_1, 'the entry keys changed: raise CACHE_FORMAT'
+    assert interpolation.CACHE_FORMAT == 2, 'update the key set below with the new format'
+    assert keys == _ENTRY_KEYS_FORMAT_2, 'the entry keys changed: raise CACHE_FORMAT'
 
 
 def test_without_fwl_data_a_stale_table_is_not_fetched(tmp_path, pinned, monkeypatch):
@@ -741,7 +743,7 @@ def test_a_damaged_cache_is_rebuilt_without_unpickling(tmp_path, pinned, monkeyp
     raw[200:208] = bytes(8)
     open(pkl, 'wb').write(bytes(raw))
     monkeypatch.setattr(
-        interpolation.pickle, 'loads', lambda b: pytest.fail('damaged bytes read')
+        interpolation.pickle, 'load', lambda f: pytest.fail('damaged bytes read')
     )
     assert interpolation._ensure_unified_cache(str(path), {})['p_min'] == pytest.approx(1e9)
 
@@ -758,7 +760,7 @@ def test_the_cache_is_written_by_a_rename(tmp_path, pinned, monkeypatch):
     interpolation._ensure_unified_cache(str(path), {})
     assert [b for _, b in renames] == [interpolation.cache_path_for(str(path))]
     assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
-        [NAME, NAME.replace('.dat', '.cache.pkl')]
+        [NAME, NAME.replace('.dat', '.cache-v2.pkl')]
     )
 
 
@@ -1141,7 +1143,7 @@ def test_a_cache_behind_a_dangling_alias_needs_a_pin_of_the_target_name(tmp_path
         interpolation._ensure_unified_cache(str(alias), {})
     assert type(info.value) is StaleTableError
     interpolation.write_cache(cache, _valid(_md5(pinned.encode()), {'current': True}))
-    assert interpolation._ensure_unified_cache(str(alias), {}) == {'current': True}
+    assert interpolation._ensure_unified_cache(str(alias), {})['current'] is True
 
 
 def test_a_dangling_alias_to_an_unpinned_name_without_cache_is_missing(tmp_path, pinned):

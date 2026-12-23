@@ -111,48 +111,40 @@ def _canonicalize_paleos_phase(raw: str) -> str:
     return PHASE_UNKNOWN
 
 
-# Per-process cache of unified PALEOS phase grids by table path; the entries come from
-# ``_ensure_unified_cache``, so this loader shares the solver's ``<table>.cache.pkl``.
-_PHASE_GRID_CACHE: dict[str, Optional[dict]] = {}
+def _load_phase_grid(eos_file: str, tables: dict) -> Optional[dict]:
+    """Return the entry of a unified PALEOS table, which holds its phase codes.
 
-
-def _load_phase_grid(eos_file: str) -> Optional[dict]:
-    """Load (and cache) the (P-major, T-minor) phase string grid.
-
-    Routes through the shared ``_ensure_unified_cache`` so the lookup
-    uses the ``<table>.cache.pkl`` binary cache. Falls back to ``None`` if
-    neither the cache nor the ``.dat`` file is reachable (e.g. on a CI
+    The entry is the one the solver uses (``_ensure_unified_cache``). ``None`` if
+    neither the table nor its binary cache is reachable (e.g. on a CI
     runner without the bootstrapped ``data/`` tree).
 
     Parameters
     ----------
     eos_file : str
-        Absolute path to a unified PALEOS table (``.dat`` filename; the
-        cache file is derived from it by ``_ensure_unified_cache``).
+        Absolute path to a unified PALEOS table (``.dat`` filename).
+    tables : dict
+        Interpolation cache of the caller; a missing table is noted in it as ``None``.
 
     Returns
     -------
     dict or None
         The shared cache entry, or ``None`` if no source was found.
     """
-    if eos_file in _PHASE_GRID_CACHE:
-        return _PHASE_GRID_CACHE[eos_file]
-
     from .eos.interpolation import _ensure_unified_cache
 
     try:
-        cached = _ensure_unified_cache(eos_file, _PHASE_GRID_CACHE)
-    except (FileNotFoundError, OSError) as exc:
+        return _ensure_unified_cache(eos_file, tables)
+    except OSError as exc:
         logger.debug('phase_columns: no PALEOS source for %s (%s)', eos_file, exc)
-        _PHASE_GRID_CACHE[eos_file] = None
+        tables[eos_file] = None
         return None
 
-    return cached
 
-
-def _phase_from_unified_grid(eos_file: str, P: float, T: float) -> str:
+def _phase_from_unified_grid(eos_file: str, P: float, T: float, tables: dict) -> str:
     """Nearest-cell phase string lookup in a unified PALEOS table."""
-    grid = _load_phase_grid(eos_file)
+    from .eos.interpolation import phase_label
+
+    grid = _load_phase_grid(eos_file, tables)
     if grid is None or not (P > 0 and T > 0):
         return PHASE_UNKNOWN
     log_p = float(np.log10(P))
@@ -169,7 +161,7 @@ def _phase_from_unified_grid(eos_file: str, P: float, T: float) -> str:
         it = 0
     ip = min(max(ip, 0), grid['n_p'] - 1)
     it = min(max(it, 0), grid['n_t'] - 1)
-    return _canonicalize_paleos_phase(str(grid['phase_grid'][ip, it]))
+    return _canonicalize_paleos_phase(phase_label(grid, ip, it))
 
 
 def _phase_from_melting_curves(P, T, melting_curves_functions) -> str:
@@ -209,12 +201,14 @@ def phase_for_component(
     T: float,
     *,
     melting_curves_functions=None,
+    tables=None,
 ) -> str:
     """Phase label for a single EOS component at (P, T).
 
     See module docstring for the full routing. Returns ``'unknown'``
     when no rule applies, when (P, T) is non-finite, or when a needed
-    EOS file is missing on disk.
+    EOS file is missing on disk. A caller with many nodes passes one dict as
+    ``tables``, so the files are looked up once.
     """
     if not eos_name:
         return PHASE_UNKNOWN
@@ -241,7 +235,7 @@ def phase_for_component(
         eos_file = entry.get('eos_file')
 
         if fmt == 'paleos_unified' and eos_file:
-            return _phase_from_unified_grid(eos_file, P, T)
+            return _phase_from_unified_grid(eos_file, P, T, {} if tables is None else tables)
 
         if 'melted_mantle' in entry and 'solid_mantle' in entry:
             return _phase_from_melting_curves(P, T, melting_curves_functions)
@@ -315,6 +309,7 @@ def compute_layer_phase_columns(
     n = len(mass_enclosed)
     components = [PHASE_UNKNOWN] * n
     phases = [PHASE_UNKNOWN] * n
+    tables: dict = {}
 
     core_eos, inner_eos = primary_eos.get('core', ''), primary_eos.get('inner_core', '')
     mantle_eos = primary_eos.get('mantle', '')
@@ -344,6 +339,7 @@ def compute_layer_phase_columns(
             float(pressure[i]),
             float(temperature[i]),
             melting_curves_functions=melting_curves_functions,
+            tables=tables,
         )
 
     return components, phases

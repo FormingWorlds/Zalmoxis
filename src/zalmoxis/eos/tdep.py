@@ -16,6 +16,7 @@ from .interpolation import (
     _paleos_clamp_temperature,
     _paleos_clamp_warned,
     load_paleos_table,
+    shared_table,
 )
 from .registry_guard import StaleTableError
 from .seager import get_tabulated_eos
@@ -284,7 +285,7 @@ def _get_paleos_nabla_ad(pressure, temperature, material_dict, phase, interpolat
 
     # Ensure the PALEOS table is loaded into the cache
     if eos_file not in interpolation_functions:
-        interpolation_functions[eos_file] = load_paleos_table(eos_file)
+        interpolation_functions[eos_file] = shared_table(eos_file, load_paleos_table)
 
     cached = interpolation_functions[eos_file]
     p_min, p_max = cached['p_min'], cached['p_max']

@@ -112,6 +112,7 @@ def _lookup_phases(
         Phase label at each shell.
     """
     from zalmoxis.eos import _ensure_unified_cache
+    from zalmoxis.eos.interpolation import phase_label
     from zalmoxis.eos_properties import EOS_REGISTRY
     from zalmoxis.mixing import parse_layer_components
 
@@ -151,7 +152,7 @@ def _lookup_phases(
         log_t = np.log10(max(T, 1.0))
         ip = int(np.argmin(np.abs(cached['unique_log_p'] - log_p)))
         it = int(np.argmin(np.abs(cached['unique_log_t'] - log_t)))
-        phase = str(cached['phase_grid'][ip, it]) if cached['phase_grid'][ip, it] else 'unknown'
+        phase = phase_label(cached, ip, it) or 'unknown'
 
         # Tag ambiguous phases with material name for legend clarity
         if phase in _AMBIGUOUS_PHASES:
