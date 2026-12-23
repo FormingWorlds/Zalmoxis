@@ -103,7 +103,6 @@ class TestTightenSolverParams:
     def test_wall_timeout_doubled(self):
         params = _default_solver_params(1.0 * earth_mass)
         tight = _tighten_solver_params(params)
-        # default wall_timeout is 300.0 when not present in params
         assert tight['wall_timeout'] == pytest.approx(2 * 300.0)
 
     def test_wall_timeout_doubled_from_explicit_value(self):
