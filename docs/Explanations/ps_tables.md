@@ -4,7 +4,7 @@ How does Zalmoxis turn the PALEOS tables into the tables of pressure and entropy
 
 Zalmoxis inverts the PALEOS tables of Attia et al. (2026)[^cite-attia2026] from temperature to specific entropy $S$, on a regular grid of pressure $P$ and $S$, one table per phase. In every partly molten mesh cell, SPIDER and Aragog read the solid table at the written solidus and the melt table at the written liquidus. The melt table also holds liquid states below the liquidus, and the solid table solid states above the solidus; without them a read at the written liquidus can hit a node that holds no liquid state, off by tens of kelvin ([validation](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves)).
 
-Four terms are used throughout. A node is one grid point $(P, S)$ of a table. A table cell is the interval between 2 neighbouring entropy nodes of one pressure column. A mesh cell is a cell of the radial mesh of SPIDER or Aragog. The written solidus and liquidus are the entropy curves $S_\mathrm{sol}(P)$ and $S_\mathrm{liq}(P)$ that Zalmoxis writes next to the tables; they are smoothed and held at their running maximum ([the plateau](#liquidus-entropy-plateau)).
+A node is one grid point $(P, S)$ of a table. A table cell is the interval between 2 neighbouring entropy nodes of one pressure column. A mesh cell is a cell of the radial mesh of SPIDER or Aragog. The written solidus and liquidus are the entropy curves $S_\mathrm{sol}(P)$ and $S_\mathrm{liq}(P)$ that Zalmoxis writes next to the tables; they are smoothed and held at their running maximum ([the plateau](#liquidus-entropy-plateau)).
 
 ## The SPIDER P-S tables
 
@@ -17,9 +17,9 @@ The entropy gap $S_\mathrm{liq} - S_\mathrm{sol}$ between the written curves set
 
 ## Phase windows of the P-S tables
 
-Which temperatures fill each phase table? Each table is filled by inversion of a PALEOS table from temperature to entropy, inside the temperature window of its phase:
+Each phase table is the inversion of a PALEOS table from temperature to entropy, inside the temperature window of its phase:
 
-- **Solid window.** From the lowest table temperature up to the solidus. With the two-phase tables it reaches up to the entropy node above the highest of these entropies, and never past the liquidus ([solid window](#the-solid-window-above-the-solidus)):
+- **Solid window.** From the lowest table temperature ([below 300 K](#solid-states-below-300-k)) up to the solidus. With the two-phase tables it reaches up to the entropy node above the highest of these entropies, and never past the liquidus ([solid window](#the-solid-window-above-the-solidus)):
     - the solid entropy at the solidus temperature;
     - the written solidus at the column;
     - the written solidus at the 2 neighbouring columns.
@@ -30,12 +30,13 @@ Which temperatures fill each phase table? Each table is filled by inversion of a
 
     Where the solidus is colder than that node, the window reaches down to the solidus. A drop in entropy can raise it ([next section](#the-melt-window-for-a-non-monotonic-entropy-curve)).
 
-Each table is filled in 2 passes:
+Each table is filled in passes. A later pass fills only empty nodes, so every node of the first pass keeps its value:
 
-1. The first pass inverts the solid table up to the solidus, and the liquid table from the liquidus upward.
-2. The second pass, only with the two-phase tables, inverts each table across its phase boundary to the end of the window. It fills only the nodes that the first pass leaves empty, so every node of the first pass keeps its value.
+1. The first pass inverts the solid table from 300 K up to the solidus, and the liquid table from the liquidus upward.
+2. The second pass, only with the two-phase tables, inverts each table across its phase boundary to the end of the window.
+3. The last pass inverts the solid table below 300 K.
 
-A table has one regular entropy axis for all pressures. A written curve therefore falls inside a table cell of each pressure column, and a read between 2 columns uses the cells of both columns from the curve at one column to the curve at the other. After the second pass all these nodes hold states of the phase, except nodes that the window cannot reach (Known limit of the [solid window](#the-solid-window-above-the-solidus)).
+A table has one regular entropy axis for all pressures. A written curve therefore falls inside a table cell of each pressure column, and a read between 2 columns uses the cells of both columns from the curve at one column to the curve at the other. These nodes then hold states of the phase, except nodes that the window cannot reach (Known limit of the [solid window](#the-solid-window-above-the-solidus)).
 
 ## Where SPIDER and Aragog read the tables
 
@@ -49,6 +50,16 @@ SPIDER reads the curves and the tables in the same way: the temperature and the 
 The written curves are not the entropies of the phase tables at the melting temperatures: smoothing and the plateau can shift them by several entropy steps. For this reason each window ends at the node beyond the farthest of these entropies, at the column and at its 2 neighbours, and not at the melting temperature alone.
 
 **Where this is checked.** [SPIDER phase tables at the phase-boundary curves](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves).
+
+## Solid states below 300 K
+
+How cold can the solid table become? The solid entropy axis starts at the lowest solid entropy at 300 K, found at high pressure. The PALEOS v2 solid table starts at 100 K. At low pressure its cold states fill nodes of this axis; at high pressure Zalmoxis adds nodes of the same step below it. The nodes and the cells from 300 K up do not change.
+
+A table to 350 GPa with 280 nodes gets 3 more nodes. The coldest node lies at 104 K at 1 bar and at most at 162 K, at 114 GPa. Below it the table is [padded](#padded-nodes-and-validity-masks) and holds its temperature, so this table gives no surface colder than 104 K.
+
+**Known limits.** Attia et al. (2026) do not cover the states from 100 to 300 K; their tables start at 300 K. The header of the PALEOS v2 table states that the bridgmanite heat capacity is 7 % below the calorimetry of Akaogi et al. (2008)[^cite-akaogi2008] at 298 K and 46 % below it at 100 K.
+
+**Where this is checked.** [Solid phase table below 300 K](../Validation/equation_of_state.md#solid-phase-table-below-300-k).
 
 ## The melt window for a non-monotonic entropy curve
 
@@ -117,6 +128,7 @@ Aragog also reads tables on a grid of pressure and temperature (P-T tables). `ge
 
 - [Coupling to PROTEUS](proteus_coupling.md): where these tables enter the PROTEUS run.
 
+[^cite-akaogi2008]: M. Akaogi, H. Kojitani, T. Morita, H. Kawaji, T. Atake, *[Low-temperature heat capacities, entropies and high-pressure phase relations of MgSiO$_3$ ilmenite and perovskite](https://doi.org/10.1007/s00269-008-0222-x)*, Physics and Chemistry of Minerals, 35, 287-297, 2008. [SciX](https://scixplorer.org/abs/2008PCM....35..287A/abstract).
 [^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).
 [^cite-belonoshko2005]: A. B. Belonoshko, N. V. Skorodumova, A. Rosengren, R. Ahuja, B. Johansson, L. Burakovsky, D. L. Preston, *[High-pressure melting of MgSiO$_3$](https://doi.org/10.1103/PhysRevLett.94.195701)*, Physical Review Letters, 94, 195701, 2005. [SciX](https://scixplorer.org/abs/2005PhRvL..94s5701B/abstract).
 [^cite-fei2021]: Y. Fei, C. T. Seagle, J. P. Townsend, C. A. McCoy, A. Boujibar, P. Driscoll, L. Shulenburger, M. D. Furnish, *[Melting and density of MgSiO$_3$ determined by shock compression of bridgmanite to 1254 GPa](https://doi.org/10.1038/s41467-021-21170-y)*, Nature Communications, 12, 876, 2021. [SciX](https://scixplorer.org/abs/2021NatCo..12..876F/abstract).

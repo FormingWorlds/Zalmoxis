@@ -1,0 +1,24 @@
+# Heat capacity and entropy of synthetic enstatite, MgSiO3 (orthoenstatite, 100.389 g/mol), at 1 bar.
+# Source: Krupka, Robie, Hemingway, Kerrick & Ito (1985), American Mineralogist 70, 249-260, Table 12.
+# Smoothed calorimetry; columns T [K], Cp [J/mol/K], S(T) - S(0) [J/mol/K], read from the printed table.
+100,23.21,10.08
+110,27.34,12.49
+120,31.41,15.04
+130,35.40,17.71
+140,39.26,20.48
+150,42.99,23.32
+160,46.56,26.21
+170,49.97,29.13
+180,53.22,32.08
+190,56.32,35.04
+200,59.28,38.01
+210,62.11,40.97
+220,64.82,43.92
+230,67.40,46.86
+240,69.86,49.78
+250,72.21,52.68
+260,74.44,55.55
+270,76.58,58.40
+280,78.62,61.23
+290,80.56,64.02
+300,82.39,66.78
