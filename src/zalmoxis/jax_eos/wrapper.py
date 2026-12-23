@@ -583,19 +583,17 @@ def solve_structure_via_jax(
                 'JAX path needs solidus/liquidus functions for a PALEOS-2phase mantle'
             )
         _nan4 = np.full(4, np.nan)
-        melt_curves = {
+        _entry = {
             'melt_log_p': np.array([8.0, 9.0, 10.0, 11.0]),
             'log_T_liq_table': _nan4,
             'log_T_sol_table': _nan4,
         }
-        _entry = melt_curves
         _key = None
     else:
         _key = (id(solidus_func), id(liquidus_func))
         _hit = _MELT_TABLE_CACHE.get(_key)
         _same = _hit is not None and _hit[0] is solidus_func and _hit[1] is liquidus_func
         _entry = _hit[2] if _same else None
-    _melt_cache = _MELT_TABLE_CACHE
     if _entry is None:
         log_p, log_T_sol, log_T_liq = _melting_curve_nodes(solidus_func, liquidus_func)
         _entry = {
@@ -603,10 +601,9 @@ def solve_structure_via_jax(
             'log_T_liq_table': log_T_liq,
             'log_T_sol_table': log_T_sol,
         }
-        if len(_melt_cache) > 64:
-            _melt_cache.pop(next(iter(_melt_cache)))
-        _melt_cache[_key] = (solidus_func, liquidus_func, _entry)
-    melt_curves = _entry
+        if len(_MELT_TABLE_CACHE) > 64:
+            _MELT_TABLE_CACHE.pop(next(iter(_MELT_TABLE_CACHE)))
+        _MELT_TABLE_CACHE[_key] = (solidus_func, liquidus_func, _entry)
 
     # Physical constant G matching numpy path
     from ..constants import G
@@ -631,7 +628,7 @@ def solve_structure_via_jax(
     else:
         jax_args.update(_extract_sub_args(sol_cached, 'sol'))
         jax_args.update(_extract_sub_args(liq_cached, 'liq'))
-    jax_args.update(melt_curves)
+    jax_args.update(_entry)
 
     if volatiles:
         jax_args['volatiles'] = volatiles
