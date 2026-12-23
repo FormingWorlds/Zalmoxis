@@ -28,6 +28,7 @@ def _rec(dT=0.0, P_cmb=105.7e9, n=39):
         'adiabat_computed': True,
         'blend': 1.0,
         'table_blend': 1.0,
+        'accepted_on': 'strict',
     }
 
 
@@ -66,6 +67,9 @@ def test_the_comparison_refuses_records_on_different_mass_points():
         ('table_blend', 0.75),
         ('blend', math.nan),
         ('table_blend', None),
+        ('accepted_on', 'max_iter'),
+        ('accepted_on', 'retry_skip'),
+        ('accepted_on', None),
     ],
 )
 def test_a_record_short_of_a_converged_full_adiabat_is_refused(side, field, value):
@@ -74,6 +78,14 @@ def test_a_record_short_of_a_converged_full_adiabat_is_refused(side, field, valu
     recs[side][field] = value
     with pytest.raises(ValueError, match=f"{side} record .*'{field}'"):
         tool.compare(recs['picard'], recs['newton'])
+
+
+@pytest.mark.parametrize('label', ['strict', 'mass_only', 'newton_tol'])
+def test_a_solve_within_its_mass_tolerance_is_compared(label):
+    """The comparison takes every label of a solve that ended by its convergence."""
+    assert tool.compare(_rec(), {**_rec(dT=1.0), 'accepted_on': label})['dT'] == pytest.approx(
+        1
+    )
 
 
 def _write(outdir):

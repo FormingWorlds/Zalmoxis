@@ -145,13 +145,24 @@ def test_a_lost_key_fails_the_default_solve_test_by_name(monkeypatch):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize('label', ['max_iter', 'retry_skip', 'timeout', None])
-def test_an_unfinished_default_solve_gives_no_arrays(monkeypatch, label):
-    """A structure accepted without the convergence of the solve is neither stored as a reference
-    nor compared with one: the acceptance label is text and has no place in the arrays."""
-    res = {'converged': True, 'accepted_on': label, 'radii': np.ones(3)}
+@pytest.mark.parametrize(
+    ('converged', 'label'),
+    [
+        (True, 'max_iter'),
+        (True, 'retry_skip'),
+        (True, 'timeout'),
+        (True, None),
+        (False, 'strict'),
+        (False, 'mass_only'),
+    ],
+)
+def test_an_unfinished_default_solve_gives_no_arrays(monkeypatch, converged, label):
+    """A structure accepted without the convergence of the solve, or refused after it (the check
+    of the table band keeps the label), is neither stored as a reference nor compared with one:
+    the acceptance label is text and has no place in the arrays."""
+    res = {'converged': converged, 'accepted_on': label, 'radii': np.ones(3)}
     monkeypatch.setattr('zalmoxis.solver.main', lambda *a, **k: res)
     with pytest.raises(RuntimeError, match='did not converge'):
         solve_arrays()
-    res['accepted_on'] = 'strict'
+    res.update(converged=True, accepted_on='strict')
     assert set(solve_arrays()) == {'converged', 'radii'}
