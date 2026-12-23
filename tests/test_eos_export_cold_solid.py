@@ -256,12 +256,18 @@ class TestColdStatesAreChecked:
             (3, -5.0),
             (3, np.nan),
             (3, np.inf),
+            (5, np.nan),
+            (5, np.inf),
+            (5, -np.inf),
+            (6, np.nan),
+            (6, np.inf),
+            (6, -np.inf),
         ],
     )
     def test_a_bad_cold_state_is_an_error(self, tmp_path, column, value):
-        """S that falls with T, a density or heat capacity that is not positive and finite, and a
-        missing value stop the build with the file and the pressure of the row. No file is
-        written."""
+        """S that falls with T, a density or heat capacity that is not positive and finite, and an
+        expansivity or adiabatic gradient that is not finite stop the build with the file and
+        the pressure of the row. No file is written."""
 
         def edit(i, k, vals):
             if (i, k) == (1, 3):
@@ -359,7 +365,7 @@ class TestEntropyBelow300K:
         )
         S = 1000.0 * np.log(200.0 / 300.0) + 2.0 * np.log10(_P[0]) + 2000.0
         assert out['S_target'] == pytest.approx(S, abs=1e-3)
-        np.testing.assert_allclose(out['S_profile'], out['S_target'], atol=1e-3)
+        np.testing.assert_allclose(out['S_profile'], out['S_target'], rtol=0, atol=1e-3)
         assert out['T'][0] == pytest.approx(200.0, abs=1e-6)
         assert out['T'][-1] == pytest.approx(200.0 * np.exp(-8.0 / 1000.0), abs=1e-3)
 
@@ -444,7 +450,29 @@ class TestEntropyBelow300K:
         np.testing.assert_allclose(out['S_profile'] - out['S_target'], excess, atol=1e-3)
         (record,) = caplog.records
         assert '2 of 4 pressures' in record.getMessage()
-        assert f'{100.0 * excess.max() / out["S_target"]:.2f} %' in record.getMessage()
+        assert f'up to {excess.max():.3g} J/kg/K above S_target' in record.getMessage()
+
+    @pytest.mark.physics_invariant
+    def test_a_surface_with_zero_entropy_has_an_adiabat(self, tmp_path, caplog):
+        """The zero of the entropy is free: here S(1 MPa) = 0 at the 2 coldest nodes. The adiabat
+        from there stays at the table start, as S rises by 2 J/kg/K per decade in P, and the
+        warning gives the 8 J/kg/K at 10 GPa."""
+        S_0 = _props(_P[0], _T[0])[2]
+
+        def edit(i, k, vals):  # noqa: ARG001
+            vals[2] = 0.0 if i == 0 and k < 2 else vals[2] - S_0
+
+        solid = _write(tmp_path / 'solid.dat', 0, edit)
+        with caplog.at_level(logging.DEBUG, logger=eos_export.logger.name):
+            out = eos_export.compute_entropy_adiabat(
+                solid, T_surface=_T[0], P_surface=_P[0], P_cmb=_P[-1], n_points=5
+            )
+        assert out['S_target'] == 0.0
+        np.testing.assert_allclose(out['T'], _T[0], rtol=1e-9)
+        np.testing.assert_allclose(out['S_profile'], [0, 2, 4, 6, 8], atol=1e-3)
+        (record,) = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert '4 of 5 pressures' in record.getMessage()
+        assert 'up to 8 J/kg/K above S_target' in record.getMessage()
 
     @pytest.mark.parametrize(
         'call', [eos_export.compute_surface_entropy, eos_export.compute_entropy_adiabat]
