@@ -348,7 +348,7 @@ class TestEntropyBelow300K:
         S_200 = eos_export.compute_surface_entropy(T_surface=200.0, **files)['S_target']
         S_300 = eos_export.compute_surface_entropy(T_surface=300.0, **files)['S_target']
         assert S_300 == pytest.approx(_props(_P[0], 300.0)[2], abs=1e-3)
-        assert S_300 - S_200 == pytest.approx(1000.0 * np.log(1.5), abs=1.0)
+        assert S_300 - S_200 == pytest.approx(1000.0 * np.log(1.5), abs=1e-3)
 
     @pytest.mark.physics_invariant
     def test_an_adiabat_from_200_k_conserves_its_entropy(self, tmp_path):
@@ -358,10 +358,10 @@ class TestEntropyBelow300K:
             T_surface=200.0, P_cmb=_P[-1], n_points=20, **_entropy_files(tmp_path)
         )
         S = 1000.0 * np.log(200.0 / 300.0) + 2.0 * np.log10(_P[0]) + 2000.0
-        assert out['S_target'] == pytest.approx(S, abs=1.0)
+        assert out['S_target'] == pytest.approx(S, abs=1e-3)
         np.testing.assert_allclose(out['S_profile'], out['S_target'], atol=1e-3)
         assert out['T'][0] == pytest.approx(200.0, abs=1e-6)
-        assert out['T'][-1] == pytest.approx(200.0 * np.exp(-8.0 / 1000.0), abs=0.1)
+        assert out['T'][-1] == pytest.approx(200.0 * np.exp(-8.0 / 1000.0), abs=1e-3)
 
     @pytest.mark.physics_invariant
     @pytest.mark.parametrize('T_surface', [1.0e-3, 100.0, 'start', 160.0])
@@ -440,7 +440,7 @@ class TestEntropyBelow300K:
         np.testing.assert_allclose(out['T'], T, rtol=1e-5)
         excess = _props(_P[1], _T[0])[2] + 300.0 - _props(_P[0], 160.0)[2]
         dS = out['S_profile'] - out['S_target']
-        np.testing.assert_allclose(dS, [0.0, excess, 0.0, 0.0], atol=0.1)
+        np.testing.assert_allclose(dS, [0.0, excess, 0.0, 0.0], atol=1e-3)
         (record,) = caplog.records
         assert '1 of 4 pressures' in record.getMessage()
         assert f'{100.0 * excess / out["S_target"]:.2f} %' in record.getMessage()

@@ -1748,6 +1748,23 @@ def _entropy_point(P, T, log_t_min):
     return np.array([[np.log10(max(P, 1.0)), max(np.log10(T), log_t_min)]])
 
 
+def _surface_start(T_surface, log_t_min):
+    """Temperature [K] of the surface state: ``T_surface``, or the table start if it is colder."""
+    if not 0.0 < T_surface < np.inf:
+        raise ValueError(
+            f'the surface temperature must be above 0 K and finite, got {T_surface}'
+        )
+    return max(T_surface, 10.0**log_t_min)
+
+
+def _no_surface_entropy(P_surface, T_surface, eos_file):
+    """Error for a surface at P [Pa] and T [K] where ``eos_file`` holds no entropy."""
+    return ValueError(
+        f'PALEOS entropy lookup at (P={P_surface:.2e} Pa, T={T_surface:.1f} K) returned NaN. '
+        f'This should not happen at surface conditions. Check eos_file={eos_file}.'
+    )
+
+
 def compute_surface_entropy(
     eos_file,
     T_surface,
@@ -1782,8 +1799,8 @@ def compute_surface_entropy(
         Path to the PALEOS unified EOS table (used when 2-phase tables
         are not provided).
     T_surface : float
-        Surface temperature [K]. Below the first temperature of ``eos_file`` the entropy is
-        that of the first temperature. A table that starts above 300 K gives no entropy there.
+        Surface temperature [K], above 0. Below the first temperature of ``eos_file`` the
+        entropy is that of the first temperature, and an error if the table starts above 300 K.
     P_surface : float
         Surface pressure [Pa]. Default 1 bar = 1e5 Pa.
     solidus_func, liquidus_func : callable or None
@@ -1810,9 +1827,10 @@ def compute_surface_entropy(
     FileNotFoundError
         If ``eos_file`` cannot be loaded.
     ValueError
-        If the entropy lookup at (P_surface, T_surface) returns NaN.
-        This is a genuine out-of-table call (rare at surface conditions)
-        and indicates a config mismatch or a corrupt table.
+        If ``T_surface`` is not above 0 K and finite, or if the entropy lookup at
+        (P_surface, T_surface) returns NaN. The second is a genuine out-of-table
+        call (rare at surface conditions) and indicates a config mismatch or a
+        corrupt table.
     """
     table = load_paleos_all_properties(eos_file)
     if table is None:
@@ -1871,14 +1889,9 @@ def compute_surface_entropy(
                 return phi * S_liq + (1 - phi) * S_sol
         return _lookup_unified(P, T)
 
-    S_target = _lookup_phase_weighted(P_surface, max(T_surface, 10.0**log_t_min))
-
+    S_target = _lookup_phase_weighted(P_surface, _surface_start(T_surface, log_t_min))
     if not np.isfinite(S_target):
-        raise ValueError(
-            f'PALEOS entropy lookup at (P={P_surface:.2e} Pa, '
-            f'T={T_surface:.1f} K) returned NaN. This should not happen '
-            f'at surface conditions. Check eos_file={eos_file}.'
-        )
+        raise _no_surface_entropy(P_surface, T_surface, eos_file)
 
     logger.info(
         'Surface entropy: T_surf=%.1f K, P_surf=%.2e Pa, S_target=%.2f J/(kg*K)',
@@ -1925,10 +1938,10 @@ def compute_entropy_adiabat(
         Path to the PALEOS unified EOS table (used for single-phase regions
         and as fallback).
     T_surface : float
-        Surface temperature [K]. Below the first temperature of ``eos_file`` the adiabat
-        starts at the first temperature. A table that starts above 300 K gives NaN there.
-        A pressure where every state has more entropy than the surface keeps the temperature of
-        the pressure before it, with a warning.
+        Surface temperature [K], above 0. Below the first temperature of ``eos_file`` the
+        adiabat starts at the first temperature. At a pressure where every state has more
+        entropy than the surface, the adiabat takes the first temperature, with a warning.
+        Above the last state at ``P_surface``, ``S_target`` is NaN and the profile is flat.
     P_surface : float
         Surface pressure [Pa].
     P_cmb : float
@@ -1955,7 +1968,8 @@ def compute_entropy_adiabat(
     Raises
     ------
     ValueError
-        If ``n_points`` is below 2.
+        If ``n_points`` is below 2, if ``T_surface`` is not above 0 K and finite, or if it is
+        below the start of a table that starts above 300 K.
     FileNotFoundError
         If the PALEOS table is not found.
     """
@@ -2039,8 +2053,10 @@ def compute_entropy_adiabat(
 
     # Compute target entropy at the surface, which is not colder than the table
     T_min = 10.0**log_t_min
-    T_start = max(T_surface, T_min)
+    T_start = _surface_start(T_surface, log_t_min)
     S_target = entropy_total(P_surface, T_start)
+    if np.isnan(S_target) and np.log10(T_start) < log_t_grid[0]:
+        raise _no_surface_entropy(P_surface, T_surface, eos_file)
     logger.debug(
         'Entropy adiabat: T_surf=%.1f K, P_surf=%.2e Pa, S_target=%.2f J/(kg*K)',
         T_surface,
@@ -2058,6 +2074,7 @@ def compute_entropy_adiabat(
 
     T_prev = T_start
     n_nan_bracket = 0
+    excess_at_start = []  # S - S_target [J/kg/K] at the pressures that stay at T_min
     for i, P_i in enumerate(P_grid):
 
         def residual(T_cand):
@@ -2090,6 +2107,8 @@ def compute_entropy_adiabat(
                 T_hi = 0.5 * (T_hi + T_prev)
                 s_hi = residual(T_hi)
             elif s_lo > 0:
+                if T_lo == T_min:
+                    break
                 T_lo = max(T_lo * 0.5, T_min)
                 s_lo = residual(T_lo)
             else:
@@ -2098,7 +2117,10 @@ def compute_entropy_adiabat(
             n_expand += 1
 
         bracket_ok = np.isfinite(s_lo) and np.isfinite(s_hi) and s_lo * s_hi <= 0
-        if not bracket_ok:  # pragma: no cover - PALEOS-table NaN-bracket fallback; defensive
+        if not bracket_ok and T_lo == T_min and s_lo > 0:
+            excess_at_start.append(s_lo)
+            T_profile[i] = T_min
+        elif not bracket_ok:  # pragma: no cover - PALEOS-table NaN-bracket fallback; defensive
             n_nan_bracket += 1
             logger.warning(
                 'Could not bracket S root at P=%.2e Pa '
@@ -2122,6 +2144,16 @@ def compute_entropy_adiabat(
             'regions; treat with caution.',
             n_nan_bracket,
             n_points,
+        )
+
+    if excess_at_start:
+        logger.warning(
+            'Entropy adiabat: at %d of %d pressures every state has more entropy than the '
+            'surface. The profile stays at %.1f K there, up to %.2f %% above S_target.',
+            len(excess_at_start),
+            n_points,
+            T_min,
+            100.0 * max(excess_at_start) / abs(S_target),
         )
 
     S_drift = abs(S_profile[-1] - S_target) / abs(S_target) * 100
