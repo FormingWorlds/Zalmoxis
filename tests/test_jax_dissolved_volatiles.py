@@ -292,6 +292,23 @@ def test_a_partly_molten_shell_agrees_with_numpy_around_the_join_of_a_curve(
     assert change > 1e-3 if melting == 'Monteux16' else change < 1e-6
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_sharp_melting_curve_is_right_to_1_mk(monkeypatch):
+    """Cross-implementation check to 1e-6 without a melting interval (solidus = liquidus): JAX
+    takes the solid 1 mK below the PALEOS liquidus and the melt 1 mK above it, as numpy does, at
+    61 pressures. The melt holds the volatiles, so the other phase misses by more than 5 %."""
+    from zalmoxis.melting_curves import paleos_liquidus
+
+    numpy_density, jax_density = _wet_shell_densities(monkeypatch, (paleos_liquidus,) * 2)
+    for P in np.logspace(5.0, np.log10(3.0e11), 61):
+        T = float(paleos_liquidus(P))
+        solid, melt = (numpy_density(P, T + step) for step in (-1e-3, 1e-3))
+        assert jax_density(P, T - 1e-3) == pytest.approx(solid, rel=1e-6), P
+        assert jax_density(P, T + 1e-3) == pytest.approx(melt, rel=1e-6), P
+        assert abs(melt / solid - 1.0) > 0.05
+
+
 def test_the_nodes_follow_a_kink_and_a_jump_of_a_melting_curve():
     """Linear interpolation between the nodes meets both curves to 4e-7 in log10 T on both sides
     of a kink (2.55 GPa) and a jump (20 GPa), and misses them by more than 1e-5 on equal cells of

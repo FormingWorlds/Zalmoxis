@@ -222,7 +222,7 @@ Two other rules must fail:
 
 **How to read the plot.** The x-axis is the simulated volume of H$_2$ and the y-axis the volume from each rule, both in cm$^3$ per mole of H$_2$. Small volumes belong to high pressures. The solid line is a perfect match and the dashed line is 1.4 times the simulated volume. A pass means that every circle (Zalmoxis) lies between these 2 lines. The circles lie at 1.13 to 1.37. The upward triangles are the rule of Rogers et al.: at the 8 states named above they lie above the dashed line. The downward triangles give H$_2$ the density of the melt and lie far below the solid line.
 
-The dotted line is the volume that Hirschmann et al. (2012)[^cite-hirschmann2012], Fig. 4, measured in basalt melt at 1673 K and 0.7 to 3 GPa, 10.6 cm$^3$/mol; it is outside the temperatures of the test and is not tested.
+The dotted line is 10.6 cm$^3$/mol, the volume in basalt melt that Hirschmann et al. (2012)[^cite-hirschmann2012], Fig. 4, derive from their measured solubility of H$_2$ at 0.7 to 3 GPa, for 1673 K. It is outside the temperatures of the test and is not tested.
 
 **Known limits.**
 

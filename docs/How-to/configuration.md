@@ -90,7 +90,7 @@ Rules:
 - Mass fractions must sum to 1.0 (automatically normalized if not). A fraction that is not finite, or a component listed twice in a layer, raises `ValueError`.
 - Any EOS type can be mixed with any other (tabulated + analytic, T-dependent + T-independent).
 - Density is computed via a **phase-aware suppressed harmonic mean**: each component is weighted by a smooth sigmoid function of its density before entering the harmonic mean. This prevents non-condensed volatiles (vapor, supercritical gas) from dominating the mixture. See the [mixing documentation](../Explanations/mixing.md) for the physics.
-- [Hydrogen dissolved in the mantle](../Explanations/mixing.md#hydrogen-dissolved-in-the-mantle) has no such weight: it counts with its full mass fraction.
+- [Hydrogen dissolved in the mantle](../Explanations/mixing.md#hydrogen-dissolved-in-the-mantle) has no such weight: it counts with its full mass fraction. This is the H$_2$ of a volatile profile, which `"strong"` makes from the EOS string ([partition rule](#volatile-partition-rule)); with `"uniform"`, H$_2$ keeps the weight.
 - For mixtures where all components are well above the sigmoid center (iron at $\rho > 7000$, MgSiO$_3$ at $\rho > 2500$ kg/m$^3$), the suppression is negligible and the result is identical to the standard harmonic mean.
 - For adiabatic mode, $\nabla_{\mathrm{ad}}$ uses the fractions of the EOS string with the sigmoid weights, also for dissolved H$_2$.
 - Mixing fractions can be updated at runtime by PROTEUS/CALLIOPE without re-parsing the config.

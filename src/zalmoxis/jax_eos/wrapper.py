@@ -303,8 +303,8 @@ def _melting_curve_nodes(solidus_func, liquidus_func, n=400, tol=2e-7):
     Where a curve goes from one published fit to the next it has a kink (PALEOS, 2.55 GPa) or a
     jump (Monteux et al. 2016, 20 GPa). Within a cell with either one, the largest error is at
     most twice that at the middle. A jump, and the end of a tabulated curve (NaN beyond it),
-    lie between 2 neighbouring floating-point numbers; exactly at a jump, rounding decides
-    which fit JAX takes.
+    lie between 2 neighbouring floating-point numbers; exactly at either one, rounding decides
+    which side JAX takes.
     """
 
     def curves(x):

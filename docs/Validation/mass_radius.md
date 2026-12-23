@@ -181,7 +181,7 @@ The second table comes from the same 3 solves, on the side tables of 40 points p
 ![Radius of a 1 Earth-mass planet against the H2 in its molten mantle](../assets/validation/dissolved_h2_radius.svg#only-light){ width="80%" }
 ![Radius of a 1 Earth-mass planet against the H2 in its molten mantle](../assets/validation/dissolved_h2_radius_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the H$_2$ in the melt in wt% and the y-axis the radius of the planet. The circles are the Zalmoxis solves and the solid line is the independent integration. A pass means that the circles lie on the line; the tolerance of 0.1 % is smaller than a circle. The dotted line is the radius with a wrong rule, H$_2$ with mass but no volume. The planet then shrinks with H$_2$. The dotted line must lie more than 2 % below the circles at 1 and 4 wt%.
+**How to read the plot.** The x-axis is the H$_2$ in the melt in wt% and the y-axis the radius of the planet in 1000 km. The circles are the Zalmoxis solves and the solid line is the independent integration. A pass means that the circles lie on the line; the tolerance of 0.1 % is smaller than a circle. The dotted line is the radius with a wrong rule, H$_2$ with mass but no volume. The planet then shrinks with H$_2$. The dotted line must lie more than 2 % below the circles at 1 and 4 wt%.
 
 ??? info "Test details"
     - Reference: `own_planet` in `tests/_dissolved_planet.py` (cross-code check on the same tables).
@@ -193,31 +193,31 @@ The second table comes from the same 3 solves, on the side tables of 40 points p
 
 **Why this check exists.** A sub-Neptune is heavier than the planet above, so its interior is hotter and at higher pressure. There the volume of dissolved H$_2$ is least known. This case repeats a published planet, and shows how far the radius of Zalmoxis lies from it, and why.
 
-**What it tests.** The interior of the planet of Rogers et al. (2025)[^cite-rogers2025], Fig. 5: 6 $M_\oplus$, 3 wt% H$_2$ in total and no iron core. In one published run H$_2$ dissolves in the magma ocean; in the other all H$_2$ stays in the envelope. Their figure gives, for 3 ages, the temperature, pressure and radius at the top of the interior and the share of the H$_2$ in it. The test solves both interiors with Zalmoxis from these values, without the envelope, and takes the ratio of the 2 radii, with and without dissolved H$_2$. Zalmoxis needs a core, so the inner 1 % of the mass is MgSiO$_3$ without H$_2$; the rest holds all the H$_2$.
+**What it tests.** The interior of the planet of Rogers et al. (2025)[^cite-rogers2025], Fig. 5: 6 $M_\oplus$, 3 wt% H$_2$ in total and no iron core. In one published run H$_2$ dissolves in the magma ocean; in the other all H$_2$ stays in the envelope. Their figure gives, for 3 ages, the temperature, pressure and radius at the top of the interior and the share of the H$_2$ in it. The test solves both interiors with Zalmoxis from these values, without the envelope, and takes the ratio of the 2 radii, with and without dissolved H$_2$. Zalmoxis needs a core, so the inner 1 % of the mass is MgSiO$_3$ without H$_2$; the rest holds all the H$_2$ of the interior.
 
 The test makes 3 comparisons:
 
-- The independent integration of the case above, with the mixing rule of Rogers et al., must give the published ratio to 3 %.
+- The independent integration of the case above, with the mixing rule of Rogers et al., must give the published ratio to 3 %. This tests how the test applies their rule, not Zalmoxis.
 - The 2 radii of Zalmoxis must agree with the independent integration with free H$_2$ to 0.1 %.
 - The ratio of Zalmoxis must be smaller than the published one at each age.
 
-**How we know the right answer.** From the published figure for the first comparison, and from the independent integration for the second. The 2 models use different volumes of H$_2$, so Zalmoxis itself does not have to give the published ratio.
+**How we know the right answer.** From the published figure for the first comparison, and from the independent integration for the second. The 2 models use different volumes of H$_2$, so Zalmoxis does not give the published ratio, and the test does not ask for it.
 
 - **The published rule.** Rogers et al. (2025)[^cite-rogers2025], Eq. 12, calculate the density of the uncompressed mixture: the harmonic mean of the molar volumes of H$_2$ and rock, weighted with mole fractions, at the densities of Young et al. (2025)[^cite-young2025], 0.09 and 2.5 g/cm$^3$. The test then compresses this mixture as the PALEOS melt. The H$_2$ adds 16 to 22 times the volume of the same mass of rock at the H$_2$ contents of the 3 ages. This ratio does not change with depth.
 - **Zalmoxis.** It takes the volume of free H$_2$. The same ratio falls from 19 at 5 GPa and 4000 K to 7 at 100 GPa and 6000 K.
 
 | Age | Rogers et al. (2025) | Independent integration, their rule | Zalmoxis |
 | --- | --- | --- | --- |
-| 5 Myr | 1.188 | 1.173 | 1.033 |
-| 100 Myr | 1.116 | 1.115 | 1.032 |
-| 9 Gyr | 1.041 | 1.043 | 1.018 |
+| 5 Myr | 1.188 | 1.173 (1.3 % smaller) | 1.033 (13.0 % smaller) |
+| 100 Myr | 1.116 | 1.115 (0.1 % smaller) | 1.032 (7.5 % smaller) |
+| 9 Gyr | 1.041 | 1.043 (0.2 % larger) | 1.018 (2.2 % smaller) |
 
-**Why it matters.** The table shows what the choice of the H$_2$ volume does to the radius of an interior: up to 15 % between these 2 models. The 2 rules differ most in deep layers, where the free H$_2$ of Zalmoxis is compressed. The [simulated volumes](equation_of_state.md#volume-of-h2-dissolved-in-silicate-melt) test both rules up to 10.4 GPa. The rule of Rogers et al. gives 0.8 to 2.1 times the simulated volume there, and Zalmoxis 1.13 to 1.37 times.
+**Why it matters.** The table shows what the choice of the H$_2$ volume does to the radius of an interior: the published ratio is up to 15 % above that of Zalmoxis. The 2 rules differ most in deep layers, where the free H$_2$ of Zalmoxis is compressed. The [simulated volumes](equation_of_state.md#volume-of-h2-dissolved-in-silicate-melt) test both rules up to 10.4 GPa. The rule of Rogers et al. gives 0.8 to 2.1 times the simulated volume there, and Zalmoxis 1.13 to 1.37 times.
 
-![Radius with dissolved H2 over radius without, for a 6 Earth-mass interior at 3 ages](../assets/validation/dissolved_h2_published_radii.svg#only-light){ width="80%" }
-![Radius with dissolved H2 over radius without, for a 6 Earth-mass interior at 3 ages](../assets/validation/dissolved_h2_published_radii_dark.svg#only-dark){ width="80%" }
+![Interior radius with dissolved H2 over radius without, at 3 ages of a 6 Earth-mass planet](../assets/validation/dissolved_h2_published_radii.svg#only-light){ width="80%" }
+![Interior radius with dissolved H2 over radius without, at 3 ages of a 6 Earth-mass planet](../assets/validation/dissolved_h2_published_radii_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the age of the planet and the y-axis the radius with dissolved H$_2$ divided by the radius without. The interior loses H$_2$ with age, so each curve falls. The circles are the ratios read from the figure of Rogers et al. They must lie within 3 % of the dashed line, the independent integration with their rule. The diamonds (Zalmoxis) must lie on the solid line, the independent integration with free H$_2$, and below the circles.
+**How to read the plot.** The x-axis is the age of the planet and the y-axis the radius with dissolved H$_2$ divided by the radius without. The interior loses H$_2$ with age, so each curve falls. The circles are the ratios read from the figure of Rogers et al. They must lie within 3 % of the dashed line, the independent integration with their rule. The diamonds (Zalmoxis) must lie on the solid line, the independent integration with free H$_2$, and below the circles. For the solid line, the test compares each radius, not only the ratio.
 
 **Known limit.** The ratio of Zalmoxis is 2 to 13 % below the published one. With their rule on the PALEOS melt the ratio is within 1.3 % of it, so for this planet the difference comes from the volume of H$_2$ and not from the melt density. The radii themselves differ too: without H$_2$, the PALEOS interior is 3 to 6 % larger than the published one.
 

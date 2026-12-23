@@ -294,9 +294,10 @@ The Tier column names the test group: unit and smoke tests need no table data, a
 | `tests/test_jax_unified_mantle_parity.py::test_unified_mantle_wet_parity` | unified MgSiO$_3$ with 1% PALEOS H$_2$O | `1e-5` | integration |
 | `tests/test_jax_unified_mantle_parity.py::test_unified_wet_parity_without_melting_curves` | as above, without external melting curves | `1e-5` | integration |
 | `tests/test_jax_wet_mantle_parity.py::test_coupled_odes_jax_wet_parity` | 2-phase MgSiO$_3$ (solid and melted sub-tables) with 1% PALEOS H$_2$O | `1e-5` | integration |
-| `tests/test_jax_dissolved_volatiles.py::test_the_jax_integration_agrees_with_numpy` | synthetic unified mantle with H$_2$, with H$_2$ and H$_2$O, and with H$_2$O | `1e-6` in the mass, gravity and pressure profiles | smoke |
+| `tests/test_jax_dissolved_volatiles.py::test_the_jax_integration_agrees_with_numpy` | synthetic unified mantle with H$_2$, with H$_2$ and H$_2$O, and with H$_2$O | `1e-6` in the mass, gravity and pressure profiles, where $P$ is above 1 % of its central value | smoke |
 | `tests/test_jax_dissolved_volatiles.py::test_a_partly_molten_shell_agrees_with_numpy_from_1_bar` | synthetic unified mantle with H$_2$ and H$_2$O, partly molten, 1 bar to 3 GPa | `1e-6` in the density | smoke |
 | `tests/test_jax_dissolved_volatiles.py::test_a_partly_molten_shell_agrees_with_numpy_around_the_join_of_a_curve` | the same shell beside the pressure where a melting curve joins 2 fits: a kink at 2.55 GPa, a jump at 20 GPa | `1e-6` in the density | smoke |
+| `tests/test_jax_dissolved_volatiles.py::test_a_sharp_melting_curve_is_right_to_1_mk` | the same shell 1 mK below and above a melting curve without a melting interval, 1 bar to 300 GPa | `1e-6` in the density | smoke |
 | `tests/test_jax_dissolved_solves.py::test_the_shell_density_agrees_on_the_real_tables` | 2-phase MgSiO$_3$ with 2 % H$_2$, and with 1 % H$_2$ and 1 % PALEOS H$_2$O; solid to molten, 1 bar to 300 GPa, with 2 pairs of melting curves | `1e-5` in the density | integration |
 | `tests/test_jax_dissolved_solves.py::test_the_solved_radius_agrees_on_the_real_tables` | the same 2 mixtures in the full solve of a molten 1 $M_\oplus$ planet | `1e-4` in the radius, `1e-3` in the central pressure | integration |
 | `tests/test_jax_bilinear_parity.py::test_fast_bilinear_parity_vs_numpy` | bilinear lookup in a synthetic density table | `1e-12` | unit |
@@ -317,7 +318,9 @@ The dry case divides the absolute differences in $dM/dr$ and $dP/dr$ by the magn
 **Known limits.**
 
 - In at most 4 of 200 states numpy returns a nonzero value where JAX returns zero: the numpy tables fall back to the nearest table cell outside their range, and the JAX path has no such fallback.
-- JAX reads the melting curves from a table in log pressure, from 1 bar to 5 TPa. The points lie closer together where a curve bends, has a kink or jumps, so that the temperature is right to about $10^{-6}$. The 3 shell cases with H$_2$ and H$_2$O include this error. Exactly at a jump, JAX can take the fit on the other side of it; the density then differs by up to 0.2 %.
+- JAX reads the melting curves from a table in log pressure, from 1 bar to 5 TPa. The points lie closer together where a curve bends, has a kink or jumps, so that the temperature is right to 1 mK up to 300 GPa, and to a relative $10^{-6}$ above. The shell cases with H$_2$ and H$_2$O include this error.
+- The error in the melt fraction is this temperature error over the width of the melting interval, so a very narrow interval agrees less well. With a mushy zone factor of 1, the default, there is no interval: a shell that close to the melting curve can be solid on one path and molten on the other.
+- Exactly at the pressure of a jump, or at the last pressure of a tabulated curve, rounding decides which side JAX takes. The density of a shell at that one pressure can then differ. With 2 wt% H$_2$ in the melt, the difference is at most 0.2 % at the jump of the `Monteux16` curves at 20 GPa and at most 5 % at the end of a tabulated curve. Beyond that end, both paths take a melt fraction of 0.5.
 
 ??? info "Test details"
     - Reference: the numpy path (cross-code check).

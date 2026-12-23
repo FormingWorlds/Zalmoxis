@@ -197,7 +197,7 @@ What it specialises:
 
 The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without light elements) and a PALEOS MgSiO$_3$ mantle in the unified table (`PALEOS:MgSiO3`) or the 2-phase tables (`PALEOS-2phase:MgSiO3`), dry or with the `paleos_unified` volatiles of a `VolatileProfile`, such as H$_2$ and H$_2$O together. Anything outside that envelope (a third layer such as ice, other mixtures, a global-miscibility or `x_interior` profile) raises `ValueError` in `solve_structure_via_jax`, and `solve_structure` falls back to the numpy path for the rest of the `main` call.
 
-**Float64 enforcement.** `jax_eos/__init__.py` calls `jax.config.update('jax_enable_x64', True)` at import. Without this, JAX defaults to float32 and downstream density / pressure / temperature accumulate ~$10^{-7}$ relative error, far above the parity tolerance.
+**Float64 enforcement.** `jax_eos/__init__.py` calls `jax.config.update('jax_enable_x64', True)` at import. Without this, JAX defaults to float32 and downstream density / pressure / temperature accumulate ~$10^{-7}$ relative error, far above the tolerance of the comparisons of one table lookup.
 
 **How closely do the two paths agree?** The tests compare JAX with numpy at several levels: one table lookup, one shell, one integration and one planet. Each level has its own tolerance, because errors add up along the solve. In a partly molten shell JAX also reads the melting curves from a table, which adds the error of that table. [JAX and numpy right-hand sides](../Validation/hydrostatic_structure.md#jax-and-numpy-right-hand-sides) lists the quantities, tolerances and tests.
 
