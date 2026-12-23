@@ -45,7 +45,7 @@ solid: 283 entropy nodes, step 33.34 J/(kg K), valid 0.335
 
 A valid node holds a PALEOS state of the phase; the other nodes are padded: each missing property holds the nearest finite value of that property in their pressure column, because SPIDER cannot read NaN.
 The solid entropy axis extends up to the melt range, so most of its nodes are padded.
-It has 3 nodes more than `n_S`: Zalmoxis adds them for the [solid states below 300 K](../Explanations/ps_tables.md#solid-states-below-300-k).
+It has 3 nodes more than `n_S`. Most solid states below 300 K fit on the axis of 280 nodes; at high pressure some have less entropy than its first node, and Zalmoxis adds nodes of the same step for them ([solid states below 300 K](../Explanations/ps_tables.md#solid-states-below-300-k)).
 
 ## Step 2: read the melt table at the liquidus
 

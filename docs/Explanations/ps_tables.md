@@ -63,9 +63,9 @@ How cold can the solid table become? The PALEOS v2 solid table holds states down
 
 The nodes and the states from 300 K up do not change.
 
-For example, a table to 350 GPa with 280 nodes gets 3 more nodes. Its coldest node lies at 104 K at 1 bar. At other pressures the coldest node is warmer, at most 162 K, at 114 GPa. Below its coldest node a column is [padded](#padded-nodes-and-validity-masks) and holds this temperature, so this table gives no surface colder than 104 K.
+For example, a table to 350 GPa with 280 nodes gets 3 more nodes. Its coldest node lies at 104 K at 1 bar. At other pressures the coldest node lies between 103 and 162 K; both of these limits occur near 114 GPa, where the solid changes to post-perovskite. Below its coldest node a column is [padded](#padded-nodes-and-validity-masks) and holds this temperature, so this table gives no surface colder than 104 K.
 
-**Known limits.** The tables that Attia et al. (2026) describe start at 300 K; the states from 100 to 300 K come with release v2 of the tables. The header of the solid table states that the bridgmanite heat capacity is 7 % below the calorimetry of Akaogi et al. (2008)[^cite-akaogi2008] at 298 K and 46 % below it at 100 K.
+**Known limits.** The tables that Attia et al. (2026) describe start at 300 K; the states from 100 to 300 K come with release v2 of the tables. The header of the unified table states that the bridgmanite heat capacity is 7 % below the calorimetry of Akaogi et al. (2008)[^cite-akaogi2008] at 298 K and 46 % below it at 100 K.
 
 **Where this is checked.** [Solid phase table below 300 K](../Validation/equation_of_state.md#solid-phase-table-below-300-k).
 

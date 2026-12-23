@@ -107,7 +107,7 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 **Why this check exists.** Below its coldest node a pressure column of the solid table holds the temperature of this node. A mantle surface that gets there loses heat but does not cool: at 1 bar at 305 K for a table without the states below 297 K. The cold states must not change the warm part of the table.
 
-**What it tests.** `zalmoxis.eos_export.generate_spider_eos_tables` builds the tables to 350 GPa from the PALEOS v2 tables, with 1350 pressures and 280 entropy nodes from 300 K up ([solid states below 300 K](../Explanations/ps_tables.md#solid-states-below-300-k)). At every pressure column the test takes the PALEOS solid entropy at each temperature node of the PALEOS table, from the coldest node of the column to 400 K. Linear interpolation of the solid table at this entropy must return the temperature of the node. A second build reads a copy of the PALEOS solid table without the states below 297 K. Both builds must hold the same values, bit for bit, in every solid cell from 300 K up, in the melt table and in the phase-boundary curves.
+**What it tests.** `zalmoxis.eos_export.generate_spider_eos_tables` builds the tables to 350 GPa from the PALEOS v2 tables, with 1350 pressures and `n_S = 280` entropy nodes, to which Zalmoxis adds nodes for the cold states ([solid states below 300 K](../Explanations/ps_tables.md#solid-states-below-300-k)). At every pressure column the test takes the PALEOS solid entropy at each temperature node of the PALEOS table, from the coldest node of the column to 400 K. Linear interpolation of the solid table at this entropy must return the temperature of the node. A second build reads a copy of the PALEOS solid table without the states below 297 K. Both builds must hold the same values, bit for bit, at every solid node from 300 K up, in the melt table and in the phase-boundary curves.
 
 **How we know the right answer.** The PALEOS table gives the entropy at each temperature directly, without the entropy grid of the solid table.
 
@@ -120,20 +120,20 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 **Known limits.**
 
-- The entropy step of 33 J/kg/K is wide for the small cold entropies at high pressure. Above 113 GPa the temperature error therefore reaches 7.4 K. Over one table cell below 200 K the heat $\int C_P\,\mathrm{d}T$ then differs from $\int T\,\mathrm{d}S$ by up to 11 %.
-- The test reads the table at its pressure columns. PALEOS changes from pyroxene to bridgmanite at 11.8 GPa. A read between the columns on the 2 sides mixes the entropies of 2 minerals: at the 2 column midpoints next to the change the temperature is wrong by up to 21 K below 300 K, and by up to 61 K from 1000 to 1500 K. At the other midpoints below 300 K the error is at most that of the columns.
+- The entropy step of 33 J/kg/K is wide for the small cold entropies at high pressure. Above 113 GPa the temperature error therefore reaches 7.4 K. Over one table cell below 200 K, between 2 nodes with a PALEOS state, the heat $\int C_P\,\mathrm{d}T$ then differs from $\int T\,\mathrm{d}S$ by up to 11 %.
+- The test reads the table at its pressure columns. PALEOS changes from pyroxene to bridgmanite at 12 GPa. A read between the columns on the 2 sides mixes the entropies of 2 minerals: at the 2 column midpoints next to the change, at 11.8 and 12.1 GPa, the temperature is wrong by up to 21 K below 300 K, and by up to 61 K from 1000 to 1500 K. At the other midpoints below 300 K the error is at most 7.4 K where both columns have a PALEOS state at this entropy. Where only one of them has it, the read mixes in a padded value and the error reaches 30 K, at 114.3 GPa.
 
 ??? info "Test details"
     - Reference: the PALEOS MgSiO$_3$ solid table, read at its own temperature nodes (cross-code check).
     - Tolerance: 0.1 K below 11.8 GPa, but 0.25 K from 6.6 to 7.2 GPa, where a cell spans the clinoenstatite transition; 1.7 K from 11.8 to 113 GPa; 7.5 K above. The largest errors are 0.088, 0.206, 1.594 and 7.361 K.
-    - The coldest node must be below 105 K at 1 bar and below 165 K at every pressure.
+    - The coldest node must be below 105 K at 1 bar and below 165 K at every pressure. At every pressure it must be the first node of the entropy axis at or above the PALEOS entropy at 100 K.
     - Test id: `tests/test_eos_export_cold_solid_real.py::test_cold_nodes_return_the_solid_eos_and_keep_the_warm_table` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_cold_solid_real.py`
     - Related unit tests on synthetic tables: `tests/test_eos_export_cold_solid.py`.
 
 ## Heat capacity of cold pyroxene
 
-**Why this check exists.** The heat capacity of a solid falls fast below 300 K. A table without cold states keeps the value of 300 K, which is 92 % too high at 150 K. A cold surface then cools too slowly.
+**Why this check exists.** The heat capacity of a solid falls fast below 300 K. A table without the states below 297 K keeps its value at 305 K at every lower temperature, which is 93 % above the value measured at 150 K. A cold surface then cools too slowly.
 
 **What it tests.** The solid table of the case above at 1 bar, where MgSiO$_3$ is pyroxene. The test reads the heat capacity at constant pressure $C_P$ and the entropy at the temperatures of the measurements:
 
@@ -154,7 +154,7 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 ??? info "Test details"
     - Reference: Krupka et al. (1985), Table 12 (published table), in `tests/validation/data/krupka1985_enstatite_cp.csv`.
-    - Tolerance: $C_P$ 2 % from 150 to 300 K; the largest difference is 1.68 %, at 190 and 200 K. Entropy 0.5 J/mol/K; the largest difference is 0.46 J/mol/K, at 150 K.
+    - Tolerance: $C_P$ 2 % from 150 to 300 K; the largest difference is 1.68 %, at 190 and 200 K. At 110 K $C_P$ is 5 to 8 % above the measurement. In the table without the states below 297 K, $C_P$ below its coldest node is 93.4 % above the value measured at 150 K, within 0.5 percentage points. Entropy 0.5 J/mol/K; the largest difference is 0.46 J/mol/K, at 150 K.
     - Test id: `tests/test_eos_export_cold_solid_real.py::test_cold_pyroxene_heat_capacity_matches_calorimetry` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_cold_solid_real.py`
 
@@ -162,7 +162,7 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 **Why this check exists.** Each solid phase of MgSiO$_3$ has its own entropy reference in PALEOS. A wrong reference gives a wrong entropy step between 2 phases, and a rock parcel that crosses the transition then changes its temperature by a wrong amount.
 
-**What it tests.** The PALEOS v2 solid table, as `zalmoxis.eos_export.load_paleos_all_properties` reads it. At each of its 151 temperature nodes from 100 to 1000 K the test takes the entropy on both sides of the transition from low- to high-pressure clinoenstatite, near 6.7 GPa. A line through 2 nodes on each side extends the entropy to the boundary. The entropy must rise by more than 0 and less than 5 J/kg/K.
+**What it tests.** The PALEOS v2 solid table, as `zalmoxis.eos_export.load_paleos_all_properties` reads it. At each of its 151 temperature nodes from 100 to 1000 K the test takes the entropy on both sides of the transition from low- to high-pressure clinoenstatite, near 6.7 GPa. A line through 2 nodes on each side extends the entropy to the boundary. The entropy must rise by more than 0 and less than 5 J/kg/K, and this step must agree with the Clausius-Clapeyron equation within 2.5 J/kg/K.
 
 **How we know the right answer.** The Clausius-Clapeyron equation gives the entropy step $\Delta S = \Delta V\,\mathrm{d}P/\mathrm{d}T$, with $\Delta V$ the step of the specific volume and $\mathrm{d}P/\mathrm{d}T$ the slope of the boundary. Sokolova et al. (2022)[^cite-sokolova2022] give a slope of $-0.0004$ GPa/K and a triple point at 1100 K and 6.5 GPa. The volumes come from the PALEOS table. Together they give a step of 3.2 to 3.3 J/kg/K.
 

@@ -878,7 +878,7 @@ def _check_cold_solid(table, T_top, eos_file):
     """
     k_end = np.searchsorted(table['unique_log_t'], np.log10(T_top)) + 1
     rho, s, cp = (table[key][:, :k_end] for key in ('rho', 's', 'cp'))
-    above_coldest = np.logical_or.accumulate(np.isfinite([rho, s, cp]).any(axis=0), axis=1)
+    above_coldest = np.logical_or.accumulate(table['phase'][:, :k_end] != '', axis=1)
     good = (rho > 0) & (cp > 0) & np.isfinite([rho, s, cp]).all(axis=0)
     good[:, 1:] &= ~(np.diff(s, axis=1) <= 0)
     bad_rows = np.flatnonzero((above_coldest & ~good).any(axis=1))
@@ -1745,7 +1745,7 @@ def generate_aragog_pt_tables_2phase(
 
 def _entropy_point(P, T, log_t_min):
     """(log10 P [Pa], log10 T [K]) of an entropy read, at least 1 Pa and ``log_t_min``."""
-    return np.array([[np.log10(max(P, 1.0)), max(np.log10(max(T, 1.0)), log_t_min)]])
+    return np.array([[np.log10(max(P, 1.0)), max(np.log10(T), log_t_min)]])
 
 
 def compute_surface_entropy(
@@ -1782,8 +1782,8 @@ def compute_surface_entropy(
         Path to the PALEOS unified EOS table (used when 2-phase tables
         are not provided).
     T_surface : float
-        Surface temperature [K]. Below the lowest temperature of ``eos_file``, or below 300 K
-        when the table starts at a higher temperature, the entropy is that of this limit.
+        Surface temperature [K]. Below the first temperature of ``eos_file`` the entropy is
+        that of the first temperature. A table that starts above 300 K gives no entropy there.
     P_surface : float
         Surface pressure [Pa]. Default 1 bar = 1e5 Pa.
     solidus_func, liquidus_func : callable or None
@@ -1871,7 +1871,7 @@ def compute_surface_entropy(
                 return phi * S_liq + (1 - phi) * S_sol
         return _lookup_unified(P, T)
 
-    S_target = _lookup_phase_weighted(P_surface, T_surface)
+    S_target = _lookup_phase_weighted(P_surface, max(T_surface, 10.0**log_t_min))
 
     if not np.isfinite(S_target):
         raise ValueError(
@@ -1925,8 +1925,10 @@ def compute_entropy_adiabat(
         Path to the PALEOS unified EOS table (used for single-phase regions
         and as fallback).
     T_surface : float
-        Surface temperature [K]. Below the lowest temperature of ``eos_file``, or below 300 K
-        when the table starts at a higher temperature, the adiabat starts at this limit.
+        Surface temperature [K]. Below the first temperature of ``eos_file`` the adiabat
+        starts at the first temperature. A table that starts above 300 K gives NaN there.
+        A pressure where every state has more entropy than the surface keeps the temperature of
+        the pressure before it, with a warning.
     P_surface : float
         Surface pressure [Pa].
     P_cmb : float
@@ -2035,8 +2037,10 @@ def compute_entropy_adiabat(
                 return phi * S_liq + (1 - phi) * S_sol
         return entropy_single_phase(P, T)
 
-    # Compute target entropy at the surface
-    S_target = entropy_total(P_surface, T_surface)
+    # Compute target entropy at the surface, which is not colder than the table
+    T_min = 10.0**log_t_min
+    T_start = max(T_surface, T_min)
+    S_target = entropy_total(P_surface, T_start)
     logger.debug(
         'Entropy adiabat: T_surf=%.1f K, P_surf=%.2e Pa, S_target=%.2f J/(kg*K)',
         T_surface,
@@ -2052,7 +2056,7 @@ def compute_entropy_adiabat(
     T_profile = np.zeros(n_points)
     S_profile = np.zeros(n_points)
 
-    T_prev = T_surface
+    T_prev = T_start
     n_nan_bracket = 0
     for i, P_i in enumerate(P_grid):
 
@@ -2065,7 +2069,7 @@ def compute_entropy_adiabat(
         # NaN region at low P / high T (MgSiO3 vapour regime). Expanding
         # into that region propagates NaN into brentq via the standard
         # `NaN > 0 == False` pitfall and crashes the whole run.
-        T_lo = max(T_prev * 0.8, 10.0**log_t_min)  # the entropy is constant below
+        T_lo = max(T_prev * 0.8, T_min)  # the entropy is constant below
         T_hi = T_prev * 2.0
         s_lo = residual(T_lo)
         s_hi = residual(T_hi)
@@ -2086,7 +2090,7 @@ def compute_entropy_adiabat(
                 T_hi = 0.5 * (T_hi + T_prev)
                 s_hi = residual(T_hi)
             elif s_lo > 0:
-                T_lo *= 0.5
+                T_lo = max(T_lo * 0.5, T_min)
                 s_lo = residual(T_lo)
             else:
                 T_hi *= 2.0
