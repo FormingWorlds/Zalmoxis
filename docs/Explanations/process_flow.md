@@ -233,7 +233,7 @@ When the first solve is not accepted, `main` retries with tighter parameters, se
 On the Newton path, a step whose mass test passes while its inner solve does not report converged pressure and the EOS density ends the search with `converged = False`, and `main` returns that result without a retry.
 
 PROTEUS then calls `main` once more, without the seeds of its first call (density, adiabat and central pressure) and with three times the `tolerance_outer` and twice the `max_iterations_outer`.
-It does not call it again when `best_mass_error` is above 5 % or a core node lies beyond the [core temperature table](proteus_coupling.md#core-temperature-from-the-caller) by more than 0.1 of its pressure range (`MAX_CORE_T_EXCESS` in PROTEUS).
+It does not call it again when `best_mass_error` is above 5 % or, for a core that reads its temperature from a table, a core node lies beyond that [core temperature table](proteus_coupling.md#core-temperature-from-the-caller) by more than 0.1 of its pressure range (`MAX_CORE_T_EXCESS` in PROTEUS).
 Each Newton step runs one outer pass, so the two changed settings do not act on the Newton test; the second call can pass only through its different start or, when PROTEUS gives it a finite `wall_timeout`, the wall clock.
 When the second call fails too, a run stops at its initial structure. During the time evolution PROTEUS keeps the last accepted structure, and the run stops at the 8th failure in a row.
 
