@@ -94,6 +94,10 @@ def test_cold_nodes_return_the_solid_eos_and_keep_the_warm_table(builds, validat
         error[i] = np.abs(np.interp(S_eos[i, inside], S_node, T_node) - T[inside]).max()
     tol = np.select([(P > 6.6e9) & (P < 7.2e9), P < 11.8e9, P < 113e9], [0.25, 0.1, 1.7], 7.5)
     assert (error < tol).all(), P[error >= tol]
+    # every column starts at the first node of the axis at or above S(P, 100 K)
+    first = np.searchsorted(cold['S_solid'], S_eos[:, 0])
+    np.testing.assert_array_equal(cold['valid']['solid'].argmax(axis=0), first)
+    assert coldest.min() > 100.0
     assert coldest[0] < 105.0 and coldest.max() < 165.0
     assert _column(warm, 0, 'temperature')[1][0] > 250.0
 
@@ -129,7 +133,7 @@ def test_cold_pyroxene_heat_capacity_matches_calorimetry(builds, validation_plot
     """The heat capacity that the solid P-S table gives for MgSiO3 at 1 bar is within 2 % of
     the calorimetry from 150 to 300 K, and the entropy from 110 K up within 0.5 J/mol/K.
     At 110 K the heat capacity is 5 to 8 % high. The table from the states above 297 K alone
-    holds one heat capacity below them, over 60 % above the 150 K value.
+    holds one heat capacity below them, 93 % above the 150 K value.
 
     Reference: Krupka et al. (1985), American Mineralogist 70, 249-260, Table 12
     (orthoenstatite; the table holds low-pressure clinoenstatite here).
@@ -148,9 +152,11 @@ def test_cold_pyroxene_heat_capacity_matches_calorimetry(builds, validation_plot
     assert 5.0 < deviation[0] < 8.0
     dS = np.interp(T_ref[1:], T_node, S_node * _KG_PER_MOL) - S_ref[1:]
     assert np.abs(dS - dS[-1]).max() < 0.5
-    assert not warm['valid']['solid'][0, 0]
-    padded = warm['solid']['cp'][0, 0] * _KG_PER_MOL
-    assert padded / cp_ref[T_ref == 150.0].item() - 1.0 > 0.6
+    first = warm['valid']['solid'][:, 0].argmax()
+    padded = warm['solid']['cp'][: first + 1, 0]
+    assert first > 0 and np.ptp(padded) == 0.0
+    excess = padded[0] * _KG_PER_MOL / cp_ref[T_ref == 150.0].item() - 1.0
+    assert excess == pytest.approx(0.934, abs=0.005)
 
     def figure():
         import matplotlib.pyplot as plt

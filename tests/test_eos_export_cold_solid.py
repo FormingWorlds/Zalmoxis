@@ -276,15 +276,20 @@ class TestColdStatesAreChecked:
         with pytest.raises(ValueError, match=r'solid\.dat.*P = 2\.154435e\+07 Pa'):
             _generate(tmp_path, edit=lambda i, k, vals: (i, k) != (1, 3))
 
-    def test_a_coldest_state_without_entropy_is_an_error(self, tmp_path):
-        """A row whose coldest state has a density but no entropy does not start one node up."""
+    @pytest.mark.parametrize('twophase', [True, False])
+    @pytest.mark.parametrize('bad', [{2: np.nan}, {0: np.inf, 2: np.nan, 3: np.inf}])
+    def test_a_coldest_state_without_entropy_is_an_error(self, tmp_path, bad, twophase):
+        """A row whose coldest state has no entropy does not start one node up, also when its
+        density and heat capacity are not finite either. No file is written."""
 
         def edit(i, k, vals):
             if (i, k) == (1, 0):
-                vals[2] = np.nan
+                for column, value in bad.items():
+                    vals[column] = value
 
         with pytest.raises(ValueError, match=r'solid\.dat.*P = 2\.154435e\+07 Pa'):
-            _generate(tmp_path, edit=edit)
+            _generate(tmp_path, edit=edit, twophase=twophase, output_dir=tmp_path / 'tables')
+        assert not any(tmp_path.glob('tables/*'))
 
     def test_the_check_ends_at_the_first_warm_node(self, tmp_path):
         """An entropy that falls at the second node from 300 K up does not stop the build: the
@@ -295,8 +300,8 @@ class TestColdStatesAreChecked:
                 vals[2] = _props(_P[i], _T[_COLD])[2] - 1.0
 
         out = _generate(tmp_path, edit=edit)
-        cold = out['solid']['temperature'][out['valid']['solid']] < 290.0
-        assert cold.sum() >= 10
+        cold = out['valid']['solid'] & (out['solid']['temperature'] < 290.0)
+        assert (cold.sum(axis=0) >= 10).all()
 
     @pytest.mark.parametrize(('k', 'excess'), [(3, 0.0), (_COLD - 1, 0.0), (_COLD - 1, 1.0)])
     def test_entropy_must_rise_up_to_the_first_warm_node(self, tmp_path, k, excess):
@@ -369,15 +374,13 @@ class TestEntropyBelow300K:
         T_surface = T_floor if T_surface == 'start' else T_surface
         T_start = max(T_surface, T_floor)
         S = eos_export.compute_surface_entropy(T_surface=T_surface, **files)['S_target']
-        # exact at the first node; off the nodes the read is linear in log T
-        tol = 1e-3 if T_start == T_floor else 1.0
-        assert S == pytest.approx(_props(_P[0], T_start)[2], abs=tol)
+        assert S == pytest.approx(_props(_P[0], T_start)[2], abs=1e-3)
         out = eos_export.compute_entropy_adiabat(
             T_surface=T_surface, P_cmb=_P[-1], n_points=5, **files
         )
         assert out['S_target'] == pytest.approx(S, abs=1e-9)
-        assert out['T'][0] == pytest.approx(T_start, rel=1e-9)
-        assert out['T'].min() >= T_floor * (1 - 1e-9)
+        T = T_start * np.exp(-2.0e-3 * np.log10(out['P'] / _P[0]))  # S(P, T) = S_target
+        np.testing.assert_allclose(out['T'], np.maximum(T, T_floor), rtol=1e-6)
 
     @pytest.mark.physics_invariant
     @pytest.mark.parametrize('T_surface', [0.0, 100.0, 250.0, 299.0])
@@ -393,12 +396,11 @@ class TestEntropyBelow300K:
         assert S == pytest.approx(S_300, abs=1e-9)
         # 20 % melt: 0.2 S(500 K) + 0.8 S(300 K), the first node, for the solid at its solidus
         blend = 0.2 * _props(_P[0], 500.0)[2] + 0.8 * _props(_P[0], 300.0)[2]
-        assert S == pytest.approx(blend, abs=1.0)
+        assert S == pytest.approx(blend, abs=1e-3)
         out = eos_export.compute_entropy_adiabat(
             T_surface=T_surface, P_cmb=_P[-1], n_points=5, **files
         )
-        assert out['T'][0] == pytest.approx(300.0, rel=1e-9)
-        assert out['T'].min() >= 300.0 * (1 - 1e-9)
+        np.testing.assert_allclose(out['T'], 300.0, rtol=1e-6)
 
     @pytest.mark.physics_invariant
     def test_the_search_for_a_temperature_stops_at_the_table_start(self, tmp_path):
