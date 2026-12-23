@@ -439,9 +439,9 @@ def test_the_export_tables_can_be_released(table, monkeypatch):
     stay valid."""
     eos_export.clear_table_cache()
     first = eos_export.load_paleos_all_properties(table)
-    assert eos_export._parse_paleos_table.cache_info().currsize == 1
-    eos_export.clear_table_cache()
+    assert eos_export.clear_table_cache() == 1
     assert eos_export._parse_paleos_table.cache_info().currsize == 0
+    assert eos_export.clear_table_cache() == 0
     second = eos_export.load_paleos_all_properties(table)
     assert not np.shares_memory(first['rho'], second['rho'])
     np.testing.assert_array_equal(first['rho'], second['rho'])

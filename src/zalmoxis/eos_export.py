@@ -301,8 +301,15 @@ def clear_table_cache():
     """Release the tables that :func:`load_paleos_all_properties` keeps.
 
     A later call parses its table again. Arrays that a caller still holds stay valid.
+
+    Returns
+    -------
+    int
+        Number of tables released.
     """
+    released = _parse_paleos_table.cache_info().currsize
     _parse_paleos_table.cache_clear()
+    return released
 
 
 def _build_interpolator(unique_log_p, unique_log_t, grid):
