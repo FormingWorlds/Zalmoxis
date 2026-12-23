@@ -276,6 +276,28 @@ class TestColdStatesAreChecked:
         with pytest.raises(ValueError, match=r'solid\.dat.*P = 2\.154435e\+07 Pa'):
             _generate(tmp_path, edit=lambda i, k, vals: (i, k) != (1, 3))
 
+    def test_a_coldest_state_without_entropy_is_an_error(self, tmp_path):
+        """A row whose coldest state has a density but no entropy does not start one node up."""
+
+        def edit(i, k, vals):
+            if (i, k) == (1, 0):
+                vals[2] = np.nan
+
+        with pytest.raises(ValueError, match=r'solid\.dat.*P = 2\.154435e\+07 Pa'):
+            _generate(tmp_path, edit=edit)
+
+    def test_the_check_ends_at_the_first_warm_node(self, tmp_path):
+        """An entropy that falls at the second node from 300 K up does not stop the build: the
+        cold states below it still give one T(S)."""
+
+        def edit(i, k, vals):
+            if k == _COLD + 1:
+                vals[2] = _props(_P[i], _T[_COLD])[2] - 1.0
+
+        out = _generate(tmp_path, edit=edit)
+        cold = out['solid']['temperature'][out['valid']['solid']] < 290.0
+        assert cold.sum() >= 10
+
     @pytest.mark.parametrize(('k', 'excess'), [(3, 0.0), (_COLD - 1, 0.0), (_COLD - 1, 1.0)])
     def test_entropy_must_rise_up_to_the_first_warm_node(self, tmp_path, k, excess):
         """S equal to that of the next node, below 300 K and at the first node from 300 K up, or
@@ -339,7 +361,7 @@ class TestEntropyBelow300K:
         assert out['T'][-1] == pytest.approx(200.0 * np.exp(-8.0 / 1000.0), abs=0.1)
 
     @pytest.mark.physics_invariant
-    @pytest.mark.parametrize('T_surface', [0.0, 100.0, 'start', 160.0])
+    @pytest.mark.parametrize('T_surface', [-5.0, 0.0, 100.0, 'start', 160.0])
     @pytest.mark.parametrize(('k_lo', 'T_floor'), [(0, _T[0]), (_COLD, 300.0)])
     def test_no_temperature_is_below_the_table_start(self, tmp_path, k_lo, T_floor, T_surface):
         """A surface at or below the table start (150.4 K, or 300 K) has the entropy of the table
