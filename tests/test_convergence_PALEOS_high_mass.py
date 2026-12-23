@@ -26,18 +26,18 @@ from zalmoxis.structure_model import is_core
 pytestmark = [pytest.mark.smoke, pytest.mark.paleos_adiabat, pytest.mark.timeout(3000)]
 
 # Limit on the miss over the layer mass. At 150 nodes the core misses by at most 6.5e-5, the
-# mantle by 2.7e-4 at 1 M_earth and by 2.5e-4 at 5 M_earth.
+# mantle by 2.6e-4 at 1 M_earth and by 2.5e-4 at 5 M_earth.
 PROFILE_MASS_TOL = 2e-3
 
 
 def _layer_mass_misses(r, rho, m, cmb_mass):
     """Largest |integral of 4 pi r^2 rho - enclosed mass| at a node, over the layer mass.
 
-    The core radius lies in the cell from the last core node to the first mantle node, at the
-    distance that ``cmb_mass`` needs at the core density. The mantle integral starts there, so
-    it holds the mantle part of that cell. The last node is the padded surface node (P = 0): it
-    has the mass of the stop inside the last cell, which raises the integral there by 3e-4 to
-    5e-4 of the mantle mass.
+    The core radius lies in the cell from node k - 1 (core) to node k (mantle), where the core
+    density fills the core mass: ``cmb_mass - M(k-1) = 4/3 pi rho[k-1] (r_cmb^3 - r[k-1]^3)``
+    with the integral M(k-1) up to node k - 1. The mantle integral starts at ``r_cmb``. The
+    last node is the padded surface node (P = 0): it has the mass of the stop inside the last
+    cell, which raises the integral there by 3e-4 to 5e-4 of the mantle mass.
 
     Parameters
     ----------
@@ -51,21 +51,17 @@ def _layer_mass_misses(r, rho, m, cmb_mass):
     dict
         Miss [-] of the ``'core'`` and of the ``'mantle'``.
     """
+
+    def integral(r, rho):
+        return cumulative_trapezoid(4 * np.pi * r**2 * rho, r, initial=0)
+
     k = np.count_nonzero(is_core(m, cmb_mass))  # first mantle node
-    r_cmb = np.cbrt(r[k - 1] ** 3 + 3 * (cmb_mass - m[k - 1]) / (4 * np.pi * rho[k - 1]))
-
-    def miss(r, rho, m, layer_mass):
-        integral = cumulative_trapezoid(4 * np.pi * r**2 * rho, r, initial=0)
-        return np.max(np.abs(integral - m)) / layer_mass
-
+    core = integral(r[:k], rho[:k])
+    r_cmb = np.cbrt(r[k - 1] ** 3 + 3 * (cmb_mass - core[-1]) / (4 * np.pi * rho[k - 1]))
+    mantle = cmb_mass + integral(np.r_[r_cmb, r[k:]], np.r_[rho[k], rho[k:]])[1:]
     return {
-        'core': miss(r[:k], rho[:k], m[:k], cmb_mass),
-        'mantle': miss(
-            np.r_[r_cmb, r[k:]],
-            np.r_[rho[k], rho[k:]],
-            np.r_[cmb_mass, m[k:]] - cmb_mass,
-            m[-1] - cmb_mass,
-        ),
+        'core': np.max(np.abs(core - m[:k])) / cmb_mass,
+        'mantle': np.max(np.abs(mantle - m[k:])) / (m[-1] - cmb_mass),
     }
 
 
@@ -125,32 +121,56 @@ def test_PALEOS_adiabatic_radius_increases_with_mass():
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('mass', [1.0, 5.0])
 def test_PALEOS_adiabatic_density_holds_the_enclosed_mass(mass):
-    """The integral of 4 pi r^2 rho up to each node is the enclosed mass of that node, in the
-    core and in the mantle.
+    """The integral of 4 pi r^2 rho up to each node is the enclosed mass of that node, to 0.2%
+    of the mass of its layer.
 
     An interior solver that takes the returned density as its mesh evolves this integral, not
-    ``mass_enclosed``. The layers are integrated apart: one trapezoid cell across the density
-    jump at the core boundary adds 0.1 to 0.3% of the planet mass, as large as the tolerance.
+    ``mass_enclosed``. One trapezoid cell across the density jump at the core boundary is off
+    by 0.1 to 0.3% of the planet mass, so the check splits that cell at the core radius.
     """
     if not _paleos_data_available():
         pytest.skip('PALEOS data files not found')
 
     results = _run_paleos(mass, temperature_mode='adiabatic', wall_timeout=WALL_TIMEOUT)
+    assert results['converged'], f'{mass} M_earth did not converge'
     _assert_full_adiabat(results, mass)
-    r, rho, m = (np.asarray(results[key]) for key in ('radii', 'density', 'mass_enclosed'))
-    cmb_mass = results['cmb_mass']
-    misses = _layer_mass_misses(r, rho, m, cmb_mass)
-    assert max(misses.values()) < PROFILE_MASS_TOL, f'{mass} M_earth density mass off: {misses}'
+    misses = _layer_mass_misses(
+        *(results[key] for key in ('radii', 'density', 'mass_enclosed', 'cmb_mass'))
+    )
+    assert all(miss < PROFILE_MASS_TOL for miss in misses.values()), (
+        f'{mass} M_earth density mass off: {misses}'
+    )
 
-    # A density 0.5% too low misses by 0.5% in both layers.
-    low = _layer_mass_misses(r, 0.995 * rho, m, cmb_mass)
-    assert low == pytest.approx({'core': 5e-3, 'mantle': 5e-3}, abs=5e-4)
 
-    # Two wrong mantle masses must fail: no mantle part in the core-boundary cell, and shells
-    # of one density between the correct ends of the layer.
-    mantle = ~is_core(m, cmb_mass)
-    m0, r3 = m[mantle][0], r[mantle] ** 3
-    uniform = m0 + (m[-1] - m0) * (r3 - r3[0]) / (r3[-1] - r3[0])
-    for wrong_mantle in (m[mantle] - (m0 - cmb_mass), uniform):
-        wrong = np.r_[m[~mantle], wrong_mantle]
-        assert _layer_mass_misses(r, rho, wrong, cmb_mass)['mantle'] > PROFILE_MASS_TOL
+@pytest.mark.physics_invariant
+def test_layer_mass_misses_find_each_wrong_profile():
+    """A sphere with a uniform core and a mantle density proportional to 1/r has exact masses:
+    the misses are small, and each wrong density or mass profile exceeds the limit.
+    """
+    r_cmb = 3.5e6  # [m], inside a cell of the grid
+    r = np.linspace(0.0, 6.4e6, 150)
+    core = r < r_cmb
+    rho = np.where(core, 12000.0, 6000.0 * r_cmb / np.maximum(r, r_cmb))
+    cmb_mass = 4 / 3 * np.pi * 12000.0 * r_cmb**3
+    m = np.where(
+        core,
+        4 / 3 * np.pi * 12000.0 * r**3,
+        cmb_mass + 2 * np.pi * 6000.0 * r_cmb * (r**2 - r_cmb**2),
+    )
+    assert max(_layer_mass_misses(r, rho, m, cmb_mass).values()) < 0.1 * PROFILE_MASS_TOL
+
+    low_core = _layer_mass_misses(r, np.where(core, 0.995, 1.0) * rho, m, cmb_mass)
+    low_mantle = _layer_mass_misses(r, np.where(core, 1.0, 0.995) * rho, m, cmb_mass)
+    assert low_core['core'] == pytest.approx(5e-3, rel=0.05)
+    assert low_mantle['mantle'] == pytest.approx(5e-3, rel=0.05)
+
+    m0 = m[~core][0]
+    shells = (r**3 - r[~core][0] ** 3) / (r[-1] ** 3 - r[~core][0] ** 3)
+    node = np.arange(len(r))
+    for layer, wrong_m in (
+        ('core', np.where(node == 40, 0.0, m)),
+        ('mantle', np.where(node == 120, m[119], m)),
+        ('mantle', np.where(core, m, m - (m0 - cmb_mass))),  # no mantle in the boundary cell
+        ('mantle', np.where(core, m, m0 + shells * (m[-1] - m0))),  # shells of one density
+    ):
+        assert _layer_mass_misses(r, rho, wrong_m, cmb_mass)[layer] > 2 * PROFILE_MASS_TOL
