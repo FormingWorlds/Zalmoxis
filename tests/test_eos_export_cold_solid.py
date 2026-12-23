@@ -422,13 +422,14 @@ class TestEntropyBelow300K:
 
     @pytest.mark.physics_invariant
     def test_a_pressure_with_too_much_entropy_keeps_the_table_start(self, tmp_path, caplog):
-        """The solid at 21.5 MPa has 300 J/kg/K more entropy than the synthetic solid, so that no
-        state there is as low as the surface at 160 K. The adiabat takes the table start there,
-        150.4 K, follows the entropy again below, and 1 warning gives the difference."""
+        """The solid has 300 J/kg/K more entropy at 21.5 MPa, and 200 more at 464 MPa, than the
+        synthetic solid, so that no state there is as low as the surface at 160 K. The adiabat
+        takes the table start there, 150.4 K, follows the entropy again at 10 GPa, and 1 warning
+        gives the largest difference."""
+        added = np.array([0.0, 300.0, 200.0, 0.0])
 
         def edit(i, k, vals):  # noqa: ARG001
-            if i == 1:
-                vals[2] += 300.0
+            vals[2] += added[i]
 
         solid = _write(tmp_path / 'solid.dat', 0, edit)
         with caplog.at_level(logging.WARNING, logger=eos_export.logger.name):
@@ -436,14 +437,14 @@ class TestEntropyBelow300K:
                 solid, T_surface=160.0, P_surface=_P[0], P_cmb=_P[-1], n_points=4
             )
         T = 160.0 * np.exp(-2.0e-3 * np.log10(_P / _P[0]))  # S(P, T) = S_target
-        T[1] = _T[0]
-        np.testing.assert_allclose(out['T'], T, rtol=1e-5)
-        excess = _props(_P[1], _T[0])[2] + 300.0 - _props(_P[0], 160.0)[2]
-        dS = out['S_profile'] - out['S_target']
-        np.testing.assert_allclose(dS, [0.0, excess, 0.0, 0.0], atol=1e-3)
+        T[1:3] = _T[0]
+        np.testing.assert_allclose(out['T'], T, rtol=1e-6)
+        S_start = np.array([_props(P, _T[0])[2] for P in _P]) + added
+        excess = np.where(added > 0, S_start - _props(_P[0], 160.0)[2], 0.0)
+        np.testing.assert_allclose(out['S_profile'] - out['S_target'], excess, atol=1e-3)
         (record,) = caplog.records
-        assert '1 of 4 pressures' in record.getMessage()
-        assert f'{100.0 * excess / out["S_target"]:.2f} %' in record.getMessage()
+        assert '2 of 4 pressures' in record.getMessage()
+        assert f'{100.0 * excess.max() / out["S_target"]:.2f} %' in record.getMessage()
 
     @pytest.mark.parametrize(
         'call', [eos_export.compute_surface_entropy, eos_export.compute_entropy_adiabat]

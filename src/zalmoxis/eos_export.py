@@ -2107,8 +2107,6 @@ def compute_entropy_adiabat(
                 T_hi = 0.5 * (T_hi + T_prev)
                 s_hi = residual(T_hi)
             elif s_lo > 0:
-                if T_lo == T_min:
-                    break
                 T_lo = max(T_lo * 0.5, T_min)
                 s_lo = residual(T_lo)
             else:
