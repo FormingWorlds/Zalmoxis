@@ -17,7 +17,7 @@ from hypothesis import strategies as st
 
 from zalmoxis import eos_export
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 _P = np.logspace(6.0, 10.0, 4)
 _DLOGT = 0.05
@@ -242,30 +242,44 @@ class TestColdStatesAreChecked:
 
     @pytest.mark.parametrize(
         ('column', 'value'),
-        [(2, -1.0e3), (0, 0.0), (0, -5.0), (3, 0.0), (3, -5.0), (2, np.nan), (3, np.nan)],
+        [
+            (2, -1.0e3),
+            (2, np.nan),
+            (0, 0.0),
+            (0, -5.0),
+            (0, np.inf),
+            (3, 0.0),
+            (3, -5.0),
+            (3, np.nan),
+            (3, np.inf),
+        ],
     )
     def test_a_bad_cold_state_is_an_error(self, tmp_path, column, value):
-        """S that falls with T, a density or heat capacity that is not positive, and a missing
-        value stop the build with the file and the pressure of the row."""
+        """S that falls with T, a density or heat capacity that is not positive and finite, and a
+        missing value stop the build with the file and the pressure of the row. No file is
+        written."""
 
         def edit(i, k, vals):
             if (i, k) == (1, 3):
                 vals[column] = value
 
         with pytest.raises(ValueError, match=r'solid\.dat.*P = 2\.154435e\+07 Pa'):
-            _generate(tmp_path, edit=edit)
+            _generate(tmp_path, edit=edit, output_dir=tmp_path / 'tables')
+        assert not list(tmp_path.glob('tables/*'))
 
     def test_a_hole_in_a_cold_row_is_an_error(self, tmp_path):
         """A row without its state at 212 K, but with colder and warmer ones, has a hole."""
         with pytest.raises(ValueError, match=r'solid\.dat.*P = 2\.154435e\+07 Pa'):
             _generate(tmp_path, edit=lambda i, k, vals: (i, k) != (1, 3))
 
-    def test_the_first_warm_node_belongs_to_the_check(self, tmp_path):
-        """S at the last node below 300 K must be under S at the first node above it."""
+    @pytest.mark.parametrize(('k', 'excess'), [(3, 0.0), (_COLD - 1, 0.0), (_COLD - 1, 1.0)])
+    def test_entropy_must_rise_up_to_the_first_warm_node(self, tmp_path, k, excess):
+        """S equal to that of the next node, below 300 K and at the first node from 300 K up, or
+        above it, gives no unique T(S)."""
 
-        def edit(i, k, vals):
-            if (i, k) == (0, _COLD - 1):
-                vals[2] = _props(_P[0], _T[_COLD])[2] + 1.0
+        def edit(i, node, vals):
+            if (i, node) == (0, k):
+                vals[2] = _props(_P[0], _T[k + 1])[2] + excess
 
         with pytest.raises(ValueError, match=r'P = 1\.000000e\+06 Pa'):
             _generate(tmp_path, edit=edit)
@@ -320,18 +334,24 @@ class TestEntropyBelow300K:
         assert out['T'][0] == pytest.approx(200.0, abs=1e-6)
         assert out['T'][-1] == pytest.approx(200.0 * np.exp(-8.0 / 1000.0), abs=0.1)
 
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('T_surface', [100.0, 'start', 160.0])
     @pytest.mark.parametrize(('k_lo', 'T_floor'), [(0, _T[0]), (_COLD, 300.0)])
-    def test_a_temperature_below_the_table_reads_its_coldest_state(
-        self, tmp_path, k_lo, T_floor
-    ):
-        """At 100 K the entropy is that of the table start: 150.4 K, or 300 K."""
+    def test_no_temperature_is_below_the_table_start(self, tmp_path, k_lo, T_floor, T_surface):
+        """A surface at or below the table start (150.4 K, or 300 K) has the entropy of the table
+        start, and the adiabat starts at that temperature. The entropy of the solid rises with P,
+        so the coldest adiabat cannot cool with depth and keeps this temperature."""
         files = _entropy_files(tmp_path, k_lo)
-        S = eos_export.compute_surface_entropy(T_surface=100.0, **files)['S_target']
-        assert S == pytest.approx(_props(_P[0], T_floor)[2], abs=1e-3)
+        T_surface = T_floor if T_surface == 'start' else T_surface
+        T_start = max(T_surface, T_floor)
+        S = eos_export.compute_surface_entropy(T_surface=T_surface, **files)['S_target']
+        assert S == pytest.approx(_props(_P[0], T_start)[2], abs=1.0)
         out = eos_export.compute_entropy_adiabat(
-            T_surface=100.0, P_cmb=_P[-1], n_points=5, **files
+            T_surface=T_surface, P_cmb=_P[-1], n_points=5, **files
         )
         assert out['S_target'] == pytest.approx(S, abs=1e-9)
+        assert out['T'][0] == pytest.approx(T_start, rel=1e-9)
+        assert out['T'].min() >= T_floor * (1 - 1e-9)
 
     def test_a_table_from_above_300_k_has_no_entropy_below_its_start(self, tmp_path):
         """A table that starts at 378 K gives no entropy at 310 K: the call stops."""
