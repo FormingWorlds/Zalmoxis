@@ -317,7 +317,7 @@ The dry case divides the absolute differences in $dM/dr$ and $dP/dr$ by the magn
 **Known limits.**
 
 - In at most 4 of 200 states numpy returns a nonzero value where JAX returns zero: the numpy tables fall back to the nearest table cell outside their range, and the JAX path has no such fallback.
-- JAX reads the melting curves from a table in log pressure, from 1 bar to 5 TPa. The points lie closer together where a curve bends, has a kink or jumps, so that the temperature is right to about $10^{-6}$. The 3 shell cases with H$_2$ and H$_2$O include this error.
+- JAX reads the melting curves from a table in log pressure, from 1 bar to 5 TPa. The points lie closer together where a curve bends, has a kink or jumps, so that the temperature is right to about $10^{-6}$. The 3 shell cases with H$_2$ and H$_2$O include this error. Exactly at a jump, JAX can take the fit on the other side of it; the density then differs by up to 0.2 %.
 
 ??? info "Test details"
     - Reference: the numpy path (cross-code check).
