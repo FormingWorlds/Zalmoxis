@@ -1,8 +1,9 @@
-"""Planets with H2 dissolved in a molten mantle against an independent integration of their structure.
+"""Planets with H2 dissolved in a molten mantle against an independent integration.
 
-The independent integration (``tests/_dissolved_planet.py``) solves d(r^3)/dm and dP/dm outward from the
+The integration (``tests/_dissolved_planet.py``) solves d(r^3)/dm and dP/dm outward from the
 centre on the same tables and adiabat, without code of ``zalmoxis``. See
-``docs/Validation/mass_radius.md``.
+``docs/Validation/mass_radius.md``. The plots show rounded values, so that the last digits of a
+solve on another platform do not change them.
 """
 
 from __future__ import annotations
@@ -43,8 +44,8 @@ def _additive_volumes(w, pressure, temperature):
 @pytest.mark.reference_pinned
 def test_radius_and_central_pressure_with_dissolved_h2(validation_plot):
     """1 Earth mass, 32.5 % iron core, 4000 K at 1 GPa, 0 to 4 wt% H2 in the melt: the radius
-    meets the independent integration to 0.1 % and the central pressure to 1 %. The mass of H2 without
-    its volume misses the radius by more than 20 times the tolerance from 1 wt% on."""
+    meets the independent integration to 0.1 % and the central pressure to 1 %. The mass of H2
+    without its volume misses the radius by more than 20 times the tolerance from 1 wt% on."""
     case = (M_EARTH, 0.325)
     state = (4000.0, 1.0e9)
     share = np.array([0.0, 0.01, 0.04])
@@ -58,18 +59,18 @@ def test_radius_and_central_pressure_with_dissolved_h2(validation_plot):
     wrong = own_planet(*case, 0.04, *state, density=_no_volume)[0]
     assert np.all(1.0 - wrong / radius[1:] > 2e-2)
     w_line = np.linspace(0.0, 0.04, 9)
-    line = [own_planet(*case, w, *state, rtol=1e-5)[0] for w in w_line]
+    line = np.array([own_planet(*case, w, *state)[0] for w in w_line])
 
     def figure():
         import matplotlib.pyplot as plt
 
         ink = plt.rcParams['text.color']
         fig, ax = plt.subplots()
-        ax.plot(
-            100 * w_line, np.array(line) / 1e6, color=ink, lw=1, label='Independent integration'
-        )
-        ax.axhline(wrong / 1e6, color=ink, ls=':', label='No H$_2$ volume')
-        ax.plot(100 * share, radius / 1e6, 'o', label='Zalmoxis')
+        shown = {'line': line, 'wrong': wrong, 'radius': radius}
+        shown = {k: np.round(v / 1e6, 3) for k, v in shown.items()}  # to 1 km
+        ax.plot(100 * w_line, shown['line'], color=ink, lw=1, label='Independent integration')
+        ax.axhline(shown['wrong'], color=ink, ls=':', label='No H$_2$ volume')
+        ax.plot(100 * share, shown['radius'], 'o', label='Zalmoxis')
         ax.set(xlabel='H$_2$ in the melt [wt%]', ylabel='Radius [1000 km]')
         return assert_text_clear(legend_below(fig, ncol=2))
 
@@ -82,10 +83,10 @@ def test_sub_neptune_interior_beside_published_radii(validation_plot):
     """Interior of the 6 Earth mass planet with 3 wt% H2 of Rogers et al. (2025), Fig. 5, at
     3 ages, from its published surface temperature, pressure and H2 content.
 
-    The mixing rule of that paper in the independent integration gives the published ratio of the radii
-    with and without H2 to 3 %; H2 without its volume misses it at every age, and volumes added
-    by mass miss it at 100 Myr. Zalmoxis meets the independent integration with free H2 to 0.1 %. Its
-    ratio is smaller than the published one at every age."""
+    The mixing rule of that paper in the independent integration gives the published ratio of
+    the radii with and without H2 to 3 %; H2 without its volume misses it at every age, and
+    volumes added by mass miss it at 100 Myr. Zalmoxis meets the independent integration with
+    free H2 to 0.1 %. Its ratio is smaller than the published one at every age."""
     rows = reference_rows('rogers2025_fig5.csv')
     ages = np.unique(rows['time_yr'])
 
@@ -133,10 +134,11 @@ def test_sub_neptune_interior_beside_published_radii(validation_plot):
         ink = plt.rcParams['text.color']
         fig, ax = plt.subplots()
         myr = ages / 1e6
+        shown = {k: np.round(v, 3) for k, v in ratio.items()}
         ax.plot(myr, published, 'o', label='Rogers et al. (2025)')
-        ax.plot(myr, ratio['rule'], '--', color=ink, label='Integration, their rule')
-        ax.plot(myr, ratio['solver'], 'D', label='Zalmoxis')
-        ax.plot(myr, ratio['own'], color=ink, lw=1, label='Integration, free H$_2$')
+        ax.plot(myr, shown['rule'], '--', color=ink, label='Integration, their rule')
+        ax.plot(myr, shown['solver'], 'D', label='Zalmoxis')
+        ax.plot(myr, shown['own'], color=ink, lw=1, label='Integration, free H$_2$')
         ax.set_xscale('log')
         ax.set(xlabel='Age [Myr]', ylabel='Radius with H$_2$ / without', ylim=(1.0, 1.25))
         return assert_text_clear(legend_below(fig, ncol=2))

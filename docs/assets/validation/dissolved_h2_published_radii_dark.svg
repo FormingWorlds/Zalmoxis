@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_dissolved_h2_planet.py::test_sub_neptune_interior_beside_published_radii; command: pytest tests/test_dissolved_h2_planet.py::test_sub_neptune_interior_beside_published_radii --validation-plots; summary: {"v": 1, "axes": [{"scales": ["log", "linear"], "categories": [null, null], "lines": [[3, 0.6989700043360189, 3.9542425094393248, 2.217737504591781, 1.0850908350344353, 1.0412607449856732, 1.1878453038674033, 1.1149671465073305, -0.04886151962724334], [3, 0.6989700043360189, 3.9542425094393248, 2.217737504591781, 1.0850908350344353, 1.042213648351817, 1.1704220834677754, 1.108843358421659, -0.04273614503865281], [3, 0.6989700043360189, 3.9542425094393248, 2.217737504591781, 1.0850908350344353, 1.01742307504481, 1.032337423835112, 1.0269843315850602, -0.004971449596767288], [3, 0.6989700043360189, 3.9542425094393248, 2.217737504591781, 1.0850908350344353, 1.0174240947471471, 1.0323370104670047, 1.0269855140552935, -0.004970971906619171]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_dissolved_h2_planet.py::test_sub_neptune_interior_beside_published_radii; command: pytest tests/test_dissolved_h2_planet.py::test_sub_neptune_interior_beside_published_radii --validation-plots; summary: {"v": 1, "axes": [{"scales": ["log", "linear"], "categories": [null, null], "lines": [[3, 0.6989700043360189, 3.9542425094393248, 2.217737504591781, 1.0850908350344353, 1.0412607449856732, 1.1878453038674033, 1.1149671465073305, -0.04886151962724334], [3, 0.6989700043360189, 3.9542425094393248, 2.217737504591781, 1.0850908350344353, 1.042, 1.17, 1.1086666666666667, -0.042666666666666644], [3, 0.6989700043360189, 3.9542425094393248, 2.217737504591781, 1.0850908350344353, 1.017, 1.032, 1.0266666666666666, -0.005000000000000048], [3, 0.6989700043360189, 3.9542425094393248, 2.217737504591781, 1.0850908350344353, 1.017, 1.032, 1.0266666666666666, -0.005000000000000048]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1180,9 +1180,9 @@ z
     </g>
    </g>
    <g id="line2d_52">
-    <path d="M 89.429767 82.677119 
-L 265.162783 131.296382 
-L 529.126668 192.948635 
+    <path d="M 89.429767 83.040151 
+L 265.162783 131.205507 
+L 529.126668 193.132393 
 " clip-path="url(#pca12d2dbcd)" style="fill: none; stroke-dasharray: 8.14,3.52; stroke-dashoffset: 0; stroke: #e9eef2; stroke-width: 2.2"/>
    </g>
    <g id="line2d_53">
@@ -1195,15 +1195,15 @@ z
 " style="stroke: #e23d28; stroke-linejoin: miter"/>
     </defs>
     <g clip-path="url(#pca12d2dbcd)">
-     <use xlink:href="#me37b311c4d" x="89.429767" y="201.443133" style="fill: #e23d28; stroke: #e23d28; stroke-linejoin: miter"/>
-     <use xlink:href="#me37b311c4d" x="265.162783" y="202.42788" style="fill: #e23d28; stroke: #e23d28; stroke-linejoin: miter"/>
-     <use xlink:href="#me37b311c4d" x="529.126668" y="214.270899" style="fill: #e23d28; stroke: #e23d28; stroke-linejoin: miter"/>
+     <use xlink:href="#me37b311c4d" x="89.429767" y="201.73335" style="fill: #e23d28; stroke: #e23d28; stroke-linejoin: miter"/>
+     <use xlink:href="#me37b311c4d" x="265.162783" y="202.593445" style="fill: #e23d28; stroke: #e23d28; stroke-linejoin: miter"/>
+     <use xlink:href="#me37b311c4d" x="529.126668" y="214.634784" style="fill: #e23d28; stroke: #e23d28; stroke-linejoin: miter"/>
     </g>
    </g>
    <g id="line2d_54">
-    <path d="M 89.429767 201.443488 
-L 265.162783 202.425351 
-L 529.126668 214.270022 
+    <path d="M 89.429767 201.73335 
+L 265.162783 202.593445 
+L 529.126668 214.634784 
 " clip-path="url(#pca12d2dbcd)" style="fill: none; stroke: #e9eef2; stroke-linecap: square"/>
    </g>
    <g id="patch_3">

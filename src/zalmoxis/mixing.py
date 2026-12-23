@@ -165,10 +165,6 @@ class LayerMixture:
                 f'LayerMixture: components ({len(self.components)}) and '
                 f'fractions ({len(self.fractions)}) must have the same length.'
             )
-        if len(set(self.components)) != len(self.components):
-            raise ValueError(
-                f'LayerMixture: a component more than once in {self.components!r}.'
-            )
         total = sum(self.fractions)
         if abs(total - 1.0) > 1e-6:
             raise ValueError(f'LayerMixture: fractions sum to {total:.6f}, not 1.0.')
@@ -238,7 +234,7 @@ def parse_layer_components(config_value: str) -> LayerMixture:
     Raises
     ------
     ValueError
-        If no components found or fractions are invalid.
+        If no components are found, one is listed more than once, or fractions are invalid.
     """
     if not config_value or not config_value.strip():
         raise ValueError('Empty EOS config string.')
@@ -257,8 +253,10 @@ def parse_layer_components(config_value: str) -> LayerMixture:
     if not components:
         raise ValueError(f'No components parsed from: {config_value!r}')
 
+    if len(set(components)) != len(components):
+        raise ValueError(f'A component more than once in {config_value!r}')
     if not all(math.isfinite(f) for f in fractions):
-        raise ValueError(f'Mass fraction that is not finite in {config_value!r}: {fractions}')
+        raise ValueError(f'A mass fraction in {config_value!r} is not finite: {fractions}')
 
     # Normalize fractions if needed
     total = sum(fractions)

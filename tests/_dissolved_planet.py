@@ -1,4 +1,4 @@
-"""Planet with volatiles dissolved in a molten mantle: a Zalmoxis solve and an independent integration.
+"""Planet with volatiles dissolved in a molten mantle: Zalmoxis and an independent integration.
 
 Both take the same tables and the same adiabat T(P), so their radii can be compared.
 ``own_planet`` shares no code with ``zalmoxis``: it reads the density columns of the table files,
@@ -108,9 +108,7 @@ def published_mixture(w, pressure, temperature):
     return table_density(MELT, pressure, temperature) * uncompressed / 2500.0
 
 
-def own_planet(
-    mass, core_fraction, w, t_surface, p_surface, density=additive, core=IRON, rtol=1e-7
-):
+def own_planet(mass, core_fraction, w, t_surface, p_surface, density=additive, core=IRON):
     """Radius [m] and central pressure [Pa] of a planet of ``mass`` [kg] on the melt adiabat.
 
     ``density(w, P, T)`` gives the mantle density. The mass coordinate runs from the centre,
@@ -137,7 +135,7 @@ def own_planet(
         cube = 3.0 * m0 / (4.0 * np.pi * rho)
         y = [cube, p_centre - 2.0 * np.pi / 3.0 * G * rho**2 * cube ** (2.0 / 3.0)]
         for a, b, mantle in ((m0, cmb, False), (cmb, mass, True)):
-            sol = solve_ivp(rhs, (a, b), y, args=(mantle,), rtol=rtol, events=empty)
+            sol = solve_ivp(rhs, (a, b), y, args=(mantle,), rtol=1e-7, events=empty)
             y = sol.y[:, -1]
             if sol.status == 1:  # the pressure ran out below the surface
                 return -(mass - sol.t[-1]) / mass, np.nan
