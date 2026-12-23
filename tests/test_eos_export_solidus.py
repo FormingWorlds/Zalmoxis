@@ -16,7 +16,7 @@ from tests.test_eos_export import (
 )
 from zalmoxis import eos_export
 
-pytestmark = [pytest.mark.unit, pytest.mark.physics_invariant]
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 _P_NODES = np.logspace(6.0, 10.0, 81)
 _T_NODES = np.logspace(3.0, 4.0, 61)
@@ -42,17 +42,15 @@ def _step_solid(P, T):
     return _s(P, T) - 200.0 * (P >= _P_STEP)
 
 
-def _build(tmp_path, solidus=_pdep_solidus, liquidus=_pdep_liquidus, s_solid=_step_solid, **kw):
+def _build(tmp_path):
     """Write both curves and the tables into ``tmp_path / 'ps'`` in the order PROTEUS uses."""
-    solid = _write(tmp_path / 'solid.dat', s_solid, 'solid')
+    solid = _write(tmp_path / 'solid.dat', _step_solid, 'solid')
     liquid = _write(tmp_path / 'liquid.dat', lambda P, T: _s_liq(T), 'liquid')
     opts = dict(P_range=(1e6, 1e10), n_P=60, output_dir=tmp_path / 'ps')
-    opts |= dict(solid_eos_file=solid, liquid_eos_file=liquid) | kw
-    n_S = opts.pop('n_S', 80)
-    curve = eos_export.generate_spider_phase_boundaries(solidus, liquidus, solid, **opts)
-    return curve, eos_export.generate_spider_eos_tables(
-        solid, solidus, liquidus, n_S=n_S, **opts
-    )
+    opts |= dict(solid_eos_file=solid, liquid_eos_file=liquid)
+    curves = _pdep_solidus, _pdep_liquidus
+    curve = eos_export.generate_spider_phase_boundaries(*curves, solid, **opts)
+    return curve, eos_export.generate_spider_eos_tables(solid, *curves, n_S=80, **opts)
 
 
 def _reader(folder):
@@ -65,6 +63,7 @@ def _reader(folder):
     return P, S, axes[1], RegularGridInterpolator(axes, T)
 
 
+@pytest.mark.physics_invariant
 def test_written_solidus_reads_the_solidus_temperature_from_the_solid_table(tmp_path):
     """The bilinear read of the written solid table at the written solidus returns the solidus
     temperature: to 1e-6 K at each column of the curve and to 3 K at 20000 pressures between
@@ -85,6 +84,7 @@ def test_written_solidus_reads_the_solidus_temperature_from_the_solid_table(tmp_
     assert np.isin(P_table, P).all() and P.size > P_table.size + 40
 
 
+@pytest.mark.physics_invariant
 def test_written_solidus_falls_where_the_solid_entropy_falls(tmp_path):
     """The written solidus entropy drops across the step by the step of the solid entropy, and
     the returned curve equals the file."""
