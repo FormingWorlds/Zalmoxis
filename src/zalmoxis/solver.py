@@ -982,10 +982,8 @@ def main(
         mode: in the JAX structure solves, their numpy fallback, the density
         update at the nodes and the output temperature. Preferred
         over ``temperature_function`` when the caller's T is naturally
-        r-indexed (e.g. SPIDER/Aragog-coupled runs): the P-indexed
-        tabulation inside ``jax_eos.wrapper`` collapses to a constant
-        for P-ignoring callables and breaks convergence. See
-        ``tools/benchmarks/bench_coupled_tempfunc.py``.
+        r-indexed (e.g. SPIDER/Aragog-coupled runs): the JAX solves then
+        read the caller's own nodes, not a table sampled from a callable.
     initial_density : numpy.ndarray or None, optional
         Density profile from a previous solve, used to seed the Picard
         iteration. Must be paired with ``initial_radii``. Interpolated
@@ -2672,6 +2670,9 @@ def _solve(
             )[0]
         pressure[0] = earth_center_pressure
 
+        # A pass that blends T(r) with the adiabat T(P) has no 1-D table for the JAX path.
+        pass_on_jax = use_jax and getattr(_temperature_func, 'full', True)
+
         # Adaptive Picard blending: start at 0.5, reduce if mass oscillates
         _picard_alpha = 0.5
         _prev_brent_solution = None  # Persist Brent bracket across outer iterations
@@ -2769,7 +2770,7 @@ def _solve(
                     condensed_rho_min,
                     condensed_rho_scale,
                     binodal_T_scale,
-                    use_jax=use_jax,
+                    use_jax=pass_on_jax,
                     temperature_arrays=temperature_arrays,
                     core_temperature_arrays=core_temperature_arrays,
                     volatile_profile=volatile_profile,
@@ -2898,7 +2899,7 @@ def _solve(
                     condensed_rho_min,
                     condensed_rho_scale,
                     binodal_T_scale,
-                    use_jax=use_jax,
+                    use_jax=pass_on_jax,
                     temperature_arrays=temperature_arrays,
                     core_temperature_arrays=core_temperature_arrays,
                     volatile_profile=volatile_profile,

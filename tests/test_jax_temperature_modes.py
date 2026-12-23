@@ -53,6 +53,8 @@ def _solve(mode, use_jax, input_dir):
 def test_jax_and_numpy_give_the_same_radius(mode, tmp_path, caplog):
     """R and P_c of the 2 paths agree to 1e-4 and the JAX path does not fall back. A linear or
     prescribed T held at its mid-radius value moves R by 2.9 %, far outside the tolerance."""
+    if not _has_paleos_data():
+        pytest.skip('PALEOS tables not on disk')
     with caplog.at_level('WARNING', logger='fwl.zalmoxis'):
         jax = _solve(mode, True, tmp_path)
     assert not any('fell back to numpy' in m for m in caplog.messages)

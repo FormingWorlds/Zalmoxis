@@ -16,8 +16,9 @@ mixing, H2 profiles) falls back to the numpy path at the caller
 
 The wrapper does three things per call:
  1. Extract cache contents into flat arrays the JIT function needs.
- 2. Tabulate temperature_function(r, P) on a log-P grid so the RHS
-    can do jnp.interp without calling back into Python.
+ 2. Tabulate temperature_function(r, P) on a log-P or a radius grid,
+    whichever it depends on, so the RHS can do jnp.interp without
+    calling back into Python.
  3. Call solve_structure_jax and return numpy arrays in the same
     layout as the numpy solve_structure.
 
@@ -124,20 +125,48 @@ def _extract_liquidus(cached, prefix='core'):
 def _tabulate_adiabat(radii, temperature_function, n_pts=4000):
     """Build a log_P → T lookup covering the structure's pressure range.
 
-    Samples ``temperature_function`` at ``n_pts`` pressures spanning
-    the expected physical range. Uses a log-uniform grid.
+    Samples ``temperature_function``, which must not depend on r, at ``n_pts`` pressures
+    spanning the expected physical range. Uses a log-uniform grid.
     """
     # Cover 1 bar to 10 TPa, wider than any current PROTEUS config
     log_p_min = 5.0  # log10(1 bar)
     log_p_max = 13.0  # log10(10 TPa)
     log_p_grid = np.linspace(log_p_min, log_p_max, n_pts)
     P_grid = 10.0**log_p_grid
-    # temperature_function is (r, P) -> T. For adiabatic mode T is
-    # ~independent of r, so we sample at the median radius. For the
-    # degenerate linear-T fallback this is fine too.
     r_mid = 0.5 * (float(radii[0]) + float(radii[-1]))
     T_values = np.array([float(temperature_function(r_mid, P)) for P in P_grid], dtype=float)
     return log_p_grid, T_values
+
+
+def _tabulate_temperature(radii, temperature_function):
+    """Tabulate T(r, P) on the one variable it depends on.
+
+    Parameters
+    ----------
+    radii : ndarray
+        Radial nodes [m] of the solve, in increasing order.
+    temperature_function : callable
+        ``T(r, P)`` [K] at a radius [m] and a pressure [Pa].
+
+    Returns
+    -------
+    tuple
+        ``(grid, T_values, on_radius)``. The grid is the radius [m] when T changes along the
+        nodes, else log10(P / Pa). The radius grid holds every node and 9 points in each
+        interval between them.
+
+    Raises
+    ------
+    ValueError
+        If T changes with both variables, or is NaN at a sampled state.
+    """
+    probe = np.array([[temperature_function(r, 10.0**p) for p in range(5, 14)] for r in radii])
+    if np.all(probe == probe[0]):
+        return *_tabulate_adiabat(radii, temperature_function), False
+    if np.any(probe != probe[:, :1]):
+        raise ValueError('JAX path: T is not a function of the radius or the pressure alone')
+    grid = np.linspace(radii[0], radii[-1], 10 * (len(radii) - 1) + 1)
+    return grid, np.array([float(temperature_function(r, 1e11)) for r in grid]), True
 
 
 def _validate_wet_mantle(volatile_profile, mantle_lm, material_dictionaries):
@@ -245,18 +274,15 @@ def solve_structure_via_jax(
       profile. The JAX RHS interpolates T directly on radius
       (``T_axis_is_radius=True``). Use this when the caller's T is
       naturally a function of r alone (e.g. PROTEUS'
-      ``update_structure_from_interior``, which hands Zalmoxis a
-      closure over SPIDER/Aragog's T(r) staggered grid — that closure
-      ignores P and cannot be meaningfully tabulated on a log-P axis;
-      see ``tools/benchmarks/bench_coupled_tempfunc.py`` for the
-      reproducer).
+      ``update_structure_from_interior`` with SPIDER/Aragog's T(r)
+      staggered grid).
 
     * ``temperature_function(r, P) -> T`` — a Python callable. The
-      wrapper samples it on a 4000-point log-P axis at
-      ``r_mid = 0.5 * (radii[0] + radii[-1])``, caches the result per
-      function object, and the RHS interpolates on
-      ``log10(P)``. This matches Zalmoxis' internal adiabat path where
-      T along a column tracks P strongly and weakly depends on r.
+      wrapper samples it on the variable it depends on
+      (``_tabulate_temperature``) and caches the table per function
+      object: ``log10(P)`` for an adiabat, the radius for a linear or
+      prescribed profile. Its attribute ``core``, the temperature
+      function of the core nodes, must depend on P alone.
 
     If neither is provided, the RHS uses a constant 3000 K fallback
     (bench idealisation only; not physically meaningful for real
@@ -267,6 +293,7 @@ def solve_structure_via_jax(
     Raises
     ------
     ValueError
+        When the temperature depends on both r and P, or that of the core on r.
         When the solve stops before ``radii[-1]`` and the stop is not the
         surface (``stop_is_surface``). ``solve_structure`` then retries on
         numpy. Such a solve costs the diffrax ``max_steps`` spin (about 10 s)
@@ -429,7 +456,7 @@ def solve_structure_via_jax(
     # Temperature-profile setup. Two paths (see function docstring for
     # when to use which):
     #   1. temperature_arrays=(r_arr, T_arr): r-indexed. Used by PROTEUS.
-    #   2. temperature_function callable:      P-indexed. Used by bench.
+    #   2. temperature_function callable: r- or P-indexed.
     # When both are provided, temperature_arrays wins. Zalmoxis' inner
     # solver loop always constructs an internal `_temperature_func`
     # (linear guess / adiabat blend) even when the caller hands in
@@ -450,24 +477,26 @@ def solve_structure_via_jax(
         T_values = np.full(4, 3000.0)
         T_axis_is_radius = False
     else:
-        # One tabulation per temperature function (constant within an inner iteration).
+        # One tabulation per temperature function and grid (constant within an outer pass).
         _adia_cache = interpolation_cache.setdefault('_jax_adiabat_cache', {})
 
         def _tab(f):
-            _entry = _adia_cache.get(id(f))
+            key = id(f), radii_arr[0], radii_arr[-1]
+            _entry = _adia_cache.get(key)
             if _entry is None or _entry[0] is not f:
-                _entry = (f, *_tabulate_adiabat(radii_arr, f))
+                _entry = (f, *_tabulate_temperature(radii_arr, f))
                 # Persists across main() calls (solver._interpolation_cache): fills to the cap.
                 if len(_adia_cache) > 64:
                     _adia_cache.pop(next(iter(_adia_cache)))
-                _adia_cache[id(f)] = _entry
+                _adia_cache[key] = _entry
             return _entry[1:]
 
-        T_axis_grid, T_values = _tab(temperature_function)
-        T_axis_is_radius = False
+        T_axis_grid, T_values, T_axis_is_radius = _tab(temperature_function)
         core_tf = getattr(temperature_function, 'core', None)  # a layered T: its core table
         if core_temperature_arrays is None and core_tf is not None:
-            grid, values = _tab(core_tf)
+            grid, values, on_radius = _tab(core_tf)
+            if on_radius:
+                raise ValueError('JAX path: the core temperature depends on the radius')
             core_temperature_arrays = (10.0**grid, values)
 
     if _PROFILE:  # pragma: no cover - dev profiling, gated on ZALMOXIS_JAX_PROFILE

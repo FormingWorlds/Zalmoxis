@@ -54,8 +54,9 @@ def _layered(mantle, core):
     return f
 
 
-def _solve(temperature_function, use_jax, cache=None):
-    """Mass [kg], gravity [m/s2] and pressure [Pa] of 1 solve, and its interpolation cache."""
+def _solve(temperature_function, use_jax, cache=None, r_out=_R):
+    """Mass [kg], gravity [m/s2] and pressure [Pa] of 1 solve out to ``r_out`` [m], and its
+    interpolation cache."""
     world = _synthetic_world()
     core, mantle, _ = world['eos']
     cache = world['interp_cache'] if cache is None else cache
@@ -66,7 +67,7 @@ def _solve(temperature_function, use_jax, cache=None):
         },
         cmb_mass=world['cmb_mass'],
         core_mantle_mass=6e24,
-        radii=np.linspace(0.0, _R, 40),
+        radii=np.linspace(0.0, r_out, 40),
         adaptive_radial_fraction=0.98,
         relative_tolerance=1e-7,
         absolute_tolerance=1e-8,
@@ -144,6 +145,17 @@ def test_the_table_of_a_function_is_built_once(temperature_function):
     second, _ = _solve(counted, use_jax=True, cache=cache)
     assert n > 40 and len(calls) == n
     np.testing.assert_array_equal(first, second)
+
+
+def test_a_larger_grid_gets_its_own_table():
+    """The table of T(r) ends at the outer node, so a solve to a larger radius with the same
+    function and cache samples it again and returns the profile of an empty cache."""
+    _, cache = _solve(_linear, use_jax=True, r_out=0.7 * _R)
+    again, _ = _solve(_linear, use_jax=True, cache=cache)
+    fresh, _ = _solve(_linear, use_jax=True)
+    held, _ = _solve(lambda r, P: _linear(min(r, 0.7 * _R), P), use_jax=True)
+    np.testing.assert_array_equal(again, fresh)
+    assert abs(held[2, -1] / fresh[2, -1] - 1) > 1e-3
 
 
 def _depends_on(f):

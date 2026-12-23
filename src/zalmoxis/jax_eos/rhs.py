@@ -19,20 +19,14 @@ Temperature lookup supports two axis conventions, selected by the
 ``T_axis_is_radius`` static flag:
 
   * ``False`` (default) — ``T_axis_grid`` is ``log10(P)`` and T comes
-    from ``jnp.interp(log10(pressure), T_axis_grid, T_values)``. This
-    matches Zalmoxis' internal adiabat path, where T along a column
-    tracks P strongly and weakly depends on r. The wrapper builds the
-    table via ``_tabulate_adiabat`` at a fixed ``r_mid`` across a
-    log-uniform P grid.
+    from ``jnp.interp(log10(pressure), T_axis_grid, T_values)``, for a
+    T of P alone, such as Zalmoxis' internal adiabat. The wrapper builds
+    the table via ``_tabulate_adiabat`` across a log-uniform P grid.
   * ``True`` — ``T_axis_grid`` is a radial grid and T comes from
-    ``jnp.interp(radius, T_axis_grid, T_values)``. Needed for callers
-    whose temperature profile is genuinely r-indexed and P-ignored
-    (e.g. PROTEUS' ``update_structure_from_interior``, where the
-    closure interpolates SPIDER/Aragog's T(r) staggered grid). The
-    P-indexed tabulation collapses to a constant for such callers,
-    which wrecks the ODE (see
-    ``tools/benchmarks/bench_coupled_tempfunc.py`` for the
-    reproducer).
+    ``jnp.interp(radius, T_axis_grid, T_values)``, for a T of r alone:
+    the linear and prescribed temperature modes, and callers with an
+    r-indexed profile (e.g. PROTEUS' ``update_structure_from_interior``
+    with SPIDER/Aragog's T(r) staggered grid).
 
 The two modes live in the same jitted function; JAX emits a separate
 compiled variant per flag value.
