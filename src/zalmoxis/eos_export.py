@@ -870,36 +870,23 @@ def _column_window(logP, T_lo, T_hi, s_interp):
 
 
 def _check_cold_solid(table, T_top, eos_file):
-    """Stop when the states of a solid table below ``T_top`` do not give one T(S).
+    """Stop when the states of a solid table below ``T_top`` [K] do not give one T(S).
 
-    Each pressure row must hold every state from its coldest one up to the first node at or
-    above ``T_top``, with rho and cp above 0 and s rising with T.
-
-    Parameters
-    ----------
-    table : dict
-        Solid (or unified) table of :func:`load_paleos_all_properties`.
-    T_top : float
-        Upper temperature of the checked states [K].
-    eos_file : str or Path
-        Name of the table in the message.
-
-    Raises
-    ------
-    ValueError
-        With the lowest pressure of a row that breaks one of these conditions.
+    From its coldest state up to the first node at or above ``T_top`` a pressure row must hold
+    every state, with finite rho and cp above 0 and s rising with T. The ValueError names
+    ``eos_file`` and the lowest pressure of a row that breaks one of these conditions.
     """
     k_end = np.searchsorted(table['unique_log_t'], np.log10(T_top)) + 1
     rho, s, cp = (table[key][:, :k_end] for key in ('rho', 's', 'cp'))
     above_coldest = np.logical_or.accumulate(np.isfinite([rho, s, cp]).any(axis=0), axis=1)
-    good = (rho > 0) & (cp > 0) & np.isfinite(s)
+    good = (rho > 0) & (cp > 0) & np.isfinite([rho, s, cp]).all(axis=0)
     good[:, 1:] &= ~(np.diff(s, axis=1) <= 0)
     bad_rows = np.flatnonzero((above_coldest & ~good).any(axis=1))
     if bad_rows.size:
         raise ValueError(
             f'{eos_file}: no unique T(S) below {T_top:.0f} K at P = '
             f'{10.0 ** table["unique_log_p"][bad_rows[0]]:.6e} Pa: a state is missing, rho or '
-            'cp is not above 0, or s does not rise with T'
+            'cp is not finite and above 0, or s does not rise with T'
         )
 
 
@@ -1757,8 +1744,8 @@ def generate_aragog_pt_tables_2phase(
 
 
 def _entropy_point(P, T, log_t_min):
-    """(log10 P, log10 T) of an entropy read, held at 1 Pa and ``log_t_min`` from below."""
-    return np.array([[np.log10(max(P, 1.0)), max(np.log10(T), log_t_min)]])
+    """(log10 P [Pa], log10 T [K]) of an entropy read, at least 1 Pa and ``log_t_min``."""
+    return np.array([[np.log10(max(P, 1.0)), max(np.log10(max(T, 1.0)), log_t_min)]])
 
 
 def compute_surface_entropy(
@@ -1795,8 +1782,8 @@ def compute_surface_entropy(
         Path to the PALEOS unified EOS table (used when 2-phase tables
         are not provided).
     T_surface : float
-        Surface temperature [K]. Below the lowest temperature of ``eos_file`` the entropy is
-        that of the lowest temperature.
+        Surface temperature [K]. Below the lowest temperature of ``eos_file``, or below 300 K
+        when the table starts at a higher temperature, the entropy is that of this limit.
     P_surface : float
         Surface pressure [Pa]. Default 1 bar = 1e5 Pa.
     solidus_func, liquidus_func : callable or None
@@ -1938,8 +1925,8 @@ def compute_entropy_adiabat(
         Path to the PALEOS unified EOS table (used for single-phase regions
         and as fallback).
     T_surface : float
-        Surface temperature [K]. Below the lowest temperature of ``eos_file`` the entropy is
-        that of the lowest temperature.
+        Surface temperature [K]. Below the lowest temperature of ``eos_file``, or below 300 K
+        when the table starts at a higher temperature, the adiabat starts at this limit.
     P_surface : float
         Surface pressure [Pa].
     P_cmb : float
@@ -2078,7 +2065,7 @@ def compute_entropy_adiabat(
         # NaN region at low P / high T (MgSiO3 vapour regime). Expanding
         # into that region propagates NaN into brentq via the standard
         # `NaN > 0 == False` pitfall and crashes the whole run.
-        T_lo = T_prev * 0.8
+        T_lo = max(T_prev * 0.8, 10.0**log_t_min)  # the entropy is constant below
         T_hi = T_prev * 2.0
         s_lo = residual(T_lo)
         s_hi = residual(T_hi)

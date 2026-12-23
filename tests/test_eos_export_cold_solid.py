@@ -28,7 +28,8 @@ _PROPS = ('rho', 'temperature', 'cp', 'alpha', 'nabla_ad')
 
 
 def _props(P, T):
-    """rho, u, s, cp, cv, alpha, nabla_ad of a synthetic solid."""
+    """rho [kg/m^3], u [J/kg], s, cp, cv [J/kg/K], alpha [1/K] and nabla_ad of a synthetic
+    solid at P [Pa] and T [K]."""
     lt = np.log10(T)
     return [
         4000.0 + 1.0e-7 * P - 20.0 * lt,
@@ -64,7 +65,7 @@ def _generate(tmp_path, k_lo=0, edit=None, twophase=True, **kw):
     """
     solid = _write(tmp_path / 'solid.dat', k_lo, edit)
 
-    def denser_hotter(i, k, vals):  # noqa: ARG001
+    def liquid_properties(i, k, vals):  # noqa: ARG001
         vals[0] *= 0.95
         vals[2] *= 1.08
 
@@ -72,7 +73,7 @@ def _generate(tmp_path, k_lo=0, edit=None, twophase=True, **kw):
     if twophase:
         phases['solid_eos_file'] = solid
         phases['liquid_eos_file'] = _write(
-            tmp_path / 'liquid.dat', _COLD, denser_hotter, 'liquid'
+            tmp_path / 'liquid.dat', _COLD, liquid_properties, 'liquid'
         )
     args = dict(
         eos_file=_write(tmp_path / 'base.dat', _COLD) if twophase else solid,
@@ -117,6 +118,7 @@ class TestNodesBelow300K:
         assert S.size > 40
         np.testing.assert_allclose(np.diff(S), (S[-1] - S[-40]) / 39, rtol=1e-9)
 
+    @pytest.mark.physics_invariant
     @pytest.mark.parametrize('twophase', [True, False])
     def test_the_coldest_valid_cell_is_near_the_table_start(self, tmp_path, twophase):
         """The coldest valid cell lies within one node step (here a factor exp(dS/c_S)) of the
@@ -182,6 +184,7 @@ class TestNodesBelow300K:
         assert out['S_solid'].tolist() == [pytest.approx(2012.0, abs=1e-3)]
         assert out['solid']['temperature'][0, 0] == pytest.approx(300.0, abs=0.1)
 
+    @pytest.mark.physics_invariant
     def test_the_lowest_node_follows_the_column_with_the_lowest_entropy(self, tmp_path):
         """The third pressure row holds 300 J/kg/K less below 300 K, so the lowest entropy is
         in a middle column; the added nodes reach down to it."""
@@ -212,6 +215,7 @@ class TestNodesBelow300K:
             assert not valid[:n_add, ip].any()
             assert np.all(T[:n_add, ip] == T[np.flatnonzero(valid[:, ip])[0], ip])
 
+    @pytest.mark.physics_invariant
     def test_a_solidus_below_300_k_bounds_the_cold_cells(self, tmp_path):
         """With a solidus of 250 K the cold states end at the solidus, not at 300 K."""
         out = _generate(
@@ -314,12 +318,12 @@ class TestEntropyBelow300K:
     def test_surface_entropy_at_200_k(self, tmp_path):
         """S(1 MPa, 200 K) is the table value, 405.5 J/kg/K below S(1 MPa, 300 K)."""
         files = _entropy_files(tmp_path)
-        S = {
-            T: eos_export.compute_surface_entropy(T_surface=T, **files) for T in (200.0, 300.0)
-        }
-        assert S[300.0]['S_target'] == pytest.approx(_props(_P[0], 300.0)[2], abs=1e-3)
-        diff = S[300.0]['S_target'] - S[200.0]['S_target']
-        assert diff == pytest.approx(1000.0 * np.log(1.5), abs=1.0)
+        S_200, S_300 = (
+            eos_export.compute_surface_entropy(T_surface=T, **files)['S_target']
+            for T in (200.0, 300.0)
+        )
+        assert S_300 == pytest.approx(_props(_P[0], 300.0)[2], abs=1e-3)
+        assert S_300 - S_200 == pytest.approx(1000.0 * np.log(1.5), abs=1.0)
 
     @pytest.mark.physics_invariant
     def test_an_adiabat_from_200_k_conserves_its_entropy(self, tmp_path):
@@ -335,7 +339,7 @@ class TestEntropyBelow300K:
         assert out['T'][-1] == pytest.approx(200.0 * np.exp(-8.0 / 1000.0), abs=0.1)
 
     @pytest.mark.physics_invariant
-    @pytest.mark.parametrize('T_surface', [100.0, 'start', 160.0])
+    @pytest.mark.parametrize('T_surface', [0.0, 100.0, 'start', 160.0])
     @pytest.mark.parametrize(('k_lo', 'T_floor'), [(0, _T[0]), (_COLD, 300.0)])
     def test_no_temperature_is_below_the_table_start(self, tmp_path, k_lo, T_floor, T_surface):
         """A surface at or below the table start (150.4 K, or 300 K) has the entropy of the table
@@ -379,11 +383,7 @@ def test_a_column_window_needs_rising_positive_limits(T_lo, T_hi):
     def falling(pt):
         return 2.0e3 - 1.0e3 * pt[1]
 
-    try:
-        window = eos_export._column_window(9.0, T_lo, T_hi, lambda pt: 1.0e3)
-    except ValueError:
-        window = 'raised'
-    assert window is None
+    assert eos_export._column_window(9.0, T_lo, T_hi, lambda pt: 1.0e3) is None
     lo, hi = 2.0e3 - 1.0e3 * np.log10(300.0), 2.0e3 - 1.0e3 * np.log10(200.0)
     assert eos_export._column_window(9.0, 200.0, 300.0, falling) == pytest.approx(
         (200, 300, lo, hi)
