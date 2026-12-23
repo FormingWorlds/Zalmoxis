@@ -61,7 +61,7 @@ How cold can the solid table become? The PALEOS v2 solid table holds states down
 - At low pressure the entropy below 300 K is still on this axis: the cold states fill empty nodes.
 - At high pressure some cold states have a lower entropy. Zalmoxis then adds nodes of the same step at the lower end of the axis, for all columns.
 
-The nodes and the states from 300 K up do not change.
+The nodes and the cells of the tables from 300 K up do not change. An adiabat of `compute_entropy_adiabat` keeps every bit from a surface at 375 K or above. From one between 305 and 374 K it changes by less than $10^{-8}$ K, because its root search starts at 0.8 times the last temperature.
 
 For example, a table to 350 GPa with 280 nodes gets 3 more nodes. Its coldest node lies at 104 K at 1 bar. At other pressures it lies between 103 and 162 K, both near 114 GPa, where post-perovskite forms. Below its coldest node a column is [padded](#padded-nodes-and-validity-masks) and holds this temperature, so this table gives no surface colder than 104 K.
 
