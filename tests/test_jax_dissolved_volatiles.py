@@ -158,6 +158,30 @@ def test_the_density_agrees_with_numpy_around_2_gpa(P, phi):
     assert (abs(local / want - 1.0) > 1e-3) == (P < 2.0e9)
 
 
+@pytest.mark.parametrize('gap', [np.nan, -5.0], ids=['no_value', 'negative'])
+def test_an_invalid_density_of_a_held_volatile_fails_the_mixture(gap):
+    """An invalid density of either volatile gives NaN, as numpy gives None, and not a drier
+    mantle. At melt fraction 0 the solid holds no H2O, whose table is then not needed."""
+    world = _world()
+    profile = VolatileProfile(
+        w_liquid={H2: 0.05, H2O: 0.03}, w_solid={H2: 0.02}, primary_component=SIL
+    )
+    active = {H2: (0.05, 0.02), H2O: (0.03, 0.0)}
+    volatiles = _volatile_args(active, profile, world['mats'], world['interp_cache'])
+
+    def density(phi, broken):
+        args = []
+        for v, eos in zip(volatiles, active):
+            grid = np.full_like(v['table']['density_grid'], gap)
+            table = {**v['table'], 'density_grid': grid} if eos == broken else v['table']
+            args.append({**v, 'table': table})
+        return float(_wet_density_jax(4000.0, 5e10, 3000.0, phi, tuple(args), 322.0, 50.0))
+
+    assert np.isnan([density(1.0, H2), density(1.0, H2O), density(0.0, H2)]).all()
+    assert density(0.0, H2O) == pytest.approx(density(0.0, None), rel=1e-15)
+    assert 2000.0 < density(0.0, None) < 4000.0
+
+
 @pytest.mark.parametrize(
     'case, message',
     [
