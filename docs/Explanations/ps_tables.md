@@ -54,16 +54,17 @@ At which entropy does the solid start to melt? SPIDER and Aragog take the melt f
 `generate_spider_eos_tables` therefore reads the solidus back from its own solid temperature table. At each pressure $P$ of the curve:
 
 1. It mixes the 2 table columns around $P$ with the weights of a linear read in pressure.
-2. It finds the table cell in which this temperature passes $T_\mathrm{sol}(P)$; if there are several, the one nearest to the PALEOS solid entropy at $T_\mathrm{sol}$.
+2. It finds the table cell in which this temperature rises, with entropy, from at or below $T_\mathrm{sol}(P)$ to above it; if there are several, the one nearest to the PALEOS solid entropy at $T_\mathrm{sol}$.
 3. It interpolates linearly in the cell, which gives $S_\mathrm{sol}(P)$.
 
-A read at the written solidus then returns $T_\mathrm{sol}$ to rounding at each point of the curve. The curve has a point at each pressure column, and `n_P` more points spaced evenly in $\log P$, because $T_\mathrm{sol}$ is steep at low pressure, where the columns are far apart.
+A read at the written solidus then returns $T_\mathrm{sol}$ to rounding at each point of the curve. The curve has a point at each pressure column. It also has up to `n_P` points spaced evenly in $\log P$, less the 2 ends and any that coincide with a column, because $T_\mathrm{sol}$ is steep at low pressure, where the columns are far apart.
 
 **The curve can fall with pressure.** It has no fit and no running maximum. At 12 GPa, along 0.8 times the PALEOS liquidus, high-pressure clinoenstatite changes to bridgmanite and the solid entropy drops by 154 J kg$^{-1}$ K$^{-1}$. The written solidus follows this drop within 2 pressure columns, 0.5 GPa in the table of a 1 Earth-mass planet.
 
 **Limits.**
 
-- With `mushy_zone_factor` near 1 the table does not reach $T_\mathrm{sol}$. The curve then keeps the PALEOS solid entropy at $T_\mathrm{sol}$, and a warning gives the number of these pressures.
+- With `mushy_zone_factor` near 1 the table does not rise above $T_\mathrm{sol}$. The curve then keeps the PALEOS solid entropy at $T_\mathrm{sol}$, and a warning gives the number of these pressures.
+- In a table with few pressure columns the solidus can read a padded node between 2 columns: 8 times in a table of 100 columns to 1.7 TPa, never in the 1350 columns that PROTEUS writes by default. The solid window then warns about padded columns.
 - A pressure where PALEOS gives no solid entropy at $T_\mathrm{sol}$ is left out. If none is left, the function writes no `solidus_P-S.dat` and warns.
 
 **Where this is checked.** [Solidus read back from the solid table for 6 planet masses](../Validation/equation_of_state.md#solidus-read-back-from-the-solid-table-for-6-planet-masses).
@@ -114,7 +115,7 @@ The numbers below come from a scan of 1 to 10 Earth-mass planets in steps of 0.2
 
 | Quantity | At 350 GPa | At the table top |
 |---|---|---|
-| Liquidus plateau above the smoothed curve | 26 to 40 J kg$^{-1}$ K$^{-1}$ | 39 (1 Earth mass) to 250 J kg$^{-1}$ K$^{-1}$ (10 Earth masses) |
+| Liquidus plateau above the smoothed curve | 25 to 40 J kg$^{-1}$ K$^{-1}$ | 39 (1 Earth mass) to 250 J kg$^{-1}$ K$^{-1}$ (10 Earth masses) |
 | Temperature on the liquid table at the written liquidus, above the PALEOS liquidus | 100 to 135 K | 133 K (1 Earth mass) to 1319 K (10 Earth masses) |
 | Lever-rule melt fraction of material on the PALEOS liquidus | 0.98 | 0.98 (1), 0.91 (5), 0.85 (10 Earth masses) |
 | Written entropy of fusion above that of PALEOS | 1.9 to 2.5 % | 2.5 % (1), 10 % (5), 17 % (10 Earth masses) |

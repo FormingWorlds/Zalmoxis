@@ -7,7 +7,8 @@ between the two coordinate systems.
 
 Phase boundary conversion:
     T(P) melting curves -> S(P) phase boundaries via direct PALEOS
-    S(P,T) lookup. No inversion needed.
+    S(P,T) lookup. With the two-phase tables, the table generation below
+    replaces the solidus by the one read back from its solid table.
 
 Full EOS table generation:
     PALEOS P-T tables -> SPIDER P-S tables for density, temperature,
