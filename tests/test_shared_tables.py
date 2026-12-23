@@ -126,9 +126,24 @@ def test_the_two_readers_of_one_file_stay_apart(table):
     assert unified['type'] == 'paleos_unified' and cache[table]['type'] == 'paleos'
 
 
+def test_two_paths_of_one_file_share_its_entry(table, parses, tmp_path):
+    """A table reached through a data link and through its own path is read and held once."""
+    link = tmp_path / 'data'
+    link.symlink_to(os.path.dirname(table))
+    first = interpolation._ensure_unified_cache(table, {})
+    second = interpolation._ensure_unified_cache(str(link / 'own_table.dat'), {})
+    assert second is first
+    assert len(parses) == 1
+
+
 def test_phase_columns_reads_the_shared_table(table, parses, monkeypatch):
     """The phase columns look up the table the solver holds, once per profile."""
     held = interpolation._ensure_unified_cache(table, {})
+    lookups = []
+    real = interpolation.shared_table
+    monkeypatch.setattr(
+        interpolation, 'shared_table', lambda *a: lookups.append(a[0]) or real(*a)
+    )
     entry = {'format': 'paleos_unified', 'eos_file': table}
     monkeypatch.setattr('zalmoxis.eos_properties.EOS_REGISTRY', {'PALEOS:own': entry})
     kwargs = dict(
@@ -144,6 +159,7 @@ def test_phase_columns_reads_the_shared_table(table, parses, monkeypatch):
         'solid',
         'liquid',
     ]
+    assert lookups == [table]
     assert len(parses) == 1
     assert interpolation._ensure_unified_cache(table, {}) is held
 
@@ -206,6 +222,37 @@ def test_a_changed_table_is_read_again(table, tmp_path, change, reader):
     assert density() == pytest.approx(before * 9.0 / 8.0, rel=1e-6)
 
 
+def test_a_change_during_the_read_leads_to_a_new_read(table, tmp_path):
+    """The version is the one before the read, so a table replaced while it was read is stale."""
+    texts = []
+
+    def read(path):
+        texts.append(Path(path).read_text())
+        if len(texts) == 1:
+            _replace(path, tmp_path)
+        return {'text': texts[-1]}
+
+    old = interpolation.shared_table(table, read)
+    new = interpolation.shared_table(table, read)
+    assert old['text'] != new['text'] == Path(table).read_text()
+    assert interpolation.shared_table(table, read) is new and len(texts) == 2
+
+
+def test_a_new_cache_file_of_an_absent_table_is_read(tmp_path):
+    """Where only the binary cache is there, its version counts."""
+    path = str(tmp_path / 'own_table.dat')
+    cache = Path(interpolation.cache_path_for(path))
+    cache.write_text('first')
+
+    def read(eos_file):
+        return {'text': cache.read_text()}
+
+    first = interpolation.shared_table(path, read)
+    assert interpolation.shared_table(path, read) is first
+    cache.write_text('the second one')
+    assert interpolation.shared_table(path, read)['text'] == 'the second one'
+
+
 def test_a_link_moved_to_another_table_is_followed(tmp_path):
     """A data link that points to another release gives that release under the same path."""
     for name, rho in (('r1', 8.0e3), ('r2', 9.0e3)):
@@ -244,7 +291,7 @@ def test_a_solve_starts_with_the_current_tables(table, tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='outer_solver'):
         solver.main({'outer_solver': 'none'}, {}, None, str(tmp_path))
     assert table not in cache
-    assert cache[str(other)] is kept
+    assert cache.get(str(other)) is kept
     assert set(cache) == {'_jax_adiabat_cache', '/synthetic/core.dat', str(other)}
 
 
@@ -327,7 +374,18 @@ def test_phase_labels_are_held_as_codes(table):
     labels = [[interpolation.phase_label(entry, i, j) for j in range(5)] for i in range(6)]
     assert labels == [['solid-brg'] * 3 + ['liquid'] * 2] * 6
     assert entry['phase_codes'].dtype == np.int8 and entry['phase_codes'].nbytes == 30
-    np.testing.assert_allclose(10.0 ** entry['liquidus_log_t'], T_AXIS[3], rtol=1e-7)
+    np.testing.assert_allclose(10.0 ** entry['liquidus_log_t'], [T_AXIS[3]] * 6, rtol=1e-7)
+
+
+def test_a_row_without_pressure_does_not_shift_the_labels(tmp_path):
+    """The reader drops a row at P = 0; the labels of the other rows stay at their nodes."""
+    path = tmp_path / 'own_table.dat'
+    head, rows = _text().split('\n', 1)
+    path.write_text(f'{head}\n0.0 {T_AXIS[0]:.8e} 1e3 1 1 1 1 1 0.1 vapour\n{rows}')
+    entry = interpolation._ensure_unified_cache(str(path), {})
+    labels = [interpolation.phase_label(entry, i, j) for i in (0, 5) for j in (0, 2, 3, 4)]
+    assert labels == ['solid-brg', 'solid-brg', 'liquid', 'liquid'] * 2
+    assert entry['phase_codes'].shape == (6, 5)
 
 
 @settings(

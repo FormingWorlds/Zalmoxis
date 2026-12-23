@@ -742,6 +742,7 @@ def test_a_damaged_cache_is_rebuilt_without_unpickling(tmp_path, pinned, monkeyp
     raw = bytearray(open(pkl, 'rb').read())
     raw[200:208] = bytes(8)
     open(pkl, 'wb').write(bytes(raw))
+    monkeypatch.setattr(interpolation, '_TABLES', {})  # a new process holds no table
     monkeypatch.setattr(
         interpolation.pickle, 'load', lambda f: pytest.fail('damaged bytes read')
     )
