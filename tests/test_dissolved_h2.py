@@ -176,6 +176,33 @@ def test_water_beside_dissolved_h2_keeps_its_vapour_weight():
 
 
 @pytest.mark.physics_invariant
+def test_a_phase_of_pure_h2_has_the_density_of_h2():
+    """The limit w = 1: no silicate is left, and the density is that of free H2. At w = 0.9 the
+    other 10 % still raise it by more than 5 %."""
+    P, T = DEEP
+    pure, most = (
+        _density(P, T, _mixture(H2), VolatileProfile(w_liquid={H2: w}, primary_component=SIL))
+        for w in (1.0, 0.9)
+    )
+    assert pure == pytest.approx((_rho(H2, P, T),) * 2, rel=1e-12)
+    assert min(most) > 1.05 * max(pure)
+
+
+@pytest.mark.physics_invariant
+def test_the_sums_without_h2_are_unchanged():
+    """Without H2 both sums return bit for bit, so a dry shell or a shell with water alone keeps
+    its density; the shell with H2 beside it gets the scaled sums."""
+    rest, volume = np.array([0.7, 0.7]), np.array([3.1e-4, 3.1e-4])
+    assert mixing.add_dissolved_h2(0.0, 0.0, 0.7, 3.1e-4) == (0.7, 3.1e-4)
+    w_sum, v_sum = mixing.add_dissolved_h2(
+        np.array([0.0, 0.1]), np.array([0.0, 2.0e-3]), rest, volume
+    )
+    assert (w_sum[0], v_sum[0]) == (0.7, 3.1e-4)
+    assert w_sum[1] == pytest.approx(1.0, rel=1e-12)
+    assert v_sum[1] == pytest.approx(2.0e-3 + 0.9 / 0.7 * 3.1e-4, rel=1e-12)
+
+
+@pytest.mark.physics_invariant
 def test_frozen_weights_act_on_water_and_not_on_dissolved_h2():
     """Weights that the batch density takes from the caller replace that of H2O; dissolved H2
     keeps the weight 1, while a frozen 0 would drop its volume."""
@@ -302,12 +329,14 @@ def test_an_h2_fraction_that_is_no_mass_fraction_raises(w):
 
 @pytest.mark.parametrize('w', [{H2: 0.4, H2O: 0.61}, {H2: 1.0, H2O: 0.01}])
 def test_volatiles_above_the_mass_of_the_phase_raise(w):
-    """The volatiles beside H2 in one phase cannot exceed its mass; a sum of 1 passes."""
+    """The volatiles beside H2 in one phase cannot exceed its mass; a sum of 1 passes, and a
+    phase without H2 is not checked."""
     for key in ('w_liquid', 'w_solid'):
         with pytest.raises(ValueError, match='sum to'):
             mixing.check_dissolved_h2(VolatileProfile(primary_component=SIL, **{key: w}))
-    full = VolatileProfile(w_liquid={H2: 0.4, H2O: 0.6}, primary_component=SIL)
-    assert mixing.check_dissolved_h2(full) is None
+    for passes in ({H2: 0.4, H2O: 0.6}, {H2O: 1.2}):
+        profile = VolatileProfile(w_liquid=passes, primary_component=SIL)
+        assert mixing.check_dissolved_h2(profile) is None
 
 
 @pytest.mark.parametrize(
