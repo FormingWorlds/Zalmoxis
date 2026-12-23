@@ -6,6 +6,7 @@ clamping used by all PALEOS-based EOS lookups.
 
 from __future__ import annotations
 
+import copy
 import functools
 import hashlib
 import inspect
@@ -90,9 +91,11 @@ def _nearest_fallbacks(coords, density, nabla_ad):
     """
     density_nn = NearestNDInterpolator(coords, density)
     finite = np.isfinite(nabla_ad)
-    nabla_ad_nn = NearestNDInterpolator(coords[finite], nabla_ad[finite])
     if finite.all():
-        nabla_ad_nn.points, nabla_ad_nn.tree = density_nn.points, density_nn.tree
+        nabla_ad_nn = copy.copy(density_nn)
+        nabla_ad_nn.values = nabla_ad
+    else:
+        nabla_ad_nn = NearestNDInterpolator(coords[finite], nabla_ad[finite])
     return density_nn, nabla_ad_nn
 
 
@@ -273,7 +276,7 @@ def load_paleos_unified_table(eos_file):
 
     Raises
     ------
-    ValueError
+    StaleTableError
         If the table has more than 127 different phase labels, which int8 cannot count.
     """
     require_eos_file(eos_file)
@@ -292,7 +295,7 @@ def load_paleos_unified_table(eos_file):
             label = parts[9] if len(parts) > 9 else ''
             code = codes.setdefault(label, len(codes))
             if code > np.iinfo(np.int8).max:
-                raise ValueError(
+                raise StaleTableError(
                     f'{eos_file}, line {number}: phase label {label!r} is number {code} of '
                     'the table, which can have at most 127 different labels'
                 )
@@ -703,14 +706,12 @@ def write_cache(cache_path, stored):
 
 def read_cache(cache_path):
     """Return a cache payload; ``_StaleCache`` unless its bytes match their sha256 line,
-    so damaged bytes are never unpickled. The file is read as a stream, so the arrays are
-    in memory once."""
+    so damaged bytes are never unpickled."""
     with open(cache_path, 'rb') as f:
-        head = f.readline(65)
-        if hashlib.file_digest(f, 'sha256').hexdigest().encode() + b'\n' != head:
-            raise _StaleCache(cache_path)
-        f.seek(len(head))
-        return pickle.load(f)
+        head, sep, body = f.read().partition(b'\n')
+    if not sep or hashlib.sha256(body).hexdigest().encode() != head:
+        raise _StaleCache(cache_path)
+    return pickle.loads(body)
 
 
 def cache_path_for(eos_file):
@@ -735,16 +736,17 @@ def _stat_key(path):
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
-# The tables this process holds, by reader and resolved path; every interpolation cache keeps
-# references to these entries.
+# The tables this process holds, by reader, file name and resolved path
 _TABLES: dict[tuple, dict] = {}
 _TABLES_LOCK = threading.Lock()
 
 
 def table_version(eos_file):
-    """Return the :func:`_stat_key` of ``eos_file``, or of its binary cache where the table is
-    absent, or None where both are."""
-    return _stat_key(eos_file) or _stat_key(cache_path_for(eos_file))
+    """Return the resolved path and the :func:`_stat_key` of ``eos_file``, and for a table that
+    cannot be read also that of the binary cache that stands in for it."""
+    readable = os.access(eos_file, os.R_OK)
+    cache = None if readable else _stat_key(cache_path_for(eos_file))
+    return os.path.realpath(eos_file), _stat_key(eos_file), cache
 
 
 def shared_table(eos_file, read):
@@ -757,7 +759,8 @@ def shared_table(eos_file, read):
     Parameters
     ----------
     eos_file : str
-        Path to the table. Two paths that resolve to one file share its entry.
+        Path to the table. Paths with one file name that resolve to one file share its entry;
+        a link with another name is read by itself, because ``read`` checks the name.
     read : callable
         Reader of the table, called with ``eos_file`` for a table that is not held or whose
         :func:`table_version` changed since it was read.
@@ -765,27 +768,38 @@ def shared_table(eos_file, read):
     Returns
     -------
     dict
-        The entry, with the version of the file under ``'file_version'``.
+        The entry, with ``eos_file`` and the version of the file under ``'file_version'``: None
+        for a file that changed during the read, so that the next lookup reads it again.
     """
-    key = read, os.path.realpath(eos_file)
+    key = read, os.path.basename(eos_file), os.path.realpath(eos_file)
     with _TABLES_LOCK:
-        # Taken before the read, so a change during the read leads to a new read.
         version = table_version(eos_file)
         if key not in _TABLES or _TABLES[key]['file_version'] != version:
-            _TABLES.pop(key, None)  # frees the old table before the new one is read
+            # Free every replaced table before the new one is read
+            for held in [k for k, v in _TABLES.items() if _changed(v, v['eos_file'])]:
+                del _TABLES[held]
             entry = read(eos_file)
-            entry['file_version'] = version
+            entry['eos_file'] = eos_file
+            entry['file_version'] = version if table_version(eos_file) == version else None
             _TABLES[key] = entry
         return _TABLES[key]
 
 
+def _changed(entry, path):
+    """Return whether ``path`` leads to another file version than the one of ``entry``."""
+    return entry['file_version'] != table_version(path)
+
+
 def drop_changed_tables(interpolation_functions):
     """Remove the shared tables whose file changed since they were read from a cache that lives
-    longer than one structure solve; the next lookup reads them again."""
+    longer than one structure solve; the next lookup reads them again.
+
+    Call it between solves: the solves of one process use one cache, and a solve in progress
+    must keep its tables.
+    """
     for path, entry in list(interpolation_functions.items()):
-        if isinstance(entry, dict) and 'file_version' in entry:
-            if entry['file_version'] != table_version(path):
-                del interpolation_functions[path]
+        if isinstance(entry, dict) and 'file_version' in entry and _changed(entry, path):
+            interpolation_functions.pop(path, None)
 
 
 def _ensure_unified_cache(eos_file, interpolation_functions):
@@ -852,6 +866,13 @@ def _read_unified_cache(eos_file, source_md5):
     return None
 
 
+def _source_identity(eos_file):
+    """Return the :func:`_stat_key` and the md5 of a table after the check of its release,
+    which can fetch the file again."""
+    require_eos_file(eos_file)
+    return _stat_key(eos_file), file_md5(eos_file)
+
+
 def _read_unified_table(eos_file):
     """Return the entry of a unified PALEOS table from its binary cache, else from the text.
 
@@ -865,16 +886,14 @@ def _read_unified_table(eos_file):
     """
     source_md5 = before = None
     if os.path.isfile(eos_file) and os.access(eos_file, os.R_OK):
-        require_eos_file(eos_file)  # can fetch the table again
-        before, source_md5 = _stat_key(eos_file), file_md5(eos_file)
+        before, source_md5 = _source_identity(eos_file)
     entry = _read_unified_cache(eos_file, source_md5)
     if entry is not None:
         return entry
     entry = load_paleos_unified_table(eos_file)
     if _stat_key(eos_file) != before:
         logger.warning('%s changed while it was read; reading it again', eos_file)
-        require_eos_file(eos_file)
-        before, source_md5 = _stat_key(eos_file), file_md5(eos_file)
+        before, source_md5 = _source_identity(eos_file)
         entry = load_paleos_unified_table(eos_file)
         if _stat_key(eos_file) != before:
             raise StaleTableError(f'{eos_file} changed while it was read, twice')
