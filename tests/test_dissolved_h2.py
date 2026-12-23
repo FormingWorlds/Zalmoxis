@@ -396,6 +396,7 @@ def test_a_mantle_without_a_volatile_of_the_profile_raises(phase, use_jax, monke
         ({H2: 0.02, H2O: 0.0}, with_h2, None),
         ({H2: 0.02}, SIL, parsed),
         ({H2: 0.0}, SIL, None),
+        ({H2: 0.0, H2O: 0.1}, SIL, None),
         ({H2O: 0.1}, SIL, None),
     ):
         with pytest.raises(RuntimeError, match='first pass'):

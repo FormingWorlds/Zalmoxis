@@ -27,6 +27,7 @@ pytest.importorskip('jax')
 from zalmoxis.jax_eos.rhs import _melt_fraction_jax, _wet_density_jax  # noqa: E402
 from zalmoxis.jax_eos.wrapper import (  # noqa: E402
     _melting_curve_nodes,
+    _vapour_weight,
     _volatile_args,
     solve_structure_via_jax,
 )
@@ -203,14 +204,16 @@ def test_a_thin_silicate_keeps_its_vapour_weight():
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_thin_water_does_not_change_the_h2_fraction():
-    """Cross-implementation check to 1e-10 with H2O of 300 kg/m^3 (weight 0.4) beside 5 wt% H2,
-    whose fraction stays 5 wt%: the density follows from it and the other 95 %."""
+@pytest.mark.parametrize('centre, width', [(322.0, 50.0), (250.0, 30.0)])
+def test_thin_water_does_not_change_the_h2_fraction(centre, width):
+    """Cross-implementation check to 1e-10 with H2O of 300 kg/m^3 (weight 0.3 or 0.4) beside 5 wt% H2,
+    whose fraction stays 5 wt%: the density follows from it and the other 95 %. The centre of
+    the vapour weight in the config acts on the silicate; H2O and H2 have their own."""
     world, P, T = _world(), 5.0e9, 2500.0
     mats, cache = world['mats'], world['interp_cache']
     cache[mats[H2O]['eos_file']] = _synthetic_unified_cache(300.0, 0.0, 0.0, 1500.0, 4000.0)
     curves = (lambda P: 1000.0, lambda P: 1500.0)  # molten
-    w = {H2: 0.05, H2O: 0.1}
+    w, config = {H2: 0.05, H2O: 0.1}, dict(condensed_rho_min=centre, condensed_rho_scale=width)
     profile = VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL)
     silicate, h2 = (calculate_density(P, mats, k, T, *curves, cache, 1.0) for k in (SIL, H2))
     want = calculate_mixed_density(
@@ -221,11 +224,15 @@ def test_thin_water_does_not_change_the_h2_fraction():
         *curves,
         cache,
         volatile_profile=profile,
+        **config,
     )
-    volatiles = _volatile_args({k: (v, 0.0) for k, v in w.items()}, profile, mats, cache)
-    got = float(_wet_density_jax(silicate, P, T, 1.0, volatiles, 322.0, 50.0))
+    volatiles = _volatile_args(
+        {k: (v, 0.0) for k, v in w.items()}, profile, mats, cache, **config
+    )
+    got = float(_wet_density_jax(silicate, P, T, 1.0, volatiles, centre, width))
     assert got == pytest.approx(want, rel=1e-10)
-    water = 0.1 / (1.0 + np.exp((322.0 - 300.0) / 50.0))
+    water = 0.1 / (1.0 + np.exp((322.0 - 300.0) / width))
+    assert _vapour_weight(H2, **config) == (30.0, 10.0)
     rest = (0.85 / silicate + water / 300.0) / (0.85 + water)
     assert (1.0 / got - rest) / (1.0 / h2 - rest) == pytest.approx(0.05, rel=1e-9)
 
