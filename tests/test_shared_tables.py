@@ -88,8 +88,7 @@ def _new_process(monkeypatch):
 def _digest(entry):
     """sha256 over the bytes of every array of a table entry, its interpolators included."""
     h = hashlib.sha256()
-    for key in sorted(k for k in entry if not k.startswith('_')):
-        value = entry[key]
+    for key, value in sorted(entry.items()):
         for part in (value, getattr(value, 'values', None), getattr(value, 'points', None)):
             if isinstance(part, np.ndarray):
                 h.update(key.encode() + part.tobytes())
@@ -510,9 +509,8 @@ def test_a_label_the_codes_cannot_hold_stops_with_its_line(tmp_path):
         for j, t in enumerate(np.logspace(3, 4, 12))
     ]
     path.write_text('# header\n' + '\n'.join(rows) + '\n')
-    with pytest.raises(StaleTableError, match=r'many\.dat, line 129: .*label127') as info:
+    with pytest.raises(StaleTableError, match=r'many\.dat, line 129: .*label127'):
         interpolation._ensure_unified_cache(str(path), {})
-    assert '127' in str(info.value)
     assert os.listdir(tmp_path) == ['many.dat']
     with pytest.raises(StaleTableError, match='line 129'):  # not logged and turned into None
         paleos.get_paleos_unified_density(5e9, 2e3, {'eos_file': str(path)}, 1.0, {})

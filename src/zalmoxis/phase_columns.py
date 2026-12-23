@@ -36,6 +36,7 @@ from typing import Optional
 
 import numpy as np
 
+from .eos.interpolation import _ensure_unified_cache, phase_label
 from .mixing import parse_layer_components
 
 logger = logging.getLogger('fwl.' + __name__)
@@ -130,8 +131,6 @@ def _load_phase_grid(eos_file: str, tables: dict) -> Optional[dict]:
     dict or None
         The shared cache entry, or ``None`` if no source was found.
     """
-    from .eos.interpolation import _ensure_unified_cache
-
     try:
         return _ensure_unified_cache(eos_file, tables)
     except OSError as exc:
@@ -142,8 +141,6 @@ def _load_phase_grid(eos_file: str, tables: dict) -> Optional[dict]:
 
 def _phase_from_unified_grid(eos_file: str, P: float, T: float, tables: dict) -> str:
     """Nearest-cell phase string lookup in a unified PALEOS table."""
-    from .eos.interpolation import phase_label
-
     grid = _load_phase_grid(eos_file, tables)
     if grid is None or not (P > 0 and T > 0):
         return PHASE_UNKNOWN

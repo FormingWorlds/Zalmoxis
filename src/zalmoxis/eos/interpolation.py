@@ -86,8 +86,10 @@ def read_table_columns(eos_file, usecols, dtype=float):
 def _nearest_fallbacks(coords, density, nabla_ad):
     """Return the nearest-neighbour interpolators of density and nabla_ad over ``coords``.
 
-    Nodes with a non-finite nabla_ad are left out of the second one. Without such a node both
-    interpolators search the same nodes, so they share one KD tree.
+    ``coords`` holds pairs of log10(P [Pa]) and log10(T [K]), ``density`` is in kg/m^3 and
+    ``nabla_ad``, d ln T / d ln P at constant entropy, has no unit. Nodes with a non-finite
+    nabla_ad are left out of the second interpolator. Without such a node both search the same
+    nodes, so they share one KD tree.
     """
     density_nn = NearestNDInterpolator(coords, density)
     finite = np.isfinite(nabla_ad)
@@ -744,8 +746,7 @@ _TABLES_LOCK = threading.Lock()
 def table_version(eos_file):
     """Return the resolved path and the :func:`_stat_key` of ``eos_file``, and for a table that
     cannot be read also that of the binary cache that stands in for it."""
-    readable = os.access(eos_file, os.R_OK)
-    cache = None if readable else _stat_key(cache_path_for(eos_file))
+    cache = None if os.access(eos_file, os.R_OK) else _stat_key(cache_path_for(eos_file))
     return os.path.realpath(eos_file), _stat_key(eos_file), cache
 
 
@@ -771,9 +772,9 @@ def shared_table(eos_file, read):
         The entry, with ``eos_file`` and the version of the file under ``'file_version'``: None
         for a file that changed during the read, so that the next lookup reads it again.
     """
-    key = read, os.path.basename(eos_file), os.path.realpath(eos_file)
     with _TABLES_LOCK:
         version = table_version(eos_file)
+        key = read, os.path.basename(eos_file), version[0]
         if key not in _TABLES or _TABLES[key]['file_version'] != version:
             # Free every replaced table before the new one is read
             for held in [k for k, v in _TABLES.items() if _changed(v, v['eos_file'])]:
