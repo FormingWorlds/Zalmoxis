@@ -308,6 +308,23 @@ def test_the_nodes_follow_a_kink_and_a_jump_of_a_melting_curve():
         assert _melting_curve_nodes(other, other)[0].size == 401
 
 
+def test_the_nodes_reach_the_end_of_a_tabulated_melting_curve():
+    """A curve without a value above 300 GPa (NaN) keeps its values to a relative 1e-12 of that
+    pressure and has none above it; the other curve is resolved on both sides."""
+    from zalmoxis.melting_curves import monteux16_solidus
+
+    def ends(P):
+        return 3000.0 if P <= 3.0e11 else np.nan
+
+    log_p, sol, liq = _melting_curve_nodes(monteux16_solidus, ends)
+    with_value = log_p[np.isfinite(liq)]
+    assert with_value[-1] == pytest.approx(np.log10(3.0e11), abs=4e-13)
+    assert log_p[with_value.size] - with_value[-1] < 4e-13 and np.isnan(liq[-1])
+    x = np.linspace(5.0, 12.69, 3000)
+    want = np.log10(monteux16_solidus(10.0**x))
+    np.testing.assert_allclose(np.interp(x, log_p, sol), want, rtol=0, atol=4e-7)
+
+
 @pytest.mark.parametrize('gap', [np.nan, -5.0], ids=['no_value', 'negative'])
 def test_an_invalid_density_of_a_held_volatile_fails_the_mixture(gap):
     """An invalid density of either volatile gives NaN, as numpy gives None, and not a drier
