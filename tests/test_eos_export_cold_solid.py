@@ -269,7 +269,7 @@ class TestColdStatesAreChecked:
 
         with pytest.raises(ValueError, match=r'solid\.dat.*P = 2\.154435e\+07 Pa'):
             _generate(tmp_path, edit=edit, output_dir=tmp_path / 'tables')
-        assert not list(tmp_path.glob('tables/*'))
+        assert not any(tmp_path.glob('tables/*'))
 
     def test_a_hole_in_a_cold_row_is_an_error(self, tmp_path):
         """A row without its state at 212 K, but with colder and warmer ones, has a hole."""
@@ -340,10 +340,8 @@ class TestEntropyBelow300K:
     def test_surface_entropy_at_200_k(self, tmp_path):
         """S(1 MPa, 200 K) is the table value, 405.5 J/kg/K below S(1 MPa, 300 K)."""
         files = _entropy_files(tmp_path)
-        S_200, S_300 = (
-            eos_export.compute_surface_entropy(T_surface=T, **files)['S_target']
-            for T in (200.0, 300.0)
-        )
+        S_200 = eos_export.compute_surface_entropy(T_surface=200.0, **files)['S_target']
+        S_300 = eos_export.compute_surface_entropy(T_surface=300.0, **files)['S_target']
         assert S_300 == pytest.approx(_props(_P[0], 300.0)[2], abs=1e-3)
         assert S_300 - S_200 == pytest.approx(1000.0 * np.log(1.5), abs=1.0)
 
@@ -371,13 +369,54 @@ class TestEntropyBelow300K:
         T_surface = T_floor if T_surface == 'start' else T_surface
         T_start = max(T_surface, T_floor)
         S = eos_export.compute_surface_entropy(T_surface=T_surface, **files)['S_target']
-        assert S == pytest.approx(_props(_P[0], T_start)[2], abs=1.0)
+        # exact at the first node; off the nodes the read is linear in log T
+        tol = 1e-3 if T_start == T_floor else 1.0
+        assert S == pytest.approx(_props(_P[0], T_start)[2], abs=tol)
         out = eos_export.compute_entropy_adiabat(
             T_surface=T_surface, P_cmb=_P[-1], n_points=5, **files
         )
         assert out['S_target'] == pytest.approx(S, abs=1e-9)
         assert out['T'][0] == pytest.approx(T_start, rel=1e-9)
         assert out['T'].min() >= T_floor * (1 - 1e-9)
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('T_surface', [0.0, 100.0, 250.0, 299.0])
+    def test_a_surface_below_the_table_and_above_the_solidus(self, tmp_path, T_surface):
+        """With a solidus of 250 K at the surface and a table from 300 K up, a surface below 300 K
+        has the entropy of the partial melt at 300 K, and its adiabat starts there."""
+        files = _entropy_files(tmp_path, _COLD)
+        files |= dict(solidus_func=lambda P: 250.0, liquidus_func=lambda P: 500.0)
+        S, S_300 = (
+            eos_export.compute_surface_entropy(T_surface=T, **files)['S_target']
+            for T in (T_surface, 300.0)
+        )
+        assert S == pytest.approx(S_300, abs=1e-9)
+        # 20 % melt: 0.2 S(500 K) + 0.8 S(300 K), the first node, for the solid at its solidus
+        blend = 0.2 * _props(_P[0], 500.0)[2] + 0.8 * _props(_P[0], 300.0)[2]
+        assert S == pytest.approx(blend, abs=1.0)
+        out = eos_export.compute_entropy_adiabat(
+            T_surface=T_surface, P_cmb=_P[-1], n_points=5, **files
+        )
+        assert out['T'][0] == pytest.approx(300.0, rel=1e-9)
+        assert out['T'].min() >= 300.0 * (1 - 1e-9)
+
+    @pytest.mark.physics_invariant
+    def test_the_search_for_a_temperature_stops_at_the_table_start(self, tmp_path):
+        """The surface at 205 K has S = 2048 J/kg/K, which the solid at 10 GPa has only at the
+        table start. The adiabat ends there, at 150.4 K, not at a lower temperature."""
+
+        def edit(i, k, vals):
+            if i == 0 and k in (2, 3):  # 189 K and 212 K
+                vals[2] = 2048.0
+            if i == len(_P) - 1:
+                vals[2] = 2048.0 + 1000.0 * np.log(_T[k] / _T[0])
+
+        solid = _write(tmp_path / 'solid.dat', 0, edit)
+        out = eos_export.compute_entropy_adiabat(
+            solid, T_surface=205.0, P_surface=_P[0], P_cmb=_P[-1], n_points=2
+        )
+        assert out['S_target'] == pytest.approx(2048.0, abs=1e-9)
+        assert out['T'][-1] == pytest.approx(_T[0], rel=1e-9)
 
     def test_a_table_from_above_300_k_has_no_entropy_below_its_start(self, tmp_path):
         """A table that starts at 378 K gives no entropy at 310 K: the call stops."""
