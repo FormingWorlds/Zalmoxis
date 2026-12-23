@@ -1281,7 +1281,7 @@ def main(
         tightened = _tighten_solver_params(effective)
         if newton_keys:  # the hand-off already runs at the Newton mass tolerance
             tightened['tolerance_outer'] = config_params['tolerance_outer']
-        if config_params.get('wall_timeout') == np.inf:  # no time limit in the retry either
+        if config_params.get('wall_timeout') == np.inf:
             tightened['wall_timeout'] = np.inf
 
         logger.warning(
