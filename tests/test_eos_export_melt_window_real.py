@@ -29,7 +29,7 @@ _SOLID_CAP = {'350 GPa': 2.5, '650 GPa': 7.5}
 _GAP_WARNING = {
     label: f'{n} columns have the melt temperature at the written liquidus not above the solid '
     f'temperature at the written solidus, first at P = {P} Pa'
-    for label, n, P in (('350 GPa', 1, '3.632e+09'), ('650 GPa', 1, '8.191e+09'))
+    for label, n, P in (('350 GPa', 1, '3.632e+09'), ('650 GPa', 8, '1.446e+09'))
 }
 
 
@@ -100,13 +100,9 @@ def _boundary_rows(tables, base, P_max, l_interp, s_interp, factor):
     out = eos_export.generate_spider_eos_tables(
         tables[base], sol, paleos_liquidus, n_S=280, **kw
     )
-    P = out['P_Pa']
-    S_c = {
-        ph: np.interp(P, curve['P_Pa'], curve[key])
-        for ph, key in (('melt', 'S_liquidus'), ('solid', 'S_solidus'))
-    }
-    for ph in S_c:  # the generator anchors its windows on the written curves
-        np.testing.assert_allclose(out['S_curve'][ph], S_c[ph], rtol=1e-12)
+    P, S_c = out['P_Pa'], out['S_curve']
+    S_liq = np.interp(P, curve['P_Pa'], curve['S_liquidus'])
+    np.testing.assert_allclose(S_c['melt'], S_liq, rtol=1e-12)
     S, T = out['S_melt'], out['melt']['temperature']
     melt = []
     for ip, p in enumerate(P):
@@ -227,7 +223,7 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
                     table = eos_export.load_paleos_all_properties(tables['solid'])
                     changes = _solid_phase_changes(table, out)
                     np.testing.assert_array_equal(
-                        np.flatnonzero(changes), [34, 35, *range(558, 575)]
+                        np.flatnonzero(changes), [35, 36, *range(558, 575)]
                     )
                     assert errors[changes].max() < 12.5
                     errors = errors[~changes]

@@ -92,19 +92,19 @@ print(f'solidus:                  {solidus(P[ip]):.1f} K')
 ```
 
 ```text
-P = 99.89 GPa, solidus entropy 3152.3 J/(kg K)
+P = 99.89 GPa, solidus entropy 3162.5 J/(kg K)
   node 90: S = 3106.4, T = 4217.0 K, valid = True
   node 91: S = 3139.7, T = 4322.8 K, valid = True
   node 92: S = 3173.1, T = 4430.9 K, valid = True
   node 93: S = 3206.4, T = 4430.9 K, valid = False
-T at the solidus entropy: 4363.7 K
+T at the solidus entropy: 4396.7 K
 solidus:                  4396.7 K
 ```
 
 Nodes 91 and 92 hold $S_\mathrm{sol}$ between them, and both are solid states.
 Node 92, at 4430.9 K, lies above the solidus and below the liquidus: the solid window above the solidus fills it from the PALEOS solid table.
 Node 93 lies above that window. It is padded with the values of node 92.
-The temperature at $S_\mathrm{sol}$ is 32.9 K below the solidus (4396.655 K minus 4363.735 K before rounding), because the written solidus is smoothed too.
+The temperature at $S_\mathrm{sol}$ is the solidus: Zalmoxis takes the written solidus from this table, as the entropy at which the table gives the solidus temperature ([the written solidus](../Explanations/ps_tables.md#the-written-solidus)).
 
 ## Step 4: a column at low pressure
 

@@ -1,0 +1,102 @@
+"""The written solidus read back from the written solid table, real PALEOS MgSiO3."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from tests._plot_checks import assert_text_clear, legend_below
+from tests.test_eos_export_melt_window_real import _tables
+from tests.test_eos_export_solidus import _reader
+from zalmoxis import eos_export
+from zalmoxis.melting_curves import derive_solidus_from_liquidus, paleos_liquidus
+
+pytestmark = [pytest.mark.slow, pytest.mark.timeout(3600)]
+
+_MASSES = (0.7, 1.0, 2.0, 3.0, 5.0, 10.0)  # planet mass [Earth masses]
+_LIMIT_K = 5.0
+
+
+def _errors(tables, folder, mass):
+    """(P [Pa], |T - T_sol| [K] at the written solidus, the same for the fitted solidus).
+
+    The tables are built as PROTEUS builds them for ``mass``. The written solidus is read
+    from the files with linear interpolation, as SPIDER and Aragog read them; the solidus
+    fitted through 20 anchors is converted to a temperature with the PALEOS solid table.
+    """
+    solidus = derive_solidus_from_liquidus(paleos_liquidus, 0.8)
+    kw = dict(P_range=(1e5, 150e9 * mass + 200e9), n_P=1350, output_dir=folder)
+    kw |= dict(solid_eos_file=tables['solid'], liquid_eos_file=tables['liquid'])
+    fitted = eos_export.generate_spider_phase_boundaries(
+        solidus, paleos_liquidus, tables['unified'], **kw
+    )
+    eos_export.generate_spider_eos_tables(
+        tables['unified'], solidus, paleos_liquidus, n_S=280, **kw
+    )
+    P_curve, S_curve, _, read_T = _reader(folder)
+    ends = P_curve[[0, -1]]
+    P = np.unique(np.r_[np.geomspace(*ends, 20001), np.linspace(*ends, 20001)]).clip(*ends)
+    written = np.abs(read_T((np.interp(P, P_curve, S_curve), P)) - solidus(P))
+
+    eos = eos_export.load_paleos_all_properties(tables['solid'])
+    s_interp = eos_export._build_interpolator(
+        eos['unique_log_p'], eos['unique_log_t'], eos['s']
+    )
+    T = 10 ** eos['unique_log_t']
+    old = np.full(P.size, np.nan)
+    for i in range(0, P.size, 200):
+        near = (T > 0.6 * solidus(P[i])) & (T < 1.25 * solidus(P[i]))
+        S = s_interp((np.log10(P[i]), np.log10(T[near])))
+        old[i] = abs(
+            np.interp(np.interp(P[i], fitted['P_Pa'], fitted['S_solidus']), S, T[near])
+            - solidus(P[i])
+        )
+    return P, written, old
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_solidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_path, validation_plot):
+    """At 40000 pressures from 1 bar to the top of the tables, the bilinear read of the solid
+    P-S table at the written solidus gives 0.8 times the PALEOS liquidus within 5 K, for 0.7,
+    1, 2, 3, 5 and 10 Earth masses at the resolution of PROTEUS (1350 x 280).
+
+    The solidus fitted through 20 anchors and held at its running maximum misses it by over
+    120 K at the pyroxene to bridgmanite boundary at 12 GPa for each mass, and by over 500 K
+    at the top of the 10 Earth-mass table.
+
+    Reference: 0.8 times the PALEOS liquidus, the solidus that the tables are built for
+    (Attia et al. 2026, A&A, https://doi.org/10.1051/0004-6361/202660790).
+    See ``docs/Validation/equation_of_state.md``.
+    """
+    tables = _tables()
+    results = {}
+    for mass in _MASSES:
+        P, written, old = _errors(tables, tmp_path / f'{mass}', mass)
+        assert written.max() < _LIMIT_K, f'{mass} Earth masses: {written.max():.2f} K'
+        near = (P > 10e9) & (P < 14e9)
+        assert np.nanmax(old[near]) > 120.0
+        results[mass] = P, written, old
+    assert np.nanmax(results[10.0][2]) > 500.0
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.5, 5))
+        ink = plt.rcParams['text.color']
+        for i, (mass, (P, written, old)) in enumerate(results.items()):
+            edges = np.geomspace(1e8, P[-1], 21)
+            bins = np.digitize(P, edges[1:-1])
+            for err, ls in ((written, '-'), (old, ':')):
+                top = [np.nanmax(err[bins == b]) for b in range(20)]
+                ax.plot(np.sqrt(edges[1:] * edges[:-1]) / 1e9, top, ls, color=f'C{i}')
+            ax.plot([], [], color=f'C{i}', label=rf'{mass:g} $M_\oplus$')
+        ax.plot([], [], color=ink, label='written solidus')
+        ax.plot([], [], ':', color=ink, label='fit, 20 anchors')
+        ax.axhline(_LIMIT_K, color=ink, alpha=0.5, lw=0.8, label='limit')
+        ax.set(xscale='log', yscale='log', xlabel='Pressure [GPa]')
+        ax.set_ylabel(r'$|T - T_\mathrm{sol}|$ [K]')
+        legend_below(fig, ncol=3)
+        return assert_text_clear(fig)
+
+    validation_plot(figure, 'eos_export_solidus_masses')
