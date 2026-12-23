@@ -2,7 +2,15 @@
 
 ## What this page checks
 
-This page checks 3 parts of Zalmoxis. The first is the export reader of the PALEOS equation-of-state (EOS) tables; Zalmoxis uses it to write the tables for Aragog and SPIDER. The second is the pair of phase tables, melt and solid, that Zalmoxis writes for SPIDER and Aragog, read at the written liquidus and solidus curves, and the solid table below 300 K. The third is the density of an iron core that holds light elements. An EOS gives the density and other properties of a material as functions of pressure and temperature. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. If a phase table is wrong at its curve, Aragog uses a wrong phase-boundary temperature and density in every partly molten mesh cell. If the core density is wrong, the structure solve uses the wrong value at every core node. The radius and the interior profiles of the planet are then wrong too. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
+An equation of state (EOS) gives the density and other properties of a material at a given pressure and temperature. This page checks 3 parts of Zalmoxis:
+
+- the reader of the PALEOS EOS tables that Zalmoxis uses to write the tables for Aragog and SPIDER;
+- the solid and melt tables that Zalmoxis writes for Aragog and SPIDER, at the written phase-boundary curves and below 300 K;
+- the density of an iron core that holds light elements.
+
+If a phase table is wrong at its curve, Aragog uses a wrong temperature and density in every partly molten mesh cell. If the solid table is wrong below 300 K, a cold surface has a wrong temperature. If the core density is wrong, the radius and the interior profiles of the planet are wrong too.
+
+Each case compares the code with a known right answer within a stated tolerance. It says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
 
 ## PALEOS table loader
 
@@ -97,9 +105,9 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 ## Solid phase table below 300 K
 
-**Why this check exists.** A solid table that ends at 300 K holds that temperature at every lower entropy. A mantle surface that reaches 300 K then loses heat but does not cool. Added cold states must not change the warm part of the table.
+**Why this check exists.** Below its coldest node a pressure column of the solid table holds the temperature of this node. A mantle surface that gets there loses heat but does not cool: at 1 bar at 305 K for a table without the states below 297 K. The cold states must not change the warm part of the table.
 
-**What it tests.** `zalmoxis.eos_export.generate_spider_eos_tables` builds the tables to 350 GPa from the PALEOS v2 tables of Attia et al. (2026), with 1350 pressures and 280 entropy nodes from 300 K up ([solid states below 300 K](../Explanations/ps_tables.md#solid-states-below-300-k)). At every pressure column the test takes the PALEOS solid entropy at each temperature node of the PALEOS table, from the coldest table node to 400 K. Linear interpolation of the solid table at this entropy must return the temperature of the node. A second build reads a copy of the PALEOS solid table without the states below 297 K. Both builds must hold the same values, bit for bit, in every solid cell from 300 K up, in the melt table and in the phase-boundary curves.
+**What it tests.** `zalmoxis.eos_export.generate_spider_eos_tables` builds the tables to 350 GPa from the PALEOS v2 tables, with 1350 pressures and 280 entropy nodes from 300 K up ([solid states below 300 K](../Explanations/ps_tables.md#solid-states-below-300-k)). At every pressure column the test takes the PALEOS solid entropy at each temperature node of the PALEOS table, from the coldest node of the column to 400 K. Linear interpolation of the solid table at this entropy must return the temperature of the node. A second build reads a copy of the PALEOS solid table without the states below 297 K. Both builds must hold the same values, bit for bit, in every solid cell from 300 K up, in the melt table and in the phase-boundary curves.
 
 **How we know the right answer.** The PALEOS table gives the entropy at each temperature directly, without the entropy grid of the solid table.
 
@@ -108,9 +116,12 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 ![Temperature of the solid table against entropy at 4 pressures, with and without the states below 297 K](../assets/validation/eos_export_solid_table_cold.svg#only-light){ width="80%" }
 ![Temperature of the solid table against entropy at 4 pressures, with and without the states below 297 K](../assets/validation/eos_export_solid_table_cold_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the specific entropy, and the y-axis the temperature in K. Each colour is one pressure. Dots are PALEOS solid states, every 8th temperature node. Solid lines are the table with the states from 100 K, which the test asserts. Dashed lines are the table without the states below 297 K, for context; they end in a flat part, because the padded nodes hold one temperature. A pass means that the solid lines go through the dots; the tolerance is too small to see. The dots to the left of a solid line are colder than the coldest table node.
+**How to read the plot.** The x-axis is the specific entropy in J/kg/K, and the y-axis the temperature in K. Each colour is one pressure. Dots are PALEOS solid states, every 8th temperature node. Solid lines are the table with the states from 100 K, which the test asserts. Dashed lines are the table without the states below 297 K, for context; they end in a flat part, because the padded nodes hold one temperature. A pass means that every solid line goes through the dots of its colour; the tolerance is too small to see. The dots to the left of a solid line are colder than its coldest node, and the test does not use them.
 
-**Known limit.** The entropy step of 33 J/kg/K is wide for the small cold entropies at high pressure. Above 113 GPa the temperature error therefore reaches 7.4 K.
+**Known limits.**
+
+- The entropy step of 33 J/kg/K is wide for the small cold entropies at high pressure. Above 113 GPa the temperature error therefore reaches 7.4 K. Over one table cell below 200 K the heat $\int C_P\,\mathrm{d}T$ then differs from $\int T\,\mathrm{d}S$ by up to 11 %.
+- The test reads the table at its pressure columns. PALEOS changes from pyroxene to bridgmanite at 11.8 GPa. A read between the columns on the 2 sides mixes the entropies of 2 minerals: at the 2 column midpoints next to the change the temperature is wrong by up to 21 K below 300 K, and by up to 61 K from 1000 to 1500 K. At the other midpoints below 300 K the error is at most that of the columns.
 
 ??? info "Test details"
     - Reference: the PALEOS MgSiO$_3$ solid table, read at its own temperature nodes (cross-code check).
@@ -122,9 +133,13 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 ## Heat capacity of cold pyroxene
 
-**Why this check exists.** The heat capacity of a solid falls fast below 300 K. A table that keeps the value of 300 K gives 92 % too much heat capacity at 150 K, and a cold surface then cools too slowly.
+**Why this check exists.** The heat capacity of a solid falls fast below 300 K. A table without cold states keeps the value of 300 K, which is 92 % too high at 150 K. A cold surface then cools too slowly.
 
-**What it tests.** The solid table of the case above at 1 bar, where MgSiO$_3$ is pyroxene. The test reads the heat capacity $C_P$ and the entropy at the temperatures of the measurements. $C_P$ must agree within 2 % from 150 to 300 K. The entropy difference to 300 K must agree within 0.5 J/mol/K from 110 K up.
+**What it tests.** The solid table of the case above at 1 bar, where MgSiO$_3$ is pyroxene. The test reads the heat capacity at constant pressure $C_P$ and the entropy at the temperatures of the measurements:
+
+- from 150 to 300 K, $C_P$ must agree within 2 %;
+- at 110 K, $C_P$ must be 5 to 8 % above the measurement;
+- from 110 K up, the entropy difference to 300 K must agree within 0.5 J/mol/K.
 
 **How we know the right answer.** Krupka et al. (1985)[^cite-krupka1985] measured $C_P$ of synthetic enstatite in an adiabatic calorimeter. Their Table 12 gives smoothed values of $C_P$ and entropy.
 
@@ -133,9 +148,9 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 ![Heat capacity of the solid table at 1 bar and the calorimetry of Krupka et al. (1985)](../assets/validation/eos_export_cold_enstatite_cp.svg#only-light){ width="80%" }
 ![Heat capacity of the solid table at 1 bar and the calorimetry of Krupka et al. (1985)](../assets/validation/eos_export_cold_enstatite_cp_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the temperature in K, and the y-axis the heat capacity in J/mol/K. Dots are the values of Krupka et al. (1985). The line is the solid table, from its coldest node at 104 K. A pass means that the line lies within 2 % of the dots from 150 K up. Below 150 K the line lies above the dots.
+**How to read the plot.** The x-axis is the temperature in K, and the y-axis the heat capacity in J/mol/K. Dots are the values of Krupka et al. (1985). The line is the solid table, from its coldest node at 104 K. A pass means that the line lies within 2 % of the dots from 150 K up. At 110 K the line lies 5 to 8 % above the dot. The plot does not show the entropy.
 
-**Known limits.** At 110 K the table is 6.4 % above the calorimetry; the test requires 5 to 8 %. The sample is orthoenstatite, while PALEOS holds low-pressure clinoenstatite at 1 bar below 300 K. The test does not cover bridgmanite ([known limits](../Explanations/ps_tables.md#solid-states-below-300-k)).
+**Known limits.** At 110 K the table is 6.4 % above the calorimetry. The sample is orthoenstatite, while PALEOS holds low-pressure clinoenstatite at 1 bar below 300 K. The test does not cover bridgmanite ([known limits](../Explanations/ps_tables.md#solid-states-below-300-k)).
 
 ??? info "Test details"
     - Reference: Krupka et al. (1985), Table 12 (published table), in `tests/validation/data/krupka1985_enstatite_cp.csv`.
@@ -147,23 +162,23 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 **Why this check exists.** Each solid phase of MgSiO$_3$ has its own entropy reference in PALEOS. A wrong reference gives a wrong entropy step between 2 phases, and a rock parcel that crosses the transition then changes its temperature by a wrong amount.
 
-**What it tests.** The PALEOS v2 solid table, as `zalmoxis.eos_export.load_paleos_all_properties` reads it. At each of its 151 temperature nodes from 100 to 1000 K the test takes the entropy on both sides of the transition from low- to high-pressure clinoenstatite, near 6.7 GPa. A line through 2 nodes on each side extends the entropy to the boundary. The entropy must rise by 0 to 5 J/kg/K.
+**What it tests.** The PALEOS v2 solid table, as `zalmoxis.eos_export.load_paleos_all_properties` reads it. At each of its 151 temperature nodes from 100 to 1000 K the test takes the entropy on both sides of the transition from low- to high-pressure clinoenstatite, near 6.7 GPa. A line through 2 nodes on each side extends the entropy to the boundary. The entropy must rise by more than 0 and less than 5 J/kg/K.
 
-**How we know the right answer.** The Clausius-Clapeyron equation gives the entropy step $\Delta S = \Delta V\,\mathrm{d}P/\mathrm{d}T$, with $\Delta V$ the step of the specific volume and $\mathrm{d}P/\mathrm{d}T$ the slope of the boundary. Sokolova et al. (2022)[^cite-sokolova2022] give a slope of $-0.0004$ GPa/K and a triple point at 1100 K and 6.5 GPa. With the volumes of the table, the step is 3.2 to 3.3 J/kg/K.
+**How we know the right answer.** The Clausius-Clapeyron equation gives the entropy step $\Delta S = \Delta V\,\mathrm{d}P/\mathrm{d}T$, with $\Delta V$ the step of the specific volume and $\mathrm{d}P/\mathrm{d}T$ the slope of the boundary. Sokolova et al. (2022)[^cite-sokolova2022] give a slope of $-0.0004$ GPa/K and a triple point at 1100 K and 6.5 GPa. The volumes come from the PALEOS table. Together they give a step of 3.2 to 3.3 J/kg/K.
 
 **Why it matters.** The step enters every adiabat that crosses the transition in the upper mantle of a solid planet.
 
 ![Entropy step at the clinoenstatite transition against temperature for PALEOS v1 and v2](../assets/validation/eos_export_clinoenstatite_step.svg#only-light){ width="80%" }
 ![Entropy step at the clinoenstatite transition against temperature for PALEOS v1 and v2](../assets/validation/eos_export_clinoenstatite_step_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the temperature in K, and the y-axis the entropy step in J/kg/K on a log scale. The solid line is PALEOS v2, which the test asserts. The dashed line is the Clausius-Clapeyron step. The grey line is the limit of 5 J/kg/K. The dotted line is PALEOS v1, for context; its steps of 46 to 47 J/kg/K lie above the limit. A pass means that the solid line lies below the grey line and near the dashed line.
+**How to read the plot.** The x-axis is the temperature in K, and the y-axis the entropy step in J/kg/K on a log scale. The solid line is PALEOS v2, which the test asserts. The dashed line is the Clausius-Clapeyron step. The grey line is the limit of 5 J/kg/K. The dotted line is PALEOS v1, for context; its steps of 46 to 47 J/kg/K lie above the limit. A pass means that the solid line lies below the grey line and within 2.5 J/kg/K of the dashed line.
 
 **Known limit.** The entropy of every phase tends to a constant as the temperature falls, so the PALEOS step shrinks towards 100 K. The boundary keeps a constant slope there, so the Clausius-Clapeyron step does not shrink. The 2 steps differ most, by 2.4 J/kg/K, at 100 K.
 
 ??? info "Test details"
     - Reference: Clausius-Clapeyron equation (analytical) on the boundary of Sokolova et al. (2022), p. 8.
     - Tolerance: step above 0 and below 5 J/kg/K, and within 2.5 J/kg/K of the Clausius-Clapeyron step. The steps of PALEOS v2 are 0.84 to 3.97 J/kg/K.
-    - PALEOS v1 (Zenodo 19680050) steps: `tests/validation/data/clinoenstatite_step_v1.csv`.
+    - PALEOS v1 ([Zenodo 19680050](https://doi.org/10.5281/zenodo.19680050)) steps: `tests/validation/data/clinoenstatite_step_v1.csv`.
     - Test id: `tests/test_eos_export_cold_solid_real.py::test_clinoenstatite_step_follows_clausius_clapeyron` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_cold_solid_real.py`
 
