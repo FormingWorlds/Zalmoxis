@@ -364,7 +364,7 @@ class TestEntropyBelow300K:
         assert out['T'][-1] == pytest.approx(200.0 * np.exp(-8.0 / 1000.0), abs=0.1)
 
     @pytest.mark.physics_invariant
-    @pytest.mark.parametrize('T_surface', [-5.0, 0.0, 100.0, 'start', 160.0])
+    @pytest.mark.parametrize('T_surface', [1.0e-3, 100.0, 'start', 160.0])
     @pytest.mark.parametrize(('k_lo', 'T_floor'), [(0, _T[0]), (_COLD, 300.0)])
     def test_no_temperature_is_below_the_table_start(self, tmp_path, k_lo, T_floor, T_surface):
         """A surface at or below the table start (150.4 K, or 300 K) has the entropy of the table
@@ -383,7 +383,7 @@ class TestEntropyBelow300K:
         np.testing.assert_allclose(out['T'], np.maximum(T, T_floor), rtol=1e-6)
 
     @pytest.mark.physics_invariant
-    @pytest.mark.parametrize('T_surface', [0.0, 100.0, 250.0, 299.0])
+    @pytest.mark.parametrize('T_surface', [1.0e-3, 100.0, 250.0, 299.0])
     def test_a_surface_below_the_table_and_above_the_solidus(self, tmp_path, T_surface):
         """With a solidus of 250 K at the surface and a table from 300 K up, a surface below 300 K
         has the entropy of the partial melt at 300 K, and its adiabat starts there."""
@@ -420,12 +420,56 @@ class TestEntropyBelow300K:
         assert out['S_target'] == pytest.approx(2048.0, abs=1e-9)
         assert out['T'][-1] == pytest.approx(_T[0], rel=1e-9)
 
-    def test_a_table_from_above_300_k_has_no_entropy_below_its_start(self, tmp_path):
+    @pytest.mark.physics_invariant
+    def test_a_pressure_with_too_much_entropy_keeps_the_table_start(self, tmp_path, caplog):
+        """The solid at 21.5 MPa has 300 J/kg/K more entropy than the synthetic solid, so that no
+        state there is as low as the surface at 160 K. The adiabat takes the table start there,
+        150.4 K, follows the entropy again below, and 1 warning gives the difference."""
+
+        def edit(i, k, vals):  # noqa: ARG001
+            if i == 1:
+                vals[2] += 300.0
+
+        solid = _write(tmp_path / 'solid.dat', 0, edit)
+        with caplog.at_level(logging.WARNING, logger=eos_export.logger.name):
+            out = eos_export.compute_entropy_adiabat(
+                solid, T_surface=160.0, P_surface=_P[0], P_cmb=_P[-1], n_points=4
+            )
+        T = 160.0 * np.exp(-2.0e-3 * np.log10(_P / _P[0]))  # S(P, T) = S_target
+        T[1] = _T[0]
+        np.testing.assert_allclose(out['T'], T, rtol=1e-5)
+        excess = _props(_P[1], _T[0])[2] + 300.0 - _props(_P[0], 160.0)[2]
+        dS = out['S_profile'] - out['S_target']
+        np.testing.assert_allclose(dS, [0.0, excess, 0.0, 0.0], atol=0.1)
+        (record,) = caplog.records
+        assert '1 of 4 pressures' in record.getMessage()
+        assert f'{100.0 * excess / out["S_target"]:.2f} %' in record.getMessage()
+
+    @pytest.mark.parametrize(
+        'call', [eos_export.compute_surface_entropy, eos_export.compute_entropy_adiabat]
+    )
+    @pytest.mark.parametrize('T_surface', [0.0, -5.0, np.nan, np.inf])
+    def test_a_surface_temperature_is_finite_and_above_zero(self, tmp_path, call, T_surface):
+        """A surface at 0 K, below it, or not finite is an error, not the table start."""
+        with pytest.raises(ValueError, match='surface temperature'):
+            call(T_surface=T_surface, **_entropy_files(tmp_path))
+
+    @pytest.mark.parametrize(
+        'call', [eos_export.compute_surface_entropy, eos_export.compute_entropy_adiabat]
+    )
+    def test_a_table_from_above_300_k_has_no_entropy_below_its_start(self, tmp_path, call):
         """A table that starts at 378 K gives no entropy at 310 K: the call stops."""
         with pytest.raises(ValueError, match='returned NaN'):
-            eos_export.compute_surface_entropy(
-                T_surface=310.0, **_entropy_files(tmp_path, _COLD + 2)
-            )
+            call(T_surface=310.0, **_entropy_files(tmp_path, _COLD + 2))
+
+    def test_a_surface_hotter_than_every_state_has_no_entropy(self, tmp_path):
+        """An adiabat from 3500 K, above the last state at 3000 K, returns with entropy NaN: the
+        superheat search of PROTEUS reads this as the hot end of the table."""
+        out = eos_export.compute_entropy_adiabat(
+            T_surface=3500.0, P_cmb=_P[-1], n_points=3, **_entropy_files(tmp_path)
+        )
+        assert np.isnan(out['S_target'])
+        np.testing.assert_array_equal(out['T'], 3500.0)
 
 
 @pytest.mark.parametrize(

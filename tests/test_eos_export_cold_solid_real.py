@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import numpy as np
@@ -235,3 +236,20 @@ def test_clinoenstatite_step_follows_clausius_clapeyron(validation_plot):
         return assert_text_clear(fig)
 
     validation_plot(figure, 'eos_export_clinoenstatite_step')
+
+
+@pytest.mark.physics_invariant
+def test_a_cold_adiabat_crosses_the_clinoenstatite_transition_at_the_table_start(caplog):
+    """From 100 K at 6.82 GPa the entropy above the clinoenstatite transition is higher than at
+    the surface at every temperature. The adiabat stays at 100 K up to 7 GPa, with an entropy
+    0.77 % above that of the surface, and 1 warning states this."""
+    with caplog.at_level(logging.WARNING, logger=eos_export.logger.name):
+        out = eos_export.compute_entropy_adiabat(
+            _tables()['unified'], T_surface=100.0, P_surface=6.82e9, P_cmb=7e9, n_points=50
+        )
+    np.testing.assert_allclose(out['T'], 100.0, rtol=1e-9)
+    excess = out['S_profile'] / out['S_target'] - 1.0
+    assert excess.min() >= 0.0
+    assert excess.max() == pytest.approx(0.0077, abs=1e-4)
+    (record,) = caplog.records
+    assert '0.77 %' in record.getMessage()
