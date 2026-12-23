@@ -29,6 +29,10 @@ def _solve(path, w_liquid, w_solid=None, components=None, **profile):
     world['interp_cache']['/synthetic/h2.dat'] = _synthetic_unified_cache(
         200.0, 250.0, -150.0, 1500.0, 4000.0
     )
+    # as in the table of Chabrier et al. (2019), which holds 1 phase and no liquidus
+    world['interp_cache']['/synthetic/h2.dat'].update(
+        liquidus_log_p=np.array([]), liquidus_log_t=np.array([])
+    )
     world['mats'][H2] = {'eos_file': '/synthetic/h2.dat', 'format': 'paleos_unified'}
     names = [SIL, *(components if components is not None else w_liquid)]
     fractions = [1.0 - 0.01 * (len(names) - 1)] + [0.01] * (len(names) - 1)
