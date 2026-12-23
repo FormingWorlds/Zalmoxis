@@ -22,6 +22,7 @@ from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 import zalmoxis.solver as zs
+from tests._converged_solve import assert_finished
 from tests.test_failed_structure_solve import ROOT, _cfg, _count_outer_iterations, _run
 from tests.test_table_band_report import _need_wb_tables
 from tools.validation import grid_start_up_reference as grid_ref
@@ -1984,6 +1985,7 @@ def test_newton_gives_the_mantle_adiabat_of_picard_on_the_proteus_initial_struct
     c = tool.compare(runs['picard'], runs['newton'])
     for s, rec in runs.items():
         assert rec['converged'] and rec['adiabat_computed'] and rec['blend'] == 1.0, s
+        assert rec['accepted_on'] not in ('timeout', 'max_iter'), s
     print(case, json.dumps({k: c[k] for k in ('dT', 'dP')}))
     assert c['dT'] < tool.LIMIT_T, f'mantle T differs by {c["dT"]:.3f} K'
     assert c['dP'] < tool.LIMIT_P, f'CMB pressure differs by {c["dP"] / 1e9:.4f} GPa'
@@ -2022,7 +2024,8 @@ def test_the_returned_mantle_temperature_is_the_adiabat_of_the_returned_pressure
 
     monkeypatch.setattr(zs, 'compute_adiabatic_temperature', adiabat)
     r = tool.solve(case, solver, **({'tolerance_outer': tol} if tol else {}))
-    assert r['converged'] and r['adiabat_blend'] == 1.0
+    assert_finished(r)
+    assert r['adiabat_blend'] == 1.0
     rest, kwargs = args[-1]
     fresh = real(r['radii'], r['pressure'], r['mass_enclosed'], *rest, **kwargs)
     lag = _mantle_lag(r, fresh)

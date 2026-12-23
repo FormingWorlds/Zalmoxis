@@ -18,6 +18,7 @@ Covers:
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 
@@ -26,6 +27,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from tests._converged_solve import assert_finished  # noqa: E402
 from zalmoxis.config import (  # noqa: E402
     load_material_dictionaries,
     load_solidus_liquidus_functions,
@@ -60,7 +62,7 @@ def _chili_like_profile(n=80):
 
 def _load_fixtures():
     cp = load_zalmoxis_config(_CONFIG)
-    cp['wall_timeout'] = 3600.0
+    cp['wall_timeout'] = math.inf
     mat = load_material_dictionaries()
     mf = load_solidus_liquidus_functions(
         cp['layer_eos_config'],
@@ -92,12 +94,7 @@ def test_jax_anderson_converges_with_temperature_arrays():
         temperature_arrays=(r_arr, T_arr),
     )
 
-    assert result['converged'], (
-        f'JAX+Anderson failed to converge with temperature_arrays at CHILI '
-        f'params (mass={result["converged_mass"]}, '
-        f'density={result["converged_density"]}, '
-        f'pressure={result["converged_pressure"]})'
-    )
+    assert_finished(result)
     # Sanity: the returned planet radius must be Earth-like.
     R = float(result['radii'][-1])
     assert 6.0e6 < R < 8.0e6, f'unphysical planet radius {R:.3e} m'
@@ -130,14 +127,14 @@ def test_parity_numpy_function_vs_jax_arrays():
     cp_np.pop('use_jax', None)
     cp_np.pop('use_anderson', None)
     r_np = main(cp_np, mat, mf, _INPUT_DIR, temperature_function=tf)
-    assert r_np['converged']
+    assert_finished(r_np)
 
     # JAX + Anderson + temperature_arrays
     cp_jx = dict(cp)
     cp_jx['use_jax'] = True
     cp_jx['use_anderson'] = True
     r_jx = main(cp_jx, mat, mf, _INPUT_DIR, temperature_arrays=(r_arr, T_arr))
-    assert r_jx['converged']
+    assert_finished(r_jx)
 
     # Physics-critical quantities.
     R_np = float(r_np['radii'][-1])
@@ -188,10 +185,7 @@ def test_arrays_override_function_when_both_passed():
         temperature_arrays=(r_arr, T_arr),
     )
 
-    assert result['converged'], (
-        'JAX path must accept both kwargs with arrays taking precedence; '
-        'convergence failure here means temperature_function was used.'
-    )
+    assert_finished(result)  # a solve on the 99 K closure would not converge
     R = float(result['radii'][-1])
     # If the 99 K closure had been used, the structure would be
     # ludicrously dense; demand an Earth-like radius instead.

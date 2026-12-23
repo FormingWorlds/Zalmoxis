@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 import zalmoxis.solver as zs
+from tests._converged_solve import solve_converged
 from tests.test_failed_structure_solve import ROOT, _cfg, _run
 from zalmoxis.config import load_material_dictionaries
 from zalmoxis.constants import G
@@ -150,7 +151,6 @@ def test_a_padded_node_of_a_cmb_anchored_adiabat_takes_the_top_of_the_adiabat(mo
         temperature_mode='adiabatic_from_cmb',
         cmb_temperature=4000.0,
         num_layers=100,
-        wall_timeout=1e6,
         data_output_enabled=False,
         plotting_enabled=False,
     )
@@ -171,9 +171,9 @@ def test_a_padded_node_of_a_cmb_anchored_adiabat_takes_the_top_of_the_adiabat(mo
         monkeypatch.setattr(zs, name, spy)
     seen = spy_temperature_function(monkeypatch)
     misses = _stop_below_r(monkeypatch)
-    r = zs.main(cfg, md, melt, os.path.join(root, 'input'))
+    r = solve_converged(cfg, md, melt, os.path.join(root, 'input'))
     P, T, rho = (np.asarray(r[k], float) for k in ('pressure', 'temperature', 'density'))
-    assert r['converged'] and r['adiabat_blend'] == 1.0
+    assert r['adiabat_blend'] == 1.0
     _assert_padded(P, misses)
     # both lookups get the arguments of calculate_mixed_density_batch after the mixture
     eos = (md, *(melt or (None, None)), zs._interpolation_cache, *zs._eos_params(cfg))
@@ -306,9 +306,7 @@ def test_a_padded_node_of_a_surface_anchored_adiabat_keeps_the_surface_temperatu
         pytest.skip('PALEOS tables not on disk')
     root = os.path.normpath(os.path.join(os.path.dirname(zs.__file__), '..', '..'))
     cfg = load_zalmoxis_config(os.path.join(root, 'input', 'default.toml'))
-    cfg.update(
-        num_layers=50, wall_timeout=1e6, data_output_enabled=False, plotting_enabled=False
-    )
+    cfg.update(num_layers=50, data_output_enabled=False, plotting_enabled=False)
     melt = load_solidus_liquidus_functions(
         cfg['layer_eos_config'],
         cfg['rock_solidus'],
@@ -316,9 +314,9 @@ def test_a_padded_node_of_a_surface_anchored_adiabat_keeps_the_surface_temperatu
         cfg['mushy_zone_factor'],
     )
     misses = _stop_below_r(monkeypatch)
-    r = zs.main(cfg, load_material_dictionaries(), melt, os.path.join(root, 'input'))
+    r = solve_converged(cfg, load_material_dictionaries(), melt, os.path.join(root, 'input'))
     P, T = (np.asarray(r[k], float) for k in ('pressure', 'temperature'))
     assert cfg['temperature_mode'] == 'adiabatic' and r['adiabat_blend'] == 1.0
-    assert r['converged'] and P[-2] > 1e8
+    assert P[-2] > 1e8
     _assert_padded(P, misses)
     assert T[-1] == cfg['surface_temperature']
