@@ -107,8 +107,8 @@ def run_case(case):
 def compare(picard, newton):
     """Largest mantle T difference (K) and CMB pressure difference (Pa) of 2 records.
 
-    Raises ValueError unless both records are solves that ended within their mass tolerance, on
-    a computed adiabat at blend and table blend 1."""
+    Raises ValueError unless both records are solves that ended on their own convergence test
+    ('strict', 'mass_only' or 'newton_tol'), on a computed adiabat at blend and table blend 1."""
     want = dict(converged=True, adiabat_computed=True, blend=1.0, table_blend=1.0)
     for name, r in (('picard', picard), ('newton', newton)):
         bad = [k for k, v in want.items() if r.get(k) != v]

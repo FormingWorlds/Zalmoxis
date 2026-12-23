@@ -6,7 +6,7 @@ import math
 
 from zalmoxis import solver
 
-CONVERGED = ('strict', 'mass_only', 'newton_tol')  # accepted within the mass tolerance
+CONVERGED = ('strict', 'mass_only', 'newton_tol')  # ended on the convergence test
 
 
 def assert_finished(res):
