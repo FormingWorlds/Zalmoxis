@@ -209,8 +209,8 @@ The test makes 3 comparisons:
 | Age | Rogers et al. (2025) | Independent integration, their rule | Zalmoxis |
 | --- | --- | --- | --- |
 | 5 Myr | 1.188 | 1.173 (1.3 % smaller) | 1.033 (13.0 % smaller) |
-| 100 Myr | 1.116 | 1.115 (0.1 % smaller) | 1.032 (7.5 % smaller) |
-| 9 Gyr | 1.041 | 1.043 (0.2 % larger) | 1.018 (2.2 % smaller) |
+| 100 Myr | 1.116 | 1.115 (0.04 % smaller) | 1.032 (7.5 % smaller) |
+| 9 Gyr | 1.041 | 1.043 (0.1 % larger) | 1.018 (2.3 % smaller) |
 
 **Why it matters.** The table shows what the choice of the H$_2$ volume does to the radius of an interior: the published ratio is up to 15 % above that of Zalmoxis. The 2 rules differ most in deep layers, where the free H$_2$ of Zalmoxis is compressed. The [simulated volumes](equation_of_state.md#volume-of-h2-dissolved-in-silicate-melt) test both rules up to 10.4 GPa. The rule of Rogers et al. gives 0.8 to 2.1 times the simulated volume there, and Zalmoxis 1.13 to 1.37 times.
 
