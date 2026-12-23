@@ -90,9 +90,9 @@ def test_written_solidus_falls_where_the_solid_entropy_falls(tmp_path):
     the returned curve equals the file."""
     _, out = _build(tmp_path)
     P, S = _reader(tmp_path / 'ps')[:2]
-    below, above = (np.interp(p, P, S) for p in (3.8e9, 4.2e9))
-    expected = _step_solid(4.2e9, _pdep_solidus(4.2e9)) - _step_solid(
-        3.8e9, _pdep_solidus(3.8e9)
+    below, above = (np.interp(p, P, S) for p in (3.7e9, 4.8e9))
+    expected = _step_solid(4.8e9, _pdep_solidus(4.8e9)) - _step_solid(
+        3.7e9, _pdep_solidus(3.7e9)
     )
     assert expected < -180.0
     assert above - below == pytest.approx(expected, abs=5.0)
