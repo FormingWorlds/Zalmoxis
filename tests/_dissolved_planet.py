@@ -161,9 +161,13 @@ def solve_planet(
     """``zalmoxis.solver.main`` on the melt adiabat with dissolved volatiles.
 
     ``fractions`` gives the mass fraction of each volatile in the melt; ``perturb`` scales the
-    planet mass by 1 + ``perturb``. The mantle is molten at each depth, as in ``own_planet``."""
+    planet mass by 1 + ``perturb``. The mantle is molten at each depth, as in ``own_planet``.
+    With ``use_jax`` every structure integration must come from the JAX path."""
+    from unittest.mock import patch
+
     from zalmoxis import get_zalmoxis_root
     from zalmoxis.config import load_material_dictionaries, load_zalmoxis_config
+    from zalmoxis.jax_eos import wrapper
     from zalmoxis.mixing import VolatileProfile
     from zalmoxis.solver import main
 
@@ -194,15 +198,25 @@ def solve_planet(
     profile = None
     if fractions:
         profile = VolatileProfile(w_liquid=dict(fractions), w_solid={}, primary_component=MELT)
-    result = main(
-        config,
-        material_dictionaries=load_material_dictionaries(),
-        melting_curves_functions=(lambda p: 1000.0, lambda p: 1500.0),  # molten at each depth
-        input_dir=os.path.join(root, 'input'),
-        volatile_profile=profile,
-        temperature_function=lambda r, p: adiabat(p) if np.ndim(p) else float(adiabat(p)),
-    )
+    calls, real = [], wrapper.solve_structure_via_jax
+
+    def on_jax(*args, **kwargs):
+        calls.append('refused')
+        out = real(*args, **kwargs)
+        calls[-1] = 'solved'
+        return out
+
+    with patch.object(wrapper, 'solve_structure_via_jax', on_jax):
+        result = main(
+            config,
+            material_dictionaries=load_material_dictionaries(),
+            melting_curves_functions=(lambda p: 1000.0, lambda p: 1500.0),  # molten everywhere
+            input_dir=os.path.join(root, 'input'),
+            volatile_profile=profile,
+            temperature_function=lambda r, p: adiabat(p) if np.ndim(p) else float(adiabat(p)),
+        )
     assert result['converged']
+    assert set(calls) == ({'solved'} if use_jax else set())  # no return to numpy
     return result
 
 

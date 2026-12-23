@@ -277,8 +277,9 @@ A wrong factor in $dM/dr$ or $dg/dr$, or the wrong sign of $dP/dr$, also makes t
 
 **Why this check exists.** The optional JAX path (`use_jax = True`) evaluates the right-hand side of the structure equations in its own code, `zalmoxis.jax_eos.rhs.coupled_odes_jax`. If it differs from the numpy `zalmoxis.structure_model.coupled_odes` by more than the tolerance, a JAX run gives another structure than a numpy run, and these tests fail.
 
-**What it tests.** The cases compare the two codes at 3 levels:
+**What it tests.** The cases compare the two codes at 4 levels:
 
+- **One table lookup.** The bilinear interpolation of a density table.
 - **One shell.** The density, or $dM/dr$, $dg/dr$ and $dP/dr$, on the same states.
 - **One integration.** The profiles of mass, gravity and pressure from the same centre.
 - **One planet.** The radius and the central pressure of the full solve.
@@ -295,8 +296,10 @@ The Tier column names the test group: unit and smoke tests need no table data, a
 | `tests/test_jax_wet_mantle_parity.py::test_coupled_odes_jax_wet_parity` | 2-phase MgSiO$_3$ (solid and melted sub-tables) with 1% PALEOS H$_2$O | `1e-5` | integration |
 | `tests/test_jax_dissolved_volatiles.py::test_the_jax_integration_agrees_with_numpy` | synthetic unified mantle with H$_2$, with H$_2$ and H$_2$O, and with H$_2$O | `1e-6` in the mass, gravity and pressure profiles | smoke |
 | `tests/test_jax_dissolved_volatiles.py::test_a_partly_molten_shell_agrees_with_numpy_from_1_bar` | synthetic unified mantle with H$_2$ and H$_2$O, partly molten, 1 bar to 3 GPa | `1e-6` in the density | smoke |
+| `tests/test_jax_dissolved_volatiles.py::test_a_partly_molten_shell_agrees_with_numpy_around_the_join_of_a_curve` | the same shell beside the pressure where a melting curve joins 2 fits: a kink at 2.55 GPa, a jump at 20 GPa | `1e-6` in the density | smoke |
 | `tests/test_jax_dissolved_solves.py::test_the_shell_density_agrees_on_the_real_tables` | 2-phase MgSiO$_3$ with 2 % H$_2$, and with 1 % H$_2$ and 1 % PALEOS H$_2$O; solid to molten, 1 bar to 300 GPa, with 2 pairs of melting curves | `1e-5` in the density | integration |
 | `tests/test_jax_dissolved_solves.py::test_the_solved_radius_agrees_on_the_real_tables` | the same 2 mixtures in the full solve of a molten 1 $M_\oplus$ planet | `1e-4` in the radius, `1e-3` in the central pressure | integration |
+| `tests/test_jax_bilinear_parity.py::test_fast_bilinear_parity_vs_numpy` | bilinear lookup in a synthetic density table | `1e-12` | unit |
 | `tests/test_jax_parity_synthetic.py::test_unified_kernel_parity_synthetic` | synthetic unified table, density kernel | `rel=1e-12` | unit |
 | `tests/test_jax_parity_synthetic.py::test_rhs_parity_synthetic_unified_wet_and_dry` | synthetic unified mantle, dry and wet | `rtol=1e-10` | unit |
 
@@ -304,7 +307,7 @@ The dry case divides the absolute differences in $dM/dr$ and $dP/dr$ by the magn
 
 **How we know the right answer.** Two codes of the same equations must give the same result, so the numpy code is the reference at each level (a cross-code check). The other cases on this page test the equations themselves.
 
-**Why it matters.** Every run with `use_jax = True` integrates the structure with the JAX right-hand side, also when PROTEUS calls Zalmoxis on the JAX path.
+**Why it matters.** On the JAX path, this right-hand side sets the interior structure that Zalmoxis returns, also to PROTEUS. A configuration that the [JAX path](../Explanations/code_architecture.md#jax-path) does not support runs on numpy, also with `use_jax = True`.
 
 ![Scaled difference between the JAX and NumPy right-hand sides](../assets/validation/jax_unified_mantle_dry_parity.svg#only-light){ width="80%" }
 ![Scaled difference between the JAX and NumPy right-hand sides](../assets/validation/jax_unified_mantle_dry_parity_dark.svg#only-dark){ width="80%" }
@@ -314,19 +317,15 @@ The dry case divides the absolute differences in $dM/dr$ and $dP/dr$ by the magn
 **Known limits.**
 
 - In at most 4 of 200 states numpy returns a nonzero value where JAX returns zero: the numpy tables fall back to the nearest table cell outside their range, and the JAX path has no such fallback.
-- JAX reads the melting curves from a table in log pressure, 1700 points from 1 bar to 5 TPa. The 2 shell cases with H$_2$ and H$_2$O include the error of this table.
+- JAX reads the melting curves from a table in log pressure, from 1 bar to 5 TPa. The points lie closer together where a curve bends, has a kink or jumps, so that the temperature is right to about $10^{-6}$. The 3 shell cases with H$_2$ and H$_2$O include this error.
 
-??? info "Test details of the dry case in the plot"
-    - Reference: numpy `coupled_odes` (cross-code check).
-    - Tolerance: Each scaled difference must be at most $10^{-6}$. At fixed $r$ and $g$, only the density changes between the two calculations. For each JAX minus NumPy difference $\Delta$, the test also requires $|\Delta(dg/dr) - (G/r^2)\Delta(dM/dr)| \leq 16\epsilon D$, where $\epsilon$ is the spacing above 1 in double precision.
-    - Test id: `tests/test_jax_unified_mantle_parity.py::test_unified_mantle_dry_parity`
-    - Command: `pytest -o "addopts=" -m reference_pinned tests/test_jax_unified_mantle_parity.py --validation-plots`
-
-??? info "Test details of the cases with dissolved H$_2$"
+??? info "Test details"
     - Reference: the numpy path (cross-code check).
-    - Tolerance: relative $10^{-6}$ in the profiles of the synthetic mantle and in the density of its partly molten shell; $10^{-5}$ in the density on the real tables; $10^{-4}$ in the radius and $10^{-3}$ in the central pressure of the full solve.
-    - Test ids: `tests/test_jax_dissolved_volatiles.py` (smoke tier) and `tests/test_jax_dissolved_solves.py` (integration tier; needs the PALEOS tables and the H table under `data/`, skips without them)
-    - Command: `pytest -o "addopts=" tests/test_jax_dissolved_volatiles.py tests/test_jax_dissolved_solves.py`
+    - Tolerance of the dry case in the plot: each scaled difference must be at most $10^{-6}$. At fixed $r$ and $g$, only the density changes between the two calculations. For each JAX minus NumPy difference $\Delta$, the test also requires $|\Delta(dg/dr) - (G/r^2)\Delta(dM/dr)| \leq 16\epsilon D$, where $\epsilon$ is the spacing above 1 in double precision.
+    - Tolerance of the cases with dissolved H$_2$: $10^{-6}$ in the profiles of the synthetic mantle and in the density of its partly molten shell; $10^{-5}$ in the density on the real tables; $10^{-4}$ in the radius and $10^{-3}$ in the central pressure of the full solve. All are relative.
+    - Test ids: the table above. The cases on real tables need the PALEOS tables, those with H$_2$ also the H table under `data/`, and skip without them.
+    - Command: `pytest -o "addopts=" -m reference_pinned tests/test_jax_unified_mantle_parity.py`; the plot: the same command with `--validation-plots`
+    - Command for the cases with H$_2$: `pytest -o "addopts=" tests/test_jax_dissolved_volatiles.py tests/test_jax_dissolved_solves.py`
 
 ## Surface boundary condition of the pressure solve
 

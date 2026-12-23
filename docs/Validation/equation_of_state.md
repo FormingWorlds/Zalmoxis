@@ -211,7 +211,7 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 Two other rules must fail:
 
 - H$_2$ at the density of the melt gives less than 0.2 times the simulated volume at every state.
-- The mixing rule of Rogers et al. (2025)[^cite-rogers2025], Eq. 12, gives 1.5 to 2.1 times the simulated volume at the 8 states above 2 GPa with more than 5 wt% H$_2$. It takes the harmonic mean of the molar volumes of H$_2$ and melt, weighted with mole fractions, at the fixed densities of Young et al. (2025)[^cite-young2025]: 0.09 g/cm$^3$ for H$_2$ and 2.5 g/cm$^3$ for the melt. At the other 3 states it gives 0.8 to 1.3 times.
+- The mixing rule of Rogers et al. (2025)[^cite-rogers2025], Eq. 12, gives 1.5 to 2.1 times the simulated volume at the 8 states above 2 GPa with more than 5 wt% H$_2$. It takes the harmonic mean of the molar volumes of H$_2$ and melt, weighted with mole fractions, at the densities of Young et al. (2025)[^cite-young2025]: 0.09 g/cm$^3$ for H$_2$ and 2.5 g/cm$^3$ for the melt. The test compresses this mixture as the melt. At the other 3 states it gives 0.8 to 1.3 times.
 
 **How we know the right answer.** Gilmore & Stixrude (2026)[^cite-gilmore2026] simulated melts of MgSiO$_3$ and H$_2$ atom by atom from quantum mechanics (density functional theory) and give the volume of each simulated cell. The volume of H$_2$ in the simulation is the volume of the cell minus that of its MgSiO$_3$ from the PALEOS table.
 
@@ -220,7 +220,9 @@ Two other rules must fail:
 ![Volume of H2 in MgSiO3 melt from Zalmoxis and from 2 other rules against the simulated volume](../assets/validation/dissolved_h2_volume.svg#only-light){ width="80%" }
 ![Volume of H2 in MgSiO3 melt from Zalmoxis and from 2 other rules against the simulated volume](../assets/validation/dissolved_h2_volume_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the simulated volume of H$_2$ and the y-axis the volume from each rule, both in cm$^3$ per mole of H$_2$. Small volumes belong to high pressures. The solid line is a perfect match and the dashed line is 1.4 times the simulated volume. A pass means that every circle (Zalmoxis) lies between these 2 lines. The circles lie at 1.13 to 1.37. The triangles are the 2 other rules. The dotted line is the volume that Hirschmann et al. (2012)[^cite-hirschmann2012], Fig. 4, measured in basalt melt at 1673 K and 0.7 to 3 GPa, 10.6 cm$^3$/mol; it is outside the temperatures of the test and is not tested.
+**How to read the plot.** The x-axis is the simulated volume of H$_2$ and the y-axis the volume from each rule, both in cm$^3$ per mole of H$_2$. Small volumes belong to high pressures. The solid line is a perfect match and the dashed line is 1.4 times the simulated volume. A pass means that every circle (Zalmoxis) lies between these 2 lines. The circles lie at 1.13 to 1.37. The upward triangles are the rule of Rogers et al.: at the 8 states named above they lie above the dashed line. The downward triangles give H$_2$ the density of the melt and lie far below the solid line.
+
+The dotted line is the volume that Hirschmann et al. (2012)[^cite-hirschmann2012], Fig. 4, measured in basalt melt at 1673 K and 0.7 to 3 GPa, 10.6 cm$^3$/mol; it is outside the temperatures of the test and is not tested.
 
 **Known limits.**
 

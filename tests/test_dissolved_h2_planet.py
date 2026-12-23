@@ -30,8 +30,8 @@ H2 = 'Chabrier:H'
 
 
 def _no_volume(w, pressure, temperature):
-    """H2 mass without its volume: the density of the pure melt."""
-    return table_density(MELT, pressure, temperature)
+    """H2 with its mass and without a volume: the melt of 1 kg mixture fills (1 - w)/rho."""
+    return table_density(MELT, pressure, temperature) / (1.0 - w)
 
 
 def _additive_volumes(w, pressure, temperature):
@@ -56,8 +56,8 @@ def test_radius_and_central_pressure_with_dissolved_h2(validation_plot):
     np.testing.assert_allclose(radius, own[:, 0], rtol=1e-3)
     np.testing.assert_allclose(centre, own[:, 1], rtol=1e-2)
     assert np.all(np.diff(radius) > 0) and np.all(np.diff(centre) < 0)
-    wrong = own_planet(*case, 0.04, *state, density=_no_volume)[0]
-    assert np.all(1.0 - wrong / radius[1:] > 2e-2)
+    wrong = np.array([own_planet(*case, w, *state, density=_no_volume)[0] for w in share])
+    assert np.all(1.0 - wrong[1:] / radius[1:] > 2e-2) and np.all(np.diff(wrong) < 0)
     w_line = np.linspace(0.0, 0.04, 9)
     line = np.array([own_planet(*case, w, *state)[0] for w in w_line])
 
@@ -69,7 +69,7 @@ def test_radius_and_central_pressure_with_dissolved_h2(validation_plot):
         shown = {'line': line, 'wrong': wrong, 'radius': radius}
         shown = {k: np.round(v / 1e6, 3) for k, v in shown.items()}  # to 1 km
         ax.plot(100 * w_line, shown['line'], color=ink, lw=1, label='Independent integration')
-        ax.axhline(shown['wrong'], color=ink, ls=':', label='No H$_2$ volume')
+        ax.plot(100 * share, shown['wrong'], ':', color=ink, label='No H$_2$ volume')
         ax.plot(100 * share, shown['radius'], 'o', label='Zalmoxis')
         ax.set(xlabel='H$_2$ in the melt [wt%]', ylabel='Radius [1000 km]')
         return assert_text_clear(legend_below(fig, ncol=2))
@@ -108,12 +108,15 @@ def test_sub_neptune_interior_beside_published_radii(validation_plot):
         }
         dry = (0.97 * 6 * M_EARTH, 0.01)
         wet = ((0.97 + in_melt[k]) * 6 * M_EARTH, 0.01)
-        w = in_melt[k] / (0.97 + in_melt[k])
+        w = in_melt[k] / (0.97 + in_melt[k]) / 0.99  # the 1 % core holds no H2
         own_dry = own_planet(*dry, 0.0, *surface['standard'], core=MELT)[0]
         own_wet = own_planet(*wet, w, *surface['miscible'], core=MELT)[0]
         kwargs = dict(core=SILICATE, use_jax=True)
         got_dry = solve_planet(*dry, {}, *surface['standard'], **kwargs)['radii'][-1]
-        got_wet = solve_planet(*wet, {H2: w}, *surface['miscible'], **kwargs)['radii'][-1]
+        result = solve_planet(*wet, {H2: w}, *surface['miscible'], **kwargs)
+        held = w * (result['mass_enclosed'][-1] - result['cmb_mass'])
+        assert held == pytest.approx(in_melt[k] * 6 * M_EARTH, rel=1e-3)
+        got_wet = result['radii'][-1]
         assert got_dry == pytest.approx(own_dry, rel=1e-3)
         assert got_wet == pytest.approx(own_wet, rel=1e-3)
         ratio['solver'].append(got_wet / got_dry)

@@ -252,21 +252,23 @@ $$
 \frac{1}{\rho} = \frac{1 - w}{\rho_\mathrm{sil}(P, T)} + w\, v_{\mathrm{H_2}}(P', T), \qquad P' = \max(P,\ 2\ \mathrm{GPa})
 $$
 
-- $\rho_\mathrm{sil}$ is the density of the silicate \[kg/m$^3$\].
+- $P$ and $T$ are the pressure and temperature of the shell.
+- $\rho_\mathrm{sil}$ is the density of the rest of the shell \[kg/m$^3$\]: that of the silicate or, with water, the [weighted mean](#sigmoid-weighted-suppression-of-non-condensed-components) of silicate and water.
 - $v_{\mathrm{H_2}}$ is the volume of 1 kg of free H$_2$ \[m$^3$/kg\], from the table of Chabrier et al. (2019)[^cite-chabrier2019].
 - $P'$ holds the volume of H$_2$ at its 2 GPa value at lower pressures. Free H$_2$ expands there as $1/P$; H$_2$ in a melt does not.
 
-H$_2$ has no weight here. A weight below 1 would take H$_2$ out of the shell and put silicate in its place, although the chemistry has already placed that H$_2$ in the melt. Without a weight, the H$_2$ mass in the structure, $\int w\, \rho\, \mathrm{d}V$, is the mass that the profile states.
+The [weights](#sigmoid-weighted-suppression-of-non-condensed-components) of the sections above do not act on this H$_2$. A weight below 1 would take H$_2$ out of the shell and put silicate in its place, although the chemistry has already placed that H$_2$ in the melt. With its full fraction, the H$_2$ mass in the structure, $\int w\, \rho\, \mathrm{d}V$, is the mass that the profile states.
 
-Water in the same profile keeps its density weight $\sigma$ from the sections above. $\rho_\mathrm{sil}$ is then the [weighted mean](#sigmoid-weighted-suppression-of-non-condensed-components) of silicate and water without the H$_2$. A weight below 1 on vapour-like water changes the shares of water and silicate, not the H$_2$ fraction $w$.
+Water in the same profile keeps its density weight $\sigma$. A weight below 1 on vapour-like water changes how water and silicate share the fraction $1 - w$. The H$_2$ fraction stays $w$, also beside a component that is only in the EOS string.
 
-**Example.** At 5 GPa and 4000 K the melt has 2639 kg/m$^3$ and free H$_2$ has 141 kg/m$^3$. With 1 wt% H$_2$, $1/\rho = 0.99/2639 + 0.01/141$, so $\rho$ = 2242 kg/m$^3$: 1 % of the mass takes 16 % of the volume and lowers the density by 15 %. At 100 GPa and 6000 K the same H$_2$ lowers the density by 6 %, because H$_2$ is easier to compress than rock. For a molten planet of 1 Earth mass (iron core of 32.5 %, 4000 K at 1 GPa), 1 wt% H$_2$ in the mantle adds 242 km to the radius, 3.5 %.
+**Example.** At 5 GPa and 4000 K the melt has 2639 kg/m$^3$ and free H$_2$ has 141 kg/m$^3$. With 1 wt% H$_2$, $1/\rho = 0.99/2639 + 0.01/141$, so $\rho$ = 2242 kg/m$^3$: 1 % of the mass takes 16 % of the volume and lowers the density by 15 %. At 100 GPa and 6000 K the same H$_2$ lowers the density by 6 %, because H$_2$ is easier to compress than rock. [Radius of a planet with dissolved H$_2$](../Validation/mass_radius.md#radius-of-a-planet-with-dissolved-h2) shows the effect on a whole planet: 1 wt% H$_2$ in a molten mantle adds 3.5 % to the radius of a planet of 1 Earth mass.
 
 ### Limits of the H$_2$ volume
 
-- **Upper estimate.** The volume is 1.13 to 1.37 times the volumes in the simulations of Gilmore & Stixrude (2026)[^cite-gilmore2026]. If the H$_2$ took only 0.8 times the volume of free H$_2$, which fits these simulations best, the radius of the planet above would be 0.2 % smaller at 0.29 wt% H$_2$ and 1.0 % smaller at 1.34 wt%.
-- **No data at depth.** The simulations end at 10.4 GPa. In the planet above, about 2/3 of the added radius comes from deeper layers, where the rule is not tested.
+- **Upper estimate.** The volume is 1.13 to 1.37 times the volumes in the simulations of Gilmore & Stixrude (2026)[^cite-gilmore2026]. If the H$_2$ took only 0.8 times the volume of free H$_2$, which fits these simulations best, the radius of that planet would be 0.2 % smaller at 0.29 wt% H$_2$ and 1.0 % smaller at 1.34 wt%.
+- **No data at depth.** The simulations end at 10.4 GPa. In that planet, about 2/3 of the added radius comes from deeper layers, where the rule is not tested.
 - **Composition.** The simulations end at 17 wt% H$_2$. Above that, a solve gives 1 warning and uses the same rule. A profile with an H$_2$ fraction outside 0 to 1, or with H$_2$ in a phase whose volatiles sum to more than 1, raises `ValueError`.
+- **Same volatiles in both inputs.** The EOS string of the mantle must name every volatile of a profile with H$_2$, or the solve raises `ValueError`; it would lose their mass. The fractions in the string do not matter.
 - **Miscibility.** Zalmoxis does not test whether the melt can hold the H$_2$. The model that gives the profile (a solubility law, or the user) decides that.
 - **Temperature gradient.** With `temperature_mode = "adiabatic"`, $\nabla_\mathrm{ad}$ still uses the fractions of the EOS string and the weights of both sigmoids ([Adiabatic gradient mixing](#adiabatic-gradient-mixing)).
 - **Heat capacity.** Zalmoxis holds no heat capacity for the mixture; see [Volatile-profile coupling](proteus_coupling.md#volatile-profile-coupling) for a coupled run.
