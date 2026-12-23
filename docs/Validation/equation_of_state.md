@@ -112,7 +112,7 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 The table gives the largest errors with the default entropy. The last column repeats the fit with the entropy of the PALEOS files (`paleos`), where the drop at 12 GPa is larger.
 
-| Planet mass [Earth masses] | Written solidus [K] | At [GPa] | Smooth fit, all pressures [K] | Smooth fit, 10 to 14 GPa [K] | The same with `paleos` [K] |
+| Planet mass \[Earth masses\] | Written solidus \[K\] | At \[GPa\] | Smooth fit, all pressures \[K\] | Smooth fit, 10 to 14 GPa \[K\] | The same with `paleos` \[K\] |
 |---:|---:|---:|---:|---:|---:|
 | 0.7 | 1.68 | 9.20 | 105 | 12 | 231 |
 | 1 | 0.68 | 9.22 | 58 | 15 | 150 |
