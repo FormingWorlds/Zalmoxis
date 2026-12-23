@@ -5,7 +5,7 @@ Provides:
 - ``parse_layer_components()``: parse config strings into LayerMixture.
 - ``parse_all_layer_mixtures()``: parse all layers.
 - ``calculate_mixed_density()``: harmonic-mean density from multiple EOS.
-- ``is_dissolved_h2()``, ``check_dissolved_h2()``, ``add_dissolved_h2()``: H2 held by a
+- ``is_dissolved_h2()``, ``check_volatile_profile()``, ``add_dissolved_h2()``: H2 held by a
   ``VolatileProfile``.
 - ``get_mixed_nabla_ad()``: mass-weighted adiabatic gradient from multiple EOS.
 - ``any_component_is_tdep()``: check if any component uses T-dependent EOS.
@@ -441,26 +441,27 @@ def is_dissolved_h2(eos_name, volatile_profile):
     )
 
 
-def check_dissolved_h2(volatile_profile, mantle=None, warn=True):
-    """Check a ``VolatileProfile`` with H2 against the mantle mixture, and warn above the
-    simulated range.
+def check_volatile_profile(volatile_profile, mantle=None, warn=True):
+    """Check a ``VolatileProfile`` against the mantle mixture, and warn above the simulated
+    range of dissolved H2.
 
     Parameters
     ----------
     volatile_profile : VolatileProfile or None
-        Per-phase volatile mass fractions of the mantle.
+        Per-phase volatile mass fractions of the mantle. The primary silicate is the remainder
+        of each phase, so a value listed for it is not used.
     mantle : LayerMixture or None
-        Mixture of the mantle, which must hold every volatile of a profile with H2, and each
-        component once; None skips this check.
+        Mixture of the mantle, which must hold the primary silicate and every volatile of the
+        profile, and each component once; None skips this check.
     warn : bool
         False for a trial profile, whose H2 content is not that of the returned structure.
 
     Raises
     ------
     ValueError
-        If an H2 fraction of the melt or the solid is not a number in [0, 1], if the volatiles
-        of a phase with H2 sum to more than 1, or if ``mantle`` lacks one of them or holds a
-        component twice.
+        If a volatile fraction of the melt or the solid is not a number in [0, 1], if the
+        volatiles of a phase sum to more than 1, or if ``mantle`` lacks a component of the
+        profile or holds one twice.
 
     Notes
     -----
@@ -469,31 +470,32 @@ def check_dissolved_h2(volatile_profile, mantle=None, warn=True):
     """
     if volatile_profile is None:
         return
-    fractions, species = [], set()
+    primary = volatile_profile.primary_component
+    held, w_h2 = {primary}, 0.0
     for phase in (volatile_profile.w_liquid, volatile_profile.w_solid):
-        held = [phase[eos] for eos in _H2_EOS_NAMES if eos in phase]
-        for w in held:
+        volatiles = {eos: w for eos, w in phase.items() if eos != primary}
+        for eos, w in volatiles.items():
             if isinstance(w, bool) or not isinstance(w, Real) or not 0.0 <= w <= 1.0:
                 raise ValueError(
-                    f'The H2 mass fraction of a mantle phase must be in [0, 1], got {w!r}'
+                    f'The {eos} mass fraction of a mantle phase must be in [0, 1], got {w!r}'
                 )
-        if held and not sum(phase.values()) <= 1.0 + 1e-9:
+        if sum(volatiles.values()) > 1.0 + 1e-9:
             raise ValueError(
-                f'The volatile mass fractions of a phase sum to more than 1: {phase}'
+                f'The volatile mass fractions of a phase sum to more than 1: {volatiles}'
             )
-        fractions += held
-        species |= {eos for eos, w in phase.items() if w > 0}
-    if any(fractions) and mantle is not None and not volatile_profile.global_miscibility:
-        lost = sorted(species - set(mantle.components))
+        held |= {eos for eos, w in volatiles.items() if w > 0}
+        w_h2 = max(w_h2, *(volatiles.get(eos, 0.0) for eos in _H2_EOS_NAMES))
+    if mantle is not None:
+        lost = sorted(held - set(mantle.components))
         if lost:
             raise ValueError(f'{lost} of the volatile profile not in the mantle mixture')
         if len(set(mantle.components)) < len(mantle.components):
             raise ValueError(f'Mantle component listed more than once: {mantle.components}')
-    if warn and max(fractions, default=0.0) > DISSOLVED_H2_W_MAX:
+    if warn and w_h2 > DISSOLVED_H2_W_MAX:
         logger.warning(
             'The mantle holds up to %.1f wt%% dissolved H2; volumes of melts with H2 are '
             'simulated up to 17 wt%% only.',
-            100.0 * max(fractions),
+            100.0 * w_h2,
         )
 
 

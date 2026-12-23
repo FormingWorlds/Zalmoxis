@@ -207,7 +207,8 @@ $$
 w_i(r) = \phi(r)\, w_{\mathrm{liquid}}[i] + \bigl(1 - \phi(r)\bigr)\, w_{\mathrm{solid}}[i]
 $$
 
-The primary silicate carries the remainder, $w_{\mathrm{sil}}(r) = 1 - \sum_i w_i(r)$.
+The primary silicate carries the remainder, $w_{\mathrm{sil}}(r) = 1 - \sum_i w_i(r)$; a value that the profile lists for it is not used.
+The EOS string of the mantle must name this silicate and each volatile of the profile, each once. Otherwise the solve would lose or double their mass, and it raises `ValueError`. It also does so for a volatile fraction outside 0 to 1, and for a phase whose volatiles sum to more than 1. A component that is only in the EOS string keeps its fraction from there, and the fractions are then scaled to a sum of 1.
 The resulting per-shell $w_i(r)$ replace the fractions of the EOS string in the harmonic mean. Water keeps its suppression weight. H$_2$ counts in full, with the volume that [Hydrogen dissolved in the mantle](#hydrogen-dissolved-in-the-mantle) gives. $\nabla_{\mathrm{ad}}$ still uses the fractions of the EOS string.
 
 Two rules are implemented, with two further hooks reserved for prescriptions that need additional physics.
@@ -267,8 +268,7 @@ Water in the same profile keeps its density weight $\sigma$. A weight below 1 on
 
 - **Upper estimate.** The volume is 1.13 to 1.37 times the volumes in the simulations of Gilmore & Stixrude (2026)[^cite-gilmore2026]. If the H$_2$ took only 0.8 times the volume of free H$_2$, which fits these simulations best, the radius of that planet would be 0.2 % smaller at 0.29 wt% H$_2$ and 1.0 % smaller at 1.34 wt%.
 - **No data at depth.** The simulations end at 10.4 GPa. In that planet, about 2/3 of the added radius comes from deeper layers, where the rule is not tested.
-- **Composition.** The simulations end at 17 wt% H$_2$. Above that, a solve gives 1 warning and uses the same rule. A profile with an H$_2$ fraction outside 0 to 1, or with H$_2$ in a phase whose volatiles sum to more than 1, raises `ValueError`.
-- **Same volatiles in both inputs.** The EOS string of the mantle must name each volatile of a profile with H$_2$, and once, or the solve raises `ValueError`; it would lose or double their mass. Their fractions come from the profile, that of any other component from the string.
+- **Composition.** The simulations end at 17 wt% H$_2$. Above that, a solve gives 1 warning and uses the same rule.
 - **Miscibility.** Zalmoxis does not test whether the melt can hold the H$_2$. The model that gives the profile (a solubility law, or the user) decides that.
 - **Temperature gradient.** With `temperature_mode = "adiabatic"`, $\nabla_\mathrm{ad}$ still uses the fractions of the EOS string and the weights of both sigmoids ([Adiabatic gradient mixing](#adiabatic-gradient-mixing)).
 - **Heat capacity.** Zalmoxis holds no heat capacity for the mixture; see [Volatile-profile coupling](proteus_coupling.md#volatile-profile-coupling) for a coupled run.

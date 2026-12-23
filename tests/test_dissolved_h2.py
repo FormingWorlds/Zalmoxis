@@ -266,12 +266,20 @@ def test_the_mixture_holds_exactly_the_h2_of_the_profile(
 def test_the_h2_fraction_does_not_depend_on_the_other_components(w, w_h2o, other, listed, phi):
     """Iron outside the profile and water change the shares of the others only: the melt and the
     solid keep their H2 fraction. A weight of the silicate itself in the profile, up to the whole
-    rest of the phase, changes nothing."""
+    rest of the phase, changes nothing, also where the binodal sets the H2 to 3 wt%."""
     mix = LayerMixture([SIL, H2, H2O, 'PALEOS:iron'], [0.9 - other, 0.05, 0.05, other])
     profile = VolatileProfile(
         w_liquid={H2: w, H2O: w_h2o, SIL: listed}, w_solid={H2: 0.5 * w}, primary_component=SIL
     )
     fractions = profile.apply_to_mixture(mix, phi)
+    miscible = VolatileProfile(
+        w_liquid={H2: w, SIL: listed},
+        primary_component=SIL,
+        global_miscibility=True,
+        x_interior={H2: 0.03},
+    )
+    above = miscible.apply_to_mixture_with_binodal(_mixture(H2), phi, *DEEP)
+    assert above == pytest.approx([0.97, 0.03], abs=1e-15)
     assert fractions[1] == pytest.approx(w * (0.5 + 0.5 * phi), abs=1e-12)
     assert sum(fractions) == pytest.approx(1.0, abs=1e-12) and min(fractions) >= 0.0
     del profile.w_liquid[SIL]
@@ -280,22 +288,6 @@ def test_the_h2_fraction_does_not_depend_on_the_other_components(w, w_h2o, other
     share = np.array([1.0 - phi * w_h2o, 0.05, phi * w_h2o, other])  # H2 is outside this one
     want = share / share.sum()
     np.testing.assert_allclose(dry.apply_to_mixture(mix, phi), want, rtol=1e-12, atol=1e-15)
-
-
-def test_a_listed_silicate_keeps_its_mass():
-    """98 wt% silicate and 2 wt% H2 in the profile is the same melt as 2 wt% H2: without its
-    silicate the shell would have the density of pure H2. Above the binodal the silicate is
-    likewise what the H2 of the interior leaves."""
-    plain, listed = (
-        VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL)
-        for w in ({H2: 0.02}, {SIL: 0.98, H2: 0.02})
-    )
-    want = _density(*DEEP, _mixture(H2), plain)
-    assert _density(*DEEP, _mixture(H2), listed) == pytest.approx(want, rel=1e-12)
-    assert min(want) > 5.0 * _rho(H2, *DEEP)
-    listed.global_miscibility, listed.x_interior = True, {H2: 0.03}
-    fractions = listed.apply_to_mixture_with_binodal(_mixture(H2), 1.0, *DEEP)
-    assert fractions == pytest.approx([0.97, 0.03], abs=1e-15)
 
 
 def test_a_missing_h2_density_fails_the_mixture():
@@ -340,7 +332,10 @@ def test_h2_above_the_simulated_range_warns_once_per_solve(w, warned, caplog, mo
     monkeypatch.setattr(solver, '_solve', stop)
     config = {
         'planet_mass': 5.972e24,
-        'layer_eos_config': {'core': 'PALEOS:iron', 'mantle': f'{SIL}:0.98+{H2}:0.02'},
+        'layer_eos_config': {
+            'core': 'PALEOS:iron',
+            'mantle': f'{SIL}:0.9+{H2}:0.05+{H2O}:0.05',
+        },
         'temperature_mode': 'isothermal',
     }
     for profile, expected in (
@@ -425,16 +420,18 @@ def test_a_mantle_that_does_not_fit_the_profile_raises(phase, use_jax, monkeypat
 @example(w={SIL: 0.6, H2: 0.03, H2O: 0.6}, mantle=[SIL, H2, H2O], solid=True)
 def test_a_profile_that_passes_keeps_each_mass(w, mantle, solid):
     """For each profile and mantle mixture of silicate, H2 and water: the check raises, or the
-    fractions of the shell are those of the profile with the silicate as the remainder."""
+    fractions of the shell are those of the profile with the silicate as the remainder. The
+    profile lists each volatile of the mixture, at 0 where it holds none."""
+    w = {**{eos: 0.0 for eos in mantle if eos != SIL}, **w}
     profile = VolatileProfile(primary_component=SIL, **{'w_solid' if solid else 'w_liquid': w})
     held = {eos: f for eos, f in w.items() if eos != SIL and f > 0}
     mixture = LayerMixture(mantle, [1.0 / len(mantle)] * len(mantle))
     fits = {SIL, *held} <= set(mantle) and len(set(mantle)) == len(mantle)
     if not fits or sum(held.values()) > 1.0:
         with pytest.raises(ValueError, match='mantle mixture|more than once|sum to more'):
-            mixing.check_dissolved_h2(profile, mixture)
+            mixing.check_volatile_profile(profile, mixture)
         return
-    mixing.check_dissolved_h2(profile, mixture)
+    mixing.check_volatile_profile(profile, mixture)
     want = {SIL: 1.0 - sum(held.values()), **held}
     got = dict(zip(mantle, profile.apply_to_mixture(mixture, 0.0 if solid else 1.0)))
     assert got == pytest.approx({eos: want.get(eos, 0.0) for eos in mantle}, abs=1e-15)
@@ -453,10 +450,10 @@ def test_a_volatile_fraction_that_is_no_mass_fraction_raises(eos, w):
     for key in ('w_liquid', 'w_solid'):
         profile = VolatileProfile(primary_component=SIL, **{key: {eos: w}})
         if number:
-            mixing.check_dissolved_h2(profile)
+            mixing.check_volatile_profile(profile)
         else:
             with pytest.raises(ValueError, match=f'{eos} mass fraction'):
-                mixing.check_dissolved_h2(profile)
+                mixing.check_volatile_profile(profile)
         assert getattr(profile, key) == {eos: w} or w != w
 
 
@@ -466,10 +463,10 @@ def test_volatiles_above_the_mass_of_the_phase_raise(w):
     listed silicate, which is the remainder."""
     for key in ('w_liquid', 'w_solid'):
         with pytest.raises(ValueError, match='sum to'):
-            mixing.check_dissolved_h2(VolatileProfile(primary_component=SIL, **{key: w}))
+            mixing.check_volatile_profile(VolatileProfile(primary_component=SIL, **{key: w}))
     for passes in ({H2: 0.4, H2O: 0.6}, {H2: 0.4, H2O: 0.6, SIL: 0.5}):
         profile = VolatileProfile(w_liquid=passes, primary_component=SIL)
-        assert mixing.check_dissolved_h2(profile) is None
+        assert mixing.check_volatile_profile(profile) is None
 
 
 @pytest.mark.parametrize(
