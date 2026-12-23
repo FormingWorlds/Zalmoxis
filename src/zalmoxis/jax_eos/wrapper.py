@@ -157,17 +157,8 @@ def _validate_wet_mantle(volatile_profile, mantle_lm, material_dictionaries):
     if getattr(volatile_profile, 'x_interior', None):
         raise ValueError('JAX wet path does not support x_interior profiles')
 
-    # numpy's VolatileProfile.blend() counts a weight on the primary silicate twice, which the
-    # JAX blend does not copy: such a profile solves on numpy. A zero weight is harmless.
+    # The primary silicate is the remainder, also where the profile lists it
     primary = volatile_profile.primary_component
-    w_l_primary = float(volatile_profile.w_liquid.get(primary, 0.0))
-    w_s_primary = float(volatile_profile.w_solid.get(primary, 0.0))
-    if w_l_primary > 0.0 or w_s_primary > 0.0:
-        raise ValueError(
-            'JAX wet path: the profile carries nonzero weights for its '
-            f'primary component {primary!r}'
-        )
-
     managed = (set(volatile_profile.w_liquid) | set(volatile_profile.w_solid)) - {primary}
     active = {}
     for key in mantle_lm.components:

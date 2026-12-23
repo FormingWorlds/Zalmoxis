@@ -450,8 +450,8 @@ def check_dissolved_h2(volatile_profile, mantle=None, warn=True):
     volatile_profile : VolatileProfile or None
         Per-phase volatile mass fractions of the mantle.
     mantle : LayerMixture or None
-        Mixture of the mantle, which must hold every volatile of a profile with H2; None skips
-        this check.
+        Mixture of the mantle, which must hold every volatile of a profile with H2, and each
+        component once; None skips this check.
     warn : bool
         False for a trial profile, whose H2 content is not that of the returned structure.
 
@@ -459,7 +459,8 @@ def check_dissolved_h2(volatile_profile, mantle=None, warn=True):
     ------
     ValueError
         If an H2 fraction of the melt or the solid is not a number in [0, 1], if the volatiles
-        of a phase with H2 sum to more than 1, or if ``mantle`` lacks one of them.
+        of a phase with H2 sum to more than 1, or if ``mantle`` lacks one of them or holds a
+        component twice.
 
     Notes
     -----
@@ -486,6 +487,8 @@ def check_dissolved_h2(volatile_profile, mantle=None, warn=True):
         lost = sorted(species - set(mantle.components))
         if lost:
             raise ValueError(f'{lost} of the volatile profile not in the mantle mixture')
+        if len(set(mantle.components)) < len(mantle.components):
+            raise ValueError(f'Mantle component listed more than once: {mantle.components}')
     if warn and max(fractions, default=0.0) > DISSOLVED_H2_W_MAX:
         logger.warning(
             'The mantle holds up to %.1f wt%% dissolved H2; volumes of melts with H2 are '
@@ -1230,7 +1233,7 @@ class VolatileProfile:
         total_vol = 0.0
 
         # Get all volatile components (union of liquid and solid keys)
-        all_keys = set(self.w_liquid.keys()) | set(self.w_solid.keys())
+        all_keys = {*self.w_liquid, *self.w_solid} - {self.primary_component}
         for key in all_keys:
             w_liq = self.w_liquid.get(key, 0.0)
             w_sol = self.w_solid.get(key, 0.0)
@@ -1321,7 +1324,7 @@ class VolatileProfile:
         total_vol = 0.0
 
         # Get all volatile components
-        all_keys = set(self.w_liquid.keys()) | set(self.w_solid.keys())
+        all_keys = {*self.w_liquid, *self.w_solid} - {self.primary_component}
 
         for key in all_keys:
             if key in self.x_interior:
