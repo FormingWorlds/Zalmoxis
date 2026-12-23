@@ -253,6 +253,31 @@ def test_the_mixture_holds_exactly_the_h2_of_the_profile(
     assert min(parts) * (1 - 1e-12) <= one <= max(parts) * (1 + 1e-12)
 
 
+@pytest.mark.physics_invariant
+@settings(max_examples=60, deadline=None)
+@given(
+    w=st.floats(0.0, 0.5),
+    w_h2o=st.floats(0.0, 0.4),
+    other=st.floats(0.0, 0.8),
+    listed=st.floats(0.0, 0.4),
+    phi=st.floats(0.0, 1.0),
+)
+def test_the_h2_fraction_does_not_depend_on_the_other_components(w, w_h2o, other, listed, phi):
+    """Iron outside the profile, water, and a weight of the silicate itself in the profile
+    change the shares of the others only: the melt and the solid keep their H2 fraction."""
+    mix = LayerMixture([SIL, H2, H2O, 'PALEOS:iron'], [0.9 - other, 0.05, 0.05, other])
+    profile = VolatileProfile(
+        w_liquid={H2: w, H2O: w_h2o, SIL: listed}, w_solid={H2: 0.5 * w}, primary_component=SIL
+    )
+    fractions = profile.apply_to_mixture(mix, phi)
+    assert fractions[1] == pytest.approx(w * (0.5 + 0.5 * phi), abs=1e-12)
+    assert sum(fractions) == pytest.approx(1.0, abs=1e-12) and min(fractions) >= 0.0
+    dry = VolatileProfile(w_liquid={H2O: w_h2o}, w_solid={}, primary_component=SIL)
+    share = np.array([1.0 - phi * w_h2o, 0.05, phi * w_h2o, other])  # H2 is outside this one
+    want = share / share.sum()
+    np.testing.assert_allclose(dry.apply_to_mixture(mix, phi), want, rtol=1e-12, atol=1e-15)
+
+
 def test_a_missing_h2_density_fails_the_mixture():
     """A table gap of dissolved H2 gives None and NaN, not a dry mantle; at H2 fraction 0 the
     H2 table is not needed and the density is that of the silicate."""
@@ -295,7 +320,7 @@ def test_h2_above_the_simulated_range_warns_once_per_solve(w, warned, caplog, mo
     monkeypatch.setattr(solver, '_solve', stop)
     config = {
         'planet_mass': 5.972e24,
-        'layer_eos_config': {'core': 'PALEOS:iron', 'mantle': SIL},
+        'layer_eos_config': {'core': 'PALEOS:iron', 'mantle': f'{SIL}:0.98+{H2}:0.02'},
         'temperature_mode': 'isothermal',
     }
     for profile, expected in (
@@ -309,6 +334,47 @@ def test_h2_above_the_simulated_range_warns_once_per_solve(w, warned, caplog, mo
             solver.main(config, {}, None, '', volatile_profile=profile)
         hits = [r for r in caplog.records if '17 wt%' in r.getMessage()]
         assert len(hits) == int(expected)
+
+
+@pytest.mark.parametrize('use_jax', [False, True])
+@pytest.mark.parametrize('phase', ['w_liquid', 'w_solid'])
+def test_a_mantle_without_a_volatile_of_the_profile_raises(phase, use_jax, monkeypatch):
+    """``main`` stops before the first pass when the mantle mixture lacks H2, or lacks water
+    beside H2, that the profile holds: the solve would lose that mass. A species with weight 0
+    can be absent, and a profile without H2 is not checked."""
+
+    def stop(*args, **kwargs):
+        raise RuntimeError('first pass')
+
+    monkeypatch.setattr(solver, '_solve', stop)
+
+    def solve(weights, mantle, mixes=None):
+        config = {
+            'planet_mass': 5.972e24,
+            'layer_eos_config': {'core': 'PALEOS:iron', 'mantle': mantle},
+            'temperature_mode': 'isothermal',
+            'use_jax': use_jax,
+        }
+        profile = VolatileProfile(primary_component=SIL, **{phase: weights})
+        solver.main(config, {}, None, '', volatile_profile=profile, layer_mixtures=mixes)
+
+    with_h2, with_h2o = f'{SIL}:0.98+{H2}:0.02', f'{SIL}:0.98+{H2O}:0.02'
+    for weights, mantle, lost in (
+        ({H2: 0.02}, SIL, H2),
+        ({H2: 0.02, H2O: 0.1}, with_h2o, H2),
+        ({H2: 0.02, H2O: 0.1}, with_h2, H2O),
+    ):
+        with pytest.raises(ValueError, match=f'{lost}.*not in the mantle mixture'):
+            solve(weights, mantle)
+    parsed = {'core': LayerMixture(['PALEOS:iron'], [1.0]), 'mantle': _mixture(H2)}
+    for weights, mantle, mixes in (
+        ({H2: 0.02, H2O: 0.0}, with_h2, None),
+        ({H2: 0.02}, SIL, parsed),
+        ({H2: 0.0}, SIL, None),
+        ({H2O: 0.1}, SIL, None),
+    ):
+        with pytest.raises(RuntimeError, match='first pass'):
+            solve(weights, mantle, mixes)
 
 
 @settings(max_examples=60, deadline=None)

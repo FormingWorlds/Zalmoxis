@@ -241,6 +241,44 @@ def test_a_partly_molten_shell_agrees_with_numpy_from_1_bar(P, monkeypatch):
     assert curves[1](1.0e8) * 1.0e-3**slope < curves[1](1.0e5) - 30.0
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize(
+    'melting, join', [('PALEOS', 2.551686137257537e9), ('Monteux16', 2e10)]
+)
+def test_a_partly_molten_shell_agrees_with_numpy_around_the_join_of_a_curve(
+    melting, join, monkeypatch
+):
+    """Cross-implementation check to 1e-6 where a melting curve goes from one fit to the next:
+    the PALEOS liquidus has a kink there, the curves of Monteux et al. (2016) have a jump. At the
+    jump, the curves of the wrong side change the density by more than 1e-3."""
+    from zalmoxis.melting_curves import get_solidus_liquidus_functions, paleos_liquidus
+
+    world, w = _world(), {H2: 0.05, H2O: 0.03}
+    layers = {
+        'core': LayerMixture([FE], [1.0]),
+        'mantle': LayerMixture([SIL, H2, H2O], [0.92, 0.05, 0.03]),
+    }
+    curves = (lambda P: 0.8 * paleos_liquidus(P), paleos_liquidus)
+    if melting == 'Monteux16':
+        names = 'Monteux16-solidus', 'Monteux16-liquidus-A-chondritic'
+        curves = get_solidus_liquidus_functions(*names)
+    profile = VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL)
+    tables = world['mats'], world['interp_cache']
+    numpy_density, jax_density = shell_density_pair(
+        monkeypatch, layers, profile, *tables, curves, world['mushy_zone_factors']
+    )
+    for step in (-0.01, -3e-3, -1e-4, -1e-9, 1e-9, 1e-4, 3e-3, 0.01):
+        P = join * (1.0 + step)
+        for phi in (0.0, 0.1, 0.5, 0.9, 1.0):
+            T = curves[0](P) + phi * (curves[1](P) - curves[0](P))
+            assert jax_density(P, T) == pytest.approx(numpy_density(P, T), rel=1e-6), (P, phi)
+    below, above = join * (1.0 - 1e-9), join * (1.0 + 1e-9)
+    T = 0.5 * (curves[0](below) + curves[1](below))
+    change = abs(numpy_density(above, T) / numpy_density(below, T) - 1.0)
+    assert change > 1e-3 if melting == 'Monteux16' else change < 1e-6
+
+
 @pytest.mark.parametrize('gap', [np.nan, -5.0], ids=['no_value', 'negative'])
 def test_an_invalid_density_of_a_held_volatile_fails_the_mixture(gap):
     """An invalid density of either volatile gives NaN, as numpy gives None, and not a drier
