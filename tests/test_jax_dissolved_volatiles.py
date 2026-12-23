@@ -12,6 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from tests._dissolved_planet import shell_density_pair
 from tests.test_jax_parity_synthetic import _synthetic_unified_cache, _synthetic_world
 from zalmoxis.eos import calculate_density
 from zalmoxis.mixing import (
@@ -20,15 +21,10 @@ from zalmoxis.mixing import (
     calculate_mixed_density,
     compute_melt_fraction,
 )
-from zalmoxis.structure_model import coupled_odes, solve_structure
+from zalmoxis.structure_model import solve_structure
 
 pytest.importorskip('jax')
-from zalmoxis.jax_eos import wrapper  # noqa: E402
-from zalmoxis.jax_eos.rhs import (  # noqa: E402
-    _melt_fraction_jax,
-    _wet_density_jax,
-    coupled_odes_jax,
-)
+from zalmoxis.jax_eos.rhs import _melt_fraction_jax, _wet_density_jax  # noqa: E402
 from zalmoxis.jax_eos.wrapper import _volatile_args, solve_structure_via_jax  # noqa: E402
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(120)]
@@ -234,45 +230,13 @@ def test_a_partly_molten_shell_agrees_with_numpy_from_1_bar(P, monkeypatch):
         lambda P: 1661.2 * (P / 1.336e9 + 1.0) ** (1.0 / 7.437),
         lambda P: 1982.1 * (P / 6.594e9 + 1.0) ** (1.0 / 5.374),
     )
-    tables = world['interp_cache'], world['mats']
-    factors = world['mushy_zone_factors']
-    captured = {}
-
-    def capture(*args, **kwargs):
-        captured.update(kwargs)
-        raise RuntimeError('captured')
-
-    monkeypatch.setattr(wrapper, 'solve_structure_jax', capture)
-    with pytest.raises(RuntimeError, match='captured'):
-        solve_structure_via_jax(
-            layers,
-            *(world['cmb_mass'], 6.0e24, np.linspace(100.0, 5.6e6, 10), 0.98, 1e-9, 1e-10, 1e5),
-            *tables[::-1],
-            np.array([0.0, 0.0, 4.0e11]),
-            *curves,
-            mushy_zone_factors=factors,
-            volatile_profile=profile,
-        )
-    args = {k: v for k, v in captured.items() if k not in ('rtol', 'atol')}
+    tables = world['mats'], world['interp_cache']
+    numpy_density, jax_density = shell_density_pair(
+        monkeypatch, layers, profile, *tables, curves, world['mushy_zone_factors']
+    )
     for phi in (0.2, 0.8):
         T = curves[0](P) + phi * (curves[1](P) - curves[0](P))
-        y = [4.0e24, 9.0, P]
-        want = coupled_odes(
-            5.5e6,
-            y,
-            world['cmb_mass'],
-            6.0e24,
-            layers,
-            *tables,
-            T,
-            *curves,
-            factors,
-            volatile_profile=profile,
-        )
-        args.update(T_axis_grid=np.array([4.0, 13.0]), T_values=np.array([T, T]))
-        got = np.asarray(coupled_odes_jax(5.5e6, np.array(y), **args))
-        assert got[0] == pytest.approx(want[0], rel=1e-6)
-        assert got[2] == pytest.approx(want[2], rel=1e-6)
+        assert jax_density(P, T) == pytest.approx(numpy_density(P, T), rel=1e-6)
     slope = np.log(curves[1](1.0e8) / curves[1](0.9e8)) / np.log(1.0e8 / 0.9e8)
     assert curves[1](1.0e8) * 1.0e-3**slope < curves[1](1.0e5) - 30.0
 

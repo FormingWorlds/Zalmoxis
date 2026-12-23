@@ -208,7 +208,7 @@ w_i(r) = \phi(r)\, w_{\mathrm{liquid}}[i] + \bigl(1 - \phi(r)\bigr)\, w_{\mathrm
 $$
 
 The primary silicate carries the remainder, $w_{\mathrm{sil}}(r) = 1 - \sum_i w_i(r)$.
-The resulting per-shell $w_i(r)$ replace the fractions of the EOS string in the harmonic mean. Water keeps its suppression weight. H$_2$ counts in full, with the volume of [H$_2$ dissolved in the mantle](#hydrogen-dissolved-in-the-mantle). $\nabla_{\mathrm{ad}}$ still uses the fractions of the EOS string.
+The resulting per-shell $w_i(r)$ replace the fractions of the EOS string in the harmonic mean. Water keeps its suppression weight. H$_2$ counts in full, with the volume that [Hydrogen dissolved in the mantle](#hydrogen-dissolved-in-the-mantle) gives. $\nabla_{\mathrm{ad}}$ still uses the fractions of the EOS string.
 
 Two rules are implemented, with two further hooks reserved for prescriptions that need additional physics.
 The bulk inventory $X_i$ is read from the mantle EOS-string fractions (e.g., `"PALEOS:MgSiO3:0.85+PALEOS:H2O:0.15"` gives $X_{\mathrm{H_2O}} = 0.15$); there is no separate inventory key.
@@ -232,7 +232,7 @@ The per-shell fraction is then $w_i(r) = \phi(r)\, X_i / \bar{\phi}$, which inte
 Because $\bar{\phi}$ is both an input to the rule and an output of the solve, `solver.solve_strong_partition` wraps the structure solve in an outer self-consistency loop on $\bar{\phi}$, dispatched from `output.post_processing`.
 
 The mass-fraction bound $w_{\mathrm{liquid}} \leq 1$ requires $\bar{\phi} \geq \sum_i X_i$: a mantle cannot localize more volatile in its melt than the melt can carry.
-The implementation enforces a floor $\bar{\phi}_{\mathrm{floor}} = 1.01 \sum_i X_i$ (a 1% numerical margin away from the $w_{\mathrm{liquid}} = 1$ singularity), below which `strong` reduces to the uniform spread, since a nearly-solid mantle cannot hold the whole inventory in melt.
+The implementation enforces a floor $\bar{\phi}_{\mathrm{floor}} = 1.01 \sum_i X_i$ (a 1% numerical margin away from the $w_{\mathrm{liquid}} = 1$ singularity), below which `strong` reduces to the uniform spread, since a nearly-solid mantle cannot hold the whole inventory in melt. The spread is still a `VolatileProfile`, so its H$_2$ counts as [dissolved H$_2$](#hydrogen-dissolved-in-the-mantle).
 The floor follows from the inventory and is not user-tunable.
 
 !!! note "For water, the two prescriptions give almost identical radius signals at the present EOS fidelity"
@@ -244,7 +244,7 @@ The floor follows from the inventory and is not user-tunable.
 
 How much does hydrogen dissolved in molten rock lower the density of the mantle?
 
-In short: Zalmoxis adds 2 volumes, that of the rock and that of free H$_2$ at the same temperature and pressure. All the dissolved H$_2$ counts. This is an upper estimate of the volume.
+In short: Zalmoxis adds 2 volumes, that of the rock and that of free H$_2$. Both have the temperature and pressure of the shell, but the H$_2$ has at least 2 GPa. All the dissolved H$_2$ counts. This is an upper estimate of the volume.
 
 The rule applies to the H$_2$ of a `VolatileProfile`, which states how much of each volatile the melt and the solid hold ([partition rules](#phase-aware-volatile-partitioning)). A shell with the melt fraction $\phi$ holds the H$_2$ mass fraction $w = \phi\, w_\mathrm{liquid} + (1 - \phi)\, w_\mathrm{solid}$, and its density $\rho$ is
 
@@ -256,7 +256,9 @@ $$
 - $v_{\mathrm{H_2}}$ is the volume of 1 kg of free H$_2$ \[m$^3$/kg\], from the table of Chabrier et al. (2019)[^cite-chabrier2019].
 - $P'$ holds the volume of H$_2$ at its 2 GPa value at lower pressures. Free H$_2$ expands there as $1/P$; H$_2$ in a melt does not.
 
-Water in the same profile keeps its density weight $\sigma$ from the sections above. The weights of H$_2$ are 1. A weight below 1 would take H$_2$ out of the shell and put silicate in its place, although the chemistry has already placed that H$_2$ in the melt. With the weights at 1, the H$_2$ mass in the structure, $\int w\, \rho\, \mathrm{d}V$, is the mass that the profile states.
+H$_2$ has no weight here. A weight below 1 would take H$_2$ out of the shell and put silicate in its place, although the chemistry has already placed that H$_2$ in the melt. Without a weight, the H$_2$ mass in the structure, $\int w\, \rho\, \mathrm{d}V$, is the mass that the profile states.
+
+Water in the same profile keeps its density weight $\sigma$ from the sections above. $\rho_\mathrm{sil}$ is then the [weighted mean](#sigmoid-weighted-suppression-of-non-condensed-components) of silicate and water without the H$_2$. A weight below 1 on vapour-like water changes the shares of water and silicate, not the H$_2$ fraction $w$.
 
 **Example.** At 5 GPa and 4000 K the melt has 2639 kg/m$^3$ and free H$_2$ has 141 kg/m$^3$. With 1 wt% H$_2$, $1/\rho = 0.99/2639 + 0.01/141$, so $\rho$ = 2242 kg/m$^3$: 1 % of the mass takes 16 % of the volume and lowers the density by 15 %. At 100 GPa and 6000 K the same H$_2$ lowers the density by 6 %, because H$_2$ is easier to compress than rock. For a molten planet of 1 Earth mass (iron core of 32.5 %, 4000 K at 1 GPa), 1 wt% H$_2$ in the mantle adds 242 km to the radius, 3.5 %.
 
@@ -264,9 +266,9 @@ Water in the same profile keeps its density weight $\sigma$ from the sections ab
 
 - **Upper estimate.** The volume is 1.13 to 1.37 times the volumes in the simulations of Gilmore & Stixrude (2026)[^cite-gilmore2026]. If the H$_2$ took only 0.8 times the volume of free H$_2$, which fits these simulations best, the radius of the planet above would be 0.2 % smaller at 0.29 wt% H$_2$ and 1.0 % smaller at 1.34 wt%.
 - **No data at depth.** The simulations end at 10.4 GPa. In the planet above, about 2/3 of the added radius comes from deeper layers, where the rule is not tested.
-- **Composition.** The simulations end at 17 wt% H$_2$. Above that, a solve gives 1 warning and uses the same rule. An H$_2$ fraction outside 0 to 1 raises `ValueError`.
+- **Composition.** The simulations end at 17 wt% H$_2$. Above that, a solve gives 1 warning and uses the same rule. A profile with an H$_2$ fraction outside 0 to 1, or with H$_2$ in a phase whose volatiles sum to more than 1, raises `ValueError`.
 - **Miscibility.** Zalmoxis does not test whether the melt can hold the H$_2$. The model that gives the profile (a solubility law, or the user) decides that.
-- **Temperature gradient.** With `temperature_mode = "adiabatic"`, $\nabla_\mathrm{ad}$ still uses the fractions of the EOS string and the weights of both sigmoids ([below](#adiabatic-gradient-mixing)).
+- **Temperature gradient.** With `temperature_mode = "adiabatic"`, $\nabla_\mathrm{ad}$ still uses the fractions of the EOS string and the weights of both sigmoids ([Adiabatic gradient mixing](#adiabatic-gradient-mixing)).
 - **Heat capacity.** Zalmoxis holds no heat capacity for the mixture; see [Volatile-profile coupling](proteus_coupling.md#volatile-profile-coupling) for a coupled run.
 
 Three kinds of H$_2$ keep the weights of both sigmoids: H$_2$ in an EOS string without a profile (`partition_rule = "uniform"`), H$_2$ outside the mantle, and H$_2$ whose amount the binodal sets (`global_miscibility`).

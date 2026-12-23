@@ -208,19 +208,19 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 **What it tests.** The density that the solver gives MgSiO$_3$ melt with [dissolved H$_2$](../Explanations/mixing.md#hydrogen-dissolved-in-the-mantle), `calculate_mixed_density` with a `VolatileProfile`, on the PALEOS melt table and the H table of Chabrier et al. (2019)[^cite-chabrier2019]. The test takes 11 states from 1.79 to 10.42 GPa, 3000 to 6000 K and 1.2 to 16.7 wt% H$_2$. At each state it computes the volume per mole of H$_2$: the volume of the mixture minus the volume that its MgSiO$_3$ has without H$_2$. This volume must be 1.0 to 1.4 times the simulated one. Pure melt must have its simulated volume within the published error, 1.7 %.
 
-Two wrong rules must fail:
+Two other rules must fail:
 
 - H$_2$ at the density of the melt gives less than 0.2 times the simulated volume at every state.
-- A fixed ratio of the densities, 0.09 g/cm$^3$ for H$_2$ and 2.5 g/cm$^3$ for the melt, as in Young et al. (2025)[^cite-young2025], gives more than 1.5 times the simulated volume at the 9 states above 2 GPa.
+- The mixing rule of Rogers et al. (2025)[^cite-rogers2025], Eq. 12, gives 1.5 to 2.1 times the simulated volume at the 8 states above 2 GPa with more than 5 wt% H$_2$. It takes the harmonic mean of the molar volumes of H$_2$ and melt, weighted with mole fractions, at the fixed densities of Young et al. (2025)[^cite-young2025]: 0.09 g/cm$^3$ for H$_2$ and 2.5 g/cm$^3$ for the melt. At the other 3 states it gives 0.8 to 1.3 times.
 
 **How we know the right answer.** Gilmore & Stixrude (2026)[^cite-gilmore2026] simulated melts of MgSiO$_3$ and H$_2$ atom by atom from quantum mechanics (density functional theory) and give the volume of each simulated cell. The volume of H$_2$ in the simulation is the volume of the cell minus that of its MgSiO$_3$ from the PALEOS table.
 
 **Why it matters.** The structure solve uses this density in every mantle shell with dissolved H$_2$. The ratio shows by how much the added volume is too large.
 
-![Volume of H2 in MgSiO3 melt from Zalmoxis and from 2 wrong rules against the simulated volume](../assets/validation/dissolved_h2_volume.svg#only-light){ width="80%" }
-![Volume of H2 in MgSiO3 melt from Zalmoxis and from 2 wrong rules against the simulated volume](../assets/validation/dissolved_h2_volume_dark.svg#only-dark){ width="80%" }
+![Volume of H2 in MgSiO3 melt from Zalmoxis and from 2 other rules against the simulated volume](../assets/validation/dissolved_h2_volume.svg#only-light){ width="80%" }
+![Volume of H2 in MgSiO3 melt from Zalmoxis and from 2 other rules against the simulated volume](../assets/validation/dissolved_h2_volume_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the simulated volume of H$_2$ and the y-axis the volume from each rule, both in cm$^3$ per mole of H$_2$. Small volumes belong to high pressures. The solid line is a perfect match and the dashed line is 1.4 times the simulated volume. A pass means that every circle (Zalmoxis) lies between these 2 lines. The circles lie at 1.13 to 1.37. The triangles are the 2 wrong rules. The dotted line is the volume that Hirschmann et al. (2012)[^cite-hirschmann2012], Fig. 4, measured in basalt melt at 1673 K and 0.7 to 3 GPa, 10.6 cm$^3$/mol; it is outside the temperatures of the test and is not tested.
+**How to read the plot.** The x-axis is the simulated volume of H$_2$ and the y-axis the volume from each rule, both in cm$^3$ per mole of H$_2$. Small volumes belong to high pressures. The solid line is a perfect match and the dashed line is 1.4 times the simulated volume. A pass means that every circle (Zalmoxis) lies between these 2 lines. The circles lie at 1.13 to 1.37. The triangles are the 2 other rules. The dotted line is the volume that Hirschmann et al. (2012)[^cite-hirschmann2012], Fig. 4, measured in basalt melt at 1673 K and 0.7 to 3 GPa, 10.6 cm$^3$/mol; it is outside the temperatures of the test and is not tested.
 
 **Known limits.**
 
@@ -244,5 +244,6 @@ The other tests in `tests/test_core_alloy.py` pin the linear law at 1 wt% agains
 [^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).
 [^cite-chabrier2019]: G. Chabrier, S. Mazevet, F. Soubiran, *[A new equation of state for dense hydrogen-helium mixtures](https://doi.org/10.3847/1538-4357/aaf99f)*, The Astrophysical Journal, 872, 51, 2019. [SciX](https://scixplorer.org/abs/2019ApJ...872...51C/abstract).
 [^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026. [SciX](https://scixplorer.org/abs/2026Natur.650...60G/abstract).
+[^cite-rogers2025]: J. G. Rogers, E. D. Young, H. E. Schlichting, *[Redefining interiors and envelopes: hydrogen-silicate miscibility and its consequences for the structure and evolution of sub-Neptunes](https://doi.org/10.1093/mnras/staf1940)*, Monthly Notices of the Royal Astronomical Society, 544, 3496-3511, 2025. [SciX](https://scixplorer.org/abs/2025MNRAS.544.3496R/abstract).
 [^cite-young2025]: E. D. Young, A. Werlen, S. P. Marcum, L. Stixrude, C. P. Dullemond, *[Differentiation, the exception, not the rule: evidence for full miscibility in sub-Neptune interiors](https://doi.org/10.3847/PSJ/ae1012)*, The Planetary Science Journal, 6, 251, 2025. [SciX](https://scixplorer.org/abs/2025PSJ.....6..251Y/abstract).
 [^cite-hirschmann2012]: M. M. Hirschmann, A. C. Withers, P. Ardia, N. T. Foley, *[Solubility of molecular hydrogen in silicate melts and consequences for volatile evolution of terrestrial planets](https://doi.org/10.1016/j.epsl.2012.06.031)*, Earth and Planetary Science Letters, 345-348, 38-48, 2012. [SciX](https://scixplorer.org/abs/2012E%26PSL.345...38H/abstract).

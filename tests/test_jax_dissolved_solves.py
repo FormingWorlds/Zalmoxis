@@ -8,7 +8,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tests._dissolved_planet import M_EARTH, MELT, solve_planet, table_path
+from tests._dissolved_planet import (
+    IRON,
+    M_EARTH,
+    MELT,
+    shell_density_pair,
+    solve_planet,
+    table_path,
+)
 
 pytest.importorskip('diffrax')
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(3000)]
@@ -19,50 +26,49 @@ CASES = {'h2': {H2: 0.02}, 'h2_and_h2o': {H2: 0.01, H2O: 0.01}}
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
+@pytest.mark.parametrize('melting', ['PALEOS', 'Monteux16'])
 @pytest.mark.parametrize('case', CASES)
-def test_the_mixture_density_agrees_on_the_real_tables(case):
-    """Cross-implementation check of the wet mantle density at 400 states (1 bar to 1 TPa, 2000 to
-    9000 K, melt fraction 0 to 1): 1e-5. Above 1 GPa and a melt fraction of 0.1, a dropped
-    volatile changes the density by more than 0.2 times its mass fraction, at least 2e-4."""
+def test_the_shell_density_agrees_on_the_real_tables(case, melting, monkeypatch):
+    """Cross-implementation check of the density in the full right-hand side at 300 states of a
+    solid, partly molten or molten mantle (1 bar to 300 GPa): 1e-5. The solidus is 0.8 times the
+    PALEOS liquidus, as in PROTEUS, or that of Monteux et al. (2016). At a melt fraction above
+    0.1, a dropped volatile changes the density by more than 0.2 times its mass fraction."""
     from zalmoxis.config import load_material_dictionaries
-    from zalmoxis.eos import calculate_density
-    from zalmoxis.jax_eos.rhs import _wet_density_jax
-    from zalmoxis.jax_eos.wrapper import _volatile_args
-    from zalmoxis.mixing import LayerMixture, VolatileProfile, calculate_mixed_density
+    from zalmoxis.melting_curves import get_solidus_liquidus_functions, paleos_liquidus
+    from zalmoxis.mixing import LayerMixture, VolatileProfile
 
     w_liquid = CASES[case]
-    for eos in (MELT, *w_liquid):
+    for eos in (IRON, MELT, *w_liquid):
         table_path(eos)
     mats, cache = load_material_dictionaries(), {}
-    rng = np.random.default_rng(1851)
-    states = np.c_[10 ** rng.uniform(5, 12, 400), rng.uniform(2000, 9000, 400), rng.random(400)]
-
-    def profile(fractions):
-        return VolatileProfile(w_liquid=fractions, w_solid={}, primary_component=MELT)
-
+    if melting == 'PALEOS':
+        curves = (lambda p: 0.8 * paleos_liquidus(p), paleos_liquidus)
+    else:
+        names = 'Monteux16-solidus', 'Monteux16-liquidus-A-chondritic'
+        curves = get_solidus_liquidus_functions(*names)
+    factors = {IRON: 0.8, MELT: 0.8, H2: 1.0, H2O: 1.0}
     mix = LayerMixture([MELT, *w_liquid], [1.0 - sum(w_liquid.values()), *w_liquid.values()])
-    active = {eos: (w, 0.0) for eos, w in w_liquid.items()}
-    volatiles = _volatile_args(active, profile(w_liquid), mats, cache)
-    compared = 0
-    for p, t, phi in states:
-        # curves that give the wanted melt fraction at this temperature
-        curves = (lambda q: t - 100.0 * phi, lambda q: t + 100.0 * (1.0 - phi))
-        silicate = calculate_density(p, mats, MELT, t, *curves, cache, 1.0)
+    layers = {'core': LayerMixture([IRON], [1.0]), 'mantle': mix}
 
-        def numpy_density(fractions):
-            args = (p, t, mix, mats, *curves, cache)
-            return calculate_mixed_density(*args, volatile_profile=profile(fractions))
+    def densities(fractions):
+        profile = VolatileProfile(w_liquid=fractions, w_solid={}, primary_component=MELT)
+        return shell_density_pair(monkeypatch, layers, profile, mats, cache, curves, factors)
 
-        want = numpy_density(w_liquid)
-        if silicate is None or want is None:
-            continue
-        got = float(_wet_density_jax(silicate, p, t, phi, volatiles, 322.0, 50.0))
-        assert got == pytest.approx(want, rel=1e-5), (p, t, phi)
-        compared += 1
-        for eos in w_liquid if phi > 0.1 and p > 1e9 else ():
-            rest = {k: (0.0 if k == eos else w) for k, w in w_liquid.items()}
-            assert abs(numpy_density(rest) / want - 1.0) > 0.2 * phi * w_liquid[eos]
-    assert compared > 350
+    numpy_density, jax_density = densities(w_liquid)
+    dropped = {
+        eos: densities({k: (0.0 if k == eos else w) for k, w in w_liquid.items()})[0]
+        for eos in (w_liquid if len(w_liquid) > 1 else ())
+    }
+    rng = np.random.default_rng(1851)
+    molten = 0
+    for p, phi in zip(10 ** rng.uniform(5.0, np.log10(3e11), 300), rng.uniform(-0.1, 1.1, 300)):
+        t = curves[0](p) + phi * (curves[1](p) - curves[0](p))
+        want = numpy_density(p, t)
+        assert jax_density(p, t) == pytest.approx(want, rel=1e-5), (p, t, phi)
+        molten += 0.1 < phi < 0.9
+        for eos, other in dropped.items() if phi > 0.1 and p > 1e9 else ():
+            assert abs(other(p, t) / want - 1.0) > 0.2 * min(phi, 1.0) * w_liquid[eos]
+    assert molten > 150
 
 
 @pytest.mark.physics_invariant

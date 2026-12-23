@@ -10,13 +10,19 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tests._dissolved_planet import MELT, reference_rows, table_path
+from tests._dissolved_planet import (
+    M_H2,
+    M_MGSIO3,
+    MELT,
+    published_mixture,
+    reference_rows,
+    table_path,
+)
 from tests._plot_checks import assert_text_clear, legend_below
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(300)]
 
 H2 = 'Chabrier:H'
-M_H2, M_MGSIO3 = 2.016e-3, 100.387e-3  # kg/mol
 CELL = 6.02214076e23 * 1e-30  # m^3/mol of cells per A^3
 BASALT = 10.6  # cm^3/mol at 1673 K, 0.7 to 3 GPa: Hirschmann et al. (2012), Fig. 4; drawn only
 BAND = (1.0, 1.4)  # accepted ratio of the H2 volume to the simulated one
@@ -41,8 +47,8 @@ def test_h2_volume_in_melt_against_simulated_volumes(validation_plot):
     published error of 1.7 %.
 
     The volume of H2 is what remains of the cell without the MgSiO3 at its table density. H2 at
-    the density of the silicate falls outside at every state. The fixed ratio of 0.09 to
-    2.5 g/cm^3 of Young et al. (2025) falls outside at the 9 states above 2 GPa."""
+    the density of the silicate falls outside at every state. The mixing rule of Rogers et al.
+    (2025) falls outside at the 8 states above 2 GPa with more than 5 wt% H2."""
     from zalmoxis.config import load_material_dictionaries
 
     table_path(MELT)
@@ -68,14 +74,15 @@ def test_h2_volume_in_melt_against_simulated_volumes(validation_plot):
     silicate = n_sil * M_MGSIO3 / rho_sil
     simulated, solver = (1e6 * (v - silicate) / n_h2 for v in (cell, mass / rho_mix))
     as_silicate = 1e6 * M_H2 / rho_sil
-    fixed_ratio = as_silicate * 2500.0 / 90.0
+    rho_rule = np.array([published_mixture(*state) for state in states])
+    rule = 1e6 * (mass / rho_rule - silicate) / n_h2
 
     ratio = solver / simulated
     assert np.all((ratio > BAND[0]) & (ratio < BAND[1])), ratio
     assert np.all(as_silicate / simulated < 0.2)
-    deep = pressure > 2.0e9
-    assert deep.sum() == 9
-    assert np.all((fixed_ratio / simulated)[deep] > 1.1 * BAND[1])
+    deep = (pressure > 2.0e9) & (n_h2 * M_H2 / mass > 0.05)
+    assert deep.sum() == 8
+    assert np.all((rule / simulated)[deep] > 1.05 * BAND[1])
 
     def figure():
         import matplotlib.pyplot as plt
@@ -83,7 +90,7 @@ def test_h2_volume_in_melt_against_simulated_volumes(validation_plot):
         ink = plt.rcParams['text.color']
         fig, ax = plt.subplots()
         ax.plot(simulated, solver, 'o', label='Zalmoxis')
-        ax.plot(simulated, fixed_ratio, '^', label='Fixed density ratio')
+        ax.plot(simulated, rule, '^', label='Rule of Rogers et al. (2025)')
         ax.plot(simulated, as_silicate, 'v', label='Density of the melt')
         ends = np.array([0.0, 27.0])
         ax.plot(ends, BAND[0] * ends, color=ink, lw=1, label='Simulated volume')

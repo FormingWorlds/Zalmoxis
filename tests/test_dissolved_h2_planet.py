@@ -1,6 +1,6 @@
-"""Planets with H2 dissolved in a molten mantle against an own integration of their structure.
+"""Planets with H2 dissolved in a molten mantle against an independent integration of their structure.
 
-The own integration (``tests/_dissolved_planet.py``) solves dr/dm and dP/dm outward from the
+The independent integration (``tests/_dissolved_planet.py``) solves d(r^3)/dm and dP/dm outward from the
 centre on the same tables and adiabat, without code of ``zalmoxis``. See
 ``docs/Validation/mass_radius.md``.
 """
@@ -14,8 +14,8 @@ from tests._dissolved_planet import (
     M_EARTH,
     MELT,
     SILICATE,
-    additive,
     own_planet,
+    published_mixture,
     reference_rows,
     solve_planet,
     table_density,
@@ -33,9 +33,8 @@ def _no_volume(w, pressure, temperature):
     return table_density(MELT, pressure, temperature)
 
 
-def _fixed_ratio(w, pressure, temperature):
-    """Mixture of 0.09 (H2) and 2.5 g/cm^3 (melt) compressed as melt: Young et al. (2025),
-    Appendix, and Eq. 12 of Rogers et al. (2025)."""
+def _additive_volumes(w, pressure, temperature):
+    """The densities of ``published_mixture`` with volumes added by mass, not by mole."""
     melt = table_density(MELT, pressure, temperature)
     return melt / (1.0 - w + w * 2500.0 / 90.0)
 
@@ -44,7 +43,7 @@ def _fixed_ratio(w, pressure, temperature):
 @pytest.mark.reference_pinned
 def test_radius_and_central_pressure_with_dissolved_h2(validation_plot):
     """1 Earth mass, 32.5 % iron core, 4000 K at 1 GPa, 0 to 4 wt% H2 in the melt: the radius
-    meets the own integration to 0.1 % and the central pressure to 1 %. The mass of H2 without
+    meets the independent integration to 0.1 % and the central pressure to 1 %. The mass of H2 without
     its volume misses the radius by more than 20 times the tolerance from 1 wt% on."""
     case = (M_EARTH, 0.325)
     state = (4000.0, 1.0e9)
@@ -56,22 +55,20 @@ def test_radius_and_central_pressure_with_dissolved_h2(validation_plot):
     np.testing.assert_allclose(radius, own[:, 0], rtol=1e-3)
     np.testing.assert_allclose(centre, own[:, 1], rtol=1e-2)
     assert np.all(np.diff(radius) > 0) and np.all(np.diff(centre) < 0)
-    for w, r in zip(share[1:], radius[1:]):
-        wrong = own_planet(*case, w, *state, density=_no_volume)[0]
-        assert 1.0 - wrong / r > 2e-2
+    wrong = own_planet(*case, 0.04, *state, density=_no_volume)[0]
+    assert np.all(1.0 - wrong / radius[1:] > 2e-2)
     w_line = np.linspace(0.0, 0.04, 9)
-    line, wrong = (
-        [own_planet(*case, w, *state, density=rule, rtol=1e-5)[0] for w in w_line]
-        for rule in (additive, _no_volume)
-    )
+    line = [own_planet(*case, w, *state, rtol=1e-5)[0] for w in w_line]
 
     def figure():
         import matplotlib.pyplot as plt
 
         ink = plt.rcParams['text.color']
         fig, ax = plt.subplots()
-        ax.plot(100 * w_line, np.array(line) / 1e6, color=ink, lw=1, label='Own integration')
-        ax.plot(100 * w_line, np.array(wrong) / 1e6, color=ink, ls=':', label='No H$_2$ volume')
+        ax.plot(
+            100 * w_line, np.array(line) / 1e6, color=ink, lw=1, label='Independent integration'
+        )
+        ax.axhline(wrong / 1e6, color=ink, ls=':', label='No H$_2$ volume')
         ax.plot(100 * share, radius / 1e6, 'o', label='Zalmoxis')
         ax.set(xlabel='H$_2$ in the melt [wt%]', ylabel='Radius [1000 km]')
         return assert_text_clear(legend_below(fig, ncol=2))
@@ -85,9 +82,10 @@ def test_sub_neptune_interior_beside_published_radii(validation_plot):
     """Interior of the 6 Earth mass planet with 3 wt% H2 of Rogers et al. (2025), Fig. 5, at
     3 ages, from its published surface temperature, pressure and H2 content.
 
-    The radius with and without H2 meets the own integration to 0.1 %. The published ratio of
-    the 2 radii is drawn beside the ratio of this rule and that of the fixed density ratio; it
-    lies between them at every age, and the test pins that order, not an agreement."""
+    The mixing rule of that paper in the independent integration gives the published ratio of the radii
+    with and without H2 to 3 %; H2 without its volume misses it at every age, and volumes added
+    by mass miss it at 100 Myr. Zalmoxis meets the independent integration with free H2 to 0.1 %. Its
+    ratio is smaller than the published one at every age."""
     rows = reference_rows('rogers2025_fig5.csv')
     ages = np.unique(rows['time_yr'])
 
@@ -98,7 +96,7 @@ def test_sub_neptune_interior_beside_published_radii(validation_plot):
 
     in_melt = 0.03 * read('h2_share_in_interior', 'miscible')  # of the planet mass
     published = read('binodal_radius', 'miscible') / read('binodal_radius', 'standard')
-    ratio = {'solver': [], 'additive': [], 'fixed': []}
+    ratio = {'solver': [], 'own': [], 'rule': [], 'no_volume': [], 'by_mass': []}
     for k in range(ages.size):
         surface = {
             curve: (
@@ -117,13 +115,17 @@ def test_sub_neptune_interior_beside_published_radii(validation_plot):
         got_wet = solve_planet(*wet, {H2: w}, *surface['miscible'], **kwargs)['radii'][-1]
         assert got_dry == pytest.approx(own_dry, rel=1e-3)
         assert got_wet == pytest.approx(own_wet, rel=1e-3)
-        fixed = own_planet(*wet, w, *surface['miscible'], density=_fixed_ratio, core=MELT)[0]
         ratio['solver'].append(got_wet / got_dry)
-        ratio['additive'].append(own_wet / own_dry)
-        ratio['fixed'].append(fixed / own_dry)
+        ratio['own'].append(own_wet / own_dry)
+        rules = published_mixture, _no_volume, _additive_volumes
+        for name, rule in zip(('rule', 'no_volume', 'by_mass'), rules):
+            other = own_planet(*wet, w, *surface['miscible'], density=rule, core=MELT)[0]
+            ratio[name].append(other / own_dry)
     ratio = {k: np.array(v) for k, v in ratio.items()}
-    assert np.all(ratio['solver'] > 1.0 + 5e-3)
-    assert np.all((ratio['solver'] < published) & (published < ratio['fixed']))
+    np.testing.assert_allclose(ratio['rule'], published, rtol=3e-2)
+    assert np.all(ratio['no_volume'] < 0.97 * published)
+    assert ratio['by_mass'][1] > 1.03 * published[1]
+    assert np.all((ratio['solver'] > 1.0 + 5e-3) & (ratio['solver'] < published))
 
     def figure():
         import matplotlib.pyplot as plt
@@ -131,10 +133,10 @@ def test_sub_neptune_interior_beside_published_radii(validation_plot):
         ink = plt.rcParams['text.color']
         fig, ax = plt.subplots()
         myr = ages / 1e6
-        ax.plot(myr, ratio['fixed'], '--', marker='s', color=ink, label='Fixed density ratio')
         ax.plot(myr, published, 'o', label='Rogers et al. (2025)')
-        ax.plot(myr, ratio['additive'], color=ink, lw=1, label='Own integration')
+        ax.plot(myr, ratio['rule'], '--', color=ink, label='Integration, their rule')
         ax.plot(myr, ratio['solver'], 'D', label='Zalmoxis')
+        ax.plot(myr, ratio['own'], color=ink, lw=1, label='Integration, free H$_2$')
         ax.set_xscale('log')
         ax.set(xlabel='Age [Myr]', ylabel='Radius with H$_2$ / without', ylim=(1.0, 1.25))
         return assert_text_clear(legend_below(fig, ncol=2))

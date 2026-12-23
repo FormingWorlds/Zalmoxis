@@ -1,8 +1,8 @@
-"""Planet with volatiles dissolved in a molten mantle: a Zalmoxis solve and an own integration.
+"""Planet with volatiles dissolved in a molten mantle: a Zalmoxis solve and an independent integration.
 
 Both take the same tables and the same adiabat T(P), so their radii can be compared.
 ``own_planet`` shares no code with ``zalmoxis``: it reads the density columns of the table files,
-integrates dr/dm and dP/dm outward with scipy, and shoots on the central pressure.
+integrates d(r^3)/dm and dP/dm outward with scipy, and shoots on the central pressure.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import pytest
 
 G = 6.6743e-11  # m^3 kg^-1 s^-2, the value of zalmoxis.constants
 M_EARTH = 5.972e24  # kg
+M_H2, M_MGSIO3 = 2.016e-3, 100.387e-3  # kg/mol
 R_EARTH = 6.371e6  # m
 H2_FLOOR = 2.0e9  # Pa: dissolved H2 keeps the volume it has here at lower pressures
 MELT = 'PALEOS-2phase:MgSiO3'
@@ -93,6 +94,18 @@ def additive(w, pressure, temperature):
     if w:
         volume += w / table_density('Chabrier:H', max(pressure, H2_FLOOR), temperature)
     return 1.0 / volume
+
+
+def published_mixture(w, pressure, temperature):
+    """Density [kg/m^3] of melt with the H2 mass fraction ``w`` as in Rogers et al. (2025).
+
+    Their Eq. 12 (Eq. 14 of Young et al. 2025) takes the harmonic mean of the molar volumes of
+    H2 and MgSiO3, weighted with the mole fractions, at 0.09 and 2.5 g/cm^3 (Young et al.,
+    Appendix B). The mixture is taken to compress as the melt."""
+    n_h2, n_sil = w / M_H2, (1.0 - w) / M_MGSIO3  # mol per kg
+    molar_density = (n_h2 * 90.0 / M_H2 + n_sil * 2500.0 / M_MGSIO3) / (n_h2 + n_sil)
+    uncompressed = molar_density / (n_h2 + n_sil)
+    return table_density(MELT, pressure, temperature) * uncompressed / 2500.0
 
 
 def own_planet(
@@ -193,3 +206,38 @@ def solve_planet(
     )
     assert result['converged']
     return result
+
+
+def shell_density_pair(monkeypatch, layers, profile, mats, cache, curves, factors):
+    """Functions (P [Pa], T [K]) -> density [kg/m^3] of a mantle shell in the numpy and in the
+    JAX right-hand side, the latter with the arguments that the wrapper gives the solver."""
+    from zalmoxis.jax_eos import wrapper
+    from zalmoxis.jax_eos.rhs import coupled_odes_jax
+    from zalmoxis.structure_model import coupled_odes
+
+    args, cmb, top, r = {}, 2.0e24, 6.0e24, 5.5e6
+
+    def capture(*_, rtol, atol, **kwargs):
+        args.update(kwargs)
+        raise RuntimeError('captured')
+
+    monkeypatch.setattr(wrapper, 'solve_structure_jax', capture)
+    setup = (np.linspace(100.0, r, 10), 0.98, 1e-9, 1e-10, 1e5, mats, cache)
+    centre = np.array([0.0, 0.0, 4.0e11])
+    with pytest.raises(RuntimeError, match='captured'):
+        wrapper.solve_structure_via_jax(
+            *(layers, cmb, top, *setup, centre, *curves),
+            mushy_zone_factors=factors,
+            volatile_profile=profile,
+        )
+
+    def numpy_density(p, t):
+        shell = (r, [4.0e24, 9.0, p], cmb, top, layers, cache, mats, t, *curves, factors)
+        return coupled_odes(*shell, volatile_profile=profile)[0] / (4.0 * np.pi * r**2)
+
+    def jax_density(p, t):
+        args.update(T_axis_grid=np.array([4.0, 13.0]), T_values=np.array([t, t]))
+        slope = coupled_odes_jax(r, np.array([4.0e24, 9.0, p]), **args)[0]
+        return float(slope) / (4.0 * np.pi * r**2)
+
+    return numpy_density, jax_density

@@ -199,7 +199,7 @@ The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without li
 
 **Float64 enforcement.** `jax_eos/__init__.py` calls `jax.config.update('jax_enable_x64', True)` at import. Without this, JAX defaults to float32 and downstream density / pressure / temperature accumulate ~$10^{-7}$ relative error, far above the parity tolerance.
 
-**Parity guarantee.** The JAX kernels match their numpy reference to FP-rounding precision (rtol $\leq 10^{-12}$ on bilinear, rtol $\leq 10^{-6}$ on the full RHS, rtol $\leq 10^{-5}$ on the full solve at solver tolerance). Tests in `tests/test_jax_*_parity.py`.
+**Parity guarantee.** The JAX kernels match their numpy reference to FP-rounding precision (rtol $\leq 10^{-12}$ on bilinear, rtol $\leq 10^{-6}$ on the RHS of a solid or molten shell, rtol $\leq 10^{-5}$ in a partly molten shell, where JAX reads the melting curves from a table, rtol $\leq 10^{-5}$ on the full solve at solver tolerance). Tests in `tests/test_jax_*_parity.py`.
 
 **SPIDER-coupling specialisation.** `solve_structure_via_jax` in `jax_eos/wrapper.py` accepts both `temperature_function` (callable in $r, P$) and `temperature_arrays = (r_arr, T_arr)` (an explicit r-indexed profile). The latter is preferred when the caller's $T$ is naturally indexed by radius (e.g. SPIDER or Aragog supplying $T(r)$): the P-indexed adiabat tabulation inside the wrapper would collapse to a constant for P-ignoring callables and break convergence.
 
