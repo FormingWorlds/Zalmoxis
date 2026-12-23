@@ -166,36 +166,11 @@ def get_tdep_density_jax(
     specific_volume = frac_melt * (1.0 / rho_liquid) + (1.0 - frac_melt) * (1.0 / rho_solid)
     rho_mixed = 1.0 / specific_volume
 
-    # Branch selection.
-    # If melting curves return NaN, default to solid phase (line 137-147 numpy).
+    # Phase rule of numpy get_Tdep_density: solid without a valid curve and at or below the
+    # solidus, also where the solidus lies above the liquidus; else melt from the liquidus up.
     melt_curve_valid = jnp.isfinite(T_sol) & jnp.isfinite(T_liq)
-    # liq_above_sol is False for a degenerate curve (T_liq <= T_sol). There the
-    # selection below takes solid at or below T_sol and liquid above, with no
-    # mushy band, matching numpy get_Tdep_density.
-    liq_above_sol = T_liq > T_sol
-
-    is_below_sol = temperature <= T_sol
-    # Strict > so that at a collapsed boundary (T_sol == T_liq, e.g.
-    # mushy_zone_factor = 1.0) T == T_liq selects solid, matching the numpy
-    # get_Tdep_density and nabla_ad paths which route equality to solid via
-    # temperature <= T_sol. For T_liq > T_sol the mushy branch at T == T_liq
-    # gives frac_melt = 1, so rho_mixed == rho_liquid and nothing else moves.
-    is_above_liq = temperature > T_liq
-    # Mushy zone is the implicit fall-through of the jnp.where below: not
-    # is_below_sol AND not is_above_liq AND liq_above_sol → rho_mixed.
-
-    # Selection:
-    #   if not melt_curve_valid: rho_solid
-    #   elif is_above_liq OR (not liq_above_sol AND not is_below_sol): rho_liquid
-    #   elif is_below_sol: rho_solid
-    #   else: rho_mixed (the implicit mushy branch)
-    rho = jnp.where(
-        ~melt_curve_valid,
+    return jnp.where(
+        ~melt_curve_valid | (temperature <= T_sol),
         rho_solid,
-        jnp.where(
-            is_above_liq | (~liq_above_sol & ~is_below_sol),
-            rho_liquid,
-            jnp.where(is_below_sol, rho_solid, rho_mixed),
-        ),
+        jnp.where(temperature >= T_liq, rho_liquid, rho_mixed),
     )
-    return rho
