@@ -184,6 +184,7 @@ def test_two_threads_read_a_table_once(table, monkeypatch):
     assert len(seen) == 1
 
 
+@pytest.mark.skipif(not hasattr(os, 'fork'), reason='needs a POSIX fork')
 @pytest.mark.filterwarnings('ignore:.*fork')
 def test_a_fork_during_a_read_leaves_the_child_a_free_store(table, monkeypatch):
     """A child forked while a thread of the parent reads a table can look up a held one and
@@ -202,20 +203,25 @@ def test_a_fork_during_a_read_leaves_the_child_a_free_store(table, monkeypatch):
     monkeypatch.setattr(interpolation, 'load_paleos_unified_table', slow)
     with ThreadPoolExecutor(1) as pool:
         read = pool.submit(interpolation._ensure_unified_cache, str(other), {})
-        assert reading.wait(5)
-        child = os.fork()
-        if child == 0:
-            signal.alarm(10)
-            code = 1
-            try:
-                go_on.set()
-                same = interpolation._ensure_unified_cache(table, {}) is held
-                rho = interpolation._ensure_unified_cache(str(other), {})['density_grid'][0, 0]
-                code = 0 if same and abs(rho / held['density_grid'][0, 0] - 9 / 8) < 1e-6 else 2
-            finally:
-                os._exit(code)
-        status = os.waitpid(child, 0)[1]
-        go_on.set()
+        try:
+            assert reading.wait(5)
+            child = os.fork()
+            if child == 0:
+                code = 1
+                try:
+                    signal.signal(signal.SIGALRM, signal.SIG_DFL)  # not that of pytest-timeout
+                    signal.alarm(10)
+                    # The inherited events can be locked by the other thread: do not use them
+                    interpolation.load_paleos_unified_table = real
+                    same = interpolation._ensure_unified_cache(table, {}) is held
+                    new = interpolation._ensure_unified_cache(str(other), {})
+                    ratio = new['density_grid'][0, 0] / held['density_grid'][0, 0]
+                    code = 0 if same and abs(ratio - 9 / 8) < 1e-6 else 2
+                finally:
+                    os._exit(code)
+            status = os.waitpid(child, 0)[1]
+        finally:
+            go_on.set()
         assert read.result(5) is interpolation._ensure_unified_cache(str(other), {})
     assert status == 0
 
