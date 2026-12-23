@@ -110,7 +110,7 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 **How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $|T - T_\mathrm{sol}|$ in K, the largest value in each of 20 pressure intervals. Each colour is one planet mass. Solid lines are the written solidus; the test asserts that they stay below the grey line, the limit of 5 K. Dotted lines are a smooth solidus for comparison: a fit through 20 anchor points that is held at its running maximum. The dotted lines rise to 150 to 230 K near 12 GPa.
 
-| Planet mass [Earth masses] | Written solidus: largest error [K] | At [GPa] | Smooth fit, 10 to 14 GPa [K] | Smooth fit, all pressures [K] |
+| Planet mass \[Earth masses\] | Written solidus: largest error \[K\] | At \[GPa\] | Smooth fit, 10 to 14 GPa \[K\] | Smooth fit, all pressures \[K\] |
 |---:|---:|---:|---:|---:|
 | 0.7 | 1.28 | 9.16 | 231 | 231 |
 | 1 | 0.68 | 9.23 | 150 | 150 |
