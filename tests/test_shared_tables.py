@@ -8,11 +8,13 @@ or removing each other's cache.
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import os
 import tempfile
 import threading
 import time
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -22,7 +24,8 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from zalmoxis import eos_export, phase_columns, solver
-from zalmoxis.eos import interpolation, seager, tdep
+from zalmoxis.eos import interpolation, paleos, seager, tdep
+from zalmoxis.eos.registry_guard import StaleTableError
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -233,9 +236,82 @@ def test_a_change_during_the_read_leads_to_a_new_read(table):
     assert interpolation.shared_table(table, read) is new and len(texts) == 2
 
 
-def test_a_new_cache_file_of_an_absent_table_is_read(tmp_path):
-    """Where only the binary cache is there, its version counts."""
+def test_a_link_that_moves_during_the_read_and_back_is_not_held(tmp_path):
+    """The table of the short-lived target is not kept as the one of the first target."""
+    a, b, link = tmp_path / 'a', tmp_path / 'b', tmp_path / 'data'
+    for folder in (a, b):
+        folder.mkdir()
+        (folder / 'own_table.dat').write_text(folder.name)
+    link.symlink_to(a)
+    path = str(link / 'own_table.dat')
+
+    def read(eos_file):
+        if eos_file == path:
+            link.unlink()
+            link.symlink_to(b)
+        return {'text': Path(eos_file).read_text()}
+
+    assert interpolation.shared_table(path, read)['text'] == 'b'
+    link.unlink()
+    link.symlink_to(a)
+    assert interpolation.shared_table(str(a / 'own_table.dat'), read)['text'] == 'a'
+
+
+def test_a_link_to_an_absent_table_that_moves_is_dropped(tmp_path):
+    """Beside a link without a target the binary cache is read; a new target makes it stale."""
+    link = tmp_path / 'link.dat'
+    link.symlink_to(tmp_path / 'r1.dat')
+    Path(interpolation.cache_path_for(str(link))).write_text('cache')
+    tables = {str(link): interpolation.shared_table(str(link), lambda p: {'text': 'cache'})}
+    interpolation.drop_changed_tables(tables)
+    assert list(tables) == [str(link)]
+    link.unlink()
+    link.symlink_to(tmp_path / 'r2.dat')
+    interpolation.drop_changed_tables(tables)
+    assert tables == {}
+
+
+def test_replaced_link_targets_are_released(tmp_path):
+    """A data link that moves over several releases leaves the arrays of the last one only."""
+    link, grids = tmp_path / 'own_table.dat', []
+    for i in range(3):
+        target = tmp_path / f'r{i}.dat'
+        target.write_text(_text(rho0=8.0e3 + i))
+        link.unlink(missing_ok=True)
+        link.symlink_to(target)
+        grids.append(
+            weakref.ref(interpolation._ensure_unified_cache(str(link), {})['density_grid'])
+        )
+    gc.collect()
+    assert [ref() is None for ref in grids] == [True, True, False]
+
+
+def test_a_table_dropped_twice_is_no_error(table, monkeypatch):
+    """Another thread can drop the same table while its version is looked up."""
+    tables = {table: {'file_version': None}}
+    real = interpolation.table_version
+    monkeypatch.setattr(
+        interpolation, 'table_version', lambda path: tables.clear() or real(path)
+    )
+    interpolation.drop_changed_tables(tables)
+    assert tables == {}
+
+
+@pytest.mark.parametrize(
+    'table_is',
+    [
+        'absent',
+        pytest.param(
+            'closed',
+            marks=pytest.mark.skipif(os.geteuid() == 0, reason='root reads a file of mode 000'),
+        ),
+    ],
+)
+def test_a_new_cache_file_of_a_table_that_cannot_be_read_is_read(tmp_path, table_is):
+    """Where the binary cache stands in for its table, the version of the cache counts."""
     path = str(tmp_path / 'own_table.dat')
+    if table_is == 'closed':
+        Path(path).touch(mode=0)
     cache = Path(interpolation.cache_path_for(path))
     cache.write_text('first')
 
@@ -411,20 +487,32 @@ def test_a_label_the_codes_cannot_hold_stops_with_its_line(tmp_path):
         for j, t in enumerate(np.logspace(3, 4, 12))
     ]
     path.write_text('# header\n' + '\n'.join(rows) + '\n')
-    with pytest.raises(ValueError, match=r'many\.dat, line 129: .*label127') as info:
+    with pytest.raises(StaleTableError, match=r'many\.dat, line 129: .*label127') as info:
         interpolation._ensure_unified_cache(str(path), {})
     assert '127' in str(info.value)
     assert os.listdir(tmp_path) == ['many.dat']
+    with pytest.raises(StaleTableError, match='line 129'):  # not logged and turned into None
+        paleos.get_paleos_unified_density(5e9, 2e3, {'eos_file': str(path)}, 1.0, {})
 
 
-def test_the_fallback_trees_are_shared_only_for_equal_nodes(tmp_path):
+def test_the_fallback_trees_are_shared_only_for_equal_nodes(tmp_path, monkeypatch):
     """Density and gradient share one search tree where both are finite on the same nodes; a
     node with a NaN gradient takes the nearest finite gradient and keeps its density."""
     full, part = tmp_path / 'full.dat', tmp_path / 'part.dat'
     full.write_text(_text(skip={(5, 4)}))
     part.write_text(_text(skip={(5, 4)}, bad={(2, 2)}))
+    built = []
+    real = interpolation.NearestNDInterpolator
+    monkeypatch.setattr(
+        interpolation, 'NearestNDInterpolator', lambda *a: built.append(1) or real(*a)
+    )
     for load in (interpolation.load_paleos_unified_table, interpolation.load_paleos_table):
+        built.clear()
         entry = load(str(full))
+        assert built == [1]
+        for name in ('density', 'nabla_ad'):
+            node = entry['unique_log_p'][1], entry['unique_log_t'][3]
+            assert float(entry[f'{name}_nn'](node)) == entry[f'{name}_grid'][1, 3]
         assert entry['nabla_ad_nn'].tree is entry['density_nn'].tree
         assert entry['nabla_ad_nn'].points is entry['density_nn'].points
         entry = load(str(part))

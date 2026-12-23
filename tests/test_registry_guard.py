@@ -469,10 +469,10 @@ def test_a_fetcher_that_cannot_be_built_gives_the_stale_error(tmp_path, pinned, 
 @pytest.mark.parametrize(
     'stored',
     [
-        {'format': 0, 'source_md5': None, 'entry': {'p_min': -1.0}},
-        {'format': 1, 'source_md5': '0' * 32, 'entry': {'p_min': -1.0}},
-        {'format': 1, 'entry': {'p_min': -1.0}},
-        {'format': 1, 'source_md5': None},
+        {'format': 1, 'source_md5': None, 'entry': {'p_min': -1.0}},
+        {'source_md5': '0' * 32, 'entry': {'p_min': -1.0}},
+        {'entry': {'p_min': -1.0}},
+        {'source_md5': None},
     ],
     ids=['another format', 'another md5', 'no md5', 'no entry'],
 )
@@ -486,7 +486,11 @@ def test_a_cache_of_another_format_md5_or_without_an_entry_is_rebuilt(tmp_path, 
         full['source_md5'] = _md5(pinned.encode())
     interpolation.write_cache(
         interpolation.cache_path_for(str(path)),
-        {'builder': interpolation.cache_builder(), **full},
+        {
+            'format': interpolation.CACHE_FORMAT,
+            'builder': interpolation.cache_builder(),
+            **full,
+        },
     )
     assert interpolation._ensure_unified_cache(str(path), {})['p_min'] == pytest.approx(1e9)
 
@@ -744,9 +748,46 @@ def test_a_damaged_cache_is_rebuilt_without_unpickling(tmp_path, pinned, monkeyp
     open(pkl, 'wb').write(bytes(raw))
     monkeypatch.setattr(interpolation, '_TABLES', {})  # a new process holds no table
     monkeypatch.setattr(
-        interpolation.pickle, 'load', lambda f: pytest.fail('damaged bytes read')
+        interpolation.pickle, 'loads', lambda b: pytest.fail('damaged bytes read')
     )
     assert interpolation._ensure_unified_cache(str(path), {})['p_min'] == pytest.approx(1e9)
+
+
+def test_a_pinned_name_is_checked_although_its_target_is_held(tmp_path, pinned):
+    """A link with a pinned name to a table of another name is refused, also after that table
+    was read under its own name."""
+    own = tmp_path / 'own_table.dat'
+    own.write_text(pinned.replace('8.0e+03', '8.1e+03', 1))
+    link = tmp_path / NAME
+    link.symlink_to(own)
+    assert interpolation._ensure_unified_cache(str(own), {})['p_min'] == pytest.approx(1e9)
+    cache = {}
+    with pytest.raises(StaleTableError, match=NAME):
+        interpolation._ensure_unified_cache(str(link), cache)
+    assert cache == {}
+
+
+def test_the_unpickled_bytes_are_the_checked_ones(tmp_path, monkeypatch):
+    """A cache rewritten in place after its digest was taken does not reach pickle."""
+    path = str(tmp_path / 'x.cache-v2.pkl')
+    interpolation.write_cache(path, {'rho': 8000})
+    other = interpolation.pickle.dumps({'rho': 9000}, protocol=5)
+
+    def rewritten(real):
+        def call(source):
+            with open(path, 'r+b') as f:
+                f.seek(65)
+                f.write(other)
+            return real(source)
+
+        return call
+
+    for name in ('load', 'loads'):
+        real = getattr(interpolation.pickle, name)
+        monkeypatch.setattr(interpolation.pickle, name, rewritten(real))
+    assert interpolation.read_cache(path) == {'rho': 8000}
+    with pytest.raises(interpolation._StaleCache):
+        interpolation.read_cache(path)
 
 
 def test_the_cache_is_written_by_a_rename(tmp_path, pinned, monkeypatch):
