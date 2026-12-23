@@ -80,7 +80,7 @@ The 650 GPa table must meet both the local bound and the 7.5 K limit at every co
 |---|---:|---:|
 | 0.8 | 0 | 0 |
 | 0.9 | 0 | 0 |
-| 0.95 | 2 | 1 |
+| 0.95 | 0 | 0 |
 | 1.0 | 1350 | 1350 |
 
 The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the solid temperature errors reach 144 K and 206 K, respectively. The solid table then does not pass the solidus temperature at any pressure, so the written solidus is the PALEOS solid entropy at that temperature, and a second warning says so. The melt temperature at the written liquidus is at or below the solid temperature at the written solidus in 5 columns of the 350 GPa table, the first at 3.632 GPa, and in 9 columns of the 650 GPa table, the first at 1.446 GPa. The test checks the number and first pressure of these columns at 1.0 and requires no such warning at 0.8.
