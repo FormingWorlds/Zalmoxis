@@ -358,11 +358,11 @@ def test_h2_above_the_simulated_range_warns_once_per_solve(w, warned, caplog, mo
 
 @pytest.mark.parametrize('use_jax', [False, True])
 @pytest.mark.parametrize('phase', ['w_liquid', 'w_solid'])
-def test_a_mantle_without_a_volatile_of_the_profile_raises(phase, use_jax, monkeypatch):
-    """``main`` stops before the first pass when the mantle mixture lacks H2, or lacks water
-    beside H2, that the profile holds: the solve would lose that mass. It also stops when a
-    prepared mixture names a component twice, which would count twice. A species with weight 0
-    can be absent. A profile without H2, or one that follows the binodal, is not checked."""
+def test_a_mantle_that_does_not_fit_the_profile_raises(phase, use_jax, monkeypatch):
+    """``main`` stops before the first pass when the mantle mixture lacks a volatile or the
+    silicate of the profile, whose mass the solve would lose, and when it names a component
+    twice, which would count twice; also for a profile that follows the binodal. A volatile with
+    weight 0 can be absent, and a listed silicate does not add to the mass of the phase."""
 
     def stop(*args, **kwargs):
         raise RuntimeError('first pass')
@@ -382,53 +382,92 @@ def test_a_mantle_without_a_volatile_of_the_profile_raises(phase, use_jax, monke
     with_h2, with_h2o = f'{SIL}:0.98+{H2}:0.02', f'{SIL}:0.98+{H2O}:0.02'
     for weights, mantle, lost in (
         ({H2: 0.02}, SIL, H2),
+        ({H2O: 0.1}, SIL, H2O),
+        ({H2: 0.0, H2O: 0.1}, with_h2, H2O),
         ({H2: 0.02, H2O: 0.1}, with_h2o, H2),
         ({H2: 0.02, H2O: 0.1}, with_h2, H2O),
+        ({H2O: 0.1}, f'PALEOS-2phase:MgSiO3:0.98+{H2O}:0.02', SIL),
     ):
-        with pytest.raises(ValueError, match=f'{lost}.*not in the mantle mixture'):
-            solve(weights, mantle)
+        for options in ({}, {'global_miscibility': True}):
+            with pytest.raises(ValueError, match=f'{lost}.*not in the mantle mixture'):
+                solve(weights, mantle, **options)
     parsed = {'core': LayerMixture(['PALEOS:iron'], [1.0]), 'mantle': _mixture(H2)}
-    for twice in ([SIL, H2, H2], [SIL, H2O, H2, H2O]):
+    for weights, twice in (
+        ({H2: 0.02, H2O: 0.0}, [SIL, H2, H2]),
+        ({H2: 0.02, H2O: 0.0}, [SIL, H2O, H2, H2O]),
+        ({H2O: 0.1}, [SIL, H2O, H2O]),
+        ({H2O: 0.1}, [SIL, SIL, H2O]),
+    ):
         mixes = {**parsed, 'mantle': LayerMixture(twice, [1.0 / len(twice)] * len(twice))}
         with pytest.raises(ValueError, match='more than once'):
-            solve({H2: 0.02, H2O: 0.0}, with_h2, mixes)
+            solve(weights, with_h2, mixes)
     for weights, mantle, mixes in (
         ({H2: 0.02, H2O: 0.0}, with_h2, None),
         ({H2: 0.02}, SIL, parsed),
-        ({H2: 0.0}, SIL, None),
-        ({H2: 0.0, H2O: 0.1}, SIL, None),
-        ({H2O: 0.1}, SIL, None),
+        ({H2: 0.0, H2O: 0.0}, SIL, None),
+        ({H2O: 0.1}, with_h2o, None),
+        ({SIL: 0.98, H2: 0.02, H2O: 0.03}, f'{with_h2}+{H2O}:0.03', None),
+        ({SIL: 1.0, H2O: 0.1}, with_h2o, None),
     ):
         with pytest.raises(RuntimeError, match='first pass'):
             solve(weights, mantle, mixes)
-    with pytest.raises(RuntimeError, match='first pass'):
-        solve({H2: 0.02}, SIL, global_miscibility=True)
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=150, deadline=None)
+@given(
+    w=st.dictionaries(st.sampled_from([SIL, H2, H2O]), st.sampled_from([0.0, 0.03, 0.6])),
+    mantle=st.lists(st.sampled_from([SIL, H2, H2O]), min_size=1, max_size=4),
+    solid=st.booleans(),
+)
+@example(w={H2O: 0.03}, mantle=[SIL], solid=False)
+@example(w={H2O: 0.03}, mantle=[SIL, H2O, H2O], solid=False)
+@example(w={SIL: 0.6, H2: 0.03, H2O: 0.6}, mantle=[SIL, H2, H2O], solid=True)
+def test_a_profile_that_passes_keeps_each_mass(w, mantle, solid):
+    """For each profile and mantle mixture of silicate, H2 and water: the check raises, or the
+    fractions of the shell are those of the profile with the silicate as the remainder."""
+    profile = VolatileProfile(primary_component=SIL, **{'w_solid' if solid else 'w_liquid': w})
+    held = {eos: f for eos, f in w.items() if eos != SIL and f > 0}
+    mixture = LayerMixture(mantle, [1.0 / len(mantle)] * len(mantle))
+    fits = {SIL, *held} <= set(mantle) and len(set(mantle)) == len(mantle)
+    if not fits or sum(held.values()) > 1.0:
+        with pytest.raises(ValueError, match='mantle mixture|more than once|sum to more'):
+            mixing.check_dissolved_h2(profile, mixture)
+        return
+    mixing.check_dissolved_h2(profile, mixture)
+    want = {SIL: 1.0 - sum(held.values()), **held}
+    got = dict(zip(mantle, profile.apply_to_mixture(mixture, 0.0 if solid else 1.0)))
+    assert got == pytest.approx({eos: want.get(eos, 0.0) for eos in mantle}, abs=1e-15)
 
 
 @settings(max_examples=60, deadline=None)
-@given(w=st.one_of(st.floats(), st.booleans(), st.none(), st.just('0.02')))
-def test_an_h2_fraction_that_is_no_mass_fraction_raises(w):
+@given(
+    eos=st.sampled_from([H2, H2O]),
+    w=st.one_of(st.floats(), st.booleans(), st.none(), st.just('0.02')),
+)
+@example(eos=H2O, w=float('nan'))
+def test_a_volatile_fraction_that_is_no_mass_fraction_raises(eos, w):
     """Every value outside [0, 1], NaN, infinity and a value that is not a number raise, also
     in the solid; a value inside passes and the profile is not changed."""
     number = isinstance(w, float) and 0.0 <= w <= 1.0
     for key in ('w_liquid', 'w_solid'):
-        profile = VolatileProfile(primary_component=SIL, **{key: {H2: w}})
+        profile = VolatileProfile(primary_component=SIL, **{key: {eos: w}})
         if number:
             mixing.check_dissolved_h2(profile)
         else:
-            with pytest.raises(ValueError, match='H2 mass fraction'):
+            with pytest.raises(ValueError, match=f'{eos} mass fraction'):
                 mixing.check_dissolved_h2(profile)
-        assert getattr(profile, key) == {H2: w} or w != w
+        assert getattr(profile, key) == {eos: w} or w != w
 
 
 @pytest.mark.parametrize('w', [{H2: 0.4, H2O: 0.61}, {H2: 1.0, H2O: 0.01}])
 def test_volatiles_above_the_mass_of_the_phase_raise(w):
-    """The volatiles beside H2 in one phase cannot exceed its mass; a sum of 1 passes, and a
-    phase without H2 is not checked."""
+    """The volatiles of one phase cannot exceed its mass; a sum of 1 passes, also beside a
+    listed silicate, which is the remainder."""
     for key in ('w_liquid', 'w_solid'):
         with pytest.raises(ValueError, match='sum to'):
             mixing.check_dissolved_h2(VolatileProfile(primary_component=SIL, **{key: w}))
-    for passes in ({H2: 0.4, H2O: 0.6}, {H2O: 1.2}):
+    for passes in ({H2: 0.4, H2O: 0.6}, {H2: 0.4, H2O: 0.6, SIL: 0.5}):
         profile = VolatileProfile(w_liquid=passes, primary_component=SIL)
         assert mixing.check_dissolved_h2(profile) is None
 
