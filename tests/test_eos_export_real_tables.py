@@ -14,6 +14,7 @@ import pytest
 
 from tests.test_eos_export import _reference_arrays
 from zalmoxis import eos_export
+from zalmoxis.eos.paleos_overlay import set_brg_entropy
 
 pytestmark = [
     pytest.mark.integration,
@@ -63,7 +64,9 @@ def _real_paleos_tables(highres=False):
 
 
 def _assert_table_matches_genfromtxt(path):
-    """Every grid cell, phase label and empty cell of the loader equals the genfromtxt reading."""
+    """Every grid cell, phase label and empty cell of the loader equals the genfromtxt reading,
+    with the bridgmanite entropy that the file holds."""
+    set_brg_entropy('paleos')
     numeric, phase = _reference_arrays(path)
     out = eos_export.load_paleos_all_properties(path)
     keep = numeric[:, 0] > 0

@@ -39,7 +39,7 @@ In the default core the adiabat runs close to the melting curve of the PALEOS v2
 On each of the 4 stored default profiles, the nearest table node changes between liquid and solid iron 9 times from about 319 to 360 GPa.
 This count uses linear interpolation of temperature between pressure nodes and the nearest neighbour in log pressure and log temperature. It counts changes in the table label, not separate layers in the core.
 A substep that crosses such a kink or a steep step loses part of its second-order accuracy, so on the real tables the error does not fall exactly as $h^2$.
-At the default $h = 0.0025$, the largest error on the 6 stored profiles with PALEOS v2 is 0.1981 K. The 1 K limit applies only to these profiles.
+At the default $h = 0.0025$, the largest error on the 6 stored profiles with PALEOS v2 is 0.0935 K. The 1 K limit applies only to these profiles.
 The checks therefore use 2 tests: the order on smooth $\nabla_\mathrm{ad}$ with known solutions, and an error bound of 1 K on real profiles against an independent integration.
 
 ## Low pressure, padded tops, missing gradients and caps

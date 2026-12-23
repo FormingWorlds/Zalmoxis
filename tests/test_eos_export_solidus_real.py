@@ -9,6 +9,7 @@ from tests._plot_checks import assert_text_clear, legend_below
 from tests.test_eos_export_melt_window_real import _tables
 from tests.test_eos_export_solidus import _reader
 from zalmoxis import eos_export
+from zalmoxis.eos.paleos_overlay import set_brg_entropy
 from zalmoxis.melting_curves import derive_solidus_from_liquidus, paleos_liquidus
 
 pytestmark = [pytest.mark.slow, pytest.mark.timeout(3600)]
@@ -56,26 +57,32 @@ def _errors(tables, folder, mass):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_solidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_path, validation_plot):
+@pytest.mark.parametrize('brg_entropy, fit_misses', [('debye893', _LIMIT_K), ('paleos', 120.0)])
+def test_solidus_reads_back_the_melting_curve_for_six_planet_masses(
+    tmp_path, request, brg_entropy, fit_misses
+):
     """At 40000 pressures from 1 bar to the top of the tables, the bilinear read of the solid
     P-S table at the written solidus gives 0.8 times the PALEOS liquidus within 5 K, for 0.7,
-    1, 2, 3, 5 and 10 Earth masses at the resolution of PROTEUS (1350 x 280).
+    1, 2, 3, 5 and 10 Earth masses at the resolution of PROTEUS (1350 x 280), with the
+    bridgmanite entropy of either option.
 
     The solidus fitted through 20 anchors and held at its running maximum misses it by over
-    120 K at the pyroxene to bridgmanite boundary at 12 GPa for each mass, and by over 500 K
-    at the top of the 10 Earth-mass table.
+    5 K at the pyroxene to bridgmanite boundary at 12 GPa for each mass, and by over 120 K with
+    the entropy of the PALEOS files. With both options it misses it by over 500 K at the top of
+    the 10 Earth-mass table.
 
     Reference: 0.8 times the PALEOS liquidus, the solidus that the tables are built for
     (Attia et al. 2026, A&A, https://doi.org/10.1051/0004-6361/202660790).
     See ``docs/Validation/equation_of_state.md``.
     """
+    set_brg_entropy(brg_entropy)
     tables = _tables()
     results = {}
     for mass in _MASSES:
         P, written, old = _errors(tables, tmp_path / f'{mass}', mass)
         assert written.max() < _LIMIT_K, f'{mass} Earth masses: {written.max():.2f} K'
         near = (P > 10e9) & (P < 14e9)
-        assert np.nanmax(old[near]) > 120.0
+        assert np.nanmax(old[near]) > fit_misses
         results[mass] = P, written, old
     assert np.nanmax(results[10.0][2]) > 500.0
 
@@ -99,4 +106,5 @@ def test_solidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_path, va
         legend_below(fig, ncol=3)
         return assert_text_clear(fig)
 
-    validation_plot(figure, 'eos_export_solidus_masses')
+    if brg_entropy == 'debye893':
+        request.getfixturevalue('validation_plot')(figure, 'eos_export_solidus_masses')

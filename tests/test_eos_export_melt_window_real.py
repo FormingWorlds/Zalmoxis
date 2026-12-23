@@ -29,7 +29,7 @@ _SOLID_CAP = {'350 GPa': 2.5, '650 GPa': 7.5}
 _GAP_WARNING = {
     label: f'{n} columns have the melt temperature at the written liquidus not above the solid '
     f'temperature at the written solidus, first at P = {P} Pa'
-    for label, n, P in (('350 GPa', 1, '3.632e+09'), ('650 GPa', 8, '1.446e+09'))
+    for label, n, P in (('350 GPa', 5, '3.632e+09'), ('650 GPa', 9, '1.446e+09'))
 }
 
 
@@ -182,9 +182,9 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
     Reference: the PALEOS MgSiO3 liquid and solid tables (Attia et al. 2026, A&A,
     https://doi.org/10.1051/0004-6361/202660790), inverted by root solves.
     A change of phase bends the temperature curve across an entropy cell. At the
-    post-perovskite to bridgmanite transition near 147 GPa the PALEOS v2 error
-    falls from 12.3 K at 280 entropy levels to 3.2 K at 560 and 2.8 K at 1120.
-    At 8.82 GPa the cell samples high-pressure clinoenstatite and orthoenstatite.
+    post-perovskite to bridgmanite transition near 147 GPa the PALEOS v2 error is 4.5 K
+    at 280 and at 560 entropy levels and 2.9 K at 1120. At 9.08 GPa the cell samples
+    high-pressure clinoenstatite and orthoenstatite.
     With the first pass alone, without nodes beyond the phase boundaries, the melt error reaches
     over 40 K with a flat slope, the solid error exceeds its bound in over 80 % of the
     columns, and over 25 % of the reads between columns use a padded node in each phase.
@@ -223,7 +223,8 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
                     table = eos_export.load_paleos_all_properties(tables['solid'])
                     changes = _solid_phase_changes(table, out)
                     np.testing.assert_array_equal(
-                        np.flatnonzero(changes), [35, 36, *range(558, 575)]
+                        np.flatnonzero(changes),
+                        [35, *range(558, 563), *range(564, 575)],
                     )
                     assert errors[changes].max() < 12.5
                     errors = errors[~changes]
