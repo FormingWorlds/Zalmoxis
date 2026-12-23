@@ -12,28 +12,39 @@ import numpy as np
 import pytest
 
 from tests.test_jax_parity_synthetic import _synthetic_unified_cache, _synthetic_world
-from zalmoxis.mixing import LayerMixture, VolatileProfile
+from zalmoxis.eos import calculate_density
+from zalmoxis.mixing import (
+    LayerMixture,
+    VolatileProfile,
+    calculate_mixed_density,
+    compute_melt_fraction,
+)
 from zalmoxis.structure_model import solve_structure
 
 pytest.importorskip('jax')
-from zalmoxis.jax_eos.wrapper import solve_structure_via_jax  # noqa: E402
+from zalmoxis.jax_eos.rhs import _melt_fraction_jax, _wet_density_jax  # noqa: E402
+from zalmoxis.jax_eos.wrapper import _volatile_args, solve_structure_via_jax  # noqa: E402
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(120)]
 
 FE, SIL, H2, H2O = 'PALEOS:iron', 'PALEOS:MgSiO3', 'Chabrier:H', 'PALEOS:H2O'
 
 
+def _world(rho_h2=200.0):
+    """The synthetic 2-layer world of ``test_jax_parity_synthetic`` with an H2 table that holds
+    1 phase and no liquidus, as that of Chabrier et al. (2019). ``rho_h2`` is its density
+    [kg/m^3] at 1 GPa and 1000 K."""
+    world = _synthetic_world()
+    table = _synthetic_unified_cache(rho_h2, 250.0, -150.0, 1500.0, 4000.0)
+    table.update(liquidus_log_p=np.array([]), liquidus_log_t=np.array([]))
+    world['interp_cache']['/synthetic/h2.dat'] = table
+    world['mats'][H2] = {'eos_file': '/synthetic/h2.dat', 'format': 'paleos_unified'}
+    return world
+
+
 def _solve(path, w_liquid, w_solid=None, components=None, **profile):
     """(mass, gravity, pressure) of one integration from a fixed centre through a wet mantle."""
-    world = _synthetic_world()
-    world['interp_cache']['/synthetic/h2.dat'] = _synthetic_unified_cache(
-        200.0, 250.0, -150.0, 1500.0, 4000.0
-    )
-    # as in the table of Chabrier et al. (2019), which holds 1 phase and no liquidus
-    world['interp_cache']['/synthetic/h2.dat'].update(
-        liquidus_log_p=np.array([]), liquidus_log_t=np.array([])
-    )
-    world['mats'][H2] = {'eos_file': '/synthetic/h2.dat', 'format': 'paleos_unified'}
+    world = _world()
     names = [SIL, *(components if components is not None else w_liquid)]
     fractions = [1.0 - 0.01 * (len(names) - 1)] + [0.01] * (len(names) - 1)
     wet = VolatileProfile(
@@ -88,6 +99,63 @@ def test_the_jax_integration_agrees_with_numpy(w_liquid, w_solid):
         solid = {k: w for k, w in w_solid.items() if k != dropped}
         other = _solve(solve_structure, rest, solid)
         assert abs(other[0][inside][-1] / want[0][inside][-1] - 1.0) > 1e-3
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize(
+    'T_sol, T_liq, want',
+    [
+        (2000.0, 3000.0, (0.0, 0.0, 0.25, 1.0, 1.0)),
+        (2250.0, 2250.0, (0.0, 0.0, 0.0, 1.0, 1.0)),
+        (2100.0, 2000.0, (0.0, 0.0, 1.0, 1.0, 1.0)),
+        (np.nan, 3000.0, (0.5,) * 5),
+        (2000.0, np.inf, (0.5,) * 5),
+    ],
+    ids=['lever_rule', 'one_temperature', 'crossed_curves', 'no_solidus', 'no_liquidus'],
+)
+def test_the_melt_fraction_agrees_with_numpy(T_sol, T_liq, want):
+    """Cross-implementation check at 5 temperatures: the lever rule between the curves, a step at
+    the solidus where the liquidus is not above it, and 0.5 without a valid curve."""
+    for T, phi in zip((1000.0, 2000.0, 2250.0, 3000.0, 9000.0), want):
+        numpy_phi = compute_melt_fraction(1e10, T, lambda P: T_sol, lambda P: T_liq)
+        assert numpy_phi == pytest.approx(phi, abs=1e-15)
+        assert float(_melt_fraction_jax(T, T_sol, T_liq)) == pytest.approx(phi, abs=1e-15)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize('P', [1.1e9, 1.9e9, 2.1e9, 5.0e10])
+@pytest.mark.parametrize('phi', [0.0, 0.3, 1.0])
+def test_the_density_agrees_with_numpy_around_2_gpa(P, phi):
+    """Cross-implementation check to 1e-10 with H2 and H2O in the melt and the solid. Near 2 GPa
+    a vapour weight on H2 misses the density by 1e-3, and below it the local H2 volume does."""
+    world, T = _world(60.0), 2500.0  # H2 thin enough for a vapour weight below 1
+    w_liquid, w_solid = {H2: 0.05, H2O: 0.03}, {H2: 0.02, H2O: 0.01}
+    profile = VolatileProfile(w_liquid=w_liquid, w_solid=w_solid, primary_component=SIL)
+    tables = world['mats'], world['interp_cache']
+    curves = (lambda P: T - 100.0 * phi, lambda P: T + 100.0 * (1.0 - phi))
+    want = calculate_mixed_density(
+        P,
+        T,
+        LayerMixture([SIL, H2, H2O], [0.92, 0.05, 0.03]),
+        tables[0],
+        *curves,
+        tables[1],
+        volatile_profile=profile,
+    )
+    active = {eos: (w_liquid[eos], w_solid[eos]) for eos in w_liquid}
+    volatiles = _volatile_args(active, profile, *tables)
+    silicate = calculate_density(P, tables[0], SIL, T, *curves, tables[1], 1.0)
+
+    def density(volatiles):
+        return float(_wet_density_jax(silicate, P, T, phi, volatiles, 322.0, 50.0))
+
+    assert density(volatiles) == pytest.approx(want, rel=1e-10)
+    weighted = density(tuple({**v, 'dissolved': False} for v in volatiles))
+    assert (abs(weighted / want - 1.0) > 1e-3) == (P < 3.0e9)
+    local = density(tuple({**v, 'p_floor': 0.0} for v in volatiles))
+    assert (abs(local / want - 1.0) > 1e-3) == (P < 2.0e9)
 
 
 @pytest.mark.parametrize(

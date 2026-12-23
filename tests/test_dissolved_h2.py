@@ -111,6 +111,9 @@ def test_the_h2_volume_is_held_below_2_gpa():
     assert h2_volume(2e9) == pytest.approx(h2_volume(1e8), rel=1e-9)
     assert h2_volume(4e9) == pytest.approx(2.0**-0.6 * h2_volume(2e9), rel=1e-9)
     assert 1.0 / _rho(H2, 1e8, 3000.0) > 6.0 * h2_volume(1e8)
+    solid = VolatileProfile(w_liquid={}, w_solid={H2: 0.03}, primary_component=SIL)
+    for rho in _density(1e8, 800.0, _mixture(H2), solid):  # below the solidus, 1000 K
+        assert rho == pytest.approx(_additive(1e8, 800.0, {H2: 0.03}), rel=1e-12)
 
 
 @pytest.mark.physics_invariant
@@ -153,6 +156,34 @@ def test_water_beside_dissolved_h2_keeps_its_vapour_weight():
     s = 1.0 / (1.0 + np.exp((322.0 - 20.0) / 50.0))
     for rho in _density(P, T, _mixture(H2, H2O), profile, rho=vapour):
         assert rho == pytest.approx((0.97 + 0.03 * s) / (v + 0.03 * s / 20.0), rel=1e-9)
+
+
+@pytest.mark.physics_invariant
+def test_frozen_weights_act_on_water_and_not_on_dissolved_h2():
+    """Weights that the batch density takes from the caller replace that of H2O; dissolved H2
+    keeps the weight 1, while a frozen 0 would drop its volume."""
+    profile = VolatileProfile(w_liquid={H2: 0.01, H2O: 0.03}, w_solid={}, primary_component=SIL)
+    P, T = DEEP
+    frozen = {H2: np.zeros(2), H2O: np.full(2, 0.5)}
+    rho = _rho(SIL, P, T), _rho(H2, P, T), _rho(H2O, P, T)
+    with patch(
+        'zalmoxis.eos.calculate_density_batch',
+        side_effect=lambda P, T, md, eos, *a: np.array([_rho(eos, p, t) for p, t in zip(P, T)]),
+    ):
+        got = calculate_mixed_density_batch(
+            np.array([P, P]),
+            np.array([T, T]),
+            _mixture(H2, H2O),
+            {},
+            lambda P: 1000.0,
+            lambda P: 1500.0,
+            {},
+            volatile_profile=profile,
+            frozen_sigma=frozen,
+        )
+    want = (0.97 + 0.015) / (0.96 / rho[0] + 0.01 / rho[1] + 0.015 / rho[2])
+    np.testing.assert_allclose(got, want, rtol=1e-9)
+    assert abs(0.975 / (0.96 / rho[0] + 0.015 / rho[2]) / want - 1.0) > 1e-2
 
 
 @pytest.mark.physics_invariant
@@ -201,10 +232,10 @@ def test_a_missing_h2_density_fails_the_mixture():
         assert rho == pytest.approx(_rho(SIL, *DEEP), rel=1e-12)
 
 
-@pytest.mark.parametrize('w, warned', [(0.169, False), (0.171, True), (1.0, True)])
+@pytest.mark.parametrize('w, warned', [(0.17, False), (0.171, True), (1.0, True)])
 def test_h2_above_the_simulated_range_warns_once_per_solve(w, warned, caplog, monkeypatch):
     """``main`` warns once above 17 wt% H2 in the melt or the solid, before the first pass, and
-    is silent below it and for the same amount of water."""
+    is silent at 17 wt% and for the same amount of water."""
 
     def stop(*args, **kwargs):
         raise RuntimeError('first pass')

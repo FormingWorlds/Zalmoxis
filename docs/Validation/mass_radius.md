@@ -191,7 +191,7 @@ The second table comes from the same 3 solves, on the side tables of 40 points p
 
 ## Interior of a sub-Neptune beside published radii
 
-**Why this check exists.** A sub-Neptune holds much more H$_2$ than the Earth-like planet above, at higher pressure and temperature. This case shows how far the radius of Zalmoxis lies from a published model of such a planet, and why.
+**Why this check exists.** The interior of a sub-Neptune is heavier than the planet above, so its pressure and temperature are higher. This case shows how far the radius of Zalmoxis lies from a published model of such a planet, and why.
 
 **What it tests.** The interior of the planet of Rogers et al. (2025)[^cite-rogers2025], Fig. 5: 6 $M_\oplus$, 3 wt% H$_2$ in total and no iron core. In one published run H$_2$ dissolves in the magma ocean; in the other all H$_2$ stays in the envelope. Their figure gives, for 3 ages, the temperature, pressure and radius at the top of the interior and the share of the H$_2$ in it. The test solves both interiors with Zalmoxis from these values, without the envelope, and takes the ratio of the 2 radii, with and without dissolved H$_2$.
 
