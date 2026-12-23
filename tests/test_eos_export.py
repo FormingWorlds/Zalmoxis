@@ -545,7 +545,7 @@ class TestLoadPaleosAllPropertiesCache:
         with warnings.catch_warnings():
             warnings.simplefilter('error')
             got_numeric = read_table_columns(synthetic_table, range(9))
-            rows = read_table_columns(synthetic_table, range(10), dtype=eos_export._ROW_DTYPE)
+            rows = read_table_columns(synthetic_table, range(10), dtype=eos_export.ROW_DTYPE)
 
         np.testing.assert_array_equal(got_numeric, numeric)
         np.testing.assert_array_equal(rows['phase'], phase)

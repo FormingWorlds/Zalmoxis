@@ -20,6 +20,7 @@ from scipy.interpolate import (
     RegularGridInterpolator,
 )
 
+from .paleos_overlay import as_in_file, brg_cells, nabla_ad_factor
 from .registry_guard import StaleTableError, file_md5, verify, verify_digest
 
 logger = logging.getLogger('fwl.' + __name__)
@@ -63,6 +64,10 @@ def require_eos_file(eos_file):
     )
 
 
+# One row of a PALEOS table: P, T, rho, u, s, cp, cv, alpha, nabla_ad, phase label.
+ROW_DTYPE = [(f'c{i}', float) for i in range(9)] + [('phase', 'U32')]
+
+
 def read_table_columns(eos_file, usecols, dtype=float):
     """Read whitespace-separated columns of a PALEOS text table, skipping ``#`` comments.
 
@@ -101,6 +106,8 @@ def load_paleos_table(eos_file):
         - ``'type'``: ``'paleos'``
         - ``'density_interp'``: RegularGridInterpolator for rho(log10P, log10T)
         - ``'nabla_ad_interp'``: RegularGridInterpolator for nabla_ad(log10P, log10T)
+        - ``'s_grid'``, ``'cp_grid'``, ``'brg_cells'``: entropy, heat capacity and the
+          bridgmanite and post-perovskite cells, for :func:`brg_nabla_ad_factor`
         - ``'p_min'``, ``'p_max'``: pressure bounds in Pa
         - ``'t_min'``, ``'t_max'``: temperature bounds in K
 
@@ -112,20 +119,9 @@ def load_paleos_table(eos_file):
         comment; a header line without ``#`` is such a token.
     """
     require_eos_file(eos_file)
-    # Read only numeric columns (0-8), skipping the string phase_id column (9)
-    data = read_table_columns(eos_file, range(9))
-
-    pressures = data[:, 0]
-    temps = data[:, 1]
-    densities = data[:, 2]
-    nabla_ad = data[:, 8]
-
-    # Filter out P=0 rows (log10(0) is undefined)
-    valid = pressures > 0
-    pressures = pressures[valid]
-    temps = temps[valid]
-    densities = densities[valid]
-    nabla_ad = nabla_ad[valid]
+    rows = read_table_columns(eos_file, range(10), dtype=ROW_DTYPE)
+    rows = rows[rows['c0'] > 0]  # log10(0) is undefined
+    pressures, temps = rows['c0'], rows['c1']
 
     # Work in log10 space for the grid axes
     log_p = np.log10(pressures)
@@ -138,8 +134,8 @@ def load_paleos_table(eos_file):
     n_t = len(unique_log_t)
 
     # Build 2D grids filled with NaN for missing cells
-    density_grid = np.full((n_p, n_t), np.nan)
-    nabla_ad_grid = np.full((n_p, n_t), np.nan)
+    density_grid, nabla_ad_grid, s_grid, cp_grid = np.full((4, n_p, n_t), np.nan)
+    is_brg, brg_grid = brg_cells(rows['phase']), np.zeros((n_p, n_t), dtype=bool)
 
     # Map log_p and log_t values to grid indices
     p_idx_map = {v: i for i, v in enumerate(unique_log_p)}
@@ -148,8 +144,11 @@ def load_paleos_table(eos_file):
     for k in range(len(pressures)):
         ip = p_idx_map[log_p[k]]
         it = t_idx_map[log_t[k]]
-        density_grid[ip, it] = densities[k]
-        nabla_ad_grid[ip, it] = nabla_ad[k]
+        density_grid[ip, it] = rows['c2'][k]
+        nabla_ad_grid[ip, it] = rows['c8'][k]
+        s_grid[ip, it] = rows['c4'][k]
+        cp_grid[ip, it] = rows['c5'][k]
+        brg_grid[ip, it] = is_brg[k]
 
     density_interp = RegularGridInterpolator(
         (unique_log_p, unique_log_t),
@@ -211,6 +210,9 @@ def load_paleos_table(eos_file):
         # Fast bilinear interpolation data
         'density_grid': density_grid,
         'nabla_ad_grid': nabla_ad_grid,
+        's_grid': s_grid,
+        'cp_grid': cp_grid,
+        'brg_cells': brg_grid,
         'logp_min': unique_log_p[0],
         'logp_max': unique_log_p[-1],
         'logt_min': unique_log_t[0],
@@ -246,6 +248,8 @@ def load_paleos_unified_table(eos_file):
         - ``'type'``: ``'paleos_unified'``
         - ``'density_interp'``: RegularGridInterpolator for rho(log10P, log10T)
         - ``'nabla_ad_interp'``: RegularGridInterpolator for nabla_ad(log10P, log10T)
+        - ``'s_grid'``, ``'cp_grid'``, ``'brg_cells'``: entropy, heat capacity and the
+          bridgmanite and post-perovskite cells, for :func:`brg_nabla_ad_factor`
         - ``'density_nn'``, ``'nabla_ad_nn'``: NearestNDInterpolator fallbacks
         - ``'p_min'``, ``'p_max'``: pressure bounds in Pa
         - ``'t_min'``, ``'t_max'``: temperature bounds in K
@@ -274,14 +278,15 @@ def load_paleos_unified_table(eos_file):
 
     pressures = data_numeric[:, 0]
     temps = data_numeric[:, 1]
-    densities = data_numeric[:, 2]
-    nabla_ad = data_numeric[:, 8]
+    densities, entropies, heat_capacities, nabla_ad = data_numeric[:, [2, 4, 5, 8]].T
 
     # Filter out P=0 rows
     valid = pressures > 0
     pressures = pressures[valid]
     temps = temps[valid]
     densities = densities[valid]
+    entropies = entropies[valid]
+    heat_capacities = heat_capacities[valid]
     nabla_ad = nabla_ad[valid]
     phase_strings = np.char.strip(phase_strings[valid])
 
@@ -296,8 +301,7 @@ def load_paleos_unified_table(eos_file):
     n_t = len(unique_log_t)
 
     # Build 2D grids
-    density_grid = np.full((n_p, n_t), np.nan)
-    nabla_ad_grid = np.full((n_p, n_t), np.nan)
+    density_grid, nabla_ad_grid, s_grid, cp_grid = np.full((4, n_p, n_t), np.nan)
     phase_grid = np.full((n_p, n_t), '', dtype=object)
 
     p_idx_map = {v: i for i, v in enumerate(unique_log_p)}
@@ -308,6 +312,8 @@ def load_paleos_unified_table(eos_file):
         it = t_idx_map[log_t[k]]
         density_grid[ip, it] = densities[k]
         nabla_ad_grid[ip, it] = nabla_ad[k]
+        s_grid[ip, it] = entropies[k]
+        cp_grid[ip, it] = heat_capacities[k]
         phase_grid[ip, it] = phase_strings[k]
 
     density_interp = RegularGridInterpolator(
@@ -403,6 +409,9 @@ def load_paleos_unified_table(eos_file):
         # Fast bilinear interpolation data
         'density_grid': density_grid,
         'nabla_ad_grid': nabla_ad_grid,
+        's_grid': s_grid,
+        'cp_grid': cp_grid,
+        'brg_cells': brg_cells(phase_grid),
         'logp_min': unique_log_p[0],
         'logp_max': unique_log_p[-1],
         'logt_min': unique_log_t[0],
@@ -480,6 +489,22 @@ def _fast_bilinear(log_p, log_t, grid, cached):
         + grid[ip + 1, it] * dp * omdt
         + grid[ip + 1, it + 1] * dp * dt
     )
+
+
+def brg_nabla_ad_factor(log_p, log_t, cached, eos_file):
+    """Factor on the PALEOS nabla_ad at one point for the selected bridgmanite entropy.
+
+    ``cached`` is the entry of ``eos_file``; it keeps the grid of the factor after the first
+    call. 1.0 for the option ``'paleos'``, outside bridgmanite and post-perovskite, and for a
+    table that already has the higher entropy. The other parameters are those of
+    :func:`_fast_bilinear`.
+    """
+    if as_in_file():
+        return 1.0
+    if 'nabla_ad_factor' not in cached:
+        cached['nabla_ad_factor'] = nabla_ad_factor(cached, eos_file)
+    factor = cached['nabla_ad_factor']
+    return 1.0 if factor is None else _fast_bilinear(log_p, log_t, factor, cached)
 
 
 def fast_bilinear_batch(log_p_arr, log_t_arr, grid, cached):
@@ -606,7 +631,7 @@ def _paleos_clamp_temperature(log_p, log_t, cached):
 
 
 # Layout of the cached entry; a change to load_paleos_unified_table raises it.
-CACHE_FORMAT = 1
+CACHE_FORMAT = 2
 
 
 def _code_text(code):

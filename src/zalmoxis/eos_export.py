@@ -26,7 +26,8 @@ from pathlib import Path
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 
-from zalmoxis.eos.interpolation import read_table_columns, require_eos_file
+from zalmoxis.eos.interpolation import ROW_DTYPE, read_table_columns, require_eos_file
+from zalmoxis.eos.paleos_overlay import as_in_file, shift_table
 from zalmoxis.eos.registry_guard import verify
 
 logger = logging.getLogger('fwl.' + __name__)
@@ -34,8 +35,6 @@ logger = logging.getLogger('fwl.' + __name__)
 
 # ── PALEOS unified table loader ─────────────────────────────────────
 
-
-_ROW_DTYPE = [(f'c{i}', float) for i in range(9)] + [('phase', 'U32')]
 
 #: Parsed tables kept in memory per process; a super-liquidus solve uses the
 #: unified table plus a solid and liquid pair, so four covers one working set.
@@ -86,8 +85,20 @@ def load_paleos_all_properties(eos_file):
         characters or longer. Every ``#`` line is a comment; a header line
         without ``#`` is such a token. Also if the table holds no data row with P > 0.
     StaleTableError
-        If the table is not the release its registry pins.
+        If the table is not the release its registry pins, or if its bridgmanite entropy is
+        neither that of PALEOS v2 nor the higher one.
+
+    Notes
+    -----
+    s, cp, cv, u and nabla_ad of bridgmanite and post-perovskite follow the option of
+    :mod:`zalmoxis.eos.paleos_overlay`.
     """
+    return _load_table(eos_file, _parse_paleos_table if as_in_file() else _parse_shifted)
+
+
+def _load_table(eos_file, parse):
+    """Load a table with ``parse``, one of the 2 cached parsers; the rest is described in
+    :func:`load_paleos_all_properties`."""
     path = os.path.realpath(str(eos_file))
     msg = f'PALEOS table {str(eos_file)!r} is not a file'
     try:
@@ -102,7 +113,7 @@ def load_paleos_all_properties(eos_file):
     verify(eos_file)
     st = os.stat(path)  # a fetch in verify may have replaced the file
     file_id = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-    cached = _parse_paleos_table(path, file_id)
+    cached = parse(path, file_id)
     return {k: v.view() if isinstance(v, np.ndarray) else v for k, v in cached.items()}
 
 
@@ -145,8 +156,7 @@ def load_paleos_with_lowt_extension(eos_file, lowt_file):
         cp or cv <= 0, or do not rise strictly in s with T. alpha and nabla_ad may take
         either sign.
     """
-    base = load_paleos_all_properties(eos_file)
-    ext = load_paleos_all_properties(lowt_file)
+    base, ext = (_load_table(f, _parse_paleos_table) for f in (eos_file, lowt_file))
     lp, lt_b, lt_e = base['unique_log_p'], base['unique_log_t'], ext['unique_log_t']
     row = np.searchsorted(lp, ext['unique_log_p']).clip(max=lp.size - 1)
     if not np.array_equal(lp[row], ext['unique_log_p']):
@@ -230,13 +240,19 @@ def load_paleos_with_lowt_extension(eos_file, lowt_file):
     for value in out.values():
         if isinstance(value, np.ndarray):
             value.setflags(write=False)
-    return out
+    return out if as_in_file() else shift_table(out, eos_file)
+
+
+@lru_cache(maxsize=_TABLE_CACHE_SIZE)
+def _parse_shifted(eos_file, file_id):
+    """The table of :func:`_parse_paleos_table` with the higher bridgmanite entropy."""
+    return shift_table(_parse_paleos_table(eos_file, file_id), eos_file)
 
 
 @lru_cache(maxsize=_TABLE_CACHE_SIZE)
 def _parse_paleos_table(eos_file, file_id):
     """Parse one table file; ``file_id`` only keys the cache."""
-    rows = np.atleast_1d(read_table_columns(eos_file, range(10), dtype=_ROW_DTYPE))
+    rows = np.atleast_1d(read_table_columns(eos_file, range(10), dtype=ROW_DTYPE))
     if np.char.str_len(rows['phase']).max(initial=0) >= 32:
         raise ValueError(f'{eos_file}: a phase label is 32 characters or longer')
     data = np.column_stack([rows[f'c{i}'] for i in range(9)])

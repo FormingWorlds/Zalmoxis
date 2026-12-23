@@ -286,9 +286,11 @@ def test_the_binary_cache_has_its_own_file_name(tmp_path):
     assert not interpolation.cache_path_for('a/b.dat').endswith('b.pkl')
 
 
-# Keys of the entry load_paleos_unified_table returns, for CACHE_FORMAT 1.
-_ENTRY_KEYS_FORMAT_1 = set(
+# Keys of the entry load_paleos_unified_table returns, for CACHE_FORMAT 2.
+_ENTRY_KEYS_FORMAT_2 = set(
     [
+        'brg_cells',
+        'cp_grid',
         'density_grid',
         'density_interp',
         'density_nn',
@@ -310,6 +312,7 @@ _ENTRY_KEYS_FORMAT_1 = set(
         'p_max',
         'p_min',
         'phase_grid',
+        's_grid',
         't_max',
         't_min',
         'type',
@@ -615,8 +618,8 @@ def test_the_cache_entry_layout_is_that_of_cache_format(tmp_path, pinned):
     path = tmp_path / NAME
     path.write_text(pinned)
     keys = set(interpolation.load_paleos_unified_table(str(path)))
-    assert interpolation.CACHE_FORMAT == 1, 'update the key set below with the new format'
-    assert keys == _ENTRY_KEYS_FORMAT_1, 'the entry keys changed: raise CACHE_FORMAT'
+    assert interpolation.CACHE_FORMAT == 2, 'update the key set below with the new format'
+    assert keys == _ENTRY_KEYS_FORMAT_2, 'the entry keys changed: raise CACHE_FORMAT'
 
 
 def test_without_fwl_data_a_stale_table_is_not_fetched(tmp_path, pinned, monkeypatch):

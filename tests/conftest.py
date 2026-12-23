@@ -35,6 +35,12 @@ def _fresh_paleos_key(monkeypatch):
     monkeypatch.setattr('zalmoxis.eos.paleos_api._KEY_AT_IMPORT', {})
 
 
+@pytest.fixture(autouse=True)
+def _default_brg_entropy(monkeypatch):
+    """Each test starts and ends with the default bridgmanite entropy."""
+    monkeypatch.setattr('zalmoxis.eos.paleos_overlay._selected', 'debye893')
+
+
 @pytest.fixture(scope='session')
 def zalmoxis_root():
     """Root directory of the Zalmoxis repository.

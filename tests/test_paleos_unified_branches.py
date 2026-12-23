@@ -98,6 +98,7 @@ def _build_cache(*, with_nan_corner: bool = False) -> dict:
         'nabla_ad_grid': nabla_ad_grid,
         'density_nn': _nn_density,
         'nabla_ad_nn': _nn_nabla,
+        'brg_cells': np.zeros_like(nabla_ad_grid, dtype=bool),
         'p_min': 10.0 ** log_p[0],
         'p_max': 10.0 ** log_p[-1],
         't_min': 10.0 ** log_t[0],

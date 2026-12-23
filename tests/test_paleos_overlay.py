@@ -1,0 +1,255 @@
+"""The bridgmanite entropy option on synthetic PALEOS tables."""
+
+from __future__ import annotations
+
+import pickle
+
+import numpy as np
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from zalmoxis import eos_export
+from zalmoxis.eos import interpolation, paleos, tdep
+from zalmoxis.eos import paleos_overlay as overlay
+from zalmoxis.eos.registry_guard import StaleTableError
+
+pytestmark = pytest.mark.unit
+
+_N_R = 5.0 * 8.31446261815324 / 0.100387  # 5 atoms per MgSiO3 [J/(kg K)]
+_LOG_P = np.round(np.arange(9.0, 11.42, 0.1), 10)
+_LOG_T = np.round(np.arange(2.9, 3.51, 0.1), 10)
+_CP = 1200.0
+
+
+def _table(tmp_path, name='t.dat', ds=0.0, cold=False, label=None):
+    """Write a table that has the reference entropies of PALEOS v2, plus ``ds`` [J/(kg K)] in
+    bridgmanite and post-perovskite.
+
+    s = s_ref + cp ln(T / T_ref) in each phase, with cp = 1200 J/(kg K). ``cold`` adds the
+    temperatures down to 10**2.4 K, and ``label`` replaces the 2 shifted labels.
+    """
+    lines = ['# P T rho u s cp cv alpha nabla_ad phase']
+    log_t = np.round(np.arange(2.4, 3.51, 0.1), 10) if cold else _LOG_T
+    slope = (2136.55 - 1527.32 - _CP * 0.3 * np.log(10)) / 0.5
+    for lp in _LOG_P:
+        for lt in log_t:
+            if lp < 10.07:
+                phase, s = 'solid-en', 1930.33 + _CP * (lt - 3.0) * np.log(10)
+            elif lp < 11.15:
+                phase = 'solid-brg'
+                s = 1527.32 + slope * (lp - 10.5) + _CP * (lt - 3.0) * np.log(10) + ds
+            else:
+                phase, s = 'solid-ppv', 2205.87 + _CP * (lt - 3.4) * np.log(10) + ds
+            if label and phase != 'solid-en':
+                phase = label
+            P, T = 10.0**lp, 10.0**lt
+            values = P, T, 4000.0, 1e6 + 1000.0 * T, s, _CP, 1100.0, 2e-5
+            nabla = 2e-5 * P / (4000.0 * _CP)
+            lines.append(' '.join(f'{v:.12e}' for v in (*values, nabla)) + f' {phase}')
+    path = tmp_path / name
+    path.write_text('\n'.join(lines) + '\n')
+    return str(path)
+
+
+def test_shift_has_the_limits_of_2_debye_solids():
+    """Far above the Debye temperatures the entropy shift is 3 n R ln(1000 / 893), the heat
+    capacity shift is 0, and the energy shift is 3 n R (3 / 8) (1000 - 893) K, because the
+    zero-point energy is left out. Far below them all 3 go to 0 as T cubed."""
+    ds, dc, du = overlay.debye_shift([1e5, 8.0, 4.0])
+    assert ds[0] == pytest.approx(3 * _N_R * np.log(1000.0 / 893.0), rel=1e-4)
+    assert abs(dc[0]) < 1e-2
+    assert du[0] == pytest.approx(3 * _N_R * 0.375 * 107.0, rel=3e-3)
+    np.testing.assert_allclose(
+        [ds[1] / ds[2], dc[1] / dc[2], du[1] / du[2]], [8, 8, 16], rtol=1e-6
+    )
+
+
+def test_shift_at_the_mantle_solidus_has_the_published_size():
+    """The shift is 134.5, 138.7 and 139.6 J/(kg K) at 1000, 1800 and 2534 K; the Debye solid
+    at 1000 K has an entropy of 44.7 J/(mol K) at 298.15 K."""
+    np.testing.assert_allclose(
+        overlay.debye_shift([1000.0, 1800.0, 2534.0])[0], [134.50, 138.67, 139.62], atol=0.01
+    )
+    assert overlay._debye(1000.0, 298.15)[0] * 0.100387 == pytest.approx(44.7, abs=0.05)
+
+
+@given(T=st.floats(min_value=20.0, max_value=1e5))
+def test_shift_follows_one_free_energy_at_any_temperature(T):
+    """The shifts are positive, and c = T ds/dT = du/dT."""
+    h = 1e-3 * T
+    lo, mid, hi = overlay.debye_shift([T - h, T, T + h]).T
+    assert (mid > 0).all()
+    scale = _N_R * 1e-4
+    assert T * (hi[0] - lo[0]) / (2 * h) == pytest.approx(mid[1], rel=1e-3, abs=scale)
+    assert (hi[2] - lo[2]) / (2 * h) == pytest.approx(mid[1], rel=1e-3, abs=scale)
+
+
+def test_option_is_debye893_until_it_is_set():
+    """The default is the higher entropy; both options can be set and read back."""
+    assert overlay.get_brg_entropy() == 'debye893'
+    assert not overlay.as_in_file()
+    overlay.set_brg_entropy('paleos')
+    assert overlay.get_brg_entropy() == 'paleos'
+    assert overlay.as_in_file()
+
+
+@given(
+    option=st.one_of(
+        st.none(),
+        st.booleans(),
+        st.integers(),
+        st.floats(),
+        st.text().filter(lambda t: t not in overlay.BRG_ENTROPY_OPTIONS),
+        st.sampled_from(['DEBYE893', ' paleos', 'debye']),
+    )
+)
+def test_an_unknown_option_is_refused_and_changes_nothing(option):
+    """Any other value raises ValueError with the 2 names, and the selection stays."""
+    before = overlay.get_brg_entropy()
+    with pytest.raises(ValueError, match="'debye893', 'paleos'"):
+        overlay.set_brg_entropy(option)
+    assert overlay.get_brg_entropy() == before
+
+
+@pytest.mark.physics_invariant
+def test_loader_shifts_the_2_phases_and_leaves_the_rest(tmp_path):
+    """With the default option s, cp, cv and u of bridgmanite and post-perovskite rise by the
+    shift, nabla_ad cp stays, and density, expansivity and pyroxene keep every bit. The option
+    'paleos' gives the file, in either order of the 2 options."""
+    path = _table(tmp_path)
+    new = eos_export.load_paleos_all_properties(path)
+    overlay.set_brg_entropy('paleos')
+    raw = eos_export.load_paleos_all_properties(path)
+    overlay.set_brg_entropy('debye893')
+    again = eos_export.load_paleos_all_properties(path)
+
+    cells = new['phase'] != 'solid-en'
+    assert 0 < cells.sum() < cells.size
+    ds, dc, du = (np.broadcast_to(d, cells.shape) for d in overlay.debye_shift(10**_LOG_T))
+    assert ds.min() > 100.0
+    for prop, shift in (('s', ds), ('cp', dc), ('cv', dc), ('u', du)):
+        np.testing.assert_allclose((new[prop] - raw[prop])[cells], shift[cells], rtol=1e-9)
+        assert not new[prop].flags.writeable
+    np.testing.assert_allclose(
+        new['nabla_ad'] * new['cp'], raw['nabla_ad'] * raw['cp'], rtol=1e-14
+    )
+    for prop in ('rho', 'alpha'):
+        np.testing.assert_array_equal(new[prop], raw[prop])
+    for prop in ('s', 'cp', 'cv', 'u', 'nabla_ad'):
+        np.testing.assert_array_equal(new[prop][~cells], raw[prop][~cells])
+        np.testing.assert_array_equal(new[prop], again[prop])
+    assert raw['s'][_LOG_P == 10.5, _LOG_T == 3.0] == pytest.approx(1527.32)
+
+
+def test_table_that_has_the_higher_entropy_is_not_shifted_again(tmp_path):
+    """A table whose 3 reference states carry the shift is read as it is."""
+    path = _table(tmp_path, ds=138.0)
+    s = eos_export.load_paleos_all_properties(path)['s']
+    assert s[_LOG_P == 10.5, _LOG_T == 3.0] == pytest.approx(1527.32 + 138.0)
+    overlay.set_brg_entropy('paleos')
+    np.testing.assert_array_equal(eos_export.load_paleos_all_properties(path)['s'], s)
+
+
+@given(ds=st.one_of(st.floats(15.0, 120.0), st.floats(155.0, 1e4), st.floats(-1e3, -15.0)))
+def test_entropy_that_is_neither_old_nor_new_is_refused(ds):
+    """A change of the reference entropies that is neither 0 nor the shift stops the reader."""
+    P, T, s, moves = map(np.array, zip(*overlay._REFERENCE))
+    log_p, log_t = np.unique(np.log10(P)), np.unique(np.log10(T))
+    grid = np.zeros((log_p.size, log_t.size))
+    at = np.searchsorted(log_p, np.log10(P)), np.searchsorted(log_t, np.log10(T))
+    grid[at] = s
+    assert overlay.needs_shift(log_p, log_t, grid, 'x')
+    grid[at] = s + np.where(moves, overlay.debye_shift(T)[0], 0.0)
+    assert not overlay.needs_shift(log_p, log_t, grid, 'x')
+    grid[at] = s + np.where(moves, ds, 0.0)
+    with pytest.raises(StaleTableError, match="x: .*neither.*brg_entropy = 'paleos'"):
+        overlay.needs_shift(log_p, log_t, grid, 'x')
+
+
+def test_unknown_entropy_stops_the_loader_and_the_paleos_option_reads_it(tmp_path):
+    """The loader raises on a table with an entropy change of 60 J/(kg K), also when the change
+    is in pyroxene alone or the table has no reference state; 'paleos' reads the table."""
+    path = _table(tmp_path, ds=60.0)
+    with pytest.raises(StaleTableError, match='neither'):
+        eos_export.load_paleos_all_properties(path)
+    overlay.set_brg_entropy('paleos')
+    assert np.isfinite(eos_export.load_paleos_all_properties(path)['s']).all()
+
+    P, T, s, _ = map(np.array, zip(*overlay._REFERENCE))
+    log_p, log_t = _LOG_P[_LOG_P < 11.0], _LOG_T
+    with pytest.raises(StaleTableError, match='nan'):
+        overlay.needs_shift(log_p, log_t, np.full((log_p.size, log_t.size), s[0]), 'x')
+
+
+def test_table_without_the_2_phases_is_read_without_a_check(tmp_path):
+    """A table with another label in place of the 2 phases is not checked and not changed."""
+    path = _table(tmp_path, ds=60.0, label='solid-other')
+    s = eos_export.load_paleos_all_properties(path)['s']
+    assert s[_LOG_P == 10.5, _LOG_T == 3.0] == pytest.approx(1587.32)
+
+
+@pytest.mark.parametrize('layout', ['paleos', 'paleos_unified'])
+def test_structure_gradient_follows_the_new_heat_capacity(tmp_path, layout):
+    """The adiabatic gradient of the structure solve is alpha P / (rho cp) with the shifted cp
+    in bridgmanite, the file value in pyroxene, and the file value everywhere with the option
+    'paleos'; the cached entry of one process serves both options."""
+    path = _table(tmp_path)
+    cache = {}
+
+    def nabla(P, T):
+        if layout == 'paleos':
+            return tdep._get_paleos_nabla_ad(
+                P, T, {'solid': {'eos_file': path}}, 'solid', cache
+            )
+        material = {'eos_file': path, 'format': 'paleos_unified'}
+        return paleos._get_paleos_unified_nabla_ad(P, T, material, cache)
+
+    dc = overlay.debye_shift([1000.0])[1, 0]
+    assert dc > 10.0
+    for option, extra in (('debye893', dc), ('paleos', 0.0), ('debye893', dc)):
+        overlay.set_brg_entropy(option)
+        want = 2e-5 * 10**10.5 / (4000.0 * (_CP + extra))
+        assert nabla(10**10.5, 1000.0) == pytest.approx(want, rel=1e-9)
+        assert nabla(10**9.5, 1000.0) == pytest.approx(
+            2e-5 * 10**9.5 / (4000.0 * _CP), rel=1e-9
+        )
+
+
+@pytest.mark.parametrize('first', ['debye893', 'paleos'])
+def test_disk_cache_holds_the_file_and_not_the_option(tmp_path, first):
+    """The binary cache of the unified table is the same for both options, so a run with the
+    other option can read it."""
+    path = _table(tmp_path)
+    overlay.set_brg_entropy(first)
+    cache = {}
+    material = {'eos_file': path, 'format': 'paleos_unified'}
+    paleos._get_paleos_unified_nabla_ad(10**10.5, 1000.0, material, cache)
+    stored = pickle.dumps(interpolation.read_cache(interpolation.cache_path_for(path))['entry'])
+    entry = pickle.loads(stored)
+    assert 'nabla_ad_factor' not in entry
+    np.testing.assert_allclose(entry['cp_grid'], _CP)
+    assert entry['brg_cells'].sum() == (_LOG_P > 10.07).sum() * _LOG_T.size
+
+
+def test_structure_reader_leaves_a_table_with_the_higher_entropy(tmp_path):
+    """The factor on the gradient is 1 for a table that already has the higher entropy."""
+    path = _table(tmp_path, ds=138.0)
+    value = tdep._get_paleos_nabla_ad(
+        10**10.5, 1000.0, {'solid': {'eos_file': path}}, 'solid', {}
+    )
+    assert value == pytest.approx(2e-5 * 10**10.5 / (4000.0 * _CP), rel=1e-9)
+
+
+def test_low_temperature_extension_is_shifted_with_its_table(tmp_path):
+    """The extension has no reference state of its own: its bridgmanite cells get the shift of
+    the table they extend, and the option 'paleos' leaves both."""
+    main, cold = _table(tmp_path), _table(tmp_path, 'cold.dat', cold=True)
+    new = eos_export.load_paleos_with_lowt_extension(main, cold)
+    overlay.set_brg_entropy('paleos')
+    raw = eos_export.load_paleos_with_lowt_extension(main, cold)
+    T = 10 ** new['unique_log_t']
+    assert T[0] == pytest.approx(10**2.4)
+    change = (new['s'] - raw['s'])[_LOG_P == 10.5].ravel()
+    np.testing.assert_allclose(change, overlay.debye_shift(T)[0], rtol=1e-9)
+    assert not (new['s'] - raw['s'])[_LOG_P < 10.05].any()

@@ -161,6 +161,7 @@ def _build_paleos_cache(*, with_nan_corner: bool = False):
         'type': 'paleos',
         'nabla_ad_grid': nabla_ad_grid,
         'nabla_ad_nn': _nn_nabla,
+        'brg_cells': np.zeros_like(nabla_ad_grid, dtype=bool),
         'nabla_ad_interp': lambda pt: float(
             nabla_ad_grid[
                 int(np.clip(round((pt[0] - log_p[0]) / (log_p[1] - log_p[0])), 0, n_p - 1)),
