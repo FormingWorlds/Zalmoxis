@@ -171,9 +171,11 @@ def test_an_unfinished_default_solve_gives_no_arrays(monkeypatch, converged, lab
 def test_a_converged_default_solve_gives_its_arrays_without_a_wall_clock(monkeypatch, label):
     """A solve on either convergence test gives its numeric entries, and no time limit can cut
     it: a cut would break the bit-identity."""
-    res, clocks = {'converged': True, 'accepted_on': label, 'radii': np.ones(3)}, []
+    res, clocks = {'converged': True, 'accepted_on': label, 'radii': np.arange(3.0)}, []
     monkeypatch.setattr(
         'zalmoxis.solver.main', lambda cfg, *a, **k: clocks.append(cfg['wall_timeout']) or res
     )
-    assert set(solve_arrays()) == {'converged', 'radii'}
+    got = solve_arrays()
+    assert set(got) == {'converged', 'radii'} and got['converged']
+    np.testing.assert_array_equal(got['radii'], [0.0, 1.0, 2.0])
     assert clocks == [np.inf]

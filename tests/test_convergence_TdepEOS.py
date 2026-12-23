@@ -85,12 +85,13 @@ def _check_TdepEOS_results(mass, results):
 
 
 @pytest.mark.unit
-def test_an_unfinished_TdepEOS_solve_is_named_as_such():
+@pytest.mark.parametrize('converged, label', [(False, 'strict'), (True, 'max_iter')])
+def test_an_unfinished_TdepEOS_solve_is_named_as_such(converged, label):
     """A result refused after its convergence (the check of the table band keeps the label
-    'strict') fails as an unfinished solve."""
-    res = {'converged': False, 'accepted_on': 'strict', 'stopped_on_wall_clock': False}
+    'strict') and one taken at the iteration limit fail as an unfinished solve."""
+    res = {'converged': converged, 'accepted_on': label, 'stopped_on_wall_clock': False}
     with pytest.raises(AssertionError, match='unfinished solve'):
-        _check_TdepEOS_results(1, [(1, False, res)])
+        _check_TdepEOS_results(1, [(1, converged, res)])
 
 
 @pytest.mark.smoke

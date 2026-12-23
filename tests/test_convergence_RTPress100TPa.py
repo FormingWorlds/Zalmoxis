@@ -101,12 +101,15 @@ def test_RTPress100TPa_converges(mass, zalmoxis_root):
 
 
 @pytest.mark.unit
-def test_an_unfinished_RTPress100TPa_solve_is_named_as_such(monkeypatch, tmp_path):
+@pytest.mark.parametrize('converged, label', [(False, 'strict'), (True, 'max_iter')])
+def test_an_unfinished_RTPress100TPa_solve_is_named_as_such(
+    monkeypatch, tmp_path, converged, label
+):
     """A result refused after its convergence (the check of the table band keeps the label
-    'strict') fails as an unfinished solve."""
-    res = {'converged': False, 'accepted_on': 'strict', 'stopped_on_wall_clock': False}
+    'strict') and one taken at the iteration limit fail as an unfinished solve."""
+    res = {'converged': converged, 'accepted_on': label, 'stopped_on_wall_clock': False}
     monkeypatch.setitem(
-        globals(), 'run_zalmoxis_RTPress100TPa', lambda mass: [(mass, False, res)]
+        globals(), 'run_zalmoxis_RTPress100TPa', lambda mass: [(mass, converged, res)]
     )
     with pytest.raises(AssertionError, match='unfinished solve'):
         test_RTPress100TPa_converges(1, tmp_path)

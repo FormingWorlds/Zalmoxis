@@ -1379,10 +1379,11 @@ def test_a_retry_skip_takes_only_the_full_adiabat(
         (0.0, 600.0),
         (200.0, 600.0),
         (1000.0, 600.0),
+        (WALL, 600.0),
         (sys.float_info.max, 600.0),
         (np.inf, np.inf),
     ],
-    ids=['default', 'zero', 'short', 'long', 'longest', 'none'],
+    ids=['default', 'zero', 'short', '1000 s', 'long', 'longest', 'none'],
 )
 def test_the_retry_has_a_600_s_clock_or_none_when_the_first_solve_has_none(
     monkeypatch, wall, retry
@@ -1523,7 +1524,8 @@ def test_the_newton_hand_off_and_its_retry_run_at_the_newton_mass_tolerance(
     given = {} if wall is None else {'wall_timeout': wall}
     r = zs.main(_adiabatic_cfg(outer_solver='newton', **given, **tols), {}, None, '/tmp')
     assert [cp['tolerance_outer'] for cp in configs] == [expected, expected]
-    assert [cp.get('wall_timeout') for cp in configs] == [wall, retry]
+    first = given.get('wall_timeout', 'absent')
+    assert [cp.get('wall_timeout', 'absent') for cp in configs] == [first, retry]
     assert r['accepted_on'] == 'strict' and r['total_time'] == 230.0
 
 

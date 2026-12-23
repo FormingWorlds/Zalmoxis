@@ -19,7 +19,7 @@ def assert_finished(res):
     """
     keys = ('converged', 'accepted_on', 'stopped_on_wall_clock')
     ended = tuple(res.get(key, 'missing') for key in keys)
-    if ended[0] == 'missing' or not ended[0] or ended[1] not in CONVERGED or ended[2]:
+    if (ended[0], ended[2]) != (True, False) or ended[1] not in CONVERGED:
         raise AssertionError(f'unfinished solve: ({", ".join(keys)}) = {ended}')
 
 

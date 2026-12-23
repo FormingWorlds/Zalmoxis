@@ -48,6 +48,8 @@ def test_a_converged_solve_runs_without_a_wall_clock(monkeypatch, label, clock):
         dict(accepted_on='brentq_best'),
         dict(accepted_on=None),
         dict(converged=False),
+        dict(converged=None),
+        dict(wall=None),
         dict(converged=False, accepted_on=None),
     ],
 )
