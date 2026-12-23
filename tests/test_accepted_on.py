@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import re
+import sys
 import time
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -1373,8 +1374,15 @@ def test_a_retry_skip_takes_only_the_full_adiabat(
 @pytest.mark.usefixtures('canned')
 @pytest.mark.parametrize(
     'wall, retry',
-    [(None, 600.0), (0.0, 600.0), (200.0, 600.0), (WALL, 600.0), (np.inf, np.inf)],
-    ids=['default', 'zero', 'short', 'long', 'none'],
+    [
+        (None, 600.0),
+        (0.0, 600.0),
+        (200.0, 600.0),
+        (1000.0, 600.0),
+        (sys.float_info.max, 600.0),
+        (np.inf, np.inf),
+    ],
+    ids=['default', 'zero', 'short', 'long', 'longest', 'none'],
 )
 def test_the_retry_has_a_600_s_clock_or_none_when_the_first_solve_has_none(
     monkeypatch, wall, retry
@@ -1397,6 +1405,7 @@ def test_the_retry_has_a_600_s_clock_or_none_when_the_first_solve_has_none(
 
 
 @pytest.mark.unit
+@pytest.mark.timeout(60)
 @pytest.mark.parametrize('outer_solver, solves', [('picard', 2), ('newton', 7)])
 def test_a_solve_without_a_time_limit_does_not_depend_on_the_clock(
     monkeypatch, outer_solver, solves
@@ -1489,7 +1498,7 @@ def test_newton_continues_with_the_blend_ramp_from_its_profile(
         ({}, 1e-4),  # the defaults: tolerance_outer 1e-3, newton_tol 1e-4
     ],
 )
-@pytest.mark.parametrize('wall, retry', [(200.0, 600.0), (np.inf, np.inf)])
+@pytest.mark.parametrize('wall, retry', [(None, 600.0), (200.0, 600.0), (np.inf, np.inf)])
 def test_the_newton_hand_off_and_its_retry_run_at_the_newton_mass_tolerance(
     monkeypatch, tols, expected, wall, retry
 ):
@@ -1511,10 +1520,10 @@ def test_the_newton_hand_off_and_its_retry_run_at_the_newton_mass_tolerance(
 
     monkeypatch.setattr(zs, '_solve_newton_outer', lambda *a, **k: newton)
     monkeypatch.setattr(zs, '_solve', solve)
-    cfg = _adiabatic_cfg(outer_solver='newton', wall_timeout=wall, **tols)
-    r = zs.main(cfg, {}, None, '/tmp')
+    given = {} if wall is None else {'wall_timeout': wall}
+    r = zs.main(_adiabatic_cfg(outer_solver='newton', **given, **tols), {}, None, '/tmp')
     assert [cp['tolerance_outer'] for cp in configs] == [expected, expected]
-    assert [cp['wall_timeout'] for cp in configs] == [wall, retry]
+    assert [cp.get('wall_timeout') for cp in configs] == [wall, retry]
     assert r['accepted_on'] == 'strict' and r['total_time'] == 230.0
 
 

@@ -90,6 +90,7 @@ def _data_available():
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 @pytest.mark.skipif(not _data_available(), reason='EOS data not staged locally')
 class TestEventTermination:
     """Event-termination regression on the full bench_performance path.
