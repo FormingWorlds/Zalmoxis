@@ -281,7 +281,7 @@ A wrong factor in $dM/dr$ or $dg/dr$, or the wrong sign of $dP/dr$, also makes t
 
 Each table case draws random states with a fixed seed: $r$ from $10^5$ to $6.4 \times 10^6$ m, $M$ from 0 to $1\, M_\oplus$, $g$ from 0.5 to 25 m/s$^2$ and $P$ from $10^6$ to $3 \times 10^{11}$ Pa, with a PALEOS iron core and a PALEOS MgSiO$_3$ mantle. A state counts when both codes return a nonzero right-hand side, and more than 100 states must count. JAX must never return a nonzero value where numpy returns zero.
 
-The Tier column names the test group: unit tests need no table data, and integration tests need the PALEOS tables. The synthetic cases build small tables in memory, so they need no EOS files and run in the unit tier.
+The Tier column names the test group: unit and smoke tests need no table data, and integration tests need the PALEOS tables, those with H$_2$ also the H table. The synthetic cases build small tables in memory, so they need no EOS files and run in the unit or smoke tier.
 
 | Test id | Mantle | Tolerance | Tier |
 |---|---|---|---|
@@ -289,6 +289,9 @@ The Tier column names the test group: unit tests need no table data, and integra
 | `tests/test_jax_unified_mantle_parity.py::test_unified_mantle_wet_parity` | unified MgSiO$_3$ with 1% PALEOS H$_2$O | `1e-5` | integration |
 | `tests/test_jax_unified_mantle_parity.py::test_unified_wet_parity_without_melting_curves` | as above, without external melting curves | `1e-5` | integration |
 | `tests/test_jax_wet_mantle_parity.py::test_coupled_odes_jax_wet_parity` | 2-phase MgSiO$_3$ (solid and melted sub-tables) with 1% PALEOS H$_2$O | `1e-5` | integration |
+| `tests/test_jax_dissolved_volatiles.py::test_the_jax_integration_agrees_with_numpy` | synthetic unified mantle with H$_2$, with H$_2$ and H$_2$O, and with H$_2$O | `1e-6` in the mass, gravity and pressure profiles | smoke |
+| `tests/test_jax_dissolved_solves.py::test_the_mixture_density_agrees_on_the_real_tables` | density of 2-phase MgSiO$_3$ with 2 % H$_2$, and with 1 % H$_2$ and 1 % PALEOS H$_2$O | `1e-5` in the density | integration |
+| `tests/test_jax_dissolved_solves.py::test_the_solved_radius_agrees_on_the_real_tables` | the same 2 mixtures in the full solve of a molten 1 $M_\oplus$ planet | `1e-4` in the radius, `1e-3` in the central pressure | integration |
 | `tests/test_jax_parity_synthetic.py::test_unified_kernel_parity_synthetic` | synthetic unified table, density kernel | `rel=1e-12` | unit |
 | `tests/test_jax_parity_synthetic.py::test_rhs_parity_synthetic_unified_wet_and_dry` | synthetic unified mantle, dry and wet | `rtol=1e-10` | unit |
 

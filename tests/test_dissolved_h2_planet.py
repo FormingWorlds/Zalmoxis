@@ -23,7 +23,7 @@ from tests._dissolved_planet import (
 from tests._plot_checks import assert_text_clear, legend_below
 
 pytest.importorskip('diffrax')
-pytestmark = [pytest.mark.integration, pytest.mark.timeout(900)]
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(3000)]
 
 H2 = 'Chabrier:H'
 

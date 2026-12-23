@@ -195,7 +195,7 @@ What it specialises:
 - The PALEOS-2phase mantle density (`get_tdep_density_jax`, solid + liquid sub-tables, volume-average mushy mix).
 - The coupled RHS (`coupled_odes_jax`) and the diffrax-driven integration with an event-based pressure-zero terminator.
 
-The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without light elements) and a PALEOS MgSiO$_3$ mantle in the unified table (`PALEOS:MgSiO3`) or the 2-phase tables (`PALEOS-2phase:MgSiO3`), dry or wet with exactly one active `paleos_unified` volatile. Anything outside that envelope (a third layer such as ice, other mixtures, a Chabrier H$_2$ volatile, a global-miscibility or `x_interior` profile, several volatiles) raises `ValueError` in `solve_structure_via_jax`, and `solve_structure` falls back to the numpy path for the rest of the `main` call.
+The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without light elements) and a PALEOS MgSiO$_3$ mantle in the unified table (`PALEOS:MgSiO3`) or the 2-phase tables (`PALEOS-2phase:MgSiO3`), dry or with the `paleos_unified` volatiles of a `VolatileProfile`, such as H$_2$ and H$_2$O together. Anything outside that envelope (a third layer such as ice, other mixtures, a global-miscibility or `x_interior` profile) raises `ValueError` in `solve_structure_via_jax`, and `solve_structure` falls back to the numpy path for the rest of the `main` call.
 
 **Float64 enforcement.** `jax_eos/__init__.py` calls `jax.config.update('jax_enable_x64', True)` at import. Without this, JAX defaults to float32 and downstream density / pressure / temperature accumulate ~$10^{-7}$ relative error, far above the parity tolerance.
 

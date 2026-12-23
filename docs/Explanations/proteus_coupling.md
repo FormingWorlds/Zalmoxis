@@ -273,7 +273,9 @@ When `dry_mantle = false`, each Zalmoxis re-solve builds a `VolatileProfile` fro
 "PALEOS:MgSiO3"  ->  "PALEOS:MgSiO3:0.97+PALEOS:H2O:0.02+Chabrier:H:0.01"
 ```
 
-Inside Zalmoxis, `LayerMixture` mixes per-component density via the phase-aware suppressed harmonic mean (see [multi-material mixing](mixing.md)). At each radial shell the volatile profile re-evaluates per-phase mass fractions weighted by $\phi(r)$ from the phase routing, producing a $\phi$-aware structural density that smoothly transitions from a wet liquid mantle to a drier solid mantle as the planet crystallises.
+Inside Zalmoxis, `LayerMixture` mixes the density of the components by additive volumes (see [multi-material mixing](mixing.md)): water with its suppression weight, H$_2$ in full with the volume of [dissolved H$_2$](mixing.md#hydrogen-dissolved-in-the-mantle). At each radial shell the volatile profile re-evaluates per-phase mass fractions weighted by $\phi(r)$ from the phase routing, producing a $\phi$-aware structural density that smoothly transitions from a wet liquid mantle to a drier solid mantle as the planet crystallises.
+
+The structure does not carry the heat capacity of dissolved H$_2$ to the energy solver. Aragog counts the H$_2$ as silicate there. H$_2$ has 17 to 24 kJ/kg/K at mantle conditions and the melt 2.3 to 2.4 kJ/kg/K, so the heat capacity of the mantle is 8 to 12 % too low at 1.4 wt% H$_2$ and about 2 % too low at 0.3 wt%, and the mantle cools too fast by about this share. [PROTEUS issue 914](https://github.com/FormingWorlds/PROTEUS/issues/914) covers the entropy and heat capacity of mixtures.
 
 The default `dry_mantle = true` skips `build_volatile_profile()` entirely. The structure is then determined by the canonical solid + liquid mantle tables alone, regardless of dissolved inventory. This is the production setting for paper runs and for cleanly-decoupled module comparisons; it isolates the volatile contribution to the structure from all other physics. Volatile partitioning still happens in the outgassing module, the flag only controls whether dissolved volatile mass shifts the structure-side EOS density.
 

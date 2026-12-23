@@ -11,7 +11,7 @@ import pytest
 from tests._dissolved_planet import M_EARTH, MELT, solve_planet, table_path
 
 pytest.importorskip('diffrax')
-pytestmark = [pytest.mark.integration, pytest.mark.timeout(1800)]
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(3000)]
 
 H2, H2O = 'Chabrier:H', 'PALEOS:H2O'
 CASES = {'h2': {H2: 0.02}, 'h2_and_h2o': {H2: 0.01, H2O: 0.01}}

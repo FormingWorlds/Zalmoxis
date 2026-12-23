@@ -111,12 +111,12 @@ representation, the unified single table (`PALEOS:MgSiO3`, the production
 default; same kernel as the core with the mantle mushy zone factor, static
 `mantle_is_unified` flag) or the 2-phase solid/melted sub-tables
 (`PALEOS-2phase:MgSiO3`, Tdep kernel); plus the wet mantle with a
-`VolatileProfile` carrying exactly one active paleos_unified volatile (the
-phi-blended suppressed harmonic mean of `calculate_mixed_density`, ported
-in `jax_eos/rhs.py` under the static `has_volatile` flag) on top of either
-mantle. Profiles outside that envelope (Chabrier:H with its binodal
-suppression, multi-volatile, `global_miscibility`, `x_interior`) and other
-unsupported configs fall back to numpy automatically.
+`VolatileProfile` of one or more paleos_unified volatiles, `Chabrier:H`
+included (the phi-blended mixture density of `calculate_mixed_density`,
+ported in `jax_eos/rhs.py`; the `volatiles` argument holds one entry per
+volatile), on top of either mantle. Profiles outside that envelope
+(`global_miscibility`, `x_interior`) and other unsupported configs fall
+back to numpy automatically.
 
 ## Standalone execution
 
