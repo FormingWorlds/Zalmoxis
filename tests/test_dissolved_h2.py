@@ -28,7 +28,7 @@ from zalmoxis.mixing import (
 )
 
 hypothesis = pytest.importorskip('hypothesis')
-from hypothesis import given, settings  # noqa: E402
+from hypothesis import example, given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
@@ -259,12 +259,14 @@ def test_the_mixture_holds_exactly_the_h2_of_the_profile(
     w=st.floats(0.0, 0.5),
     w_h2o=st.floats(0.0, 0.4),
     other=st.floats(0.0, 0.8),
-    listed=st.floats(0.0, 0.4),
+    listed=st.floats(0.0, 1.0),
     phi=st.floats(0.0, 1.0),
 )
+@example(w=0.02, w_h2o=0.0, other=0.0, listed=0.98, phi=1.0)
 def test_the_h2_fraction_does_not_depend_on_the_other_components(w, w_h2o, other, listed, phi):
-    """Iron outside the profile, water, and a weight of the silicate itself in the profile
-    change the shares of the others only: the melt and the solid keep their H2 fraction."""
+    """Iron outside the profile and water change the shares of the others only: the melt and the
+    solid keep their H2 fraction. A weight of the silicate itself in the profile, up to the whole
+    rest of the phase, changes nothing."""
     mix = LayerMixture([SIL, H2, H2O, 'PALEOS:iron'], [0.9 - other, 0.05, 0.05, other])
     profile = VolatileProfile(
         w_liquid={H2: w, H2O: w_h2o, SIL: listed}, w_solid={H2: 0.5 * w}, primary_component=SIL
@@ -272,10 +274,29 @@ def test_the_h2_fraction_does_not_depend_on_the_other_components(w, w_h2o, other
     fractions = profile.apply_to_mixture(mix, phi)
     assert fractions[1] == pytest.approx(w * (0.5 + 0.5 * phi), abs=1e-12)
     assert sum(fractions) == pytest.approx(1.0, abs=1e-12) and min(fractions) >= 0.0
+    del profile.w_liquid[SIL]
+    np.testing.assert_allclose(fractions, profile.apply_to_mixture(mix, phi), rtol=1e-15)
     dry = VolatileProfile(w_liquid={H2O: w_h2o}, w_solid={}, primary_component=SIL)
     share = np.array([1.0 - phi * w_h2o, 0.05, phi * w_h2o, other])  # H2 is outside this one
     want = share / share.sum()
     np.testing.assert_allclose(dry.apply_to_mixture(mix, phi), want, rtol=1e-12, atol=1e-15)
+
+
+@pytest.mark.parametrize(
+    'binodal',
+    [{}, {'global_miscibility': True, 'x_interior': {H2: 0.02}}],
+    ids=['dissolved', 'binodal'],
+)
+def test_a_listed_silicate_keeps_its_mass_in_the_density(binodal):
+    """98 wt% silicate and 2 wt% H2 in the profile is the same melt as 2 wt% H2: without its
+    silicate the shell would have the density of pure H2."""
+    plain, listed = (
+        VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL, **binodal)
+        for w in ({H2: 0.02}, {SIL: 0.98, H2: 0.02})
+    )
+    want = _density(*DEEP, _mixture(H2), plain)
+    assert _density(*DEEP, _mixture(H2), listed) == pytest.approx(want, rel=1e-12)
+    assert min(want) > 5.0 * _rho(H2, *DEEP)
 
 
 def test_a_missing_h2_density_fails_the_mixture():
@@ -340,7 +361,8 @@ def test_h2_above_the_simulated_range_warns_once_per_solve(w, warned, caplog, mo
 @pytest.mark.parametrize('phase', ['w_liquid', 'w_solid'])
 def test_a_mantle_without_a_volatile_of_the_profile_raises(phase, use_jax, monkeypatch):
     """``main`` stops before the first pass when the mantle mixture lacks H2, or lacks water
-    beside H2, that the profile holds: the solve would lose that mass. A species with weight 0
+    beside H2, that the profile holds: the solve would lose that mass. It also stops when a
+    prepared mixture names a component twice, which would count twice. A species with weight 0
     can be absent. A profile without H2, or one that follows the binodal, is not checked."""
 
     def stop(*args, **kwargs):
@@ -367,6 +389,10 @@ def test_a_mantle_without_a_volatile_of_the_profile_raises(phase, use_jax, monke
         with pytest.raises(ValueError, match=f'{lost}.*not in the mantle mixture'):
             solve(weights, mantle)
     parsed = {'core': LayerMixture(['PALEOS:iron'], [1.0]), 'mantle': _mixture(H2)}
+    for twice in ([SIL, H2, H2], [SIL, H2O, H2, H2O]):
+        mixes = {**parsed, 'mantle': LayerMixture(twice, [1.0 / len(twice)] * len(twice))}
+        with pytest.raises(ValueError, match='more than once'):
+            solve({H2: 0.02, H2O: 0.0}, with_h2, mixes)
     for weights, mantle, mixes in (
         ({H2: 0.02, H2O: 0.0}, with_h2, None),
         ({H2: 0.02}, SIL, parsed),

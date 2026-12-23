@@ -110,6 +110,19 @@ def test_the_jax_integration_agrees_with_numpy(w_liquid, w_solid):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
+@pytest.mark.parametrize('path', [solve_structure, solve_structure_via_jax])
+def test_a_listed_silicate_does_not_change_the_integration(path):
+    """Cross-implementation check: a profile that lists its 98 wt% silicate beside 2 wt% H2 gives
+    the profiles of the numpy path without that entry, to 1e-6 on either path."""
+    want = _solve(solve_structure, {H2: 0.02})
+    got = _solve(path, {SIL: 0.98, H2: 0.02}, components=[H2])
+    inside = want[2] > 4.0e9
+    for a, b in zip(got, want):
+        np.testing.assert_allclose(a[inside][1:], b[inside][1:], rtol=1e-6)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 @pytest.mark.parametrize(
     'T_sol, T_liq, want',
     [
