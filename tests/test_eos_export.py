@@ -2044,9 +2044,7 @@ class TestWrittenCurves:
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
             out = _two_phase_tables(solid, liquid, sol, liq)
         msg = 'No written liquidus: the cells at this curve are unchecked'
-        assert [r.getMessage() for r in caplog.records if 'written liq' in r.getMessage()] == [
-            msg
-        ]
+        assert [m for m in caplog.messages if 'written liq' in m] == [msg]
         assert np.isnan(out['S_curve']['melt']).all()
         assert np.isfinite(out['S_curve']['solid']).all()
         for phase in ('melt', 'solid'):
@@ -2057,10 +2055,13 @@ class TestWrittenCurves:
         self, synthetic_2phase, melting_curves, tmp_path, caplog
     ):
         """A solid table that ends below the solidus at every pressure gives one warning, no
-        solidus file and no solidus entropy; the tables are written."""
+        solidus entropy and no solidus file, also in the folder of an earlier build; the tables
+        are written."""
         _, liquid = synthetic_2phase
         cold = _write_solid(tmp_path / 'cold.dat', T_nodes=np.array([1000.0, 1500.0, 2000.0]))
         kw = dict(P_range=(1e6, 1e9), n_P=12, n_S=40, output_dir=tmp_path / 'ps')
+        (tmp_path / 'ps').mkdir()
+        (tmp_path / 'ps' / 'solidus_P-S.dat').write_text('of an earlier build')
         with caplog.at_level('WARNING', logger=eos_export.logger.name):
             out = eos_export.generate_spider_eos_tables(
                 liquid, *melting_curves, solid_eos_file=cold, liquid_eos_file=liquid, **kw
