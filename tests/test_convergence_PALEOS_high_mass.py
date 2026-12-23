@@ -172,5 +172,7 @@ def test_layer_mass_misses_find_each_wrong_profile():
         ('mantle', np.where(node == 120, m[119], m)),
         ('mantle', np.where(core, m, m - (m0 - cmb_mass))),  # no mantle in the boundary cell
         ('mantle', np.where(core, m, m0 + shells * (m[-1] - m0))),  # shells of one density
+        # a mantle mass that is negative, zero or not finite
+        *(('mantle', np.where(node == 149, end, m)) for end in (0.0, cmb_mass, np.inf, np.nan)),
     ):
         assert _layer_mass_misses(r, rho, wrong_m, cmb_mass)[layer] > 2 * PROFILE_MASS_TOL
