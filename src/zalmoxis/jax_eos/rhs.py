@@ -48,6 +48,7 @@ from functools import partial
 import jax
 import jax.numpy as jnp
 
+from ..mixing import add_dissolved_h2
 from ..structure_model import core_temperature
 from .paleos import get_paleos_unified_density_jax
 from .tdep import get_tdep_density_jax
@@ -100,13 +101,18 @@ def _wet_density_jax(
 
     fractions = [phi * v['w_liquid'] + (1.0 - phi) * v['w_solid'] for v in volatiles]
     w_sil = jnp.maximum(0.0, 1.0 - sum(fractions))
-    w_sum, volume, valid = term(w_sil, rho_sil, sil_rho_min, sil_rho_scale, False)
+    w_rest, v_rest, valid = term(w_sil, rho_sil, sil_rho_min, sil_rho_scale, False)
+    w_h2 = v_h2 = 0.0
     for w, v in zip(fractions, volatiles):
         rho = get_paleos_unified_density_jax(
             jnp.maximum(pressure, v['p_floor']), temperature, **v['table']
         )
-        parts = term(w, rho, v['rho_min'], v['rho_scale'], v['dissolved'])
-        w_sum, volume, valid = w_sum + parts[0], volume + parts[1], valid & parts[2]
+        w_i, v_i, ok = term(w, rho, v['rho_min'], v['rho_scale'], v['dissolved'])
+        h2 = jnp.where(v['dissolved'], 1.0, 0.0)
+        w_h2, v_h2 = w_h2 + h2 * w_i, v_h2 + h2 * v_i
+        w_rest, v_rest = w_rest + (1.0 - h2) * w_i, v_rest + (1.0 - h2) * v_i
+        valid = valid & ok
+    w_sum, volume = add_dissolved_h2(w_h2, v_h2, w_rest, v_rest, xp=jnp)
     return jnp.where(valid & (w_sum > 0.0) & (volume > 0.0), w_sum / volume, jnp.nan)
 
 

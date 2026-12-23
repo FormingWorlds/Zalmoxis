@@ -177,6 +177,11 @@ def _validate_wet_mantle(volatile_profile, mantle_lm, material_dictionaries):
             active[key] = (w_l, w_s)
     if not active:
         raise ValueError('JAX wet path: the mantle mixture holds no active volatile')
+    # numpy takes the silicate as the remainder of the whole profile, also of such a species.
+    for phase in (volatile_profile.w_liquid, volatile_profile.w_solid):
+        missing = [k for k in managed if phase.get(k, 0.0) > 0.0 and k not in active]
+        if missing:
+            raise ValueError(f'JAX wet path: {missing!r} is not in the mantle mixture')
     # A component outside the profile keeps its fraction on numpy, so dropping it here would
     # change the density. One that the profile sets to zero in both phases adds nothing.
     allowed = managed | {primary}
@@ -362,6 +367,8 @@ def solve_structure_via_jax(
     core_lm = layer_mixtures['core']
     if 'inner_core' in layer_mixtures:
         raise ValueError('JAX path requires a one-layer core, got an inner_core layer')
+    if 'ice_layer' in layer_mixtures:
+        raise ValueError('JAX path requires a core and a mantle only, got an ice_layer')
     # The core kernel reads one EOS table; a core with light elements solves on numpy.
     core_eos = core_lm.components[0]
     if is_alloy_mixture(core_lm):
@@ -531,7 +538,7 @@ def solve_structure_via_jax(
         _PHASE_TIMES['adiabat_tab'] += _time.perf_counter() - _p_t0
         _p_t0 = _time.perf_counter()
 
-    # Both melting curves sampled in log T on a 256-point log-P axis (exact for power laws).
+    # Both melting curves sampled in log T on a log-P axis from 1 bar to 5 TPa.
     # Missing curves are valid for an all-unified mantle: NaN tables send phi to the same
     # 0.5 fallback numpy uses; a 2-phase Tdep mantle needs the curves.
     if solidus_func is None or liquidus_func is None:
@@ -556,8 +563,8 @@ def solve_structure_via_jax(
         _entry = _hit[2] if _same else None
     _melt_cache = _MELT_TABLE_CACHE
     if _entry is None:
-        n_melt = 256
-        log_p_axis = np.linspace(np.log10(1e8), np.log10(5e12), n_melt)
+        n_melt = 1700
+        log_p_axis = np.linspace(5.0, np.log10(5e12), n_melt)
         p_axis = 10.0**log_p_axis
         T_liq_samples = np.array([float(liquidus_func(P)) for P in p_axis], dtype=float)
         T_sol_samples = np.array([float(solidus_func(P)) for P in p_axis], dtype=float)
