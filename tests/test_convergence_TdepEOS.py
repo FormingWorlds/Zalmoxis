@@ -21,6 +21,7 @@ import os
 import numpy as np
 import pytest
 
+from tests._converged_solve import assert_finished
 from tools.setup.setup_tests import run_zalmoxis_TdepEOS
 
 
@@ -32,15 +33,9 @@ def _check_TdepEOS_results(mass, results):
     old bug where MgSiO3 density was used for the core), mantle densities
     in the expected range for T-dependent MgSiO3.
     """
-    failed_cases = [(id_mass) for (id_mass, converged, _) in results if not converged]
-
-    if failed_cases:
-        failed_str = ', '.join([f'mass={id_mass:.2f}' for id_mass in failed_cases])
-        pytest.fail(f'The following masses did not converge {mass}: {failed_str}')
-
     for id_mass, converged, model_results in results:
-        if not converged:
-            continue
+        assert_finished(model_results)
+        assert converged, f'mass={id_mass:.2f} of {mass} did not converge'
 
         density = model_results['density']
         mass_enclosed = model_results['mass_enclosed']
@@ -89,7 +84,18 @@ def _check_TdepEOS_results(mass, results):
                 )
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize('converged, label', [(False, 'strict'), (True, 'max_iter')])
+def test_an_unfinished_TdepEOS_solve_is_named_as_such(converged, label):
+    """A result refused after its convergence (the check of the table band keeps the label
+    'strict') and one taken at the iteration limit fail as an unfinished solve."""
+    res = {'converged': converged, 'accepted_on': label, 'stopped_on_wall_clock': False}
+    with pytest.raises(AssertionError, match='unfinished solve'):
+        _check_TdepEOS_results(1, [(1, converged, res)])
+
+
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 def test_TdepEOS_converges_1Mearth(zalmoxis_root):
     """Default-CI regression check: T-dependent EOS converges at 1 M_earth.
 
@@ -101,12 +107,12 @@ def test_TdepEOS_converges_1Mearth(zalmoxis_root):
     if os.path.exists(custom_log_file):
         os.remove(custom_log_file)
 
-    # The full ramp on a busy 4-vCPU CI runner
-    results = run_zalmoxis_TdepEOS(1, wall_timeout=1800.0)
+    results = run_zalmoxis_TdepEOS(1)
     _check_TdepEOS_results(1, results)
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 @pytest.mark.parametrize('mass', [5, 7])
 def test_TdepEOS_converges_high_mass(mass, zalmoxis_root):
     """High-mass T-dependent EOS convergence (5 and 7 M_earth).

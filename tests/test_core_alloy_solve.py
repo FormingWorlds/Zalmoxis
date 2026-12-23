@@ -13,6 +13,8 @@ import os
 import numpy as np
 import pytest
 
+from tests._converged_solve import solve_converged
+
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(3300)]
 
 
@@ -29,15 +31,13 @@ def test_one_wt_percent_hydrogen_core_solves(caplog, monkeypatch):
     from zalmoxis.eos import calculate_density_batch
     from zalmoxis.eos import core_alloy as ca
     from zalmoxis.mixing import parse_all_layer_mixtures
-    from zalmoxis.solver import main
 
     root = get_zalmoxis_root()
     md = load_material_dictionaries()
     if not os.path.isfile(md['PALEOS:iron'].get('eos_file', '')):
         pytest.skip('PALEOS iron table not linked under data/')
     cfg = load_zalmoxis_config(os.path.join(root, 'input', 'default.toml'))
-    # The full ramp on a busy 4-vCPU CI runner
-    cfg['use_jax'], cfg['wall_timeout'] = True, 2300.0
+    cfg['use_jax'] = True
     cfg['layer_eos_config'] = dict(
         cfg['layer_eos_config'], core='PALEOS:iron:0.99+CoreAlloy:H-Luo:0.01'
     )
@@ -50,9 +50,8 @@ def test_one_wt_percent_hydrogen_core_solves(caplog, monkeypatch):
     mixes = parse_all_layer_mixtures(cfg['layer_eos_config'])
     monkeypatch.setitem(ca.LUO_OUT_OF_RANGE, 'count', 0)
     with caplog.at_level('WARNING'):
-        res = main(cfg, md, melt, os.path.join(root, 'input'), layer_mixtures=mixes)
+        res = solve_converged(cfg, md, melt, os.path.join(root, 'input'), layer_mixtures=mixes)
 
-    assert res['converged']
     assert any('light elements' in m for m in caplog.messages)
     m, p, t, rho = (
         np.asarray(res[k]) for k in ('mass_enclosed', 'pressure', 'temperature', 'density')
@@ -79,7 +78,6 @@ def _solve_default(core, use_jax, caplog):
         load_zalmoxis_config,
     )
     from zalmoxis.mixing import parse_all_layer_mixtures
-    from zalmoxis.solver import main
 
     root = get_zalmoxis_root()
     md = load_material_dictionaries()
@@ -87,7 +85,7 @@ def _solve_default(core, use_jax, caplog):
         pytest.skip('PALEOS iron table not linked under data/')
     cfg = load_zalmoxis_config(os.path.join(root, 'input', 'default.toml'))
     # The full ramp on a busy 4-vCPU CI runner
-    cfg['use_jax'], cfg['wall_timeout'] = use_jax, 1600.0
+    cfg['use_jax'] = use_jax
     cfg['layer_eos_config'] = dict(cfg['layer_eos_config'], core=core)
     melt = load_solidus_liquidus_functions(
         cfg['layer_eos_config'],
@@ -97,7 +95,7 @@ def _solve_default(core, use_jax, caplog):
     )
     mixes = parse_all_layer_mixtures(cfg['layer_eos_config'])
     with caplog.at_level('WARNING'):
-        return main(cfg, md, melt, os.path.join(root, 'input'), layer_mixtures=mixes)
+        return solve_converged(cfg, md, melt, os.path.join(root, 'input'), layer_mixtures=mixes)
 
 
 @pytest.mark.physics_invariant
@@ -109,7 +107,6 @@ def test_one_wt_percent_default_hydrogen_core_follows_the_linear_law(caplog):
     from zalmoxis.eos import calculate_density_batch
 
     res = _solve_default('PALEOS:iron:0.99+CoreAlloy:H:0.01', True, caplog)
-    assert res['converged']
     m, p, t, rho = (
         np.asarray(res[k]) for k in ('mass_enclosed', 'pressure', 'temperature', 'density')
     )

@@ -19,6 +19,7 @@ from tools.setup.setup_tests import load_model_output
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 class TestAnalyticVsTabulatedMR:
     """Compare analytic iron/MgSiO3 mass-radius against tabulated iron/silicate."""
 
@@ -47,6 +48,7 @@ class TestAnalyticVsTabulatedMR:
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 class TestAnalyticWaterPlanetMR:
     """Compare analytic 3-layer iron/MgSiO3/H2O against tabulated water planets."""
 
@@ -80,6 +82,7 @@ class TestAnalyticWaterPlanetMR:
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 class TestExoticPlanetConvergence:
     """Test convergence for exotic material combinations only possible with the analytic EOS."""
 
@@ -114,6 +117,7 @@ class TestExoticPlanetConvergence:
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 class TestMixedEOS:
     """Test per-layer mixing of tabulated and analytic EOS."""
 
