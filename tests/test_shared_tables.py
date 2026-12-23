@@ -257,6 +257,29 @@ def test_a_link_that_moves_during_the_read_and_back_is_not_held(tmp_path):
     assert interpolation.shared_table(str(a / 'own_table.dat'), read)['text'] == 'a'
 
 
+def test_a_link_that_moves_before_the_lookup_is_held_once(tmp_path, monkeypatch):
+    """The place and the version of an entry come from one look at the link, so the next
+    lookup finds the entry."""
+    link = tmp_path / 'own_table.dat'
+    for name in 'ab':
+        (tmp_path / f'{name}.dat').write_text(name)
+    link.symlink_to(tmp_path / 'a.dat')
+    real = interpolation.table_version
+
+    def moved(eos_file):
+        link.unlink()
+        link.symlink_to(tmp_path / 'b.dat')
+        return real(eos_file)
+
+    def read(eos_file):
+        return {'text': Path(eos_file).read_text()}
+
+    monkeypatch.setattr(interpolation, 'table_version', moved)
+    first = interpolation.shared_table(str(link), read)
+    assert first['text'] == 'b'
+    assert interpolation.shared_table(str(link), read) is first
+
+
 def test_a_link_to_an_absent_table_that_moves_is_dropped(tmp_path):
     """Beside a link without a target the binary cache is read; a new target makes it stale."""
     link = tmp_path / 'link.dat'
