@@ -445,16 +445,8 @@ def solve_structure(
     further one is NaN, so a solve that creeps along the edge of a failed
     region ends.
     """
-    # JAX fast path — dispatch to the diffrax-based implementation when
-    # requested. Falls back to numpy path on any ValueError (unsupported
-    # config: 3-layer ice, unsupported mixtures, a mantle in neither the
-    # unified nor the 2-phase PALEOS representation, unsupported
-    # volatile profiles, etc.). Logged at warning; callers observe the
-    # same return contract either way. A volatile_profile is supported
-    # when it carries exactly one active paleos_unified volatile (the
-    # phi-blended wet mantle); profiles outside that envelope (H2
-    # binodal, miscibility, multi-volatile) raise ValueError inside the
-    # wrapper and land on numpy.
+    # JAX path (diffrax). A ValueError marks a layout or a profile outside its range (3 layers,
+    # other mixtures, a binodal-controlled profile): logged, then solved on numpy below.
     if use_jax and not interpolation_cache.get('_jax_fell_back'):
         try:
             from .jax_eos.wrapper import solve_structure_via_jax
