@@ -311,8 +311,9 @@ def _melting_curve_nodes(solidus_func, liquidus_func, n=400, tol=2e-7):
     -----
     Where a curve goes from one published fit to the next it has a kink (PALEOS, 2.55 GPa) or a
     jump (Monteux et al. 2016, 20 GPa). Within a cell with either one, the largest error is at
-    most twice that at the middle. A jump ends between 2 neighbouring floating-point
-    numbers; exactly at it, rounding decides which fit JAX takes.
+    most twice that at the middle. A jump, and the end of a tabulated curve (NaN beyond it),
+    lie between 2 neighbouring floating-point numbers; exactly at a jump, rounding decides
+    which fit JAX takes.
     """
 
     def curves(x):
@@ -320,8 +321,9 @@ def _melting_curve_nodes(solidus_func, liquidus_func, n=400, tol=2e-7):
 
     def between(a, b):
         middle = 0.5 * (a[0] + b[0]), curves(0.5 * (a[0] + b[0]))
-        off = np.abs(middle[1] - 0.5 * (a[1] + b[1])).max()
-        if not off > tol or not a[0] < middle[0] < b[0]:
+        off = np.abs(middle[1] - 0.5 * (a[1] + b[1])) > tol
+        end = np.isnan(a[1]) != np.isnan(b[1])  # a tabulated curve has no value on one side
+        if not np.any(off | end) or not a[0] < middle[0] < b[0]:
             return []
         return [*between(a, middle), middle, *between(middle, b)]
 
