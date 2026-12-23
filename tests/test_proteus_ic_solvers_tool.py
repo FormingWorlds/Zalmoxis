@@ -69,6 +69,7 @@ def test_the_comparison_refuses_records_on_different_mass_points():
         ('table_blend', None),
         ('accepted_on', 'max_iter'),
         ('accepted_on', 'retry_skip'),
+        ('accepted_on', 'timeout'),
         ('accepted_on', None),
     ],
 )
@@ -201,6 +202,18 @@ def test_run_writes_one_record_per_case_and_plot_reads_them(tmp_path, monkeypatc
     assert seen == {'outdir': str(tmp_path), 'assets': 'docs/assets/validation'}
 
 
+def test_a_refused_result_leaves_the_stored_record_as_it_is(tmp_path, monkeypatch):
+    """``run`` compares a solve before it stores it: a Newton solve that ended at its iteration
+    limit stops the run, and the file of an earlier run keeps its content."""
+    path = tmp_path / 'case_dummy.json'
+    path.write_text('{"picard": "earlier"}')
+    recs = {'picard': _rec(), 'newton': {**_rec(), 'accepted_on': 'max_iter'}}
+    monkeypatch.setattr(tool, 'run_case', lambda case: recs)
+    with pytest.raises(ValueError, match='newton record .*accepted_on'):
+        tool.main(['run', str(tmp_path), 'dummy'])
+    assert path.read_text() == '{"picard": "earlier"}'
+
+
 def test_only_dummy_picard_uses_the_tighter_outer_mass_tolerance(monkeypatch):
     """The comparison changes only the Picard mass tolerance for the dummy setup."""
     from tools.validation import grid_start_up_reference
@@ -233,4 +246,5 @@ def test_the_solve_merges_the_case_the_solver_and_the_overrides(monkeypatch):
         'outer_solver': 'picard',
         'tolerance_outer': 1e-3,
     }
+    assert cfg['wall_timeout'] == math.inf
     assert cfg['core_mass_fraction'] == 0.55 and cfg['planet_mass'] == 5.972e24

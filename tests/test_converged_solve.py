@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from tests._converged_solve import solve_converged
+from tests._converged_solve import assert_finished, solve_converged
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -58,3 +58,13 @@ def test_an_unfinished_solve_fails_the_test(monkeypatch, flags):
     _fake_main(monkeypatch, **flags)
     with pytest.raises(AssertionError, match='unfinished solve'):
         solve_converged({})
+
+
+@pytest.mark.parametrize('key', ['converged', 'accepted_on', 'stopped_on_wall_clock'])
+def test_a_result_without_one_of_the_flags_is_unfinished(key):
+    """A result that lacks a flag of its end is refused like an unfinished solve."""
+    res = {'converged': True, 'accepted_on': 'strict', 'stopped_on_wall_clock': False}
+    assert_finished(res)
+    del res[key]
+    with pytest.raises(AssertionError, match='unfinished solve'):
+        assert_finished(res)

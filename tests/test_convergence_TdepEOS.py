@@ -91,6 +91,15 @@ def _check_TdepEOS_results(mass, results):
                 )
 
 
+@pytest.mark.unit
+def test_an_unfinished_TdepEOS_solve_is_named_as_such():
+    """A result refused after its convergence (the check of the table band keeps the label
+    'strict') fails as an unfinished solve."""
+    res = {'converged': False, 'accepted_on': 'strict', 'stopped_on_wall_clock': False}
+    with pytest.raises(AssertionError, match='unfinished solve'):
+        _check_TdepEOS_results(1, [(1, False, res)])
+
+
 @pytest.mark.smoke
 @pytest.mark.timeout(3000)
 def test_TdepEOS_converges_1Mearth(zalmoxis_root):

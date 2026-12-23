@@ -106,3 +106,15 @@ def test_RTPress100TPa_converges(mass, zalmoxis_root):
                     f'Mantle density {max_mantle_rho:.0f} kg/m3 above MgSiO3 maximum (15000) '
                     f'for {id_mass} M_earth'
                 )
+
+
+@pytest.mark.unit
+def test_an_unfinished_RTPress100TPa_solve_is_named_as_such(monkeypatch, tmp_path):
+    """A result refused after its convergence (the check of the table band keeps the label
+    'strict') fails as an unfinished solve."""
+    res = {'converged': False, 'accepted_on': 'strict', 'stopped_on_wall_clock': False}
+    monkeypatch.setitem(
+        globals(), 'run_zalmoxis_RTPress100TPa', lambda mass: [(mass, False, res)]
+    )
+    with pytest.raises(AssertionError, match='unfinished solve'):
+        test_RTPress100TPa_converges(1, tmp_path)
