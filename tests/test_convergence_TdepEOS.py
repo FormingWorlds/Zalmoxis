@@ -33,16 +33,9 @@ def _check_TdepEOS_results(mass, results):
     old bug where MgSiO3 density was used for the core), mantle densities
     in the expected range for T-dependent MgSiO3.
     """
-    failed_cases = [(id_mass) for (id_mass, converged, _) in results if not converged]
-
-    if failed_cases:
-        failed_str = ', '.join([f'mass={id_mass:.2f}' for id_mass in failed_cases])
-        pytest.fail(f'The following masses did not converge {mass}: {failed_str}')
-
     for id_mass, converged, model_results in results:
-        if not converged:
-            continue
         assert_finished(model_results)
+        assert converged, f'mass={id_mass:.2f} of {mass} did not converge'
 
         density = model_results['density']
         mass_enclosed = model_results['mass_enclosed']

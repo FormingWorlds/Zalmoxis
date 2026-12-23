@@ -187,9 +187,10 @@ def main(argv=None):
     os.makedirs(args.outdir, exist_ok=True)
     for case in args.cases:
         recs = run_case(case)
+        diff = compare(recs['picard'], recs['newton'])  # a refused solve is not stored
         with open(os.path.join(args.outdir, f'case_{case}.json'), 'w') as f:
             json.dump(recs, f)
-        print(case, json.dumps(compare(recs['picard'], recs['newton'])))
+        print(case, json.dumps(diff))
 
 
 if __name__ == '__main__':
