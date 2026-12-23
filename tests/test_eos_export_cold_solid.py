@@ -133,6 +133,7 @@ class TestNodesBelow300K:
         assert n_add > 0
         assert out['valid']['solid'][:n_add].any(axis=1).all()
 
+    @pytest.mark.physics_invariant
     def test_cold_cells_invert_the_solid_table(self, tmp_path):
         """Below 300 K, S(P, T) of each valid cell is its node, T rises with S, and the other
         properties are those of the solid table at that temperature."""
@@ -269,6 +270,7 @@ class TestColdStatesAreChecked:
         with pytest.raises(ValueError, match=r'P = 1\.000000e\+06 Pa'):
             _generate(tmp_path, edit=edit)
 
+    @pytest.mark.physics_invariant
     @settings(
         max_examples=25,
         deadline=None,
@@ -294,6 +296,7 @@ def _entropy_files(tmp_path, k_lo=0):
 class TestEntropyBelow300K:
     """``compute_surface_entropy`` and ``compute_entropy_adiabat`` read the states below 300 K."""
 
+    @pytest.mark.physics_invariant
     def test_surface_entropy_at_200_k(self, tmp_path):
         """S(1 MPa, 200 K) is the table value, 405.5 J/kg/K below S(1 MPa, 300 K)."""
         files = _entropy_files(tmp_path)
@@ -304,6 +307,7 @@ class TestEntropyBelow300K:
         diff = S[300.0]['S_target'] - S[200.0]['S_target']
         assert diff == pytest.approx(1000.0 * np.log(1.5), abs=1.0)
 
+    @pytest.mark.physics_invariant
     def test_an_adiabat_from_200_k_conserves_its_entropy(self, tmp_path):
         """An adiabat that starts at 200 K has S(1 MPa, 200 K) at every pressure, and cools
         with depth here, as S of the synthetic solid rises with P at a set T."""

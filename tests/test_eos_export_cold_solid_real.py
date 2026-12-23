@@ -12,7 +12,7 @@ from tests.test_eos_export_melt_window_real import _tables
 from zalmoxis import eos_export
 from zalmoxis.melting_curves import derive_solidus_from_liquidus, paleos_liquidus
 
-pytestmark = [pytest.mark.slow, pytest.mark.reference_pinned, pytest.mark.timeout(3600)]
+pytestmark = [pytest.mark.slow, pytest.mark.timeout(3600)]
 
 _DATA = Path(__file__).parent / 'validation' / 'data'
 _KG_PER_MOL = 0.100389  # MgSiO3, from Krupka et al. (1985)
@@ -50,6 +50,8 @@ def _column(build, i, prop):
     return build['S_solid'][ok], build['solid'][prop][ok, i]
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_cold_nodes_return_the_solid_eos_and_keep_the_warm_table(builds, validation_plot):
     """From the coldest node of each of the 1350 pressure columns up to 400 K, linear
     interpolation in entropy of the solid table to 350 GPa gives the PALEOS solid temperature
@@ -121,6 +123,8 @@ def test_cold_nodes_return_the_solid_eos_and_keep_the_warm_table(builds, validat
     validation_plot(figure, 'eos_export_solid_table_cold')
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_cold_pyroxene_heat_capacity_matches_calorimetry(builds, validation_plot):
     """The heat capacity that the solid P-S table gives for MgSiO3 at 1 bar is within 2 % of
     the calorimetry from 150 to 300 K, and the entropy from 110 K up within 0.5 J/mol/K.
@@ -187,6 +191,8 @@ def _clinoenstatite_step(eos):
     return np.array(rows).T
 
 
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_clinoenstatite_step_follows_clausius_clapeyron(validation_plot):
     """At every temperature node from 100 to 1000 K the entropy of the PALEOS solid table
     rises from low- to high-pressure clinoenstatite by 0 to 5 J/kg/K, within 2.5 J/kg/K of
