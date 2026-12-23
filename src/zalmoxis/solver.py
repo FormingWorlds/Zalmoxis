@@ -343,7 +343,6 @@ def _default_solver_params(planet_mass):
         # to escape the basin attractor that damped Picard's R-search
         # falls into on hot fully-molten mantle profiles.
         'outer_solver': 'picard',
-        'wall_timeout': 300.0,  # [s], per solve
     }
 
 
@@ -593,8 +592,8 @@ def _tighten_solver_params(params):
     Returns
     -------
     dict
-        Tightened parameters: doubled iteration counts and wall clock, 10x
-        tighter tolerances, halved maximum step.
+        Tightened parameters: doubled iteration counts, 10x tighter
+        tolerances, halved maximum step.
     """
     tightened = dict(params)
     tightened['max_iterations_outer'] = params['max_iterations_outer'] * 2
@@ -606,7 +605,7 @@ def _tighten_solver_params(params):
     tightened['absolute_tolerance'] = params['absolute_tolerance'] * 0.1
     tightened['maximum_step'] = params['maximum_step'] * 0.5
     tightened['pressure_tolerance'] = params['pressure_tolerance'] * 0.1
-    tightened['wall_timeout'] = params['wall_timeout'] * 2
+    tightened['wall_timeout'] = params.get('wall_timeout', 300.0) * 2
     return tightened
 
 
@@ -1282,6 +1281,8 @@ def main(
         tightened = _tighten_solver_params(effective)
         if newton_keys:  # the hand-off already runs at the Newton mass tolerance
             tightened['tolerance_outer'] = config_params['tolerance_outer']
+        if config_params.get('wall_timeout') == np.inf:  # no time limit in the retry either
+            tightened['wall_timeout'] = np.inf
 
         logger.warning(
             'Structure solve did not converge (mass=%s, density=%s, pressure=%s). '
@@ -2424,7 +2425,7 @@ def _solve(
 
     # Wall-clock timeout: bail out with best solution if solver takes
     # too long (prevents indefinite hangs with volatile-extended mantles).
-    wall_timeout = config_params.get('wall_timeout', defaults['wall_timeout'])
+    wall_timeout = config_params.get('wall_timeout', 300.0)  # seconds
     wall_start = time.time()
 
     # Outer-loop oscillation tracking (local to this call, not function-level).

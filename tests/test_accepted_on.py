@@ -1369,10 +1369,15 @@ def test_a_retry_skip_takes_only_the_full_adiabat(
 
 @pytest.mark.unit
 @pytest.mark.usefixtures('canned')
-@pytest.mark.parametrize('wall, clock', [(None, 600.0), (200.0, 400.0), (np.inf, np.inf)])
-def test_the_retry_runs_on_twice_the_clock_of_the_first_solve(monkeypatch, wall, clock):
-    """The retry has twice the ``wall_timeout`` of the first solve, whose default is 300 s, so
-    a solve without a time limit has a retry without one."""
+@pytest.mark.parametrize(
+    'wall, retry', [(200.0, 600.0), (1000.0, 600.0), (WALL, 600.0), (np.inf, np.inf)]
+)
+def test_the_retry_has_a_600_s_clock_or_none_when_the_first_solve_has_none(
+    monkeypatch, wall, retry
+):
+    """The retry takes its clock from the solver defaults, 2 x 300 s, for every finite
+    ``wall_timeout``. An infinite one, a solve that must not depend on the speed of the
+    machine, holds in the retry too, and the configuration of the caller stays as given."""
     first = {
         **_inner(7.0e6),
         'converged': False,
@@ -1383,14 +1388,14 @@ def test_the_retry_runs_on_twice_the_clock_of_the_first_solve(monkeypatch, wall,
     results, clocks = [first, second], []
 
     def solve(cfg, *a, **k):
-        clocks.append(cfg.get('wall_timeout'))
+        clocks.append(cfg['wall_timeout'])
         return dict(results.pop(0))
 
     monkeypatch.setattr(zs, '_solve', solve)
-    cfg = _adiabatic_cfg(**({} if wall is None else {'wall_timeout': wall}))
+    cfg = _adiabatic_cfg(wall_timeout=wall)
     given = dict(cfg)
     zs.main(cfg, {}, None, '/tmp')
-    assert clocks == [wall, clock]
+    assert clocks == [wall, retry]
     assert cfg == given
 
 
