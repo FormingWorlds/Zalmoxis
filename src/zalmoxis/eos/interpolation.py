@@ -299,7 +299,6 @@ def load_paleos_unified_table(eos_file):
             row_codes.append(code)
 
     data_numeric = np.array(numeric_rows)
-    row_codes = np.array(row_codes, dtype=np.int8)
 
     pressures = data_numeric[:, 0]
     temps = data_numeric[:, 1]
@@ -312,7 +311,7 @@ def load_paleos_unified_table(eos_file):
     temps = temps[valid]
     densities = densities[valid]
     nabla_ad = nabla_ad[valid]
-    row_codes = row_codes[valid]
+    row_codes = np.array(row_codes, dtype=np.int8)[valid]
 
     # Work in log10 space
     log_p = np.log10(pressures)
@@ -810,29 +809,13 @@ def _ensure_unified_cache(eos_file, interpolation_functions):
     return interpolation_functions[eos_file]
 
 
-def _read_unified_table(eos_file):
-    """Read a unified PALEOS table from its binary cache file, else from the text table.
+def _read_unified_cache(eos_file, source_md5):
+    """Return the entry in the binary cache of ``eos_file``, or None when it cannot be used.
 
-    A text read saves the binary cache where the folder can be written.
-    The cache holds the md5 of its table and the identity of the code that built it
-    (:func:`cache_builder`), and is used only for that table and that code. A readable
-    table must be current (:func:`require_eos_file`); without a readable table, the md5
-    the cache holds must be a pinned one.
-
-    Parameters
-    ----------
-    eos_file : str
-        Path to the unified PALEOS table file.
-
-    Returns
-    -------
-    dict
-        The entry of :func:`load_paleos_unified_table`.
+    The cache must hold the layout and the :func:`cache_builder` of this code and the md5 of
+    the table, ``source_md5``. With None, for a table that cannot be read, its md5 must be a
+    pinned one (:class:`StaleTableError` otherwise).
     """
-    source_md5 = before = None
-    if os.path.isfile(eos_file) and os.access(eos_file, os.R_OK):
-        require_eos_file(eos_file)  # can fetch the table again
-        before, source_md5 = _stat_key(eos_file), file_md5(eos_file)
     cache_path = cache_path_for(eos_file)
     try:
         stored = read_cache(cache_path)
@@ -849,54 +832,62 @@ def _read_unified_table(eos_file):
             raise _StaleCache(cache_path)
         logger.debug('Loaded PALEOS cache from %s', cache_path)
         return stored['entry']
-    except (
-        _StaleCache,
-        OSError,
-        EOFError,
-        pickle.UnpicklingError,
-        ImportError,
-        AttributeError,
-    ) as exc:
-        # No cache yet, a cache of another table, or one an other scipy build
-        # wrote: rebuilding from the text table gives a slow load, not a crash.
-        if isinstance(exc, FileNotFoundError):
-            logger.info('Loading PALEOS table from text: %s', eos_file)
-        elif isinstance(exc, _StaleCache):
-            logger.info(
-                'PALEOS binary cache %s was not built from %s; rebuilding from text table',
-                cache_path,
-                eos_file,
-            )
-        else:
-            # Record why the cache was rejected so a scipy-version mismatch
-            # is distinguishable from a corrupt or partial cache in ops logs.
-            logger.info(
-                'PALEOS binary cache %s could not be loaded (%s: %s); '
-                'rebuilding from text table',
-                cache_path,
-                type(exc).__name__,
-                exc,
-            )
-            logger.debug('PALEOS cache load failure traceback', exc_info=True)
+    except FileNotFoundError:
+        logger.info('Loading PALEOS table from text: %s', eos_file)
+    except _StaleCache:
+        logger.info(
+            'PALEOS binary cache %s was not built from %s; rebuilding from text table',
+            cache_path,
+            eos_file,
+        )
+    except (OSError, EOFError, pickle.UnpicklingError, ImportError, AttributeError) as exc:
+        # The reason tells a cache of another scipy build from a damaged or closed file.
+        logger.info(
+            'PALEOS binary cache %s could not be loaded (%s: %s); rebuilding from text table',
+            cache_path,
+            type(exc).__name__,
+            exc,
+        )
+        logger.debug('PALEOS cache load failure traceback', exc_info=True)
+    return None
+
+
+def _read_unified_table(eos_file):
+    """Return the entry of a unified PALEOS table from its binary cache, else from the text.
+
+    A text read saves the binary cache where the folder can be written. A readable table must
+    be current (:func:`require_eos_file`).
+
+    Raises
+    ------
+    StaleTableError
+        If the table is not its pinned release, or changes during two reads in a row.
+    """
+    source_md5 = before = None
+    if os.path.isfile(eos_file) and os.access(eos_file, os.R_OK):
+        require_eos_file(eos_file)  # can fetch the table again
+        before, source_md5 = _stat_key(eos_file), file_md5(eos_file)
+    entry = _read_unified_cache(eos_file, source_md5)
+    if entry is not None:
+        return entry
+    entry = load_paleos_unified_table(eos_file)
+    if _stat_key(eos_file) != before:
+        logger.warning('%s changed while it was read; reading it again', eos_file)
+        require_eos_file(eos_file)
+        before, source_md5 = _stat_key(eos_file), file_md5(eos_file)
         entry = load_paleos_unified_table(eos_file)
         if _stat_key(eos_file) != before:
-            logger.warning('%s changed while it was read; reading it again', eos_file)
-            require_eos_file(eos_file)
-            before, source_md5 = _stat_key(eos_file), file_md5(eos_file)
-            entry = load_paleos_unified_table(eos_file)
-            if _stat_key(eos_file) != before:
-                raise StaleTableError(f'{eos_file} changed while it was read, twice')
-        try:
-            write_cache(
-                cache_path,
-                {
-                    'format': CACHE_FORMAT,
-                    'builder': cache_builder(),
-                    'source_md5': source_md5,
-                    'entry': entry,
-                },
-            )
-            logger.info('Saved PALEOS binary cache: %s', cache_path)
-        except OSError:
-            logger.debug('Could not save cache to %s', cache_path)
-        return entry
+            raise StaleTableError(f'{eos_file} changed while it was read, twice')
+    cache_path = cache_path_for(eos_file)
+    stored = {
+        'format': CACHE_FORMAT,
+        'builder': cache_builder(),
+        'source_md5': source_md5,
+        'entry': entry,
+    }
+    try:
+        write_cache(cache_path, stored)
+        logger.info('Saved PALEOS binary cache: %s', cache_path)
+    except OSError:
+        logger.debug('Could not save cache to %s', cache_path)
+    return entry
