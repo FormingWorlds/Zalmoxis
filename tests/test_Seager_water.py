@@ -20,6 +20,7 @@ from tools.setup.setup_tests import (
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 def test_density_profile_water(cached_solver):
     """Seager-composition water planet rho(r) within 10 % of Seager+2007 at 1 M_earth.
 

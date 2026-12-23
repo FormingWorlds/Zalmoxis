@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
+from tests._converged_solve import solve_converged
 from tests.test_jax_temperature_arrays import _INPUT_DIR, _load_fixtures
 from zalmoxis import solver as zs
 from zalmoxis.config import (
@@ -73,8 +74,8 @@ def test_the_adiabat_meets_independent_integrations_at_the_cmb_and_the_centre(
         'compute_adiabatic_temperature',
         lambda *a, **kw: calls.append((a, real(*a, **kw))) or calls[-1][1],
     )
-    res = zs.main(cp, mat, mf, _INPUT_DIR)
-    assert res['converged'] and res['adiabat_blend'] == 1.0
+    res = solve_converged(cp, mat, mf, _INPUT_DIR)
+    assert res['adiabat_blend'] == 1.0
     m, p, t = (np.asarray(res[x], float) for x in ('mass_enclosed', 'pressure', 'temperature'))
     (_, p_adi, m_adi, *_), adi = calls[-1]  # the adiabat recomputed on the returned structure
     assert np.array_equal(p_adi, p) and np.array_equal(m_adi, m)

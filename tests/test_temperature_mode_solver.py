@@ -18,6 +18,8 @@ import os
 import numpy as np
 import pytest
 
+from tests._converged_solve import solve_converged
+
 # Every class in this file is slow-tier (full-solver runs); the slow
 # marker is applied per class. A module-level ``pytestmark = pytest.mark.unit``
 # would inherit onto those classes and trip
@@ -75,6 +77,7 @@ def _base_config(*, T_surf: float, T_center: float, mode: str, eos_pair: tuple[s
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 class TestIsothermalTdepEOS:
     """Isothermal mode with PALEOS (T-dependent) must produce a flat T(r).
 
@@ -101,8 +104,6 @@ class TestIsothermalTdepEOS:
         ``T[0]`` was 6000 K. Asserting ``T[0] = 3000 K`` to within
         floating-point noise rules out the linear profile.
         """
-        from zalmoxis.solver import main
-
         T_iso = 3000.0
         cfg = _base_config(
             T_surf=T_iso,
@@ -110,7 +111,7 @@ class TestIsothermalTdepEOS:
             mode='isothermal',
             eos_pair=('PALEOS:iron', 'PALEOS:MgSiO3'),
         )
-        result = main(
+        result = solve_converged(
             cfg,
             material_dictionaries=materials,
             melting_curves_functions=None,
@@ -134,15 +135,13 @@ class TestIsothermalTdepEOS:
         also yield a flat profile. These are near the validator floor
         (300 K) and ceiling (5000 K) and exercise the EOS table edges.
         """
-        from zalmoxis.solver import main
-
         cfg = _base_config(
             T_surf=T_iso,
             T_center=6000.0,
             mode='isothermal',
             eos_pair=('PALEOS:iron', 'PALEOS:MgSiO3'),
         )
-        result = main(
+        result = solve_converged(
             cfg,
             material_dictionaries=materials,
             melting_curves_functions=None,
@@ -158,15 +157,13 @@ class TestIsothermalTdepEOS:
         ``center_temperature`` at ``r=0`` to ``surface_temperature`` at
         ``r=R``.
         """
-        from zalmoxis.solver import main
-
         cfg = _base_config(
             T_surf=3000.0,
             T_center=6000.0,
             mode='linear',
             eos_pair=('PALEOS:iron', 'PALEOS:MgSiO3'),
         )
-        result = main(
+        result = solve_converged(
             cfg,
             material_dictionaries=materials,
             melting_curves_functions=None,
@@ -182,6 +179,7 @@ class TestIsothermalTdepEOS:
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 class TestIsothermalTindepEOS:
     """Seager2007 (T-independent) must honour ``surface_temperature``.
 
@@ -207,8 +205,6 @@ class TestIsothermalTindepEOS:
         ``T[r] = surface_temperature`` at a discriminator value that
         ``np.ones * 300`` would fail.
         """
-        from zalmoxis.solver import main
-
         T_iso = 3000.0
         cfg = _base_config(
             T_surf=T_iso,
@@ -216,7 +212,7 @@ class TestIsothermalTindepEOS:
             mode='isothermal',
             eos_pair=('Seager2007:iron', 'Seager2007:MgSiO3'),
         )
-        result = main(
+        result = solve_converged(
             cfg,
             material_dictionaries=materials,
             melting_curves_functions=None,

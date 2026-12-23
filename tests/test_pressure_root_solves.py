@@ -15,6 +15,7 @@ import pytest
 
 import zalmoxis
 import zalmoxis.solver as zs
+from tests._converged_solve import solve_converged
 from tests.test_spider_coupling_convergence import _has_paleos_data
 from zalmoxis.config import load_material_dictionaries, load_zalmoxis_config
 
@@ -67,7 +68,7 @@ PALEOS = {'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'}
 
 @pytest.mark.accept_solves_newton_setups
 @pytest.mark.physics_invariant
-@pytest.mark.timeout(7300)  # the Newton steps, the 5000 s ramp clock and the 600 s retry
+@pytest.mark.timeout(7300)
 def test_the_paleos_newton_planet_meets_the_surface_condition_within_the_cap(monkeypatch):
     """PALEOS adiabatic 1 M_earth with the Newton outer solver at rtol 1e-9, whose root
     seeds the Picard blend ramp: the accepted profile is the full adiabat and either misses
@@ -88,10 +89,10 @@ def test_the_paleos_newton_planet_meets_the_surface_condition_within_the_cap(mon
 
     monkeypatch.setattr(zs, '_refine_pressure_root', spy)
     root = zalmoxis.get_zalmoxis_root()
-    cfg = _case(root, layer_eos_config=dict(PALEOS), planet_mass=5.972e24, wall_timeout=5000.0)
-    r = zs.main(cfg, load_material_dictionaries(), None, os.path.join(root, 'input'))
+    cfg = _case(root, layer_eos_config=dict(PALEOS), planet_mass=5.972e24)
+    r = solve_converged(cfg, load_material_dictionaries(), None, os.path.join(root, 'input'))
     P = np.asarray(r['pressure'], dtype=float)
-    assert r['converged'] and r['adiabat_blend'] == 1.0
+    assert r['adiabat_blend'] == 1.0
     if r['padded']:
         assert P[-1] == 0.0 and (pairs[-1] is None or pairs[-1] > CAP * P_T)
     else:
@@ -119,7 +120,9 @@ def test_the_accepted_root_meets_the_surface_boundary_condition(monkeypatch):
     for shift in SHIFTS:
         calls.clear()
         cfg = _case(zroot, layer_eos_config=dict(ANALYTIC), planet_mass=5.972e24 * (1 + shift))
-        r = zs.main(cfg, load_material_dictionaries(), None, os.path.join(zroot, 'input'))
+        r = solve_converged(
+            cfg, load_material_dictionaries(), None, os.path.join(zroot, 'input')
+        )
         assert r['padded'] is False
         assert abs(np.asarray(r['pressure'])[-1] - P_T) <= CAP * P_T
         padded = [c for c in calls if c[2][c[0]] == -P_T]
@@ -226,8 +229,10 @@ def test_a_jump_at_the_stop_returns_a_flagged_padded_profile(caplog):
         absolute_tolerance=1e-6,
     )
     with caplog.at_level(logging.WARNING, logger='fwl.zalmoxis.solver'):
-        r = zs.main(cfg, load_material_dictionaries(), None, os.path.join(root, 'input'))
+        r = solve_converged(
+            cfg, load_material_dictionaries(), None, os.path.join(root, 'input')
+        )
     P = np.asarray(r['pressure'], dtype=float)
-    assert r['converged'] and P[-1] == 0.0
+    assert P[-1] == 0.0
     assert r['padded'] is True
     assert sum('surface stop' in rec.getMessage() for rec in caplog.records) == 1
