@@ -142,6 +142,10 @@ def test_PALEOS_adiabatic_density_holds_the_enclosed_mass(mass):
     misses = _layer_mass_misses(r, rho, m, cmb_mass)
     assert max(misses.values()) < PROFILE_MASS_TOL, f'{mass} M_earth density mass off: {misses}'
 
+    # A density 0.5% too low misses by 0.5% in both layers.
+    low = _layer_mass_misses(r, 0.995 * rho, m, cmb_mass)
+    assert low == pytest.approx({'core': 5e-3, 'mantle': 5e-3}, abs=5e-4)
+
     # Two wrong mantle masses must fail: no mantle part in the core-boundary cell, and shells
     # of one density between the correct ends of the layer.
     mantle = ~is_core(m, cmb_mass)
