@@ -441,22 +441,25 @@ def is_dissolved_h2(eos_name, volatile_profile):
     )
 
 
-def check_dissolved_h2(volatile_profile, warn=True):
-    """Check the mass fractions of a ``VolatileProfile`` with H2, and warn above the simulated
-    range.
+def check_dissolved_h2(volatile_profile, mantle=None, warn=True):
+    """Check a ``VolatileProfile`` with H2 against the mantle mixture, and warn above the
+    simulated range.
 
     Parameters
     ----------
     volatile_profile : VolatileProfile or None
         Per-phase volatile mass fractions of the mantle.
+    mantle : LayerMixture or None
+        Mixture of the mantle, which must hold every volatile of a profile with H2; None skips
+        this check.
     warn : bool
         False for a trial profile, whose H2 content is not that of the returned structure.
 
     Raises
     ------
     ValueError
-        If an H2 fraction of the melt or the solid is not a number in [0, 1], or if the
-        volatiles of a phase with H2 sum to more than 1.
+        If an H2 fraction of the melt or the solid is not a number in [0, 1], if the volatiles
+        of a phase with H2 sum to more than 1, or if ``mantle`` lacks one of them.
 
     Notes
     -----
@@ -465,7 +468,7 @@ def check_dissolved_h2(volatile_profile, warn=True):
     """
     if volatile_profile is None:
         return
-    fractions = []
+    fractions, species = [], set()
     for phase in (volatile_profile.w_liquid, volatile_profile.w_solid):
         held = [phase[eos] for eos in _H2_EOS_NAMES if eos in phase]
         for w in held:
@@ -478,6 +481,11 @@ def check_dissolved_h2(volatile_profile, warn=True):
                 f'The volatile mass fractions of a phase sum to more than 1: {phase}'
             )
         fractions += held
+        species |= {eos for eos, w in phase.items() if w > 0}
+    if any(fractions) and mantle is not None and not volatile_profile.global_miscibility:
+        lost = sorted(species - set(mantle.components))
+        if lost:
+            raise ValueError(f'{lost} of the volatile profile not in the mantle mixture')
     if warn and max(fractions, default=0.0) > DISSOLVED_H2_W_MAX:
         logger.warning(
             'The mantle holds up to %.1f wt%% dissolved H2; volumes of melts with H2 are '
@@ -1241,7 +1249,8 @@ class VolatileProfile:
         Maps the blended mass fractions onto the mixture's component
         ordering. Components managed by this profile (present in w_liquid
         or w_solid) that blend to zero are set to 0.0. Only components
-        completely outside the profile keep their original fraction.
+        completely outside the profile keep their original fraction. The fractions are then
+        scaled to a sum of 1, except that of dissolved H2 (``is_dissolved_h2``).
 
         Parameters
         ----------
@@ -1270,10 +1279,12 @@ class VolatileProfile:
                 idx = mixture.components.index(comp)
                 fracs.append(mixture.fractions[idx])
 
-        # Normalize to 1.0
-        total = sum(fracs)
+        # Normalize to 1.0; dissolved H2 keeps its fraction and the others share the rest
+        held = [is_dissolved_h2(comp, self) for comp in mixture.components]
+        w_h2 = sum(f for f, h2 in zip(fracs, held) if h2)
+        total = sum(f for f, h2 in zip(fracs, held) if not h2)
         if total > 0:
-            fracs = [f / total for f in fracs]
+            fracs = [f if h2 else f * (1.0 - w_h2) / total for f, h2 in zip(fracs, held)]
         return fracs
 
     def blend_with_binodal(

@@ -1120,7 +1120,10 @@ def main(
                 ', '.join(_trigger),
             )
     band_limit(config_params)  # a bad limit fails before the solve, not after it
-    check_dissolved_h2(volatile_profile, warn=not config_params.get('_trial_profile'))
+    if volatile_profile is not None:
+        mixes = layer_mixtures or parse_all_layer_mixtures(config_params['layer_eos_config'])
+        trial = config_params.get('_trial_profile')
+        check_dissolved_h2(volatile_profile, mixes.get('mantle'), warn=not trial)
     table = mantle_T = None
     if core_temperature_arrays is not None:
         core_temperature_arrays = table = check_core_temperature_arrays(core_temperature_arrays)

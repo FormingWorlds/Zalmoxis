@@ -341,21 +341,21 @@ def test_h2_above_the_simulated_range_warns_once_per_solve(w, warned, caplog, mo
 def test_a_mantle_without_a_volatile_of_the_profile_raises(phase, use_jax, monkeypatch):
     """``main`` stops before the first pass when the mantle mixture lacks H2, or lacks water
     beside H2, that the profile holds: the solve would lose that mass. A species with weight 0
-    can be absent, and a profile without H2 is not checked."""
+    can be absent. A profile without H2, or one that follows the binodal, is not checked."""
 
     def stop(*args, **kwargs):
         raise RuntimeError('first pass')
 
     monkeypatch.setattr(solver, '_solve', stop)
 
-    def solve(weights, mantle, mixes=None):
+    def solve(weights, mantle, mixes=None, **options):
         config = {
             'planet_mass': 5.972e24,
             'layer_eos_config': {'core': 'PALEOS:iron', 'mantle': mantle},
             'temperature_mode': 'isothermal',
             'use_jax': use_jax,
         }
-        profile = VolatileProfile(primary_component=SIL, **{phase: weights})
+        profile = VolatileProfile(primary_component=SIL, **{phase: weights}, **options)
         solver.main(config, {}, None, '', volatile_profile=profile, layer_mixtures=mixes)
 
     with_h2, with_h2o = f'{SIL}:0.98+{H2}:0.02', f'{SIL}:0.98+{H2O}:0.02'
@@ -375,6 +375,8 @@ def test_a_mantle_without_a_volatile_of_the_profile_raises(phase, use_jax, monke
     ):
         with pytest.raises(RuntimeError, match='first pass'):
             solve(weights, mantle, mixes)
+    with pytest.raises(RuntimeError, match='first pass'):
+        solve({H2: 0.02}, SIL, global_miscibility=True)
 
 
 @settings(max_examples=60, deadline=None)
