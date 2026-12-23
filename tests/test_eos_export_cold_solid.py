@@ -473,6 +473,7 @@ class TestEntropyBelow300K:
         (record,) = [r for r in caplog.records if r.levelno == logging.WARNING]
         assert '4 of 5 pressures' in record.getMessage()
         assert 'up to 8 J/kg/K above S_target' in record.getMessage()
+        assert 'S_drift=8 J/kg/K' in caplog.text
 
     @pytest.mark.parametrize(
         'call', [eos_export.compute_surface_entropy, eos_export.compute_entropy_adiabat]
