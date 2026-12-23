@@ -230,6 +230,21 @@ def test_thin_water_does_not_change_the_h2_fraction():
     assert (1.0 / got - rest) / (1.0 / h2 - rest) == pytest.approx(0.05, rel=1e-9)
 
 
+def _wet_shell_densities(monkeypatch, curves):
+    """Density functions of ``shell_density_pair`` for the synthetic mantle with 5 wt% H2 and
+    3 wt% H2O in the melt, between the melting ``curves``."""
+    world, w = _world(), {H2: 0.05, H2O: 0.03}
+    layers = {
+        'core': LayerMixture([FE], [1.0]),
+        'mantle': LayerMixture([SIL, H2, H2O], [0.92, 0.05, 0.03]),
+    }
+    profile = VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL)
+    tables = world['mats'], world['interp_cache']
+    return shell_density_pair(
+        monkeypatch, layers, profile, *tables, curves, world['mushy_zone_factors']
+    )
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 @pytest.mark.parametrize('P', [1.0e5, 1.0e7, 9.0e7, 3.0e9])
@@ -237,20 +252,10 @@ def test_a_partly_molten_shell_agrees_with_numpy_from_1_bar(P, monkeypatch):
     """Cross-implementation check of the density in the full right-hand side to 1e-6 with the
     curves of Monteux et al. (2016) at melt fractions 0.2 and 0.8. They are flat below 0.1 GPa:
     their power law at 0.1 GPa, continued to 1 bar, misses the liquidus by more than 30 K."""
-    world, w = _world(), {H2: 0.05, H2O: 0.03}
-    layers = {
-        'core': LayerMixture([FE], [1.0]),
-        'mantle': LayerMixture([SIL, H2, H2O], [0.92, 0.05, 0.03]),
-    }
-    profile = VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL)
-    curves = (
-        lambda P: 1661.2 * (P / 1.336e9 + 1.0) ** (1.0 / 7.437),
-        lambda P: 1982.1 * (P / 6.594e9 + 1.0) ** (1.0 / 5.374),
-    )
-    tables = world['mats'], world['interp_cache']
-    numpy_density, jax_density = shell_density_pair(
-        monkeypatch, layers, profile, *tables, curves, world['mushy_zone_factors']
-    )
+    from zalmoxis.melting_curves import _liquidus_low, _solidus_low
+
+    curves = _solidus_low, _liquidus_low
+    numpy_density, jax_density = _wet_shell_densities(monkeypatch, curves)
     for phi in (0.2, 0.8):
         T = curves[0](P) + phi * (curves[1](P) - curves[0](P))
         assert jax_density(P, T) == pytest.approx(numpy_density(P, T), rel=1e-6)
@@ -271,20 +276,11 @@ def test_a_partly_molten_shell_agrees_with_numpy_around_the_join_of_a_curve(
     jump, the curves of the wrong side change the density by more than 1e-3."""
     from zalmoxis.melting_curves import get_solidus_liquidus_functions, paleos_liquidus
 
-    world, w = _world(), {H2: 0.05, H2O: 0.03}
-    layers = {
-        'core': LayerMixture([FE], [1.0]),
-        'mantle': LayerMixture([SIL, H2, H2O], [0.92, 0.05, 0.03]),
-    }
     curves = (lambda P: 0.8 * paleos_liquidus(P), paleos_liquidus)
     if melting == 'Monteux16':
         names = 'Monteux16-solidus', 'Monteux16-liquidus-A-chondritic'
         curves = get_solidus_liquidus_functions(*names)
-    profile = VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL)
-    tables = world['mats'], world['interp_cache']
-    numpy_density, jax_density = shell_density_pair(
-        monkeypatch, layers, profile, *tables, curves, world['mushy_zone_factors']
-    )
+    numpy_density, jax_density = _wet_shell_densities(monkeypatch, curves)
     for step in (-0.01, -3e-3, -1e-4, -1e-9, 1e-9, 1e-4, 3e-3, 0.01):
         P = join * (1.0 + step)
         for phi in (0.0, 0.1, 0.5, 0.9, 1.0):

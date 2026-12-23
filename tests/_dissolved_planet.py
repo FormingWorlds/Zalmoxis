@@ -165,7 +165,7 @@ def solve_planet(
     With ``use_jax`` every structure integration must come from the JAX path."""
     from unittest.mock import patch
 
-    from zalmoxis import get_zalmoxis_root
+    from zalmoxis import get_zalmoxis_root, structure_model
     from zalmoxis.config import load_material_dictionaries, load_zalmoxis_config
     from zalmoxis.jax_eos import wrapper
     from zalmoxis.mixing import VolatileProfile
@@ -198,15 +198,20 @@ def solve_planet(
     profile = None
     if fractions:
         profile = VolatileProfile(w_liquid=dict(fractions), w_solid={}, primary_component=MELT)
-    calls, real = [], wrapper.solve_structure_via_jax
+    paths = set()  # of all structure integrations; one that JAX refuses is on both
 
-    def on_jax(*args, **kwargs):
-        calls.append('refused')
-        out = real(*args, **kwargs)
-        calls[-1] = 'solved'
-        return out
+    def record(path, integrate):
+        def recorded(*args, **kwargs):
+            paths.add(path)
+            return integrate(*args, **kwargs)
 
-    with patch.object(wrapper, 'solve_structure_via_jax', on_jax):
+        return recorded
+
+    jax_solve, numpy_solve = wrapper.solve_structure_via_jax, structure_model.solve_ivp
+    with (
+        patch.object(wrapper, 'solve_structure_via_jax', record('jax', jax_solve)),
+        patch.object(structure_model, 'solve_ivp', record('numpy', numpy_solve)),
+    ):
         result = main(
             config,
             material_dictionaries=load_material_dictionaries(),
@@ -216,7 +221,7 @@ def solve_planet(
             temperature_function=lambda r, p: adiabat(p) if np.ndim(p) else float(adiabat(p)),
         )
     assert result['converged']
-    assert set(calls) == ({'solved'} if use_jax else set())  # no return to numpy
+    assert paths == {'jax' if use_jax else 'numpy'}
     return result
 
 
