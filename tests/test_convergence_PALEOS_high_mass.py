@@ -12,7 +12,6 @@ import numpy as np
 import pytest
 
 from tests._paleos_helpers import (
-    WALL_TIMEOUT,
     _assert_full_adiabat,
     _paleos_data_available,
     _run_paleos,
@@ -28,7 +27,7 @@ def test_PALEOS_adiabatic_5Mearth_converges():
     if not _paleos_data_available():
         pytest.skip('PALEOS data files not found')
 
-    results = _run_paleos(float(mass), temperature_mode='adiabatic', wall_timeout=WALL_TIMEOUT)
+    results = _run_paleos(float(mass), temperature_mode='adiabatic')
 
     assert results['converged'], f'PALEOS adiabatic did not converge for {mass} M_earth'
     _assert_full_adiabat(results, mass)
@@ -66,7 +65,7 @@ def test_PALEOS_adiabatic_radius_increases_with_mass():
 
     radii = []
     for mass in [1.0, 5.0]:
-        results = _run_paleos(mass, temperature_mode='adiabatic', wall_timeout=WALL_TIMEOUT)
+        results = _run_paleos(mass, temperature_mode='adiabatic')
         assert results['converged'], f'{mass} M_earth did not converge'
         _assert_full_adiabat(results, mass)
         radii.append(results['radii'][-1])

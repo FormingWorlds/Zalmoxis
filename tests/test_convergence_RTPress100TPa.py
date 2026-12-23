@@ -18,6 +18,7 @@ import os
 import numpy as np
 import pytest
 
+from tests._converged_solve import assert_finished
 from tools.setup.setup_tests import run_zalmoxis_RTPress100TPa
 
 
@@ -62,6 +63,7 @@ def test_RTPress100TPa_converges(mass, zalmoxis_root):
     for id_mass, converged, model_results in results:
         if not converged:
             continue
+        assert_finished(model_results)
 
         density = model_results['density']
         mass_enclosed = model_results['mass_enclosed']

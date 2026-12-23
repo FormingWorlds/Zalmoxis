@@ -15,6 +15,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 import zalmoxis.solver as zs
+from tests._converged_solve import assert_finished
 from tests.test_failed_structure_solve import _cfg, _run
 from zalmoxis.config import load_material_dictionaries
 from zalmoxis.constants import G, earth_mass
@@ -437,9 +438,9 @@ def test_cmb_mass_is_the_layer_boundary_of_the_returned_profile(monkeypatch):
     monkeypatch.setattr(
         zs, 'solve_structure', lambda *a, **k: (used.append(a[1]), real(*a, **k))[1]
     )
-    r = _run(
-        _cfg(core_mass_fraction=0.3, num_layers=200, relative_tolerance=1e-8, wall_timeout=600)
-    )
+    cfg = _cfg(core_mass_fraction=0.3, num_layers=200, relative_tolerance=1e-8)
+    r = _run({**cfg, 'wall_timeout': np.inf})
+    assert_finished(r)
     m, P = np.asarray(r['mass_enclosed']), np.asarray(r['pressure'])
     target, last = 0.3 * earth_mass, 0.3 * m[-1]
     assert set(used) == {target}
@@ -1368,12 +1369,12 @@ def test_the_gravity_margin_of_the_paleos_adiabat_fixture():
     At half an Earth mass the peak must exceed 10 local integration tolerances to exercise the gravity
     check and stay below half its limit of 100.
     """
-    from tests._paleos_helpers import WALL_TIMEOUT, _paleos_data_available, _run_paleos
+    from tests._paleos_helpers import _paleos_data_available, _run_paleos
 
     if not _paleos_data_available():
         pytest.skip('PALEOS data files not found')
     mass = 0.5
-    r = _run_paleos(mass, temperature_mode='adiabatic', wall_timeout=WALL_TIMEOUT)
+    r = _run_paleos(mass, temperature_mode='adiabatic')
     assert r['converged'] and r['accepted_on'] == 'strict'
     rtol, atol = r['integration_tolerances']  # those of a retry, if there was one
     cfg = dict(planet_mass=mass * earth_mass, core_mass_fraction=0.325, mantle_mass_fraction=0)

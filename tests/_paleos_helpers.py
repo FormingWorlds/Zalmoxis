@@ -17,6 +17,8 @@ from functools import lru_cache
 
 import pytest
 
+from tests._converged_solve import solve_converged
+
 
 def _paleos_data_available():
     """Check whether the PALEOS-2phase MgSiO3 tables exist on disk."""
@@ -61,10 +63,10 @@ class _InnerBails(logging.Filter):
 
 
 @lru_cache(maxsize=32)
-def _run_paleos(mass_earth, temperature_mode='linear', wall_timeout=1000.0):
+def _run_paleos(mass_earth, temperature_mode='linear'):
     """Run Zalmoxis with PALEOS-2phase:MgSiO3 mantle for one (mass, T-mode).
 
-    Cached by ``(mass_earth, temperature_mode, wall_timeout)`` so multiple tests sharing
+    Cached by ``(mass_earth, temperature_mode)`` so multiple tests sharing
     the same configuration reuse one solver run. Tests must only read
     from the returned dict, never mutate it.
 
@@ -74,9 +76,6 @@ def _run_paleos(mass_earth, temperature_mode='linear', wall_timeout=1000.0):
         Planet mass in Earth masses.
     temperature_mode : str
         Either ``'linear'`` or ``'adiabatic'``.
-    wall_timeout : float
-        Solver wall clock in s; the default is 2x the slowest CI solve of the linear
-        1 M_earth case on the slowest runner CPU.
 
     Returns
     -------
@@ -92,7 +91,6 @@ def _run_paleos(mass_earth, temperature_mode='linear', wall_timeout=1000.0):
         load_zalmoxis_config,
     )
     from zalmoxis.constants import earth_mass
-    from zalmoxis.solver import main
 
     root = get_zalmoxis_root()
     default_config_path = os.path.join(root, 'input', 'default.toml')
@@ -104,7 +102,6 @@ def _run_paleos(mass_earth, temperature_mode='linear', wall_timeout=1000.0):
         'mantle': 'PALEOS-2phase:MgSiO3',
     }
     config_params['temperature_mode'] = temperature_mode
-    config_params['wall_timeout'] = wall_timeout
     config_params['data_output_enabled'] = False
     config_params['plotting_enabled'] = False
 
@@ -116,7 +113,7 @@ def _run_paleos(mass_earth, temperature_mode='linear', wall_timeout=1000.0):
     level = log.level
     log.setLevel(logging.DEBUG)
     try:
-        results = main(
+        results = solve_converged(
             config_params,
             material_dictionaries=load_material_dictionaries(),
             melting_curves_functions=load_solidus_liquidus_functions(

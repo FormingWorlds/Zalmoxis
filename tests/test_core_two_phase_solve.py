@@ -894,11 +894,12 @@ def test_a_two_layer_core_takes_its_icb_from_the_core_temperature_table(setup, r
     liquidus at P_X and its mantle T from a function. Every outer and inner core node, and the
     CMB node of the core arrays, carries table(P); the ICB lies at the root of
     table(P) = T_liq(P), and the core mass closes on the returned density."""
+    from tests._converged_solve import solve_converged
     from tests._core_table_helpers import CLOSURE, _mass_closure
     from zalmoxis.config import load_solidus_liquidus_functions
     from zalmoxis.melting_curves import iron_melting_anzellini13 as t_liq
     from zalmoxis.mixing import parse_all_layer_mixtures
-    from zalmoxis.solver import _default_solver_params, main
+    from zalmoxis.solver import _default_solver_params
     from zalmoxis.structure_model import core_temperature, is_core
 
     p_x = 3.3e11  # Pa: the table meets the liquidus here, inside the core
@@ -908,7 +909,6 @@ def test_a_two_layer_core_takes_its_icb_from_the_core_temperature_table(setup, r
     md, cfg, input_dir = setup
     cfg = dict(
         cfg,
-        wall_timeout=WALL,
         temperature_mode='adiabatic_from_cmb',
         cmb_temperature=4000.0,
         core_liquidus='Anzellini13-iron',
@@ -918,7 +918,7 @@ def test_a_two_layer_core_takes_its_icb_from_the_core_temperature_table(setup, r
         cfg['layer_eos_config'], cfg['rock_solidus'], cfg['rock_liquidus'], 1.0
     )
     mixes = parse_all_layer_mixtures(cfg['layer_eos_config'])
-    res = main(
+    res = solve_converged(
         cfg,
         md,
         melt,
@@ -927,7 +927,7 @@ def test_a_two_layer_core_takes_its_icb_from_the_core_temperature_table(setup, r
         temperature_function=lambda r, p: 2500.0,
         core_temperature_arrays=table,
     )
-    assert res['converged'] and res['icb_converged'] and res['core_T_used'] is True
+    assert res['icb_converged'] and res['core_T_used'] is True
     m, p = (np.asarray(res[k], float) for k in ('mass_enclosed', 'pressure'))
     core = is_core(m, res['cmb_mass'])
     np.testing.assert_allclose(

@@ -21,6 +21,7 @@ import os
 import numpy as np
 import pytest
 
+from tests._converged_solve import assert_finished
 from tools.setup.setup_tests import run_zalmoxis_TdepEOS
 
 
@@ -41,6 +42,7 @@ def _check_TdepEOS_results(mass, results):
     for id_mass, converged, model_results in results:
         if not converged:
             continue
+        assert_finished(model_results)
 
         density = model_results['density']
         mass_enclosed = model_results['mass_enclosed']
@@ -101,8 +103,7 @@ def test_TdepEOS_converges_1Mearth(zalmoxis_root):
     if os.path.exists(custom_log_file):
         os.remove(custom_log_file)
 
-    # The full ramp on a busy 4-vCPU CI runner
-    results = run_zalmoxis_TdepEOS(1, wall_timeout=1800.0)
+    results = run_zalmoxis_TdepEOS(1)
     _check_TdepEOS_results(1, results)
 
 

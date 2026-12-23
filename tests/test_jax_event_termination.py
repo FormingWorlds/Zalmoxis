@@ -27,6 +27,8 @@ import os
 import numpy as np
 import pytest
 
+from tests._converged_solve import solve_converged
+
 # Every class in this file is slow-tier (full-solver runs); the slow
 # marker is applied per class. A module-level ``pytestmark = pytest.mark.unit``
 # would inherit onto those classes and trip
@@ -43,7 +45,6 @@ def _run_main(use_jax, use_anderson=False):
         load_solidus_liquidus_functions,
         load_zalmoxis_config,
     )
-    from zalmoxis.solver import main
 
     cfg_path = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
@@ -54,7 +55,6 @@ def _run_main(use_jax, use_anderson=False):
         pytest.skip(f'bench_performance.toml not available at {cfg_path}')
 
     config_params = load_zalmoxis_config(cfg_path)
-    config_params['wall_timeout'] = 300.0
     if use_jax:
         config_params['use_jax'] = True
     if use_anderson:
@@ -72,7 +72,7 @@ def _run_main(use_jax, use_anderson=False):
     input_dir = os.path.normpath(
         os.path.join(os.path.dirname(_zal.__file__), '..', '..', 'input')
     )
-    return main(
+    return solve_converged(
         config_params,
         material_dictionaries=mat_dicts,
         melting_curves_functions=melt_funcs,

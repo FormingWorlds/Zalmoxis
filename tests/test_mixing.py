@@ -17,6 +17,7 @@ import os
 import numpy as np
 import pytest
 
+from tests._converged_solve import solve_converged
 from zalmoxis.mixing import (
     LayerMixture,
     VolatileProfile,
@@ -288,7 +289,6 @@ class TestBackwardCompat:
 
         from zalmoxis.config import load_material_dictionaries
         from zalmoxis.constants import earth_mass
-        from zalmoxis.solver import main
 
         config = {
             'planet_mass': 1.0 * earth_mass,
@@ -308,7 +308,7 @@ class TestBackwardCompat:
             'data_output_enabled': False,
             'plotting_enabled': False,
         }
-        result = main(
+        result = solve_converged(
             config,
             material_dictionaries=load_material_dictionaries(),
             melting_curves_functions=None,

@@ -18,8 +18,8 @@ from functools import lru_cache
 import numpy as np
 import pytest
 
+from tests._converged_solve import solve_converged
 from tests._paleos_helpers import (
-    WALL_TIMEOUT,
     _assert_full_adiabat,
     _paleos_data_available,
     _run_paleos,
@@ -43,7 +43,6 @@ def _run_paleos_mzf(mzf, mass_earth=1.0, temperature_mode='linear'):
         load_zalmoxis_config,
     )
     from zalmoxis.constants import earth_mass
-    from zalmoxis.solver import main
 
     root = get_zalmoxis_root()
     config_params = load_zalmoxis_config(os.path.join(root, 'input', 'default.toml'))
@@ -57,7 +56,6 @@ def _run_paleos_mzf(mzf, mass_earth=1.0, temperature_mode='linear'):
     config_params['plotting_enabled'] = False
     config_params['rock_liquidus'] = 'PALEOS-liquidus'
     config_params['mushy_zone_factor'] = mzf
-    config_params['wall_timeout'] = 600.0  # 2x or more the slowest CI solve
 
     melting_curves = load_solidus_liquidus_functions(
         config_params['layer_eos_config'],
@@ -65,7 +63,7 @@ def _run_paleos_mzf(mzf, mass_earth=1.0, temperature_mode='linear'):
         'PALEOS-liquidus',
         mzf,
     )
-    return main(
+    return solve_converged(
         config_params,
         material_dictionaries=load_material_dictionaries(),
         melting_curves_functions=melting_curves,
@@ -129,9 +127,7 @@ def test_PALEOS_adiabatic_differs_from_linear():
         pytest.skip('PALEOS data files not found')
 
     results_linear = _run_paleos(1.0, temperature_mode='linear')
-    results_adiabatic = _run_paleos(
-        1.0, temperature_mode='adiabatic', wall_timeout=WALL_TIMEOUT
-    )
+    results_adiabatic = _run_paleos(1.0, temperature_mode='adiabatic')
 
     assert results_linear['converged'], 'Linear mode did not converge'
     assert results_adiabatic['converged'], 'Adiabatic mode did not converge'
@@ -163,7 +159,7 @@ def test_PALEOS_adiabatic_physically_reasonable():
     if not _paleos_data_available():
         pytest.skip('PALEOS data files not found')
 
-    results = _run_paleos(1.0, temperature_mode='adiabatic', wall_timeout=WALL_TIMEOUT)
+    results = _run_paleos(1.0, temperature_mode='adiabatic')
     assert results['converged'], 'Adiabatic mode did not converge'
     _assert_full_adiabat(results, 1)
 
