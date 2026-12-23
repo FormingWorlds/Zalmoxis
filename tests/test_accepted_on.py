@@ -7,10 +7,12 @@ inner solve of its returned profile reports converged pressure and that density.
 
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import os
 import re
+import sys
 import time
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -21,6 +23,7 @@ from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 import zalmoxis.solver as zs
+from tests._converged_solve import CONVERGED, assert_finished
 from tests.test_failed_structure_solve import ROOT, _cfg, _count_outer_iterations, _run
 from tests.test_table_band_report import _need_wb_tables
 from tools.validation import grid_start_up_reference as grid_ref
@@ -1369,26 +1372,74 @@ def test_a_retry_skip_takes_only_the_full_adiabat(
 
 @pytest.mark.unit
 @pytest.mark.usefixtures('canned')
-@pytest.mark.parametrize('wall', [1000.0, WALL])
-def test_the_retry_runs_on_a_600_s_clock_whatever_the_configured_clock(monkeypatch, wall):
-    """The retry takes its clock from the solver defaults, 2 x 300 s: it does not read the
-    configured ``wall_timeout``, and this test fixes that current value."""
-    first = {
-        **_inner(7.0e6),
-        'converged': False,
-        'accepted_on': None,
-        'mass_error_at_accept': 0.5,
-    }
-    second = _full()
-    results, clocks = [first, second], []
+@pytest.mark.parametrize(
+    'wall, retry',
+    [
+        (None, 600.0),
+        (0.0, 600.0),
+        (200.0, 600.0),
+        (1000.0, 600.0),
+        (WALL, 600.0),
+        (sys.float_info.max, 600.0),
+        (np.inf, np.inf),
+    ],
+    ids=['default', 'zero', 'short', '1000 s', 'long', 'longest', 'none'],
+)
+def test_the_retry_has_a_600_s_clock_or_none_when_the_first_solve_has_none(
+    monkeypatch, wall, retry
+):
+    """Only an infinite ``wall_timeout`` removes the 600 s limit of the retry. The
+    configuration of the caller stays as given."""
+    first = {**_inner(7.7e6), 'converged': False, 'accepted_on': None}  # mass 70 % too high
+    results, clocks = [first, _full()], []
 
     def solve(cfg, *a, **k):
-        clocks.append(cfg['wall_timeout'])
+        clocks.append(cfg.get('wall_timeout'))
         return dict(results.pop(0))
 
     monkeypatch.setattr(zs, '_solve', solve)
-    zs.main(_adiabatic_cfg(wall_timeout=wall), {}, None, '/tmp')
-    assert clocks == [wall, 600.0]
+    given = {} if wall is None else {'wall_timeout': wall}
+    cfg = _adiabatic_cfg(**given)
+    zs.main(cfg, {}, None, '/tmp')
+    assert clocks == [wall, retry]
+    assert cfg == _adiabatic_cfg(**given)
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(60)
+@pytest.mark.parametrize('outer_solver, solves', [('picard', 2), ('newton', 7)])
+def test_a_solve_without_a_time_limit_does_not_depend_on_the_clock(
+    monkeypatch, outer_solver, solves
+):
+    """3 M_E on M = M_E (R / R_E)^3: the first solve of Picard misses the mass by 12 %, and
+    main retries. Without a time limit, no solve stops on a clock that leaps 1e9 s at each
+    reading, and the profile is that of a clock that stands still, with the radius
+    3^(1/3) R_E. A finite limit stops each solve on the leaping clock."""
+    monkeypatch.setattr(zs, 'solve_structure', _canned_structure)
+    real, stopped = zs._solve, []
+
+    def spy(*args, **kwargs):
+        result = real(*args, **kwargs)
+        stopped.append(result['stopped_on_wall_clock'])
+        return result
+
+    monkeypatch.setattr(zs, '_solve', spy)
+
+    def solve(step, wall_timeout):
+        stopped.clear()
+        clock = itertools.count(0.0, step)
+        monkeypatch.setattr(zs, 'time', SimpleNamespace(time=lambda: next(clock)))
+        cfg = _cfg(planet_mass=3 * earth_mass, max_iterations_outer=1, num_layers=30)
+        cfg.update(outer_solver=outer_solver, wall_timeout=wall_timeout)
+        return _run(cfg)
+
+    still, leaping = solve(0.0, np.inf), solve(1e9, np.inf)
+    assert stopped == [False] * solves
+    assert leaping['converged'] is True
+    assert leaping['radii'][-1] == pytest.approx(3 ** (1 / 3) * earth_radius, rel=1e-4)
+    for key in ('radii', 'density', 'pressure', 'temperature', 'mass_enclosed', 'gravity'):
+        np.testing.assert_array_equal(leaping[key], still[key])
+    assert solve(1e9, WALL)['converged'] is False and all(stopped)
 
 
 @pytest.mark.unit
@@ -1448,12 +1499,14 @@ def test_newton_continues_with_the_blend_ramp_from_its_profile(
         ({}, 1e-4),  # the defaults: tolerance_outer 1e-3, newton_tol 1e-4
     ],
 )
+@pytest.mark.parametrize('wall, retry', [(None, 600.0), (200.0, 600.0), (np.inf, np.inf)])
 def test_the_newton_hand_off_and_its_retry_run_at_the_newton_mass_tolerance(
-    monkeypatch, tols, expected
+    monkeypatch, tols, expected, wall, retry
 ):
     """The Picard continuation after a Newton root and its retry both run at the mass
     tolerance min(tolerance_outer, newton_tol): the retry does not tighten it again. The
-    result's total_time adds the Newton time to the time of the solve that returns."""
+    result's total_time adds the Newton time to the time of the solve that returns. The
+    continuation has the clock of the caller, and the retry 600 s or no limit."""
     newton = {**_inner(7.0e6, accepted_on='newton_tol'), 'total_time': 200.0}
     newton.update(pressure=np.array([3.6e11, 0.0]), density=np.array([1.2e4, 3.0e3]))
     newton.update(newton_n_iter=4, newton_history=[], newton_used_brentq=False)
@@ -1468,8 +1521,11 @@ def test_the_newton_hand_off_and_its_retry_run_at_the_newton_mass_tolerance(
 
     monkeypatch.setattr(zs, '_solve_newton_outer', lambda *a, **k: newton)
     monkeypatch.setattr(zs, '_solve', solve)
-    r = zs.main(_adiabatic_cfg(outer_solver='newton', **tols), {}, None, '/tmp')
+    given = {} if wall is None else {'wall_timeout': wall}
+    r = zs.main(_adiabatic_cfg(outer_solver='newton', **given, **tols), {}, None, '/tmp')
     assert [cp['tolerance_outer'] for cp in configs] == [expected, expected]
+    first = given.get('wall_timeout', 'absent')
+    assert [cp.get('wall_timeout', 'absent') for cp in configs] == [first, retry]
     assert r['accepted_on'] == 'strict' and r['total_time'] == 230.0
 
 
@@ -1940,6 +1996,7 @@ def test_newton_gives_the_mantle_adiabat_of_picard_on_the_proteus_initial_struct
     c = tool.compare(runs['picard'], runs['newton'])
     for s, rec in runs.items():
         assert rec['converged'] and rec['adiabat_computed'] and rec['blend'] == 1.0, s
+        assert rec['accepted_on'] in CONVERGED, s
     print(case, json.dumps({k: c[k] for k in ('dT', 'dP')}))
     assert c['dT'] < tool.LIMIT_T, f'mantle T differs by {c["dT"]:.3f} K'
     assert c['dP'] < tool.LIMIT_P, f'CMB pressure differs by {c["dP"] / 1e9:.4f} GPa'
@@ -1978,7 +2035,8 @@ def test_the_returned_mantle_temperature_is_the_adiabat_of_the_returned_pressure
 
     monkeypatch.setattr(zs, 'compute_adiabatic_temperature', adiabat)
     r = tool.solve(case, solver, **({'tolerance_outer': tol} if tol else {}))
-    assert r['converged'] and r['adiabat_blend'] == 1.0
+    assert_finished(r)
+    assert r['adiabat_blend'] == 1.0
     rest, kwargs = args[-1]
     fresh = real(r['radii'], r['pressure'], r['mass_enclosed'], *rest, **kwargs)
     lag = _mantle_lag(r, fresh)

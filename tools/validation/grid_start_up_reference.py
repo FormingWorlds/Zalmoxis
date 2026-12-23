@@ -64,7 +64,7 @@ GRID_CMF95 = {
     'newton_tol': 1e-4,
     'relative_tolerance': 1e-9,
     'absolute_tolerance': 1e-10,
-    'wall_timeout': 1e6,
+    'wall_timeout': np.inf,
 }
 GRID_CMF95_RESOLVE = {
     'planet_mass': 4.177602725330534e24,
