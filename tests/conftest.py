@@ -37,8 +37,10 @@ def _fresh_paleos_key(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _default_brg_entropy(monkeypatch):
-    """Each test starts and ends with the default bridgmanite entropy."""
-    monkeypatch.setattr('zalmoxis.eos.paleos_overlay._selected', 'debye893')
+    """Each test starts with the bridgmanite entropy that the package has after its import."""
+    from zalmoxis.eos import paleos_overlay
+
+    monkeypatch.setattr(paleos_overlay, '_selected', paleos_overlay._selected)
 
 
 @pytest.fixture(scope='session')

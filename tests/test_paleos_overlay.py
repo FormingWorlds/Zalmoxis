@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
-import pickle
-
 import numpy as np
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from scipy.constants import R
+from scipy.interpolate import RegularGridInterpolator
 
 from zalmoxis import eos_export
 from zalmoxis.eos import interpolation, paleos, tdep
 from zalmoxis.eos import paleos_overlay as overlay
 from zalmoxis.eos.registry_guard import StaleTableError
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
-_N_R = 5.0 * 8.31446261815324 / 0.100387  # 5 atoms per MgSiO3 [J/(kg K)]
+_N_R = 5.0 * R / 0.100387  # 5 atoms per MgSiO3 [J/(kg K)]
 _LOG_P = np.round(np.arange(9.0, 11.42, 0.1), 10)
 _LOG_T = np.round(np.arange(2.9, 3.51, 0.1), 10)
 _CP = 1200.0
@@ -55,7 +55,7 @@ def _table(tmp_path, name='t.dat', ds=0.0, cold=False, label=None):
 def test_shift_has_the_limits_of_2_debye_solids():
     """Far above the Debye temperatures the entropy shift is 3 n R ln(1000 / 893), the heat
     capacity shift is 0, and the energy shift is 3 n R (3 / 8) (1000 - 893) K, because the
-    zero-point energy is left out. Far below them all 3 go to 0 as T cubed."""
+    zero-point energy is left out. Far below them s and c go to 0 as T^3 and u as T^4."""
     ds, dc, du = overlay.debye_shift([1e5, 8.0, 4.0])
     assert ds[0] == pytest.approx(3 * _N_R * np.log(1000.0 / 893.0), rel=1e-4)
     assert abs(dc[0]) < 1e-2
@@ -168,18 +168,35 @@ def test_entropy_that_is_neither_old_nor_new_is_refused(ds):
 
 
 def test_unknown_entropy_stops_the_loader_and_the_paleos_option_reads_it(tmp_path):
-    """The loader raises on a table with an entropy change of 60 J/(kg K), also when the change
-    is in pyroxene alone or the table has no reference state; 'paleos' reads the table."""
+    """The loader raises on a table with an entropy change of 60 J/(kg K), also when the table
+    does not reach a reference state; 'paleos' reads the table."""
     path = _table(tmp_path, ds=60.0)
     with pytest.raises(StaleTableError, match='neither'):
         eos_export.load_paleos_all_properties(path)
     overlay.set_brg_entropy('paleos')
     assert np.isfinite(eos_export.load_paleos_all_properties(path)['s']).all()
 
-    P, T, s, _ = map(np.array, zip(*overlay._REFERENCE))
     log_p, log_t = _LOG_P[_LOG_P < 11.0], _LOG_T
+    s = np.full((log_p.size, log_t.size), overlay._REFERENCE[0][2])
     with pytest.raises(StaleTableError, match='nan'):
-        overlay.needs_shift(log_p, log_t, np.full((log_p.size, log_t.size), s[0]), 'x')
+        overlay.needs_shift(log_p, log_t, s, 'x')
+
+
+@pytest.mark.parametrize('state', range(4))
+@pytest.mark.parametrize('corrected', [False, True])
+def test_each_reference_state_stops_an_unknown_table(state, corrected):
+    """A change of 60 J/(kg K) at 1 of the 4 reference states, the one in pyroxene included,
+    stops a table with the file entropy and one with the higher entropy."""
+    P, T, s, moves = map(np.array, zip(*overlay._REFERENCE))
+    s = s + corrected * np.where(moves, overlay.debye_shift(T)[0], 0.0)
+    log_p, log_t = np.log10(P), np.unique(np.log10(T))
+    grid = np.zeros((log_p.size, log_t.size))
+    at = np.arange(4), np.searchsorted(log_t, np.log10(T))
+    grid[at] = s
+    assert overlay.needs_shift(log_p, log_t, grid, 'x') is not corrected
+    grid[state, at[1][state]] += 60.0
+    with pytest.raises(StaleTableError, match='neither'):
+        overlay.needs_shift(log_p, log_t, grid, 'x')
 
 
 def test_table_without_the_2_phases_is_read_without_a_check(tmp_path):
@@ -216,6 +233,35 @@ def test_structure_gradient_follows_the_new_heat_capacity(tmp_path, layout):
         )
 
 
+@pytest.mark.parametrize('layout', ['paleos', 'paleos_unified'])
+def test_structure_and_export_read_one_gradient_between_the_nodes(tmp_path, layout):
+    """In a cell with pyroxene and bridgmanite nodes the structure solve interpolates the same
+    corrected node values as the export tables. The product of the interpolated file gradient
+    and an interpolated factor is off by more than 1e-4 there. The nearest-node fallback also
+    holds corrected values."""
+    path = _table(tmp_path)
+    table = eos_export.load_paleos_all_properties(path)
+    axes = table['unique_log_p'], table['unique_log_t']
+    read = RegularGridInterpolator(axes, table['nabla_ad'])
+    load = {
+        'paleos': interpolation.load_paleos_table,
+        'paleos_unified': interpolation.load_paleos_unified_table,
+    }[layout]
+    cached = load(path)
+    entry = interpolation.brg_nabla_ad(cached, path)
+    points = np.array([[10.05, 3.03], [10.02, 2.95], [10.53, 3.17], [9.44, 3.0]])
+    np.testing.assert_allclose(entry['nabla_ad_interp'](points), read(points), rtol=1e-9)
+    fast = [interpolation._fast_bilinear(*p, entry['nabla_ad_grid'], entry) for p in points]
+    np.testing.assert_allclose(fast, read(points), rtol=1e-9)
+    product = cached['nabla_ad_interp'](points) * RegularGridInterpolator(
+        axes, table['nabla_ad'] / cached['nabla_ad_grid']
+    )(points)
+    assert abs(product[0] / read(points)[0] - 1.0) > 1e-4
+    node = [axes[0][15], axes[1][2]]
+    assert table['phase'][15, 2] == 'solid-brg'
+    assert float(entry['nabla_ad_nn'](node)[0]) == pytest.approx(table['nabla_ad'][15, 2])
+
+
 @pytest.mark.parametrize('first', ['debye893', 'paleos'])
 def test_disk_cache_holds_the_file_and_not_the_option(tmp_path, first):
     """The binary cache of the unified table is the same for both options, so a run with the
@@ -225,9 +271,8 @@ def test_disk_cache_holds_the_file_and_not_the_option(tmp_path, first):
     cache = {}
     material = {'eos_file': path, 'format': 'paleos_unified'}
     paleos._get_paleos_unified_nabla_ad(10**10.5, 1000.0, material, cache)
-    stored = pickle.dumps(interpolation.read_cache(interpolation.cache_path_for(path))['entry'])
-    entry = pickle.loads(stored)
-    assert 'nabla_ad_factor' not in entry
+    entry = interpolation.read_cache(interpolation.cache_path_for(path))['entry']
+    assert 'brg_nabla_ad' not in entry
     np.testing.assert_allclose(entry['cp_grid'], _CP)
     assert entry['brg_cells'].sum() == (_LOG_P > 10.07).sum() * _LOG_T.size
 
