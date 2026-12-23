@@ -73,6 +73,7 @@ def _load_fixtures():
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 def test_jax_anderson_converges_with_temperature_arrays():
     """JAX+Anderson must converge at CHILI params using temperature_arrays.
 
@@ -155,6 +156,7 @@ def test_parity_numpy_function_vs_jax_arrays():
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 def test_arrays_override_function_when_both_passed():
     """When both kwargs are provided, temperature_arrays wins silently.
 

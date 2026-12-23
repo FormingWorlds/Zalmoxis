@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 import zalmoxis.solver as zs
-from tests._converged_solve import solve_converged
+from tests._converged_solve import assert_finished, solve_converged
 from tests.test_failed_structure_solve import ROOT, _cfg, _run
 from zalmoxis.config import load_material_dictionaries
 from zalmoxis.constants import G
@@ -83,8 +83,8 @@ def padded():
     """An accepted solve whose outer node is padded."""
     with pytest.MonkeyPatch.context() as mp:
         misses = _stop_below_r(mp)
-        r = _run(_cfg(wall_timeout=1e6))
-    assert r['converged']
+        r = _run(_cfg(wall_timeout=np.inf))
+    assert_finished(r)
     _assert_padded(np.asarray(r['pressure']), misses)
     return r
 
@@ -260,7 +260,7 @@ def test_both_padded_lookups_get_the_eos_arguments_of_the_solve_in_order(monkeyp
         cmb_temperature=4000.0,
         num_layers=50,
         condensed_rho_scale=60.0,
-        wall_timeout=1e6,
+        wall_timeout=np.inf,
         data_output_enabled=False,
         plotting_enabled=False,
     )
@@ -282,7 +282,8 @@ def test_both_padded_lookups_get_the_eos_arguments_of_the_solve_in_order(monkeyp
     misses = _stop_below_r(monkeypatch)
     r = zs.main(cfg, md, melt, os.path.join(root, 'input'))
     eos = (md, *melt, zs._interpolation_cache, *zs._eos_params(cfg))
-    assert r['converged'] and r['adiabat_blend'] == 1.0
+    assert_finished(r)
+    assert r['adiabat_blend'] == 1.0
     _assert_padded(np.asarray(r['pressure'], float), misses)
     assert melt[0] is not melt[1] and eos[-2] != eos[-1]
     for name, i in (('_surface_density', 6), ('_adiabat_to_surface', 4)):

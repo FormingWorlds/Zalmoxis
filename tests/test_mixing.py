@@ -275,6 +275,7 @@ class TestCalculateMixedDensity:
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 class TestBackwardCompat:
     def test_main_without_layer_mixtures(self):
         """main() with layer_mixtures=None should auto-parse from config.

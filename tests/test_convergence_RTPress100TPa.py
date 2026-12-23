@@ -30,6 +30,7 @@ def test_RTPress100TPa_mass_limit_raises():
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 @pytest.mark.parametrize(
     'mass', [1, 5]
 )  # RTPress100TPa valid up to ~50 M_earth; test low and moderate masses

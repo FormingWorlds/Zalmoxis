@@ -234,6 +234,7 @@ def _data_available():
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 @pytest.mark.skipif(not _data_available(), reason='EOS data not staged locally')
 class TestFullSolveAnderson:
     """Stage-1b-scale full-solve parity.

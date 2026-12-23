@@ -512,7 +512,7 @@ def test_main_checks_the_limit_that_the_solve_wrote(monkeypatch, label, limit):
 @pytest.mark.timeout(2400)
 def test_main_checks_a_picard_result_with_tolerance_outer(monkeypatch):
     limits = _spy_limits(monkeypatch)
-    r = _run(_cfg(wall_timeout=1e6, tolerance_outer=2e-3))
+    r = _run(_cfg(wall_timeout=np.inf, tolerance_outer=2e-3))
     assert limits == [(r['accepted_on'], 2e-3)] and r['accepted_on'] in ('strict', 'mass_only')
 
 
@@ -528,7 +528,7 @@ def test_main_raises_on_a_broken_picard_result(monkeypatch):
 
     monkeypatch.setattr(zs, '_report_table_bands', bands)
     with pytest.raises(StructureInvariantError, match='breaks cmb_mass:'):
-        _run(_cfg(wall_timeout=1e6))
+        _run(_cfg(wall_timeout=np.inf))
 
 
 @pytest.mark.smoke
@@ -537,14 +537,15 @@ def test_main_raises_on_a_broken_picard_result(monkeypatch):
 def test_main_checks_a_newton_result_with_newton_tol(monkeypatch):
     limits = _spy_limits(monkeypatch)
     cfg = _cfg(
-        wall_timeout=1e6,
+        wall_timeout=np.inf,
         outer_solver='newton',
         newton_tol=2e-4,
         relative_tolerance=1e-9,
         absolute_tolerance=1e-10,
     )
     r = _run(cfg)
-    assert r['converged'] and limits == [(r['accepted_on'], 2e-4)]
+    assert_finished(r)
+    assert limits == [(r['accepted_on'], 2e-4)]
 
 
 @pytest.mark.unit
@@ -666,9 +667,10 @@ def test_cmb_node_over_the_core_mass_fraction_and_the_mass_deficit(f, deficit):
 @pytest.mark.timeout(2400)
 def test_a_real_solve_with_a_core_below_the_first_node_passes():
     """core_mass_fraction 2e-6: cmb_mass lies below m[1], so the CMB index is 1."""
-    r = _run(_cfg(wall_timeout=1e6, core_mass_fraction=2e-6))
+    r = _run(_cfg(wall_timeout=np.inf, core_mass_fraction=2e-6))
     m = np.asarray(r['mass_enclosed'])
-    assert r['converged'] and m[1] >= r['cmb_mass']
+    assert_finished(r)
+    assert m[1] >= r['cmb_mass']
 
 
 @pytest.mark.smoke
@@ -676,8 +678,9 @@ def test_a_real_solve_with_a_core_below_the_first_node_passes():
 @pytest.mark.timeout(2400)
 def test_a_planet_of_core_only_passes_every_invariant():
     """core_mass_fraction 1.0: every node is core, with no mantle node."""
-    r = _run(_cfg(wall_timeout=1e6, core_mass_fraction=1.0))
-    assert r['converged'] and r['cmb_mass'] == pytest.approx(earth_mass, rel=1e-12)
+    r = _run(_cfg(wall_timeout=np.inf, core_mass_fraction=1.0))
+    assert_finished(r)
+    assert r['cmb_mass'] == pytest.approx(earth_mass, rel=1e-12)
     # passes only with a mass surplus: no node reaches cmb_mass on a deficit
     assert r['mass_enclosed'][-1] >= r['cmb_mass']
 
@@ -702,14 +705,16 @@ def test_a_gravity_error_at_one_inner_node_against_the_bound(monkeypatch, n, fac
         return result
 
     monkeypatch.setattr(zs, '_report_table_bands', bands)
-    cfg = _cfg(wall_timeout=1e6, num_layers=n, relative_tolerance=RTOL, absolute_tolerance=ATOL)
+    cfg = _cfg(
+        wall_timeout=np.inf, num_layers=n, relative_tolerance=RTOL, absolute_tolerance=ATOL
+    )
     if factor > 1:
         with pytest.raises(
             StructureInvariantError, match=f'breaks gravity: .* at node {n // 2}'
         ):
             _run(cfg)
     else:
-        assert _run(cfg)['converged']
+        assert_finished(_run(cfg))
 
 
 @pytest.mark.unit
@@ -731,8 +736,9 @@ def test_a_chabrier_h2_mantle_passes_every_invariant():
     if not _has_paleos_data():
         pytest.skip('PALEOS tables not on disk')
     layers = {'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3:0.97+Chabrier:H:0.03'}
-    r = _run(_cfg(wall_timeout=1e6, layer_eos_config=layers))
-    assert r['converged'] and r['density_from_eos']
+    r = _run(_cfg(wall_timeout=np.inf, layer_eos_config=layers))
+    assert_finished(r)
+    assert r['density_from_eos']
 
 
 @pytest.mark.unit
@@ -866,7 +872,7 @@ def test_a_max_iter_accept_returns_the_pass_it_tested(monkeypatch):
 
     monkeypatch.setattr(zs, 'calculate_temperature_profile', tp)
     monkeypatch.setattr(zs, 'solve_structure', solve)
-    r = _run(_cfg(wall_timeout=1e6, max_iterations_outer=2))
+    r = _run(_cfg(wall_timeout=np.inf, max_iterations_outer=2))
     assert r['converged'] and r['accepted_on'] == 'max_iter' and len(radius) == 2
     assert r['radii'][-1] == pytest.approx(radius[0], rel=1e-12)
     assert r['mass_error_at_accept'] == pytest.approx(0.0125, rel=1e-9)
@@ -889,7 +895,7 @@ def test_a_1_percent_gravity_error_is_caught_on_a_fine_grid(monkeypatch):
 
     monkeypatch.setattr(zs, '_report_table_bands', bands)
     cfg = _cfg(
-        wall_timeout=1e6, num_layers=2000, relative_tolerance=1e-5, absolute_tolerance=1e-6
+        wall_timeout=np.inf, num_layers=2000, relative_tolerance=1e-5, absolute_tolerance=1e-6
     )
     with pytest.raises(StructureInvariantError, match='breaks gravity: .* at node 1990'):
         _run(cfg)
@@ -987,9 +993,9 @@ def test_a_relative_tolerance_below_the_floor_of_the_integrator_passes():
     """scipy raises an rtol below 100 eps to 100 eps; the check uses the rtol the integration
     ran with."""
     cfg = _cfg(
-        wall_timeout=1e6, relative_tolerance=1e-15, absolute_tolerance=1e-20, num_layers=150
+        wall_timeout=np.inf, relative_tolerance=1e-15, absolute_tolerance=1e-20, num_layers=150
     )
-    assert _run(cfg)['converged']
+    assert_finished(_run(cfg))
 
 
 @pytest.mark.unit
@@ -1239,7 +1245,7 @@ def _paleos_eos_cfg(**kwargs):
     if not _has_paleos_data():
         pytest.skip('PALEOS tables not on disk')
     base = dict(
-        wall_timeout=1e6,
+        wall_timeout=np.inf,
         layer_eos_config={'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'},
         temperature_mode='linear',
         num_layers=100,
@@ -1281,7 +1287,8 @@ def test_the_density_reference_takes_the_eos_parameters_of_the_solve(kwargs):
     """The reference density is the EOS of the solve with its parameters; a reference at the
     default parameters breaks density_eos on these planets."""
     r = _run(_paleos_eos_cfg(**kwargs))
-    assert r['converged'] and r['density_from_eos']
+    assert_finished(r)
+    assert r['density_from_eos']
 
 
 def _spy_checks(monkeypatch):
@@ -1310,7 +1317,8 @@ def test_an_ice_planet_passes_the_check_with_its_mantle_top_node(monkeypatch):
             layer_eos_config=layers, core_mass_fraction=0.3, mantle_mass_fraction=0.4
         )
     )
-    assert r['converged'] and r['density_from_eos'] and seen and all(seen)
+    assert_finished(r)
+    assert r['density_from_eos'] and seen and all(seen)
 
 
 @pytest.mark.smoke
@@ -1330,7 +1338,8 @@ def test_a_jax_solve_through_main_runs_the_kernel_and_the_check(monkeypatch):
     monkeypatch.setattr(jw, 'solve_structure_via_jax', kernel)
     seen = _spy_checks(monkeypatch)
     r = _run(_paleos_eos_cfg(outer_solver='picard', use_jax=True, relative_tolerance=1e-8))
-    assert r['converged'] and r['density_from_eos']
+    assert_finished(r)
+    assert r['density_from_eos']
     assert ran and seen == [False]
     assert not zs._interpolation_cache.get('_jax_fell_back')
 

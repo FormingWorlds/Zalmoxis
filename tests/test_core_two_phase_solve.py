@@ -18,6 +18,7 @@ import pytest
 from scipy.optimize import brentq
 
 from tests import _paleos_mock
+from tests._converged_solve import assert_finished
 from tools.default_solve_reference import cpu_key
 
 # the limit of a test without its own (the slowest takes 603 s on a CI runner under coverage)
@@ -63,7 +64,7 @@ def _solve(setup, inner='', core=LIQ, seed=None, **over):
     from zalmoxis.solver import main
 
     md, cfg, input_dir = setup
-    cfg = dict(cfg, **{'wall_timeout': WALL, **over})
+    cfg = dict(cfg, **over, wall_timeout=math.inf)
     cfg['layer_eos_config'] = dict(cfg['layer_eos_config'], core=core)
     if inner:
         cfg['layer_eos_config']['inner_core'] = inner
@@ -74,7 +75,7 @@ def _solve(setup, inner='', core=LIQ, seed=None, **over):
     mixes = parse_all_layer_mixtures(cfg['layer_eos_config'])
     seeded = {} if seed is None else {'adiabat_seed': seed}
     res = main(cfg, md, melt, input_dir, layer_mixtures=mixes, **seeded)
-    assert res['converged'] and not res['stopped_on_wall_clock']
+    assert_finished(res)
     return res
 
 

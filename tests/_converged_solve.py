@@ -6,17 +6,21 @@ import math
 
 from zalmoxis import solver
 
+CONVERGED = ('strict', 'mass_only', 'newton_tol')  # accepted within the mass tolerance
+
 
 def assert_finished(res):
-    """Assert that the solve with the result ``res`` converged.
+    """Raise an AssertionError unless the solve with the result ``res`` converged.
 
     ``main`` also accepts a structure up to 3 % off the planet mass at the wall clock
-    ('timeout') and at the iteration limit ('max_iter').
+    ('timeout') and at the iteration limit ('max_iter'), and up to 7 % off without a retry
+    ('retry_skip').
     """
     ended = res['converged'], res['accepted_on'], res['stopped_on_wall_clock']
-    assert ended[0] and ended[1] not in ('timeout', 'max_iter') and not ended[2], (
-        f'unfinished solve: (converged, accepted_on, stopped_on_wall_clock) = {ended}'
-    )
+    if not ended[0] or ended[1] not in CONVERGED or ended[2]:
+        raise AssertionError(
+            f'unfinished solve: (converged, accepted_on, stopped_on_wall_clock) = {ended}'
+        )
 
 
 def solve_converged(config_params, *args, **kwargs):

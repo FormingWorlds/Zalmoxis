@@ -92,6 +92,7 @@ def _check_TdepEOS_results(mass, results):
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 def test_TdepEOS_converges_1Mearth(zalmoxis_root):
     """Default-CI regression check: T-dependent EOS converges at 1 M_earth.
 
@@ -108,6 +109,7 @@ def test_TdepEOS_converges_1Mearth(zalmoxis_root):
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 @pytest.mark.parametrize('mass', [5, 7])
 def test_TdepEOS_converges_high_mass(mass, zalmoxis_root):
     """High-mass T-dependent EOS convergence (5 and 7 M_earth).

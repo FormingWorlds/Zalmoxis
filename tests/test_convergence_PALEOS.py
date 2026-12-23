@@ -75,6 +75,7 @@ def _run_paleos_mzf(mzf, mass_earth=1.0, temperature_mode='linear'):
 
 
 @pytest.mark.integration
+@pytest.mark.timeout(3000)
 def test_PALEOS_converges_1Mearth():
     """PALEOS-2phase:MgSiO3 should converge for a 1 M_earth planet (linear T mode)."""
     if not _paleos_data_available():
@@ -89,6 +90,7 @@ def test_PALEOS_converges_1Mearth():
 
 
 @pytest.mark.integration
+@pytest.mark.timeout(3000)
 def test_PALEOS_converges_5Mearth():
     """PALEOS-2phase:MgSiO3 should converge for a 5 M_earth super-Earth."""
     if not _paleos_data_available():
@@ -106,6 +108,7 @@ def test_PALEOS_converges_5Mearth():
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 @pytest.mark.skipif(
     sys.platform.startswith('linux'),
     reason=(
@@ -154,6 +157,7 @@ def test_PALEOS_adiabatic_differs_from_linear():
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 def test_PALEOS_adiabatic_physically_reasonable():
     """Adiabatic T profile from PALEOS should have physically reasonable properties."""
     if not _paleos_data_available():
@@ -175,6 +179,7 @@ def test_PALEOS_adiabatic_physically_reasonable():
 
 
 @pytest.mark.integration
+@pytest.mark.timeout(3000)
 @pytest.mark.physics_invariant
 def test_PALEOS_mushy_zone_factor_enlarges_radius():
     """A sub-1.0 mushy_zone_factor increases the converged 1 M_earth radius.

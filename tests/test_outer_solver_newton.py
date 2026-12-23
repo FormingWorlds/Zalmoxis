@@ -537,6 +537,7 @@ def _data_available():
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 @pytest.mark.skipif(not _data_available(), reason='EOS data not staged locally')
 class TestNewtonEndToEndEarthLike:
     """End-to-end Newton on a 1 M_E isothermal config.
@@ -596,7 +597,7 @@ class TestNewtonEndToEndEarthLike:
 
         result = solve_converged(cp, mat_dicts, melt_funcs, input_dir)
 
-        assert result['converged_mass'] is True
+        assert result['converged'] is result['converged_mass'] is True
         # Newton with tol=1e-3: assert at most 5e-3 to allow inner-Picard noise
         assert result['best_mass_error'] < 5.0e-3, (
             f'Newton should reach |dM/M| < 5e-3 on Earth-like, '

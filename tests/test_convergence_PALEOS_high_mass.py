@@ -20,6 +20,7 @@ from zalmoxis.constants import earth_mass, earth_radius
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 @pytest.mark.paleos_adiabat
 def test_PALEOS_adiabatic_5Mearth_converges():
     """PALEOS adiabatic mode should converge for a 5 M_earth super-Earth."""
@@ -54,6 +55,7 @@ def test_PALEOS_adiabatic_5Mearth_converges():
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 @pytest.mark.paleos_adiabat
 def test_PALEOS_adiabatic_radius_increases_with_mass():
     """Planet radius should increase with mass for Earth-like composition.

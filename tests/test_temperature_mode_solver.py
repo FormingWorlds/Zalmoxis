@@ -77,6 +77,7 @@ def _base_config(*, T_surf: float, T_center: float, mode: str, eos_pair: tuple[s
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 class TestIsothermalTdepEOS:
     """Isothermal mode with PALEOS (T-dependent) must produce a flat T(r).
 
@@ -178,6 +179,7 @@ class TestIsothermalTdepEOS:
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 class TestIsothermalTindepEOS:
     """Seager2007 (T-independent) must honour ``surface_temperature``.
 

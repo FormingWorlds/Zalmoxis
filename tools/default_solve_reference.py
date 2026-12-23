@@ -41,7 +41,8 @@ def cpu_key(system=sys.platform, machine=platform.machine(), cpuinfo=None):
 
 
 def solve_arrays():
-    """Numeric entries of a default 1 M_E solve, by key."""
+    """Numeric entries of a default 1 M_E solve, by key; a RuntimeError when the solve did not
+    converge on its strict test or within its mass tolerance."""
     from zalmoxis import get_zalmoxis_root
     from zalmoxis.config import (
         load_material_dictionaries,
@@ -62,6 +63,8 @@ def solve_arrays():
     )
     mixes = parse_all_layer_mixtures(cfg['layer_eos_config'])
     res = main(cfg, load_material_dictionaries(), melt, os.path.join(root, 'input'), mixes)
+    if res['accepted_on'] not in ('strict', 'mass_only'):
+        raise RuntimeError(f'the default solve did not converge: {res["accepted_on"]}')
     out = {}
     for k, v in res.items():
         a = np.asarray(np.nan if v is None else v)

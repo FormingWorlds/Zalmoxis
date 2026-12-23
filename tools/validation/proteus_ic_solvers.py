@@ -44,7 +44,7 @@ PROTEUS_IC = {
         'tolerance_outer': 3e-3,
         'use_anderson': True,
         'use_jax': True,
-        'wall_timeout': 1e6,
+        'wall_timeout': np.inf,
     },
     'all_options': {
         'cmb_temperature': 6121.257519593061,

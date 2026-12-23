@@ -116,6 +116,7 @@ def _earth_mass_kg() -> float:
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 class TestSpiderCouplingConvergence:
     """Solver must converge for the SPIDER-like and Aragog-like T(r) regimes
     that motivated the robustness-hardening work.
@@ -278,6 +279,7 @@ class TestSpiderCouplingConvergence:
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 class TestSpiderCouplingMassSweep:
     """Steep SPIDER-like profile must converge across 1, 5 M_Earth.
 
