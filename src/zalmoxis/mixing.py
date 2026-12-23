@@ -5,6 +5,7 @@ Provides:
 - ``parse_layer_components()``: parse config strings into LayerMixture.
 - ``parse_all_layer_mixtures()``: parse all layers.
 - ``calculate_mixed_density()``: harmonic-mean density from multiple EOS.
+- ``is_dissolved_h2()``, ``check_dissolved_h2()``: H2 held by a ``VolatileProfile``.
 - ``get_mixed_nabla_ad()``: mass-weighted adiabatic gradient from multiple EOS.
 - ``any_component_is_tdep()``: check if any component uses T-dependent EOS.
 
@@ -22,6 +23,7 @@ import logging
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from numbers import Real
 
 import numpy as np
 
@@ -85,6 +87,11 @@ _SILICATE_EOS_NAMES = frozenset(
 )
 _H2_EOS_NAMES = frozenset({'Chabrier:H'})
 _H2O_EOS_NAMES = frozenset({'PALEOS:H2O', 'Seager2007:H2O'})
+
+# H2 dissolved in the mantle, from the volumes of Gilmore & Stixrude (2026, Nature 650, 60).
+# Below the pressure floor [Pa] its volume is held; the mass fraction is the end of their data.
+DISSOLVED_H2_P_FLOOR = 2.0e9
+DISSOLVED_H2_W_MAX = 0.17
 
 # Default binodal sigmoid width (K). Controls the smooth transition at
 # the miscibility boundary. 50 K gives a ~200 K transition zone.
@@ -404,6 +411,65 @@ def _binodal_factor(eos_name, w_i, mixture, pressure, temperature, T_scale):
     return sigma
 
 
+def is_dissolved_h2(eos_name, volatile_profile):
+    """Tell whether a component is H2 that a ``VolatileProfile`` holds in the melt or the solid.
+
+    Parameters
+    ----------
+    eos_name : str
+        EOS identifier of the component.
+    volatile_profile : VolatileProfile or None
+        Per-phase volatile mass fractions of the mantle.
+
+    Returns
+    -------
+    bool
+        False for any other component, for H2 the profile does not list, and for a
+        ``global_miscibility`` profile, whose H2 content follows the binodal.
+    """
+    return (
+        eos_name in _H2_EOS_NAMES
+        and volatile_profile is not None
+        and not volatile_profile.global_miscibility
+        and (eos_name in volatile_profile.w_liquid or eos_name in volatile_profile.w_solid)
+    )
+
+
+def check_dissolved_h2(volatile_profile):
+    """Check the H2 mass fractions of a ``VolatileProfile``, and warn above the simulated range.
+
+    Parameters
+    ----------
+    volatile_profile : VolatileProfile or None
+        Per-phase volatile mass fractions of the mantle.
+
+    Raises
+    ------
+    ValueError
+        If an H2 fraction of the melt or the solid is not a number in [0, 1].
+
+    Notes
+    -----
+    Above ``DISSOLVED_H2_W_MAX`` (17 wt%) no simulated volume of a melt with H2 exists; the
+    additive volumes are used there too, and one warning says so.
+    """
+    if volatile_profile is None:
+        return
+    phases = (volatile_profile.w_liquid, volatile_profile.w_solid)
+    fractions = [w[eos] for w in phases for eos in _H2_EOS_NAMES if eos in w]
+    for w in fractions:
+        if isinstance(w, bool) or not isinstance(w, Real) or not 0.0 <= w <= 1.0:
+            raise ValueError(
+                f'The H2 mass fraction of a mantle phase must be in [0, 1], got {w!r}'
+            )
+    if max(fractions, default=0.0) > DISSOLVED_H2_W_MAX:
+        logger.warning(
+            'The mantle holds up to %.1f wt%% dissolved H2; volumes of melts with H2 are '
+            'simulated up to 17 wt%% only.',
+            100.0 * max(fractions),
+        )
+
+
 def calculate_mixed_density(
     pressure,
     temperature,
@@ -431,6 +497,11 @@ def calculate_mixed_density(
        is thermodynamically immiscible with its partner (below the
        binodal temperature). Only applies to H2 components in mixtures
        with silicate or water.
+
+    Both weights are 1 for H2 that ``volatile_profile`` holds in the mantle
+    (``is_dissolved_h2``): it counts with its full mass and with the volume of
+    free H2 at the local temperature and at the local pressure or
+    ``DISSOLVED_H2_P_FLOOR``, whichever is higher.
 
     Notes
     -----
@@ -528,8 +599,9 @@ def calculate_mixed_density(
         if w_i <= 0:
             continue
         mzf = _get_mushy_zone_factor(eos_name, mushy_zone_factors)
+        dissolved = is_dissolved_h2(eos_name, volatile_profile)
         rho_i = calculate_density(
-            pressure,
+            max(pressure, DISSOLVED_H2_P_FLOOR) if dissolved else pressure,
             material_dictionaries,
             eos_name,
             temperature,
@@ -546,10 +618,12 @@ def calculate_mixed_density(
         # critical density. Fall back to the global config value if not listed.
         rho_min_i = _COMPONENT_RHO_MIN.get(eos_name, condensed_rho_min)
         rho_scale_i = _COMPONENT_RHO_SCALE.get(eos_name, condensed_rho_scale)
-        sigma_i = _condensed_weight(rho_i, rho_min_i, rho_scale_i)
-        sigma_i *= _binodal_factor(
-            eos_name, w_i, mixture, pressure, temperature, binodal_T_scale
-        )
+        sigma_i = 1.0
+        if not dissolved:
+            sigma_i = _condensed_weight(rho_i, rho_min_i, rho_scale_i)
+            sigma_i *= _binodal_factor(
+                eos_name, w_i, mixture, pressure, temperature, binodal_T_scale
+            )
         w_eff = w_i * sigma_i
         if w_eff <= 0:
             continue
@@ -577,6 +651,8 @@ def calculate_mixed_density_batch(
     volatile_profile=None,
 ):
     """Vectorized mixed density for a batch of (P, T) points in one layer.
+
+    The rule of ``calculate_mixed_density`` at each point, also for dissolved H2.
 
     Parameters
     ----------
@@ -688,8 +764,9 @@ def calculate_mixed_density_batch(
             if w_i <= 0:
                 continue
         mzf = _get_mushy_zone_factor(eos_name, mushy_zone_factors)
+        dissolved = is_dissolved_h2(eos_name, volatile_profile)
         rho_i = calculate_density_batch(
-            pressures,
+            np.maximum(pressures, DISSOLVED_H2_P_FLOOR) if dissolved else pressures,
             temperatures,
             material_dictionaries,
             eos_name,
@@ -702,8 +779,10 @@ def calculate_mixed_density_batch(
         bad = ~np.isfinite(rho_i) | (rho_i <= 0)
         any_invalid |= bad
 
-        # Per-component sigmoid (use frozen weights if provided)
-        if frozen_sigma is not None and eos_name in frozen_sigma:
+        # Per-component sigmoid (use frozen weights if provided); dissolved H2 counts in full
+        if dissolved:
+            sigma_i = np.ones(n)
+        elif frozen_sigma is not None and eos_name in frozen_sigma:
             sigma_i = frozen_sigma[eos_name].copy()
         else:
             rho_min_i = _COMPONENT_RHO_MIN.get(eos_name, condensed_rho_min)

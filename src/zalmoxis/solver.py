@@ -64,6 +64,7 @@ from .mixing import (
     any_component_is_tdep,
     build_partition_profile,
     calculate_mixed_density_batch,
+    check_dissolved_h2,
     compute_melt_fraction,
     get_mixed_nabla_ad,
     parse_all_layer_mixtures,
@@ -1119,6 +1120,7 @@ def main(
                 ', '.join(_trigger),
             )
     band_limit(config_params)  # a bad limit fails before the solve, not after it
+    check_dissolved_h2(volatile_profile)
     table = mantle_T = None
     if core_temperature_arrays is not None:
         core_temperature_arrays = table = check_core_temperature_arrays(core_temperature_arrays)
