@@ -279,7 +279,8 @@ def load_paleos_unified_table(eos_file):
     Raises
     ------
     StaleTableError
-        If the table has more than 127 different phase labels, which int8 cannot count.
+        If the rows with P > 0 have more than 127 different phase labels, which int8
+        cannot count.
     """
     require_eos_file(eos_file)
     # Single-pass read: parse numeric columns and phase string together.
@@ -295,7 +296,8 @@ def load_paleos_unified_table(eos_file):
             parts = line.split()
             numeric_rows.append([float(x) for x in parts[:9]])
             label = parts[9] if len(parts) > 9 else ''
-            code = codes.setdefault(label, len(codes))
+            # A row without P > 0 is dropped below, so its label takes no code
+            code = codes.setdefault(label, len(codes)) if numeric_rows[-1][0] > 0 else 0
             if code > np.iinfo(np.int8).max:
                 raise StaleTableError(
                     f'{eos_file}, line {number}: phase label {label!r} is number {code} of '
@@ -743,6 +745,16 @@ _TABLES: dict[tuple, dict] = {}
 _TABLES_LOCK = threading.Lock()
 
 
+def _renew_tables_lock():
+    """Give a forked child a free lock: the thread that can hold the old one is not in it."""
+    global _TABLES_LOCK
+    _TABLES_LOCK = threading.Lock()
+
+
+if hasattr(os, 'register_at_fork'):  # not on Windows
+    os.register_at_fork(after_in_child=_renew_tables_lock)
+
+
 def table_version(eos_file):
     """Return the resolved path and the :func:`_stat_key` of ``eos_file``, and for a table that
     cannot be read also that of the binary cache that stands in for it."""
@@ -753,9 +765,9 @@ def table_version(eos_file):
 def shared_table(eos_file, read):
     """Return the entry that ``read(eos_file)`` gives, read once per process and file version.
 
-    Every caller gets the same dict, so do not write into its arrays. They are not marked
-    read-only, because SciPy evaluates a read-only grid on another path, which can change the
-    last bits.
+    Every caller gets the same dict. Its arrays are read-only views, so a write into one stops
+    with an error. The arrays inside the interpolators stay writable, because SciPy evaluates a
+    read-only grid on another path, which can change the last bits: do not write into them.
 
     Parameters
     ----------
@@ -780,6 +792,10 @@ def shared_table(eos_file, read):
             for held in [k for k, v in _TABLES.items() if _changed(v, v['eos_file'])]:
                 del _TABLES[held]
             entry = read(eos_file)
+            for name, value in entry.items():
+                if isinstance(value, np.ndarray):
+                    entry[name] = value.view()
+                    entry[name].flags.writeable = False
             entry['eos_file'] = eos_file
             entry['file_version'] = version if table_version(eos_file) == version else None
             _TABLES[key] = entry
