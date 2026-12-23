@@ -8,6 +8,7 @@ invert, do not depend on the states below 300 K.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 import numpy as np
@@ -277,6 +278,24 @@ class TestColdStatesAreChecked:
             _generate(tmp_path, edit=edit, output_dir=tmp_path / 'tables')
         assert not any(tmp_path.glob('tables/*'))
 
+    @pytest.mark.parametrize('column', [5, 6])
+    @pytest.mark.parametrize('value', [0.0, -1.0e-5])
+    def test_an_expansivity_or_gradient_at_or_below_zero_is_kept(self, tmp_path, column, value):
+        """An expansivity or an adiabatic gradient of the cold states that is zero or negative is
+        a valid value: the table holds it in the cells between these states."""
+
+        def edit(i, k, vals):  # noqa: ARG001
+            if k < _COLD:
+                vals[column] = value
+
+        out = _generate(tmp_path, edit=edit)
+        T, P = out['solid']['temperature'], out['P_Pa']
+        cold = out['valid']['solid'] & (T < _T[_COLD - 1])
+        assert (cold.sum(axis=0) >= 5).all()
+        # the table holds the gradient as dT/dP [K/Pa]
+        got = out['solid']['alpha'] if column == 5 else out['solid']['nabla_ad'] * P / T
+        np.testing.assert_allclose(got[cold], value, rtol=1e-12, atol=0)
+
     def test_a_hole_in_a_cold_row_is_an_error(self, tmp_path):
         """A row without its state at 212 K, but with colder and warmer ones, has a hole."""
         with pytest.raises(ValueError, match=r'solid\.dat.*P = 2\.154435e\+07 Pa'):
@@ -438,7 +457,7 @@ class TestEntropyBelow300K:
             vals[2] += added[i]
 
         solid = _write(tmp_path / 'solid.dat', 0, edit)
-        with caplog.at_level(logging.WARNING, logger=eos_export.logger.name):
+        with caplog.at_level(logging.DEBUG, logger=eos_export.logger.name):
             out = eos_export.compute_entropy_adiabat(
                 solid, T_surface=160.0, P_surface=_P[0], P_cmb=_P[-1], n_points=4
             )
@@ -448,9 +467,10 @@ class TestEntropyBelow300K:
         S_start = np.array([_props(P, _T[0])[2] for P in _P]) + added
         excess = np.where(added > 0, S_start - _props(_P[0], 160.0)[2], 0.0)
         np.testing.assert_allclose(out['S_profile'] - out['S_target'], excess, atol=1e-3)
-        (record,) = caplog.records
+        (record,) = [r for r in caplog.records if r.levelno == logging.WARNING]
         assert '2 of 4 pressures' in record.getMessage()
         assert f'up to {excess.max():.3g} J/kg/K above S_target' in record.getMessage()
+        assert abs(float(re.search(r'S_drift=(\S+)', caplog.text)[1])) < 1e-3  # at the CMB
 
     @pytest.mark.physics_invariant
     def test_a_surface_with_zero_entropy_has_an_adiabat(self, tmp_path, caplog):
