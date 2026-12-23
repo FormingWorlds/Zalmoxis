@@ -22,6 +22,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.timeout(3000)]
 
 H2, H2O = 'Chabrier:H', 'PALEOS:H2O'
 CASES = {'h2': {H2: 0.02}, 'h2_and_h2o': {H2: 0.01, H2O: 0.01}}
+# Radius [m] of the planets of test_the_solved_radius_... from an integration without zalmoxis
+RADIUS = {'h2': 7.29598e6, 'h2_and_h2o': 7.07814e6}
 
 
 @pytest.mark.physics_invariant
@@ -80,9 +82,11 @@ def test_the_shell_density_agrees_on_the_real_tables(case, melting, monkeypatch)
 @pytest.mark.parametrize('case', CASES)
 def test_the_solved_radius_agrees_on_the_real_tables(case):
     """Radius (1e-4) and central pressure (1e-3) of a molten 1 Earth mass planet with 2 wt% of
-    volatiles; the volatiles raise the radius by more than 1e-2."""
+    volatiles. The numpy radius meets that of an independent integration (``own_planet`` with
+    additive volumes, and the vapour weights on silicate and water) to 1e-3; the dry planet has
+    6.809e6 m, and 1.3 times the H2 volume adds 2 % at 2 wt% H2."""
     planet = (M_EARTH, 0.325, CASES[case], 4000.0, 1.0e9)
     want, got = (solve_planet(*planet, use_jax=jax) for jax in (False, True))
     assert got['radii'][-1] == pytest.approx(want['radii'][-1], rel=1e-4)
     assert got['pressure'][0] == pytest.approx(want['pressure'][0], rel=1e-3)
-    assert want['radii'][-1] > 1.01 * 6.8095e6
+    assert want['radii'][-1] == pytest.approx(RADIUS[case], rel=1e-3)

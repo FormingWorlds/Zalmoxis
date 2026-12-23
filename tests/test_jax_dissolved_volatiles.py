@@ -149,7 +149,8 @@ def test_the_melt_fraction_agrees_with_numpy(T_sol, T_liq, want):
 @pytest.mark.parametrize('P', [1.1e9, 1.9e9, 2.1e9, 5.0e10])
 @pytest.mark.parametrize('phi', [0.0, 0.3, 1.0])
 def test_the_density_agrees_with_numpy_around_2_gpa(P, phi):
-    """Cross-implementation check to 1e-10 with H2 and H2O in the melt and the solid. Near 2 GPa
+    """Cross-implementation check to 1e-10 with H2 and H2O in the melt and the solid, at the same
+    melt fraction on both paths; the table of the melting curves adds up to 2e-6. Near 2 GPa
     a vapour weight on H2 misses the density by 1e-3, and below it the local H2 volume does."""
     world, T = _world(60.0), 2500.0  # H2 thin enough for a vapour weight below 1
     w_liquid, w_solid = {H2: 0.05, H2O: 0.03}, {H2: 0.02, H2O: 0.01}

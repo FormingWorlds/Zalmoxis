@@ -34,6 +34,12 @@ def _no_volume(w, pressure, temperature):
     return table_density(MELT, pressure, temperature) / (1.0 - w)
 
 
+def _free_below_2_gpa(w, pressure, temperature):
+    """Additive volumes with that of H2 at the local pressure, also below 2 GPa."""
+    h2 = table_density(H2, pressure, temperature)
+    return 1.0 / ((1.0 - w) / table_density(MELT, pressure, temperature) + w / h2)
+
+
 def _additive_volumes(w, pressure, temperature):
     """The densities of ``published_mixture`` with volumes added by mass, not by mole."""
     melt = table_density(MELT, pressure, temperature)
@@ -45,7 +51,8 @@ def _additive_volumes(w, pressure, temperature):
 def test_radius_and_central_pressure_with_dissolved_h2(validation_plot):
     """1 Earth mass, 32.5 % iron core, 4000 K at 1 GPa, 0 to 4 wt% H2 in the melt: the radius
     meets the independent integration to 0.1 % and the central pressure to 1 %. The mass of H2
-    without its volume misses the radius by more than 20 times the tolerance from 1 wt% on."""
+    without its volume misses the radius by more than 20 times the tolerance from 1 wt% on, and
+    H2 that expands freely below 2 GPa misses it at 4 wt%."""
     case = (M_EARTH, 0.325)
     state = (4000.0, 1.0e9)
     share = np.array([0.0, 0.01, 0.04])
@@ -57,6 +64,8 @@ def test_radius_and_central_pressure_with_dissolved_h2(validation_plot):
     np.testing.assert_allclose(centre, own[:, 1], rtol=1e-2)
     assert np.all(np.diff(radius) > 0) and np.all(np.diff(centre) < 0)
     wrong = np.array([own_planet(*case, w, *state, density=_no_volume)[0] for w in share])
+    free = own_planet(*case, 0.04, *state, density=_free_below_2_gpa)[0]
+    assert free / radius[2] - 1.0 > 2e-3
     assert np.all(1.0 - wrong[1:] / radius[1:] > 2e-2) and np.all(np.diff(wrong) < 0)
     w_line = np.linspace(0.0, 0.04, 9)
     line = np.array([own_planet(*case, w, *state)[0] for w in w_line])
@@ -86,7 +95,10 @@ def test_sub_neptune_interior_beside_published_radii(validation_plot):
     The mixing rule of that paper in the independent integration gives the published ratio of
     the radii with and without H2 to 3 %; H2 without its volume misses it at every age, and
     volumes added by mass miss it at 100 Myr. Zalmoxis meets the independent integration with
-    free H2 to 0.1 %. Its ratio is smaller than the published one at every age."""
+    free H2 to 0.1 %, and its ratios are 1.033, 1.032 and 1.018. With both planets at the
+    surface point of the one with H2, the H2 alone gives 1.077, 1.046 and 1.017. The 2 GPa floor
+    of the H2 volume changes these radii by less than the tolerance;
+    ``test_the_h2_volume_is_held_below_2_gpa`` and the 4 wt% planet above test it."""
     rows = reference_rows('rogers2025_fig5.csv')
     ages = np.unique(rows['time_yr'])
 
@@ -97,7 +109,7 @@ def test_sub_neptune_interior_beside_published_radii(validation_plot):
 
     in_melt = 0.03 * read('h2_share_in_interior', 'miscible')  # of the planet mass
     published = read('binodal_radius', 'miscible') / read('binodal_radius', 'standard')
-    ratio = {'solver': [], 'own': [], 'rule': [], 'no_volume': [], 'by_mass': []}
+    ratio = {k: [] for k in ('solver', 'own', 'same_point', 'rule', 'no_volume', 'by_mass')}
     for k in range(ages.size):
         surface = {
             curve: (
@@ -121,6 +133,8 @@ def test_sub_neptune_interior_beside_published_radii(validation_plot):
         assert got_wet == pytest.approx(own_wet, rel=1e-3)
         ratio['solver'].append(got_wet / got_dry)
         ratio['own'].append(own_wet / own_dry)
+        moved = own_planet(*dry, 0.0, *surface['miscible'], core=MELT)[0]
+        ratio['same_point'].append(own_wet / moved)
         rules = published_mixture, _no_volume, _additive_volumes
         for name, rule in zip(('rule', 'no_volume', 'by_mass'), rules):
             other = own_planet(*wet, w, *surface['miscible'], density=rule, core=MELT)[0]
@@ -129,7 +143,8 @@ def test_sub_neptune_interior_beside_published_radii(validation_plot):
     np.testing.assert_allclose(ratio['rule'], published, rtol=3e-2)
     assert np.all(ratio['no_volume'] < 0.97 * published)
     assert ratio['by_mass'][1] > 1.03 * published[1]
-    assert np.all((ratio['solver'] > 1.0 + 5e-3) & (ratio['solver'] < published))
+    np.testing.assert_allclose(ratio['solver'], [1.0330, 1.0316, 1.0176], rtol=1e-3)
+    np.testing.assert_allclose(ratio['same_point'], [1.0773, 1.0458, 1.0170], rtol=1e-3)
 
     def figure():
         import matplotlib.pyplot as plt

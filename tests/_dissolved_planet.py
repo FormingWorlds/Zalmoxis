@@ -1,7 +1,7 @@
 """Planet with volatiles dissolved in a molten mantle: Zalmoxis and an independent integration.
 
 Both take the same tables and the same adiabat T(P), so their radii can be compared.
-``own_planet`` shares no code with ``zalmoxis``: it reads the density columns of the table files,
+``own_planet`` shares only the constant G with ``zalmoxis``: it reads the density columns of the table files,
 integrates d(r^3)/dm and dP/dm outward with scipy, and shoots on the central pressure.
 """
 
@@ -14,10 +14,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-G = 6.6743e-11  # m^3 kg^-1 s^-2, the value of zalmoxis.constants
+from zalmoxis.constants import G  # m^3 kg^-1 s^-2
+
 M_EARTH = 5.972e24  # kg
 M_H2, M_MGSIO3 = 2.016e-3, 100.387e-3  # kg/mol
-R_EARTH = 6.371e6  # m
 H2_FLOOR = 2.0e9  # Pa: dissolved H2 keeps the volume it has here at lower pressures
 MELT = 'PALEOS-2phase:MgSiO3'
 IRON = 'PALEOS:iron'
@@ -156,12 +156,11 @@ def solve_planet(
     p_surface,
     core=IRON,
     use_jax=False,
-    perturb=0.0,
 ):
     """``zalmoxis.solver.main`` on the melt adiabat with dissolved volatiles.
 
-    ``fractions`` gives the mass fraction of each volatile in the melt; ``perturb`` scales the
-    planet mass by 1 + ``perturb``. The mantle is molten at each depth, as in ``own_planet``.
+    ``fractions`` gives the mass fraction of each volatile in the melt. The mantle is molten at
+    each depth, as in ``own_planet``.
     With ``use_jax`` every structure integration must come from the JAX path."""
     from unittest.mock import patch
 
@@ -181,7 +180,7 @@ def solve_planet(
         + [f'+{eos}:{w!r}' for eos, w in fractions.items()]
     )
     config.update(
-        planet_mass=mass * (1.0 + perturb),
+        planet_mass=mass,
         core_mass_fraction=core_fraction,
         layer_eos_config={'core': core, 'mantle': mantle if fractions else MELT},
         surface_temperature=t_surface,

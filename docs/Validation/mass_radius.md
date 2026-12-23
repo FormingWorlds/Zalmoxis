@@ -199,7 +199,7 @@ The test makes 3 comparisons:
 
 - The independent integration of the case above, with the mixing rule of Rogers et al., must give the published ratio to 3 %. This tests how the test applies their rule, not Zalmoxis.
 - The 2 radii of Zalmoxis must agree with the independent integration with free H$_2$ to 0.1 %.
-- The ratio of Zalmoxis must be smaller than the published one at each age.
+- The ratios of Zalmoxis must be those of the table below to 0.1 %, all smaller than the published ones.
 
 **How we know the right answer.** From the published figure for the first comparison, and from the independent integration for the second. The 2 models use different volumes of H$_2$, so Zalmoxis does not give the published ratio, and the test does not ask for it.
 
@@ -212,6 +212,8 @@ The test makes 3 comparisons:
 | 100 Myr | 1.116 | 1.115 (0.04 % smaller) | 1.032 (7.5 % smaller) |
 | 9 Gyr | 1.041 | 1.043 (0.1 % larger) | 1.018 (2.3 % smaller) |
 
+Each ratio holds 2 effects, because the 2 planets have different surface points in the figure. The H$_2$ in the melt makes the interior larger, but the interior with H$_2$ also has a cooler surface at a lower pressure. At 5 and 100 Myr this change of the surface alone makes an interior without H$_2$ smaller by 4.1 and 1.4 %; at 9 Gyr it changes the radius by less than 0.1 %. With both planets at the surface point of the one with H$_2$, the dissolved H$_2$ alone makes the radius larger by 7.7, 4.6 and 1.7 % with free H$_2$, and by 22.3, 13.1 and 4.2 % with the rule of Rogers et al.
+
 **Why it matters.** The table shows what the choice of the H$_2$ volume does to the radius of an interior: the published ratio is up to 15 % above that of Zalmoxis. The 2 rules differ most in deep layers, where the free H$_2$ of Zalmoxis is compressed. The [simulated volumes](equation_of_state.md#volume-of-h2-dissolved-in-silicate-melt) test both rules up to 10.4 GPa. The rule of Rogers et al. gives 0.8 to 2.1 times the simulated volume there, and Zalmoxis 1.13 to 1.37 times.
 
 ![Interior radius with dissolved H2 over radius without, at 3 ages of a 6 Earth-mass planet](../assets/validation/dissolved_h2_published_radii.svg#only-light){ width="80%" }
@@ -223,7 +225,7 @@ The test makes 3 comparisons:
 
 ??? info "Test details"
     - Reference: Rogers et al. (2025)[^cite-rogers2025], Fig. 5, read from the vector paths of the figure and a second time from its pixels, in `tests/validation/data/rogers2025_fig5.csv`; their mixing rule from Eq. 12, which is Eq. 14 of Young et al. (2025)[^cite-young2025]; `own_planet` and `published_mixture` in `tests/_dissolved_planet.py`.
-    - Tolerance: 3 % between the published ratio and the integration with the published rule; 0.1 % between Zalmoxis and the integration with free H$_2$; the 2 reads of the figure within the read error. H$_2$ without volume must miss the published ratio by more than 3 % at every age.
+    - Tolerance: 3 % between the published ratio and the integration with the published rule; 0.1 % between Zalmoxis and the integration with free H$_2$; the 2 reads of the figure within the read error. H$_2$ without volume must miss the published ratio by more than 3 % at every age. The ratios of Zalmoxis, and those of the integration with free H$_2$ at one surface point, are pinned to 0.1 %.
     - Test id: `tests/test_dissolved_h2_planet.py::test_sub_neptune_interior_beside_published_radii` (integration tier; needs the PALEOS tables and the H table under `data/`, skips without them)
     - Command: `pytest -o "addopts=" tests/test_dissolved_h2_planet.py -k sub_neptune`; the plot: the same command with `--validation-plots`
 
