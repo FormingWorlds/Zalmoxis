@@ -1120,7 +1120,7 @@ def main(
                 ', '.join(_trigger),
             )
     band_limit(config_params)  # a bad limit fails before the solve, not after it
-    check_dissolved_h2(volatile_profile)
+    check_dissolved_h2(volatile_profile, warn=not config_params.get('_trial_profile'))
     table = mantle_T = None
     if core_temperature_arrays is not None:
         core_temperature_arrays = table = check_core_temperature_arrays(core_temperature_arrays)
@@ -4074,7 +4074,7 @@ def solve_strong_partition(
         phi_avg_built = phi_avg
         profile, _, _ = build_partition_profile(mantle_mixture, 'strong', phi_avg_built)
         result = main(
-            config_params,
+            {**config_params, '_trial_profile': True},
             material_dictionaries,
             melting_curves_functions,
             input_dir,
@@ -4136,6 +4136,7 @@ def solve_strong_partition(
             phi_avg_built,
         )
 
+    check_dissolved_h2(profile)
     # Below the floor the strong rule collapses to the uniform spread
     # (see apply_partition_rule); surface that the run is effectively
     # uniform rather than reporting a converged strong solve.

@@ -5,7 +5,8 @@ Provides:
 - ``parse_layer_components()``: parse config strings into LayerMixture.
 - ``parse_all_layer_mixtures()``: parse all layers.
 - ``calculate_mixed_density()``: harmonic-mean density from multiple EOS.
-- ``is_dissolved_h2()``, ``check_dissolved_h2()``: H2 held by a ``VolatileProfile``.
+- ``is_dissolved_h2()``, ``check_dissolved_h2()``, ``add_dissolved_h2()``: H2 held by a
+  ``VolatileProfile``.
 - ``get_mixed_nabla_ad()``: mass-weighted adiabatic gradient from multiple EOS.
 - ``any_component_is_tdep()``: check if any component uses T-dependent EOS.
 
@@ -164,6 +165,10 @@ class LayerMixture:
                 f'LayerMixture: components ({len(self.components)}) and '
                 f'fractions ({len(self.fractions)}) must have the same length.'
             )
+        if len(set(self.components)) != len(self.components):
+            raise ValueError(
+                f'LayerMixture: a component more than once in {self.components!r}.'
+            )
         total = sum(self.fractions)
         if abs(total - 1.0) > 1e-6:
             raise ValueError(f'LayerMixture: fractions sum to {total:.6f}, not 1.0.')
@@ -251,6 +256,9 @@ def parse_layer_components(config_value: str) -> LayerMixture:
 
     if not components:
         raise ValueError(f'No components parsed from: {config_value!r}')
+
+    if not all(math.isfinite(f) for f in fractions):
+        raise ValueError(f'Mass fraction that is not finite in {config_value!r}: {fractions}')
 
     # Normalize fractions if needed
     total = sum(fractions)
@@ -435,18 +443,22 @@ def is_dissolved_h2(eos_name, volatile_profile):
     )
 
 
-def check_dissolved_h2(volatile_profile):
-    """Check the H2 mass fractions of a ``VolatileProfile``, and warn above the simulated range.
+def check_dissolved_h2(volatile_profile, warn=True):
+    """Check the mass fractions of a ``VolatileProfile`` with H2, and warn above the simulated
+    range.
 
     Parameters
     ----------
     volatile_profile : VolatileProfile or None
         Per-phase volatile mass fractions of the mantle.
+    warn : bool
+        False for a trial profile, whose H2 content is not that of the returned structure.
 
     Raises
     ------
     ValueError
-        If an H2 fraction of the melt or the solid is not a number in [0, 1].
+        If an H2 fraction of the melt or the solid is not a number in [0, 1], or if the
+        volatiles of a phase with H2 sum to more than 1.
 
     Notes
     -----
@@ -455,19 +467,51 @@ def check_dissolved_h2(volatile_profile):
     """
     if volatile_profile is None:
         return
-    phases = (volatile_profile.w_liquid, volatile_profile.w_solid)
-    fractions = [w[eos] for w in phases for eos in _H2_EOS_NAMES if eos in w]
-    for w in fractions:
-        if isinstance(w, bool) or not isinstance(w, Real) or not 0.0 <= w <= 1.0:
+    fractions = []
+    for phase in (volatile_profile.w_liquid, volatile_profile.w_solid):
+        held = [phase[eos] for eos in _H2_EOS_NAMES if eos in phase]
+        for w in held:
+            if isinstance(w, bool) or not isinstance(w, Real) or not 0.0 <= w <= 1.0:
+                raise ValueError(
+                    f'The H2 mass fraction of a mantle phase must be in [0, 1], got {w!r}'
+                )
+        if held and not sum(phase.values()) <= 1.0 + 1e-9:
             raise ValueError(
-                f'The H2 mass fraction of a mantle phase must be in [0, 1], got {w!r}'
+                f'The volatile mass fractions of a phase sum to more than 1: {phase}'
             )
-    if max(fractions, default=0.0) > DISSOLVED_H2_W_MAX:
+        fractions += held
+    if warn and max(fractions, default=0.0) > DISSOLVED_H2_W_MAX:
         logger.warning(
             'The mantle holds up to %.1f wt%% dissolved H2; volumes of melts with H2 are '
             'simulated up to 17 wt%% only.',
             100.0 * max(fractions),
         )
+
+
+def add_dissolved_h2(w_h2, v_h2, w_rest, v_rest, xp=np):
+    """Add dissolved H2 to the weighted sums of the other components of a mixture.
+
+    The others fill the mass that the H2 leaves, ``1 - w_h2``: a vapour weight below 1 on water
+    then changes the shares of the others only, and the H2 keeps its mass fraction.
+
+    Parameters
+    ----------
+    w_h2, v_h2 : float or array
+        Mass fraction of dissolved H2 and its volume per kg of mixture [m^3/kg].
+    w_rest, v_rest : float or array
+        Sums over the other components of weighted fraction and weighted fraction over density.
+    xp : module
+        ``numpy`` or ``jax.numpy``.
+
+    Returns
+    -------
+    tuple
+        Both sums with the H2; their ratio is the mixture density [kg/m^3]. Without H2 they are
+        ``w_rest`` and ``v_rest``.
+    """
+    both = (w_h2 > 0) & (w_rest > 0)
+    scale = xp.where(both, (1.0 - w_h2) / xp.where(both, w_rest, 1.0), 1.0)
+    return w_h2 + scale * w_rest, v_h2 + scale * v_rest
 
 
 def calculate_mixed_density(
@@ -498,10 +542,11 @@ def calculate_mixed_density(
        binodal temperature). Only applies to H2 components in mixtures
        with silicate or water.
 
-    Both weights are 1 for H2 that ``volatile_profile`` holds in the mantle
-    (``is_dissolved_h2``): it counts with its full mass and with the volume of
-    free H2 at the local temperature and at the local pressure or
-    ``DISSOLVED_H2_P_FLOOR``, whichever is higher.
+    H2 that ``volatile_profile`` holds in the mantle (``is_dissolved_h2``) has no
+    weight. With its mass fraction ``w`` and the density ``rho_rest`` of the
+    weighted mean of the other components, ``1/rho = (1 - w)/rho_rest + w v``:
+    ``v`` is the volume of free H2 at the local temperature and at the local
+    pressure or ``DISSOLVED_H2_P_FLOOR``, whichever is higher.
 
     Notes
     -----
@@ -592,9 +637,10 @@ def calculate_mixed_density(
     else:
         fractions = mixture.fractions
 
-    # Multi-component suppressed harmonic mean
+    # Multi-component suppressed harmonic mean; dissolved H2 is held apart
     w_eff_sum = 0.0
     inv_rho_sum = 0.0
+    w_h2 = v_h2 = 0.0
     for eos_name, w_i in zip(mixture.components, fractions):
         if w_i <= 0:
             continue
@@ -614,22 +660,27 @@ def calculate_mixed_density(
             # A None density is a table coverage gap, not vapour (low but finite
             # density): skipping the component would hide it, so the mixture fails.
             return None
+        if dissolved:
+            w_h2, v_h2 = w_h2 + w_i, v_h2 + w_i / rho_i
+            continue
         # Per-component sigmoid center and width: each volatile has its own
         # critical density. Fall back to the global config value if not listed.
         rho_min_i = _COMPONENT_RHO_MIN.get(eos_name, condensed_rho_min)
         rho_scale_i = _COMPONENT_RHO_SCALE.get(eos_name, condensed_rho_scale)
-        sigma_i = 1.0
-        if not dissolved:
-            sigma_i = _condensed_weight(rho_i, rho_min_i, rho_scale_i)
-            sigma_i *= _binodal_factor(
-                eos_name, w_i, mixture, pressure, temperature, binodal_T_scale
-            )
+        sigma_i = _condensed_weight(rho_i, rho_min_i, rho_scale_i)
+        sigma_i *= _binodal_factor(
+            eos_name, w_i, mixture, pressure, temperature, binodal_T_scale
+        )
         w_eff = w_i * sigma_i
         if w_eff <= 0:
             continue
         w_eff_sum += w_eff
         inv_rho_sum += w_eff / rho_i
 
+    if w_h2 > 0:
+        w_eff_sum, inv_rho_sum = map(
+            float, add_dissolved_h2(w_h2, v_h2, w_eff_sum, inv_rho_sum)
+        )
     if w_eff_sum <= 0 or inv_rho_sum <= 0:
         return None
     return w_eff_sum / inv_rho_sum
@@ -746,9 +797,10 @@ def calculate_mixed_density_batch(
     else:
         per_shell_fractions = None
 
-    # Multi-component: evaluate each component, then suppressed harmonic mean
+    # Multi-component: evaluate each component, then suppressed harmonic mean; dissolved H2 apart
     w_eff_sum = np.zeros(n)
     inv_rho_sum = np.zeros(n)
+    w_h2, v_h2 = np.zeros(n), np.zeros(n)
     any_invalid = np.zeros(n, dtype=bool)
 
     for k, (eos_name, w_i_bulk) in enumerate(zip(mixture.components, mixture.fractions)):
@@ -775,14 +827,16 @@ def calculate_mixed_density_batch(
             interpolation_functions,
             mzf,
         )
-        # Mark shells where any component has invalid density
+        # Mark shells where a component that they hold has an invalid density
         bad = ~np.isfinite(rho_i) | (rho_i <= 0)
-        any_invalid |= bad
-
-        # Per-component sigmoid (use frozen weights if provided); dissolved H2 counts in full
+        any_invalid |= bad & (w_i > 0)
         if dissolved:
-            sigma_i = np.ones(n)
-        elif frozen_sigma is not None and eos_name in frozen_sigma:
+            w_h2 = w_h2 + w_i
+            v_h2 = v_h2 + w_i / np.where(bad, 1.0, rho_i)
+            continue
+
+        # Per-component sigmoid (use frozen weights if provided)
+        if frozen_sigma is not None and eos_name in frozen_sigma:
             sigma_i = frozen_sigma[eos_name].copy()
         else:
             rho_min_i = _COMPONENT_RHO_MIN.get(eos_name, condensed_rho_min)
@@ -812,6 +866,7 @@ def calculate_mixed_density_batch(
         w_eff_sum += np.where(ok, w_eff, 0.0)
         inv_rho_sum += np.where(ok, w_eff / np.where(ok, rho_i, 1.0), 0.0)
 
+    w_eff_sum, inv_rho_sum = add_dissolved_h2(w_h2, v_h2, w_eff_sum, inv_rho_sum)
     result = np.where(
         (w_eff_sum > 0) & (inv_rho_sum > 0) & ~any_invalid,
         w_eff_sum / np.where(inv_rho_sum > 0, inv_rho_sum, 1.0),
