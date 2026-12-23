@@ -967,8 +967,9 @@ def _solidus_columns(P_range, P_out):
     """
     P_log = np.geomspace(*P_range, P_out.size)
     P_log = P_log[(P_log > P_out[0]) & (P_log < P_out[-1])]
-    near = P_out[np.abs(P_log[:, None] - P_out).argmin(axis=1)]
-    apart = np.abs(P_log - near) > 1e-6 * (P_out[-1] - P_out[0]) / P_out.size
+    right = np.searchsorted(P_out, P_log)
+    distance = np.minimum(P_log - P_out[right - 1], P_out[right] - P_log)
+    apart = distance > 1e-6 * (P_out[-1] - P_out[0]) / P_out.size
     return np.sort(np.concatenate([P_out, P_log[apart]]))
 
 
@@ -977,8 +978,8 @@ def _solidus_from_table(P, T_sol, S_eos, P_out, S_grid, T_grid):
 
     SPIDER and Aragog read the table bilinearly at (P, S_solidus(P)). At each pressure the
     2 table columns around it are blended with the weights of that read, and the entropy
-    follows from linear interpolation in the cell where the blend passes ``T_sol``, so the
-    read returns ``T_sol`` to rounding.
+    follows from linear interpolation in the cell where the blend, with rising entropy, goes
+    from at or below ``T_sol`` to above it, so the read returns ``T_sol`` to rounding.
 
     Parameters
     ----------
@@ -999,9 +1000,9 @@ def _solidus_from_table(P, T_sol, S_eos, P_out, S_grid, T_grid):
     -------
     S : ndarray, shape (n,)
         Solidus entropy [J/(kg*K)]: the crossing nearest to ``S_eos``, and ``S_eos`` itself
-        where the blend does not pass ``T_sol``.
+        where there is none.
     found : ndarray of bool, shape (n,)
-        The blend passes ``T_sol``.
+        There is a crossing.
     """
     i = np.clip(np.searchsorted(P_out, P, side='right') - 1, 0, P_out.size - 2)
     w = (P - P_out[i]) / (P_out[i + 1] - P_out[i])
@@ -1741,10 +1742,13 @@ def generate_spider_eos_tables(
             _write_spider_2d(fpath, P_out, S_melt_grid, melt_grids[prop], scale)
             logger.info('Wrote %s', fpath)
 
-        if twophase and P_sol.size:
-            fpath = str(output_dir / 'solidus_P-S.dat')
-            _write_spider_1d(fpath, P_sol, S_sol)
-            logger.info('Wrote %s (%d points)', fpath, P_sol.size)
+        if twophase:
+            fpath = output_dir / 'solidus_P-S.dat'
+            if P_sol.size:
+                _write_spider_1d(str(fpath), P_sol, S_sol)
+                logger.info('Wrote %s (%d points)', fpath, P_sol.size)
+            else:
+                fpath.unlink(missing_ok=True)  # of an earlier build
 
         for phase_name, mask in valid_masks.items():
             fpath = str(output_dir / f'valid_mask_{phase_name}.dat')

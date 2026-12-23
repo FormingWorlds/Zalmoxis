@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from scipy.interpolate import RegularGridInterpolator
 
 from tests._plot_checks import assert_text_clear, legend_below
 from tests.test_eos_export_melt_window_real import _tables
@@ -31,11 +32,15 @@ def _errors(tables, folder, mass):
     fitted = eos_export.generate_spider_phase_boundaries(
         solidus, paleos_liquidus, tables['unified'], **kw
     )
-    eos_export.generate_spider_eos_tables(
+    out = eos_export.generate_spider_eos_tables(
         tables['unified'], solidus, paleos_liquidus, n_S=280, **kw
     )
-    P_curve, S_curve, _, read_T = _reader(folder)
-    ends = P_curve[[0, -1]]
+    P_curve, S_curve, P_table, read_T = _reader(folder)
+    ends = np.array(kw['P_range'])
+    np.testing.assert_allclose(P_curve[[0, -1]], ends, rtol=1e-12)
+    assert np.isin(P_table, P_curve).all() and P_table.size == 1350
+    padded = RegularGridInterpolator((out['S_solid'], P_table), ~out['valid']['solid'] * 1.0)
+    assert padded((S_curve, P_curve)).max() == 0.0
     P = np.unique(np.r_[np.geomspace(*ends, 20001), np.linspace(*ends, 20001)]).clip(*ends)
     written = np.abs(read_T((np.interp(P, P_curve, S_curve), P)) - solidus(P))
 
@@ -44,8 +49,8 @@ def _errors(tables, folder, mass):
         eos['unique_log_p'], eos['unique_log_t'], eos['s']
     )
     T = 10 ** eos['unique_log_t']
-    old = np.full(P.size, np.nan)
-    for i in range(0, P.size, 200):
+    old = np.empty(P.size)
+    for i in range(P.size):
         near = (T > 0.6 * solidus(P[i])) & (T < 1.25 * solidus(P[i]))
         S = s_interp((np.log10(P[i]), np.log10(T[near])))
         old[i] = abs(
@@ -82,9 +87,9 @@ def test_solidus_reads_back_the_melting_curve_for_six_planet_masses(
         P, written, old = _errors(tables, tmp_path / f'{mass}', mass)
         assert written.max() < _LIMIT_K, f'{mass} Earth masses: {written.max():.2f} K'
         near = (P > 10e9) & (P < 14e9)
-        assert np.nanmax(old[near]) > fit_misses
+        assert np.max(old[near]) > fit_misses
         results[mass] = P, written, old
-    assert np.nanmax(results[10.0][2]) > 500.0
+    assert np.max(results[10.0][2]) > 500.0
 
     def figure():
         import matplotlib.pyplot as plt
@@ -95,7 +100,7 @@ def test_solidus_reads_back_the_melting_curve_for_six_planet_masses(
             edges = np.geomspace(1e8, P[-1], 21)
             bins = np.digitize(P, edges[1:-1])
             for err, ls in ((written, '-'), (old, ':')):
-                top = [np.nanmax(err[bins == b]) for b in range(20)]
+                top = [np.max(err[bins == b]) for b in range(20)]
                 ax.plot(np.sqrt(edges[1:] * edges[:-1]) / 1e9, top, ls, color=f'C{i}')
             ax.plot([], [], color=f'C{i}', label=rf'{mass:g} $M_\oplus$')
         ax.plot([], [], color=ink, label='written solidus')
