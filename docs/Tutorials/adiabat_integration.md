@@ -28,7 +28,7 @@ print(f'surface {T[-1]:.1f} K, centre {T[0]:.1f} K')
 
 ```text
 150 nodes, centre 397.5 GPa, top node 0 Pa
-surface 2515.0 K, centre 6706.5 K
+surface 2515.0 K, centre 6686.6 K
 ```
 
 The top node has $P = 0$: this structure ends in a padded top, which the integration takes as a top at 1 bar.
@@ -46,15 +46,15 @@ for h in (0.04, 0.02, 0.01, 0.005, 0.0025):
 ```
 
 ```text
-h = 0.04    centre 6694.67 K   largest difference 11.928 K
-h = 0.02    centre 6713.46 K   largest difference 6.865 K
-h = 0.01    centre 6708.71 K   largest difference 2.116 K
-h = 0.005   centre 6706.51 K   largest difference 0.158 K
-h = 0.0025  centre 6706.45 K   largest difference 0.145 K
+h = 0.04    centre 6670.95 K   largest difference 15.731 K
+h = 0.02    centre 6686.77 K   largest difference 0.735 K
+h = 0.01    centre 6688.89 K   largest difference 2.213 K
+h = 0.005   centre 6686.27 K   largest difference 0.406 K
+h = 0.0025  centre 6686.61 K   largest difference 0.066 K
 ```
 
-With PALEOS v2 the largest difference falls at each halving of $h$, but the factor varies. The gradient changes slope at the table grid lines and changes steeply at the iron melting boundary.
-The last halving, from $h = 0.005$ to the default 0.0025, reduces the largest difference from the finer integration only from 0.158 to 0.145 K. The finer integration itself differs by up to 0.013 K from the DOP853 reference in [Adiabat integration on real profiles](../Validation/thermal_state.md#adiabat-integration-on-real-profiles).
+The largest difference falls from 15.7 K to 0.07 K, but not by the same factor at each halving of $h$, and once it grows. The gradient changes slope at the table grid lines and changes steeply at the iron melting boundary, so the error depends on where the substeps meet these places.
+The default $h = 0.0025$ gives a largest difference of 0.066 K from the finer integration. The finer integration itself differs by up to 0.015 K from the DOP853 reference in [Adiabat integration on real profiles](../Validation/thermal_state.md#adiabat-integration-on-real-profiles).
 
 ## Step 3: move the top pressure around 1 bar
 

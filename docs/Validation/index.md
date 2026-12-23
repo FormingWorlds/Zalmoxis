@@ -4,6 +4,8 @@
 
 This page lists the validation cases of Zalmoxis by process (hydrostatic structure, mass-radius relation, equation of state, entropy of bridgmanite, thermal state), with the test id, the reference and the tier of each, and summarises the first-principles cases.
 
+Each page states the tests with their limits, and values that were measured once. The measured values of solves with a PALEOS mantle on the pages Hydrostatic structure, Mass-radius relation and Thermal state hold the bridgmanite entropy of the PALEOS files. At 1 Earth mass the default entropy changes such a solve by less than repeated solves of one planet differ ([What changes in the structure](../Explanations/bridgmanite_entropy.md#what-changes-in-the-structure)); every test runs with the default entropy unless its description names another one.
+
 Numerical codes for planetary interior structure involve several layers of approximation: the ODE integrator introduces truncation errors, the iterative density-pressure coupling (Picard iteration) may not fully converge, the Brent root-finder for the central pressure operates within a finite tolerance, and the equation of state tables introduce interpolation error. When these components are assembled into a coupled solver, it becomes difficult to attribute any discrepancy to a specific source. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance.
 
 First-principles verification addresses this by testing each component against problems with known analytical solutions. If the code reproduces an exact result to the expected numerical precision, that component passes the check. If it does not, the test isolates where the error is introduced.
