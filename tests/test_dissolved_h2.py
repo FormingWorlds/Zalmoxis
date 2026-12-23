@@ -2,11 +2,12 @@
 
 Invariants and contract clauses: H2 of a ``VolatileProfile`` counts with its full mass and
 with the volume of free H2 at the local temperature and at the local pressure or 2 GPa,
-whichever is higher; the scalar and the batch density agree; the density lies between those
-of the components and falls with the H2 fraction; the vapour and miscibility weights still act
-on H2 outside a profile, on H2 set by the binodal, and on H2O; a density that is missing for
-H2 fails the mixture; an H2 fraction above the simulated range gives one warning per solve,
-and a fraction that is not a mass fraction raises.
+whichever is higher; its mass fraction does not depend on the weight of the water beside it;
+the scalar and the batch density agree; the density lies between those of the components; the
+vapour and miscibility weights still act on H2 outside a profile, on H2 set by the binodal, and
+on H2O; a density that is missing for H2 fails the mixture where it holds H2; an H2 fraction
+above the simulated range gives one warning per solve, and fractions that are no mass fractions
+raise.
 """
 
 from __future__ import annotations
@@ -33,8 +34,10 @@ from hypothesis import strategies as st  # noqa: E402
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 SIL, H2, H2O = 'PALEOS:MgSiO3', 'Chabrier:H', 'PALEOS:H2O'
-# (P [Pa], T [K]): vapour-like H2; dense H2 below the Rogers et al. (2025) binodal; both weights 1
+# (P [Pa], T [K]): vapour-like H2; dense H2 below the Rogers et al. (2025) binodal; both weights 1;
+# thin H2 (vapour weight 0.35) above the binodal
 VAPOUR, IMMISCIBLE, DEEP = (1e8, 3000.0), (3e9, 2000.0), (6e10, 5000.0)
+THIN = (3e8, 4500.0)
 
 
 def _rho(eos, P, T):
@@ -46,26 +49,33 @@ def _rho(eos, P, T):
     return 2600.0 * (1.0 + P / 3e10) ** 0.3
 
 
+def _args(mixture):
+    """Arguments of both density functions after P and T: solidus 1000 K, liquidus 1500 K."""
+    return mixture, {}, lambda P: 1000.0, lambda P: 1500.0, {}
+
+
+def _batch(P, T, mixture, profile=None, rho=_rho, **kwargs):
+    """Batch mixture density at the states (P, T), on the analytic component densities."""
+
+    def batch(P, T, md, eos, *args):
+        return np.array([rho(eos, p, t) for p, t in zip(P, T)], dtype=float)
+
+    states = np.asarray(P, dtype=float), np.asarray(T, dtype=float)
+    with patch('zalmoxis.eos.calculate_density_batch', side_effect=batch):
+        return calculate_mixed_density_batch(
+            *states, *_args(mixture), volatile_profile=profile, **kwargs
+        )
+
+
 def _density(P, T, mixture, profile=None, rho=_rho, **kwargs):
     """(scalar, batch) mixture density at one point, on the analytic component densities."""
 
     def scalar(P, md, eos, T, *args):
         return rho(eos, P, T)
 
-    def batch(P, T, md, eos, *args):
-        return np.array([rho(eos, p, t) for p, t in zip(P, T)], dtype=float)
-
-    args = (mixture, {}, lambda P: 1000.0, lambda P: 1500.0, {})
-    with (
-        patch('zalmoxis.eos.calculate_density', side_effect=scalar),
-        patch('zalmoxis.eos.calculate_density_batch', side_effect=batch),
-    ):
-        one = calculate_mixed_density(P, T, *args, volatile_profile=profile, **kwargs)
-        many = calculate_mixed_density_batch(
-            np.array([P, P]), np.array([T, T]), *args, volatile_profile=profile, **kwargs
-        )
-    assert many[0] == many[1] or np.isnan(many).all()
-    return one, float(many[0])
+    with patch('zalmoxis.eos.calculate_density', side_effect=scalar):
+        one = calculate_mixed_density(P, T, *_args(mixture), volatile_profile=profile, **kwargs)
+    return one, float(_batch([P], [T], mixture, profile, rho, **kwargs)[0])
 
 
 def _additive(P, T, w):
@@ -117,11 +127,12 @@ def test_the_h2_volume_is_held_below_2_gpa():
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('P, T', [IMMISCIBLE, THIN], ids=['miscibility', 'vapour'])
 @pytest.mark.parametrize('case', ['no_profile', 'outside_the_profile', 'set_by_the_binodal'])
-def test_undissolved_h2_keeps_both_weights(case):
+def test_undissolved_h2_keeps_both_weights(case, P, T):
     """H2 without a profile, H2 the profile does not hold, and H2 of a global-miscibility
-    profile keep the vapour weight and the miscibility weight at the local pressure."""
-    P, T = IMMISCIBLE
+    profile keep the vapour weight and the miscibility weight at the local pressure; one state
+    has a miscibility weight near 0, the other a miscibility weight near 1."""
     mixture, profile = LayerMixture([SIL, H2], [0.98, 0.02]), None
     if case == 'outside_the_profile':
         profile = VolatileProfile(w_liquid={H2O: 0.0}, w_solid={}, primary_component=SIL)
@@ -132,18 +143,21 @@ def test_undissolved_h2_keeps_both_weights(case):
     # A profile without H2 gives the silicate 1 and H2 its 0.02, normalised to the sum 1.02.
     w = 0.02 / 1.02 if case == 'outside_the_profile' else 0.02
     rho_h2 = _rho(H2, P, T)
-    sigma = 1.0 / (1.0 + np.exp(-(rho_h2 - 30.0) / 10.0))
-    sigma *= rogers2025_suppression_weight(P, T, w, mixture.fractions[0], 50.0)
+    vapour = 1.0 / (1.0 + np.exp(-(rho_h2 - 30.0) / 10.0))
+    miscible = rogers2025_suppression_weight(P, T, w, mixture.fractions[0], 50.0)
+    assert miscible < 1e-3 if (P, T) == IMMISCIBLE else (miscible > 0.99 and vapour < 0.5)
+    sigma = vapour * miscible
     want = (1 - w + w * sigma) / ((1 - w) / _rho(SIL, P, T) + w * sigma / rho_h2)
     for rho in _density(P, T, mixture, profile):
         assert rho == pytest.approx(want, rel=1e-6)
-    assert want > 1.01 * _additive(P, T, {H2: w})
+    assert abs(want / _additive(P, T, {H2: w}) - 1.0) > 1e-2
 
 
 @pytest.mark.physics_invariant
 def test_water_beside_dissolved_h2_keeps_its_vapour_weight():
-    """H2 with H2O: H2 counts in full although H2 and H2O are immiscible at 1000 K, and vapour
-    water still leaves the mixture through its own weight."""
+    """H2 with H2O: H2 counts in full although H2 and H2O are immiscible at 1000 K. Vapour
+    water leaves the rest of the mixture through its own weight; the H2 fraction stays 1 wt%,
+    where a sum over all weights would raise it by 3 % of its value."""
     profile = VolatileProfile(w_liquid={H2: 0.01, H2O: 0.03}, w_solid={}, primary_component=SIL)
     P, T = 5e9, 1600.0
     for rho in _density(P, T, _mixture(H2, H2O), profile):
@@ -152,10 +166,13 @@ def test_water_beside_dissolved_h2_keeps_its_vapour_weight():
     def vapour(eos, P, T):
         return 20.0 if eos == H2O else _rho(eos, P, T)
 
-    v = 0.96 / _rho(SIL, P, T) + 0.01 / _rho(H2, P, T)
     s = 1.0 / (1.0 + np.exp((322.0 - 20.0) / 50.0))
+    rest = (0.96 / _rho(SIL, P, T) + 0.03 * s / 20.0) / (0.96 + 0.03 * s)
+    want = 1.0 / (0.01 / _rho(H2, P, T) + 0.99 * rest)
+    summed = (0.97 + 0.03 * s) / (0.01 / _rho(H2, P, T) + (0.96 + 0.03 * s) * rest)
     for rho in _density(P, T, _mixture(H2, H2O), profile, rho=vapour):
-        assert rho == pytest.approx((0.97 + 0.03 * s) / (v + 0.03 * s / 20.0), rel=1e-9)
+        assert rho == pytest.approx(want, rel=1e-9)
+        assert abs(summed / want - 1.0) > 3e-3
 
 
 @pytest.mark.physics_invariant
@@ -165,25 +182,11 @@ def test_frozen_weights_act_on_water_and_not_on_dissolved_h2():
     profile = VolatileProfile(w_liquid={H2: 0.01, H2O: 0.03}, w_solid={}, primary_component=SIL)
     P, T = DEEP
     frozen = {H2: np.zeros(2), H2O: np.full(2, 0.5)}
-    rho = _rho(SIL, P, T), _rho(H2, P, T), _rho(H2O, P, T)
-    with patch(
-        'zalmoxis.eos.calculate_density_batch',
-        side_effect=lambda P, T, md, eos, *a: np.array([_rho(eos, p, t) for p, t in zip(P, T)]),
-    ):
-        got = calculate_mixed_density_batch(
-            np.array([P, P]),
-            np.array([T, T]),
-            _mixture(H2, H2O),
-            {},
-            lambda P: 1000.0,
-            lambda P: 1500.0,
-            {},
-            volatile_profile=profile,
-            frozen_sigma=frozen,
-        )
-    want = (0.97 + 0.015) / (0.96 / rho[0] + 0.01 / rho[1] + 0.015 / rho[2])
+    got = _batch([P, P], [T, T], _mixture(H2, H2O), profile, frozen_sigma=frozen)
+    v = [1.0 / _rho(eos, P, T) for eos in (SIL, H2, H2O)]
+    want = 1.0 / (0.01 * v[1] + 0.99 * (0.96 * v[0] + 0.015 * v[2]) / 0.975)
     np.testing.assert_allclose(got, want, rtol=1e-9)
-    assert abs(0.975 / (0.96 / rho[0] + 0.015 / rho[2]) / want - 1.0) > 1e-2
+    assert abs(0.975 / (0.96 * v[0] + 0.015 * v[2]) / want - 1.0) > 1e-2
 
 
 @pytest.mark.physics_invariant
@@ -194,26 +197,32 @@ def test_frozen_weights_act_on_water_and_not_on_dissolved_h2():
     w_liq=st.floats(0.0, 0.5),
     w_sol=st.floats(0.0, 0.5),
     w_h2o=st.floats(0.0, 0.3),
+    rho_h2o=st.floats(1.0, 5000.0),
 )
-def test_the_mixture_holds_exactly_the_h2_of_the_profile(log_p, T, w_liq, w_sol, w_h2o):
-    """At every state the melt and the solid hold the H2 mass of the profile: the H2 volume
-    in the mixture divided by the free volume gives back its mass fraction, scalar and batch."""
+def test_the_mixture_holds_exactly_the_h2_of_the_profile(
+    log_p, T, w_liq, w_sol, w_h2o, rho_h2o
+):
+    """At every state and for water from vapour to dense, the melt and the solid hold the H2
+    mass of the profile: the H2 volume in the mixture divided by the free volume gives back its
+    mass fraction, scalar and batch."""
     P = 10.0**log_p
     profile = VolatileProfile(
         w_liquid={H2: w_liq, H2O: w_h2o}, w_solid={H2: w_sol}, primary_component=SIL
     )
 
-    def dense(eos, P, T):  # water dense enough that its own weight is 1 to round-off
-        return 5000.0 if eos == H2O else _rho(eos, P, T)
+    def rho(eos, P, T):
+        return rho_h2o if eos == H2O else _rho(eos, P, T)
 
     phi = min(max((T - 1000.0) / 500.0, 0.0), 1.0)
     w = phi * w_liq + (1.0 - phi) * w_sol
-    v_h2, w_w = 1.0 / _rho(H2, max(P, 2e9), T), phi * w_h2o
-    one, many = _density(P, T, _mixture(H2, H2O), profile, rho=dense)
+    w_w = phi * w_h2o / (1.0 + np.exp((322.0 - rho_h2o) / 50.0))
+    w_s = 1.0 - w - phi * w_h2o
+    rest = (w_s / _rho(SIL, P, T) + w_w / rho_h2o) / (w_s + w_w)
+    one, many = _density(P, T, _mixture(H2, H2O), profile, rho=rho)
     assert many == pytest.approx(one, rel=1e-12)
-    held = (1.0 / one - (1.0 - w - w_w) / _rho(SIL, P, T) - w_w / 5000.0) / v_h2
-    assert held == pytest.approx(w, abs=1e-9)
-    parts = [_rho(SIL, P, T), 1.0 / v_h2, 5000.0]
+    v_h2 = 1.0 / _rho(H2, max(P, 2e9), T)
+    assert (1.0 / one - rest) / (v_h2 - rest) == pytest.approx(w, abs=1e-9)
+    parts = [_rho(SIL, P, T), 1.0 / v_h2, rho_h2o]
     assert min(parts) * (1 - 1e-12) <= one <= max(parts) * (1 + 1e-12)
 
 
@@ -230,6 +239,22 @@ def test_a_missing_h2_density_fails_the_mixture():
     dry = VolatileProfile(w_liquid={H2: 0.0}, w_solid={H2: 0.0}, primary_component=SIL)
     for rho in _density(*DEEP, _mixture(H2), dry, rho=gap):
         assert rho == pytest.approx(_rho(SIL, *DEEP), rel=1e-12)
+
+
+@pytest.mark.physics_invariant
+def test_a_shell_without_h2_ignores_a_gap_in_the_h2_table():
+    """A batch with a solid shell that holds no H2 beside a molten one that does: a gap of the
+    H2 table at the cold shell leaves its density that of the silicate, as at one point."""
+
+    def gap(eos, P, T):
+        return np.nan if eos == H2 and T < 1000.0 else _rho(eos, P, T)
+
+    profile = VolatileProfile(w_liquid={H2: 0.02}, w_solid={H2: 0.0}, primary_component=SIL)
+    P, T = [5e9, 5e9, 5e9], [900.0, 4000.0, 900.0]
+    got = _batch(P, T, _mixture(H2), profile, rho=gap)
+    want = [_density(p, t, _mixture(H2), profile, rho=gap)[0] for p, t in zip(P, T)]
+    np.testing.assert_allclose(got, want, rtol=1e-12)
+    assert got[0] == pytest.approx(_rho(SIL, 5e9, 900.0), rel=1e-12) and got[1] < got[0]
 
 
 @pytest.mark.parametrize('w, warned', [(0.17, False), (0.171, True), (1.0, True)])
@@ -273,3 +298,60 @@ def test_an_h2_fraction_that_is_no_mass_fraction_raises(w):
             with pytest.raises(ValueError, match='H2 mass fraction'):
                 mixing.check_dissolved_h2(profile)
         assert getattr(profile, key) == {H2: w} or w != w
+
+
+@pytest.mark.parametrize('w', [{H2: 0.4, H2O: 0.61}, {H2: 1.0, H2O: 0.01}])
+def test_volatiles_above_the_mass_of_the_phase_raise(w):
+    """The volatiles beside H2 in one phase cannot exceed its mass; a sum of 1 passes."""
+    for key in ('w_liquid', 'w_solid'):
+        with pytest.raises(ValueError, match='sum to'):
+            mixing.check_dissolved_h2(VolatileProfile(primary_component=SIL, **{key: w}))
+    full = VolatileProfile(w_liquid={H2: 0.4, H2O: 0.6}, primary_component=SIL)
+    assert mixing.check_dissolved_h2(full) is None
+
+
+@pytest.mark.parametrize(
+    'mantle, message',
+    [
+        (f'{SIL}:0.98+{H2}:nan', 'finite'),
+        (f'{SIL}:0.98+{H2}:inf', 'finite'),
+        (f'{SIL}:1.02+{H2}:-0.02', 'Negative'),
+        (f'{SIL}:0.98+{H2}:0.01+{H2}:0.01', 'more than once'),
+    ],
+)
+def test_a_mantle_string_without_valid_fractions_raises(mantle, message):
+    """NaN and infinity would drop the H2, and a component listed twice would count twice."""
+    with pytest.raises(ValueError, match=message):
+        mixing.parse_layer_components(mantle)
+    merged = mixing.parse_layer_components(f'{SIL}:0.98+{H2}:0.02')
+    assert merged.components == [SIL, H2] and sum(merged.fractions) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize('bulk, warned', [(0.10, False), (0.18, True)])
+def test_the_strong_rule_warns_once_for_its_last_profile(bulk, warned, caplog, monkeypatch):
+    """The strong rule solves several times with a melt fraction that it adjusts: the range
+    warning belongs to the profile of the returned structure, not to each trial."""
+
+    def solved(*args, **kwargs):
+        return dict(converged=True, cmb_mass=2e24, core_mantle_mass=6e24)
+
+    monkeypatch.setattr(solver, '_solve', solved)
+    monkeypatch.setattr(solver, '_check_accepted', lambda result, *args: result)
+    monkeypatch.setattr(solver, '_report_table_bands', lambda result, *args: result)
+    monkeypatch.setattr(solver, '_mantle_mass_weighted_phi', lambda *args: (1.0, 4e24))
+    config = {
+        'planet_mass': 5.972e24,
+        'layer_eos_config': {'core': 'PALEOS:iron', 'mantle': SIL},
+        'temperature_mode': 'isothermal',
+    }
+    mixes = {
+        'core': LayerMixture(['PALEOS:iron'], [1.0]),
+        'mantle': LayerMixture([SIL, H2], [1.0 - bulk, bulk]),
+    }
+    curves = (lambda P: 1000.0, lambda P: 1500.0)
+    with caplog.at_level(logging.WARNING):
+        out = solver.solve_strong_partition(
+            config, {}, curves, '', layer_mixtures=mixes, initial_phi_avg=0.5, relaxation=1.0
+        )
+    assert out['strong_partition_converged'] and out['strong_partition_iterations'] == 2
+    assert sum('17 wt%' in r.getMessage() for r in caplog.records) == int(warned)

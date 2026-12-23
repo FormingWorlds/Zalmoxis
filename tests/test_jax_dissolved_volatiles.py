@@ -2,8 +2,9 @@
 
 Invariants and contract clauses: the JAX and the numpy structure integration agree with H2, with
 H2 and H2O, and with H2O alone, on fabricated tables that need no EOS files; each volatile
-changes the mass by much more than the tolerance, so a dropped one fails; the profiles outside
-the JAX range still raise ValueError, on which ``solve_structure`` turns to numpy.
+changes the mass by much more than the tolerance, so a dropped one fails; the melting curves
+hold down to 1 bar; the layouts and profiles outside the JAX range raise ValueError, on which
+``solve_structure`` turns to numpy.
 """
 
 from __future__ import annotations
@@ -19,10 +20,15 @@ from zalmoxis.mixing import (
     calculate_mixed_density,
     compute_melt_fraction,
 )
-from zalmoxis.structure_model import solve_structure
+from zalmoxis.structure_model import coupled_odes, solve_structure
 
 pytest.importorskip('jax')
-from zalmoxis.jax_eos.rhs import _melt_fraction_jax, _wet_density_jax  # noqa: E402
+from zalmoxis.jax_eos import wrapper  # noqa: E402
+from zalmoxis.jax_eos.rhs import (  # noqa: E402
+    _melt_fraction_jax,
+    _wet_density_jax,
+    coupled_odes_jax,
+)
 from zalmoxis.jax_eos.wrapper import _volatile_args, solve_structure_via_jax  # noqa: E402
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(120)]
@@ -42,8 +48,9 @@ def _world(rho_h2=200.0):
     return world
 
 
-def _solve(path, w_liquid, w_solid=None, components=None, **profile):
-    """(mass, gravity, pressure) of one integration from a fixed centre through a wet mantle."""
+def _solve(path, w_liquid, w_solid=None, components=None, ice=False, **profile):
+    """(mass, gravity, pressure) of one integration from a fixed centre through a wet mantle,
+    with ``ice`` under a layer of pure H2O from 4e24 kg on."""
     world = _world()
     names = [SIL, *(components if components is not None else w_liquid)]
     fractions = [1.0 - 0.01 * (len(names) - 1)] + [0.01] * (len(names) - 1)
@@ -54,13 +61,13 @@ def _solve(path, w_liquid, w_solid=None, components=None, **profile):
     def temperature(r, P):
         return float(np.interp(np.log10(max(P, 1.0)), world['T_grid'], world['T_vals']))
 
+    layers = {'core': LayerMixture([FE], [1.0]), 'mantle': LayerMixture(names, fractions)}
+    if ice:
+        layers['ice_layer'] = LayerMixture([H2O], [1.0])
     return path(
-        layer_mixtures={
-            'core': LayerMixture([FE], [1.0]),
-            'mantle': LayerMixture(names, fractions),
-        },
+        layer_mixtures=layers,
         cmb_mass=world['cmb_mass'],
-        core_mantle_mass=world['cmb_mass'] + 4.0e24,
+        core_mantle_mass=world['cmb_mass'] + (2.0e24 if ice else 4.0e24),
         radii=np.linspace(100.0, 5.6e6, 60),
         adaptive_radial_fraction=0.98,
         relative_tolerance=1e-9,
@@ -161,22 +168,110 @@ def test_the_density_agrees_with_numpy_around_2_gpa(P, phi):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_a_thin_silicate_keeps_its_vapour_weight():
-    """Cross-implementation check to 1e-10 with silicate of 400 kg/m^3, near its critical density:
-    it counts with a weight of 0.83 beside H2 in full. A full weight misses by more than 1e-3."""
+    """Cross-implementation check to 1e-10 with silicate of 400 kg/m^3, near its critical
+    density, and H2O: the silicate counts with a weight of 0.83 against the H2O. A full weight
+    misses by more than 1e-3."""
     world, P, T = _world(), 5.0e9, 2500.0
     mats, cache = world['mats'], world['interp_cache']
     cache[mats[SIL]['eos_file']] = _synthetic_unified_cache(400.0, 0.0, 0.0, 1500.0, 4000.0)
     curves = (lambda P: 1000.0, lambda P: 1500.0)  # molten
-    profile = VolatileProfile(w_liquid={H2: 0.05}, w_solid={}, primary_component=SIL)
-    mixture = LayerMixture([SIL, H2], [0.95, 0.05])
+    w = {H2: 0.05, H2O: 0.1}
+    profile = VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL)
+    mixture = LayerMixture([SIL, H2, H2O], [0.85, 0.05, 0.1])
     want = calculate_mixed_density(
         P, T, mixture, mats, *curves, cache, volatile_profile=profile
     )
-    volatiles = _volatile_args({H2: (0.05, 0.0)}, profile, mats, cache)
+    volatiles = _volatile_args({k: (v, 0.0) for k, v in w.items()}, profile, mats, cache)
     got = float(_wet_density_jax(400.0, P, T, 1.0, volatiles, 322.0, 50.0))
     assert got == pytest.approx(want, rel=1e-10)
     full = float(_wet_density_jax(400.0, P, T, 1.0, volatiles, -1e6, 50.0))
     assert abs(full / want - 1.0) > 1e-3
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_thin_water_does_not_change_the_h2_fraction():
+    """Cross-implementation check to 1e-10 with H2O of 300 kg/m^3 (weight 0.4) beside 5 wt% H2,
+    whose fraction stays 5 wt%: the density follows from it and the other 95 %."""
+    world, P, T = _world(), 5.0e9, 2500.0
+    mats, cache = world['mats'], world['interp_cache']
+    cache[mats[H2O]['eos_file']] = _synthetic_unified_cache(300.0, 0.0, 0.0, 1500.0, 4000.0)
+    curves = (lambda P: 1000.0, lambda P: 1500.0)  # molten
+    w = {H2: 0.05, H2O: 0.1}
+    profile = VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL)
+    silicate, h2 = (calculate_density(P, mats, k, T, *curves, cache, 1.0) for k in (SIL, H2))
+    want = calculate_mixed_density(
+        P,
+        T,
+        LayerMixture([SIL, H2, H2O], [0.85, 0.05, 0.1]),
+        mats,
+        *curves,
+        cache,
+        volatile_profile=profile,
+    )
+    volatiles = _volatile_args({k: (v, 0.0) for k, v in w.items()}, profile, mats, cache)
+    got = float(_wet_density_jax(silicate, P, T, 1.0, volatiles, 322.0, 50.0))
+    assert got == pytest.approx(want, rel=1e-10)
+    water = 0.1 / (1.0 + np.exp((322.0 - 300.0) / 50.0))
+    rest = (0.85 / silicate + water / 300.0) / (0.85 + water)
+    assert (1.0 / got - rest) / (1.0 / h2 - rest) == pytest.approx(0.05, rel=1e-9)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+@pytest.mark.parametrize('P', [1.0e5, 1.0e7, 9.0e7, 3.0e9])
+def test_a_partly_molten_shell_agrees_with_numpy_from_1_bar(P, monkeypatch):
+    """Cross-implementation check of the full right-hand side to 1e-6 with the Simon curves of
+    Monteux et al. (2016), at melt fractions 0.2 and 0.8: these curves are flat below 0.1 GPa,
+    where a power law continued from higher pressure misses the liquidus by 60 K at 1 bar."""
+    world, w = _world(), {H2: 0.05, H2O: 0.03}
+    layers = {
+        'core': LayerMixture([FE], [1.0]),
+        'mantle': LayerMixture([SIL, H2, H2O], [0.92, 0.05, 0.03]),
+    }
+    profile = VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL)
+    curves = (
+        lambda P: 1661.2 * (P / 1.336e9 + 1.0) ** (1.0 / 7.437),
+        lambda P: 1982.1 * (P / 6.594e9 + 1.0) ** (1.0 / 5.374),
+    )
+    tables = world['interp_cache'], world['mats']
+    factors = world['mushy_zone_factors']
+    captured = {}
+
+    def capture(*args, **kwargs):
+        captured.update(kwargs)
+        raise RuntimeError('captured')
+
+    monkeypatch.setattr(wrapper, 'solve_structure_jax', capture)
+    with pytest.raises(RuntimeError, match='captured'):
+        solve_structure_via_jax(
+            layers,
+            *(world['cmb_mass'], 6.0e24, np.linspace(100.0, 5.6e6, 10), 0.98, 1e-9, 1e-10, 1e5),
+            *tables[::-1],
+            np.array([0.0, 0.0, 4.0e11]),
+            *curves,
+            mushy_zone_factors=factors,
+            volatile_profile=profile,
+        )
+    args = {k: v for k, v in captured.items() if k not in ('rtol', 'atol')}
+    for phi in (0.2, 0.8):
+        T = curves[0](P) + phi * (curves[1](P) - curves[0](P))
+        y = [4.0e24, 9.0, P]
+        want = coupled_odes(
+            5.5e6,
+            y,
+            world['cmb_mass'],
+            6.0e24,
+            layers,
+            *tables,
+            T,
+            *curves,
+            factors,
+            volatile_profile=profile,
+        )
+        args.update(T_axis_grid=np.array([4.0, 13.0]), T_values=np.array([T, T]))
+        got = np.asarray(coupled_odes_jax(5.5e6, np.array(y), **args))
+        np.testing.assert_allclose(got, want, rtol=1e-6)
 
 
 @pytest.mark.parametrize('gap', [np.nan, -5.0], ids=['no_value', 'negative'])
@@ -211,6 +306,8 @@ def test_an_invalid_density_of_a_held_volatile_fails_the_mixture(gap):
         ('no_volatile', 'no active volatile'),
         ('unmanaged', 'outside the volatile profile'),
         ('no_material', 'no material entry'),
+        ('not_in_the_mixture', 'not in the mantle mixture'),
+        ('ice_layer', 'ice_layer'),
     ],
 )
 def test_profiles_outside_the_jax_range_raise(case, message):
@@ -224,7 +321,27 @@ def test_profiles_outside_the_jax_range_raise(case, message):
         wet = {H2: 0.0}
     elif case == 'unmanaged':
         options['components'] = [H2, H2O]
+    elif case == 'not_in_the_mixture':
+        wet, options['components'] = {H2: 0.02, H2O: 0.1}, [H2]
+    elif case == 'ice_layer':
+        options['ice'] = True
     else:
         wet = {H2: 0.02, 'Seager2007:H2O': 0.02}
     with pytest.raises(ValueError, match=message):
         _solve(solve_structure_via_jax, wet, **options)
+
+
+@pytest.mark.physics_invariant
+def test_a_planet_with_an_ice_layer_solves_on_numpy():
+    """``solve_structure`` with ``use_jax`` gives the numpy profile of a 3-layer planet with
+    dissolved H2; the ice layer changes the pressure at the outer nodes by more than 1 %."""
+
+    def path(use_jax):
+        return lambda **kwargs: solve_structure(use_jax=use_jax, **kwargs)
+
+    want = _solve(path(False), {H2: 0.02}, ice=True)
+    got = _solve(path(True), {H2: 0.02}, ice=True)
+    for a, b in zip(got, want):
+        np.testing.assert_array_equal(a, b)
+    bare = _solve(path(False), {H2: 0.02})
+    assert np.max(np.abs(bare[2] - want[2])) > 0.01 * 4.0e11 * 0.1
