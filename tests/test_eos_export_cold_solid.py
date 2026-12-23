@@ -175,6 +175,12 @@ class TestNodesBelow300K:
         assert gained.any() and np.all(out['solid']['temperature'][gained] < 300.0)
         assert not (base['valid']['solid'] & ~out['valid']['solid']).any()
 
+    def test_one_node_has_no_step_and_stays_alone(self, tmp_path):
+        """With ``n_S = 1`` there is no step to continue: the axis is that of a cut table."""
+        out = _generate(tmp_path, twophase=False, n_S=1)
+        assert out['S_solid'].tolist() == [pytest.approx(2012.0, abs=1e-3)]
+        assert out['solid']['temperature'][0, 0] == pytest.approx(300.0, abs=0.1)
+
     def test_the_lowest_node_follows_the_column_with_the_lowest_entropy(self, tmp_path):
         """The third pressure row holds 300 J/kg/K less below 300 K, so the lowest entropy is
         in a middle column; the added nodes reach down to it."""
@@ -247,6 +253,11 @@ class TestColdStatesAreChecked:
 
         with pytest.raises(ValueError, match=r'solid\.dat.*P = 2\.154435e\+07 Pa'):
             _generate(tmp_path, edit=edit)
+
+    def test_a_hole_in_a_cold_row_is_an_error(self, tmp_path):
+        """A row without its state at 212 K, but with colder and warmer ones, has a hole."""
+        with pytest.raises(ValueError, match=r'solid\.dat.*P = 2\.154435e\+07 Pa'):
+            _generate(tmp_path, edit=lambda i, k, vals: (i, k) != (1, 3))
 
     def test_the_first_warm_node_belongs_to_the_check(self, tmp_path):
         """S at the last node below 300 K must be under S at the first node above it."""

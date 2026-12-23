@@ -115,7 +115,6 @@ Aragog also reads tables on a grid of pressure and temperature (P-T tables). `ge
 
 ## See also
 
-- [Low-temperature solid extension](lowt_solid_extension.md): the solid table below 300 K.
 - [Coupling to PROTEUS](proteus_coupling.md): where these tables enter the PROTEUS run.
 
 [^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).
