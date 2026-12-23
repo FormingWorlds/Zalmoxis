@@ -282,21 +282,20 @@ def test_the_h2_fraction_does_not_depend_on_the_other_components(w, w_h2o, other
     np.testing.assert_allclose(dry.apply_to_mixture(mix, phi), want, rtol=1e-12, atol=1e-15)
 
 
-@pytest.mark.parametrize(
-    'binodal',
-    [{}, {'global_miscibility': True, 'x_interior': {H2: 0.02}}],
-    ids=['dissolved', 'binodal'],
-)
-def test_a_listed_silicate_keeps_its_mass_in_the_density(binodal):
+def test_a_listed_silicate_keeps_its_mass():
     """98 wt% silicate and 2 wt% H2 in the profile is the same melt as 2 wt% H2: without its
-    silicate the shell would have the density of pure H2."""
+    silicate the shell would have the density of pure H2. Above the binodal the silicate is
+    likewise what the H2 of the interior leaves."""
     plain, listed = (
-        VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL, **binodal)
+        VolatileProfile(w_liquid=w, w_solid={}, primary_component=SIL)
         for w in ({H2: 0.02}, {SIL: 0.98, H2: 0.02})
     )
     want = _density(*DEEP, _mixture(H2), plain)
     assert _density(*DEEP, _mixture(H2), listed) == pytest.approx(want, rel=1e-12)
     assert min(want) > 5.0 * _rho(H2, *DEEP)
+    listed.global_miscibility, listed.x_interior = True, {H2: 0.03}
+    fractions = listed.apply_to_mixture_with_binodal(_mixture(H2), 1.0, *DEEP)
+    assert fractions == pytest.approx([0.97, 0.03], abs=1e-15)
 
 
 def test_a_missing_h2_density_fails_the_mixture():
