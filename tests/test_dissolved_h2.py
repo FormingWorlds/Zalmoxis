@@ -457,10 +457,14 @@ def test_a_volatile_fraction_that_is_no_mass_fraction_raises(eos, w):
         assert getattr(profile, key) == {eos: w} or w != w
 
 
-@pytest.mark.parametrize('w', [{H2: 0.4, H2O: 0.61}, {H2: 1.0, H2O: 0.01}])
+@pytest.mark.parametrize(
+    'w',
+    [{H2: 0.4, H2O: 0.61}, {H2: 1.0, H2O: 0.01}, {H2O: 0.6, 'Seager2007:H2O': 0.6}],
+    ids=['h2_and_h2o', 'pure_h2', 'h2o_alone'],
+)
 def test_volatiles_above_the_mass_of_the_phase_raise(w):
-    """The volatiles of one phase cannot exceed its mass; a sum of 1 passes, also beside a
-    listed silicate, which is the remainder."""
+    """The volatiles of one phase cannot exceed its mass, with H2 or without it; a sum of 1
+    passes, also beside a listed silicate, which is the remainder."""
     for key in ('w_liquid', 'w_solid'):
         with pytest.raises(ValueError, match='sum to'):
             mixing.check_volatile_profile(VolatileProfile(primary_component=SIL, **{key: w}))
