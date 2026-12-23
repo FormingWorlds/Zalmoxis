@@ -33,6 +33,7 @@ Zalmoxis/
       dispatch.py           # calculate_density / calculate_density_batch
       temperature.py        # Adiabat (surface- or CMB-anchored), mode dispatch
       output.py             # Pressure/density profile file writing
+      paleos_overlay.py     # Bridgmanite entropy of the PALEOS MgSiO3 tables
       paleos_api.py         # Live PALEOS-API table generators (PALEOS-API:*)
       paleos_api_cache.py   # SHA-keyed on-disk cache resolver for PALEOS-API:*
     jax_eos/                # JAX ports of the inner kernels (opt-in, default off)
@@ -130,6 +131,7 @@ Converts PALEOS P-T tables into SPIDER P-S format (the entropy-pressure coordina
 | `dispatch.py` | `calculate_density` / `calculate_density_batch` (the public entry points) | [API](../Reference/api/zalmoxis.eos.dispatch.md) |
 | `temperature.py` | `compute_adiabatic_temperature` (surface- or CMB-anchored) and the mode dispatcher `calculate_temperature_profile` | [API](../Reference/api/zalmoxis.eos.temperature.md) |
 | `output.py` | Pressure/density profile file writer | [API](../Reference/api/zalmoxis.eos.output.md) |
+| `paleos_overlay.py` | Higher entropy of bridgmanite and post-perovskite in the PALEOS MgSiO$_3$ tables, and the process-wide choice of it | [API](../Reference/api/zalmoxis.eos.paleos_overlay.md) |
 | `paleos_api.py` | Live PALEOS-API producers (write `.dat` files in PALEOS format) | [API](../Reference/api/zalmoxis.eos.paleos_api.md) |
 | `paleos_api_cache.py` | SHA-keyed cache resolver under `$ZALMOXIS_ROOT/data/EOS_PALEOS_API/` | [API](../Reference/api/zalmoxis.eos.paleos_api_cache.md) |
 

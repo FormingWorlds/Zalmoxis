@@ -59,7 +59,7 @@ At which entropy does the solid start to melt? SPIDER and Aragog take the melt f
 
 A read at the written solidus then returns $T_\mathrm{sol}$ to rounding at each point of the curve. The curve has a point at each pressure column, and `n_P` more points spaced evenly in $\log P$, because $T_\mathrm{sol}$ is steep at low pressure, where the columns are far apart.
 
-**The curve can fall with pressure.** It has no fit and no running maximum. At 12 GPa, along 0.8 times the PALEOS liquidus, high-pressure clinoenstatite changes to bridgmanite and the solid entropy drops by 154 J kg$^{-1}$ K$^{-1}$. The written solidus follows this drop within 2 pressure columns, 0.5 GPa in the table of a 1 Earth-mass planet.
+**The curve can fall with pressure.** It has no fit and no running maximum. At 12 GPa, along 0.8 times the PALEOS liquidus, high-pressure clinoenstatite changes to bridgmanite and the solid entropy drops, by 14 J kg$^{-1}$ K$^{-1}$ with the [corrected entropy of bridgmanite](bridgmanite_entropy.md) and by 154 with the entropy of the PALEOS files. The written solidus follows this drop within 2 pressure columns, 0.5 GPa in the table of a 1 Earth-mass planet.
 
 **Limits.**
 
@@ -116,10 +116,10 @@ The numbers below come from a scan of 1 to 10 Earth-mass planets in steps of 0.2
 |---|---|---|
 | Liquidus plateau above the smoothed curve | 26 to 40 J kg$^{-1}$ K$^{-1}$ | 39 (1 Earth mass) to 250 J kg$^{-1}$ K$^{-1}$ (10 Earth masses) |
 | Temperature on the liquid table at the written liquidus, above the PALEOS liquidus | 100 to 135 K | 133 K (1 Earth mass) to 1319 K (10 Earth masses) |
-| Lever-rule melt fraction of material on the PALEOS liquidus | 0.98 | 0.98 (1), 0.91 (5), 0.85 (10 Earth masses) |
-| Written entropy of fusion above that of PALEOS | 1.9 to 2.5 % | 2.5 % (1), 10 % (5), 17 % (10 Earth masses) |
+| Lever-rule melt fraction of material on the PALEOS liquidus | 0.97 to 0.98 | 0.97 (1), 0.90 (5), 0.84 (10 Earth masses) |
+| Written entropy of fusion above that of the PALEOS liquid and the corrected solid | 2.1 to 2.8 % | 2.7 % (1), 11 % (5), 19 % (10 Earth masses) |
 
-Above its peak the plateau raises $S_\mathrm{liq}$ and leaves $S_\mathrm{sol}$ as it is. The lever-rule melt fraction there is lower than the PALEOS entropies give, and the entropy of fusion is larger. The smoothing itself departs from the liquid entropy at the PALEOS liquidus by at most 59 J kg$^{-1}$ K$^{-1}$, near 2.5 GPa.
+Above its peak the plateau raises $S_\mathrm{liq}$ and leaves $S_\mathrm{sol}$ as it is. The lever-rule melt fraction there is lower than the entropies on the 2 melting curves give, and the entropy of fusion is larger. The smoothing itself departs from the liquid entropy at the PALEOS liquidus by at most 59 J kg$^{-1}$ K$^{-1}$, near 2.5 GPa.
 
 ## Rectangular pressure grid
 
@@ -134,6 +134,7 @@ Aragog also reads tables on a grid of pressure and temperature (P-T tables). `ge
 
 ## See also
 
+- [Entropy of bridgmanite](bridgmanite_entropy.md): the correction of the solid entropy above 12 GPa.
 - [Low-temperature solid extension](lowt_solid_extension.md): the solid table below 300 K.
 - [Coupling to PROTEUS](proteus_coupling.md): where these tables enter the PROTEUS run.
 

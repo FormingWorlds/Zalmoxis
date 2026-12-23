@@ -16,6 +16,7 @@ src/zalmoxis/
 │   ├── interpolation.py  # Grid builders, bilinear interp, table loaders
 │   ├── seager.py         # Seager2007 tabulated 1D P-rho lookups
 │   ├── paleos.py         # Unified PALEOS density + nabla_ad
+│   ├── paleos_overlay.py # Bridgmanite entropy of the PALEOS tables
 │   ├── tdep.py           # T-dependent EOS, melting curves, phase routing
 │   ├── dispatch.py       # calculate_density/batch entry points
 │   ├── temperature.py    # Adiabat computation, T profiles

@@ -12,6 +12,7 @@ The PALEOS tables (`PALEOS:iron`, `PALEOS:MgSiO3`, `PALEOS:H2O`) are the standar
 Each material is contained in a single file with all thermodynamically stable phases: iron has 5 phases (alpha-bcc, delta-bcc, gamma-fcc, epsilon-hcp, liquid), MgSiO$_3$ has 6 phases (3 pyroxene polymorphs, bridgmanite, postperovskite, liquid), and H$_2$O has 7 EOS (ice Ih through X, liquid, vapor, superionic).
 
 The tables provide 13 columns in SI units: $P$, $T$, $\rho$, $u$, $s$, $c_p$, $c_v$, $\alpha$, $\nabla_{\mathrm{ad}}$, the stable phase identifier at each grid point, and the isothermal and adiabatic bulk moduli and the unrelaxed shear modulus ($K_T$, $K_S$, $\mu$). The H$_2$O table also holds the mean molecular weight and the ionisation and dissociation fractions, after the phase, and its $\mu$ column is empty (NaN). Zalmoxis reads the first 10 columns.
+For bridgmanite and post-perovskite Zalmoxis does not use the entropy and the heat capacity of the files as they are: it [raises the entropy](bridgmanite_entropy.md) to agree with calorimetry.
 The grid is log-uniform with 150 points per decade in both $P$ (from 1 bar for iron and MgSiO$_3$ and from 0.1 Pa for H$_2$O, to 100 TPa) and $T$ (100 to 100,000 K).
 
 **Single-table architecture.** The density at any $(P, T)$ is obtained by a single interpolation on the table, which already provides the stable-phase value.
