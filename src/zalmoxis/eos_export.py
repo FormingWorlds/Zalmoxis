@@ -873,20 +873,23 @@ def _check_cold_solid(table, T_top, eos_file):
     """Stop when the states of a solid table below ``T_top`` [K] do not give one T(S).
 
     From its coldest state up to the first node at or above ``T_top`` a pressure row must hold
-    every state, with finite rho and cp above 0 and s rising with T. The ValueError names
-    ``eos_file`` and the lowest pressure of a row that breaks one of these conditions.
+    every state, with finite rho, s, cp, alpha and nabla_ad, rho and cp above 0, and s rising
+    with T. Every row of the unified and the solid PALEOS v2 table starts at 100 K. The
+    ValueError names ``eos_file`` and the lowest pressure of a row that breaks one of these
+    conditions.
     """
     k_end = np.searchsorted(table['unique_log_t'], np.log10(T_top)) + 1
-    rho, s, cp = (table[key][:, :k_end] for key in ('rho', 's', 'cp'))
+    cold = np.array([table[key][:, :k_end] for key in ('rho', 's', 'cp', 'alpha', 'nabla_ad')])
+    rho, s, cp = cold[:3]
     above_coldest = np.logical_or.accumulate(table['phase'][:, :k_end] != '', axis=1)
-    good = (rho > 0) & (cp > 0) & np.isfinite([rho, s, cp]).all(axis=0)
+    good = (rho > 0) & (cp > 0) & np.isfinite(cold).all(axis=0)
     good[:, 1:] &= ~(np.diff(s, axis=1) <= 0)
     bad_rows = np.flatnonzero((above_coldest & ~good).any(axis=1))
     if bad_rows.size:
         raise ValueError(
             f'{eos_file}: no unique T(S) below {T_top:.0f} K at P = '
-            f'{10.0 ** table["unique_log_p"][bad_rows[0]]:.6e} Pa: a state is missing, rho or '
-            'cp is not finite and above 0, or s does not rise with T'
+            f'{10.0 ** table["unique_log_p"][bad_rows[0]]:.6e} Pa: a state is missing or not '
+            'finite, rho or cp is not above 0, or s does not rise with T'
         )
 
 
@@ -2147,15 +2150,15 @@ def compute_entropy_adiabat(
     if excess_at_start:
         logger.warning(
             'Entropy adiabat: at %d of %d pressures every state has more entropy than the '
-            'surface. The profile stays at %.1f K there, up to %.2f %% above S_target.',
+            'surface. The profile stays at %.1f K there, up to %.3g J/kg/K above S_target.',
             len(excess_at_start),
             n_points,
             T_min,
-            100.0 * max(excess_at_start) / abs(S_target),
+            max(excess_at_start),
         )
 
-    S_drift = abs(S_profile[-1] - S_target) / abs(S_target) * 100
-    logger.debug('Entropy adiabat: T_cmb=%.1f K, S_drift=%.4f%%', T_profile[-1], S_drift)
+    S_drift = S_profile[-1] - S_target
+    logger.debug('Entropy adiabat: T_cmb=%.1f K, S_drift=%.4g J/kg/K', T_profile[-1], S_drift)
 
     return {
         'P': P_grid,
