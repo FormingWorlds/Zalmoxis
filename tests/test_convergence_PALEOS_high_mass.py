@@ -35,9 +35,11 @@ def _layer_mass_misses(r, rho, m, cmb_mass):
 
     The core radius lies in the cell from node k - 1 (core) to node k (mantle), where the core
     density fills the core mass: ``cmb_mass - M(k-1) = 4/3 pi rho[k-1] (r_cmb^3 - r[k-1]^3)``
-    with the integral M(k-1) up to node k - 1. The mantle integral starts at ``r_cmb``. The
-    last node is the padded surface node (P = 0): it has the mass of the stop inside the last
-    cell, which raises the integral there by 3e-4 to 5e-4 of the mantle mass.
+    with the integral M(k-1) up to node k - 1. The mantle integral starts at ``r_cmb``.
+
+    When the solve reaches the surface pressure inside the last cell, the last node is padded
+    (P = 0) and has the mass of that stop. In the solves at 1 and 5 M_earth this raises the
+    integral at the last node by 4.5e-4 and 3.3e-4 of the mantle mass.
 
     Parameters
     ----------
@@ -49,19 +51,25 @@ def _layer_mass_misses(r, rho, m, cmb_mass):
     Returns
     -------
     dict
-        Miss [-] of the ``'core'`` and of the ``'mantle'``.
+        Miss [-] of the ``'core'`` and of the ``'mantle'``, never negative. It is infinite for
+        a layer mass that is not positive and finite.
     """
 
     def integral(r, rho):
         return cumulative_trapezoid(4 * np.pi * r**2 * rho, r, initial=0)
+
+    def miss(difference, layer_mass):
+        if not 0 < layer_mass < np.inf:
+            return np.inf
+        return np.max(np.abs(difference)) / layer_mass
 
     k = np.count_nonzero(is_core(m, cmb_mass))  # first mantle node
     core = integral(r[:k], rho[:k])
     r_cmb = np.cbrt(r[k - 1] ** 3 + 3 * (cmb_mass - core[-1]) / (4 * np.pi * rho[k - 1]))
     mantle = cmb_mass + integral(np.r_[r_cmb, r[k:]], np.r_[rho[k], rho[k:]])[1:]
     return {
-        'core': np.max(np.abs(core - m[:k])) / cmb_mass,
-        'mantle': np.max(np.abs(mantle - m[k:])) / (m[-1] - cmb_mass),
+        'core': miss(core - m[:k], cmb_mass),
+        'mantle': miss(mantle - m[k:], m[-1] - cmb_mass),
     }
 
 
