@@ -1371,20 +1371,14 @@ def test_a_retry_skip_takes_only_the_full_adiabat(
 @pytest.mark.unit
 @pytest.mark.usefixtures('canned')
 @pytest.mark.parametrize(
-    'given, retry',
-    [
-        ({}, 600.0),
-        ({'wall_timeout': 200.0}, 600.0),
-        ({'wall_timeout': 1000.0}, 600.0),
-        ({'wall_timeout': np.inf}, np.inf),
-    ],
-    ids=['default', 'short', 'long', 'none'],
+    'wall, retry',
+    [(None, 600.0), (0.0, 600.0), (200.0, 600.0), (WALL, 600.0), (np.inf, np.inf)],
+    ids=['default', 'zero', 'short', 'long', 'none'],
 )
 def test_the_retry_has_a_600_s_clock_or_none_when_the_first_solve_has_none(
-    monkeypatch, given, retry
+    monkeypatch, wall, retry
 ):
-    """An infinite ``wall_timeout`` holds in the retry too, so that the speed of the machine
-    never decides which pass the solver accepts; every other solve has a retry of 600 s. The
+    """Only an infinite ``wall_timeout`` removes the 600 s limit of the retry. The
     configuration of the caller stays as given."""
     first = {**_inner(7.7e6), 'converged': False, 'accepted_on': None}  # mass 70 % too high
     results, clocks = [first, _full()], []
@@ -1394,35 +1388,47 @@ def test_the_retry_has_a_600_s_clock_or_none_when_the_first_solve_has_none(
         return dict(results.pop(0))
 
     monkeypatch.setattr(zs, '_solve', solve)
+    given = {} if wall is None else {'wall_timeout': wall}
     cfg = _adiabatic_cfg(**given)
     zs.main(cfg, {}, None, '/tmp')
-    assert clocks == [given.get('wall_timeout'), retry]
+    assert clocks == [wall, retry]
     assert cfg == _adiabatic_cfg(**given)
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize('outer_solver', ['picard', 'newton'])
-def test_a_solve_without_a_time_limit_does_not_depend_on_the_clock(monkeypatch, outer_solver):
-    """3 M_E on M = M_E (R / R_E)^3, one outer pass per solve: the first pass misses the mass
-    by 12 %, so Picard needs its retry. On a clock that stands still and on one that leaps
-    1e9 s at each reading, the solve without a limit gives the radius 3^(1/3) R_E with equal
-    bits, and the one with a finite limit stops on the leaping clock."""
+@pytest.mark.parametrize('outer_solver, solves', [('picard', 2), ('newton', 7)])
+def test_a_solve_without_a_time_limit_does_not_depend_on_the_clock(
+    monkeypatch, outer_solver, solves
+):
+    """3 M_E on M = M_E (R / R_E)^3: the first solve of Picard misses the mass by 12 %, and
+    main retries. Without a time limit, no solve stops on a clock that leaps 1e9 s at each
+    reading, and the profile is that of a clock that stands still, with the radius
+    3^(1/3) R_E. A finite limit stops each solve on the leaping clock."""
     monkeypatch.setattr(zs, 'solve_structure', _canned_structure)
+    real, stopped = zs._solve, []
+
+    def spy(*args, **kwargs):
+        result = real(*args, **kwargs)
+        stopped.append(result['stopped_on_wall_clock'])
+        return result
+
+    monkeypatch.setattr(zs, '_solve', spy)
 
     def solve(step, wall_timeout):
+        stopped.clear()
         clock = itertools.count(0.0, step)
         monkeypatch.setattr(zs, 'time', SimpleNamespace(time=lambda: next(clock)))
         cfg = _cfg(planet_mass=3 * earth_mass, max_iterations_outer=1, num_layers=30)
         cfg.update(outer_solver=outer_solver, wall_timeout=wall_timeout)
-        return zs.main(cfg, load_material_dictionaries(), None, '/tmp')
+        return _run(cfg)
 
     still, leaping = solve(0.0, np.inf), solve(1e9, np.inf)
+    assert stopped == [False] * solves
+    assert leaping['converged'] is True
     assert leaping['radii'][-1] == pytest.approx(3 ** (1 / 3) * earth_radius, rel=1e-4)
-    assert leaping['converged'] is True and leaping['stopped_on_wall_clock'] is False
-    for key in ('radii', 'density', 'pressure', 'temperature', 'mass_enclosed'):
+    for key in ('radii', 'density', 'pressure', 'temperature', 'mass_enclosed', 'gravity'):
         np.testing.assert_array_equal(leaping[key], still[key])
-    limited = solve(1e9, WALL)
-    assert limited['converged'] is False and limited['stopped_on_wall_clock'] is True
+    assert solve(1e9, WALL)['converged'] is False and all(stopped)
 
 
 @pytest.mark.unit
