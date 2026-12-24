@@ -51,9 +51,8 @@ def _layer_mass_misses(r, rho, m, cmb_mass):
         Miss [-] of the ``'core'`` and of the ``'mantle'``, never negative. Both are infinite
         when the mass of one layer is not positive and finite.
     """
-    masses = {'core': cmb_mass, 'mantle': m[-1] - cmb_mass}
-    if not all(0 < mass < np.inf for mass in masses.values()):
-        return dict.fromkeys(masses, np.inf)
+    if not 0 < cmb_mass < m[-1] < np.inf:
+        return {'core': np.inf, 'mantle': np.inf}
 
     def integral(r, rho):
         return cumulative_trapezoid(4 * np.pi * r**2 * rho, r, initial=0)
@@ -63,8 +62,8 @@ def _layer_mass_misses(r, rho, m, cmb_mass):
     r_cmb = np.cbrt(r[k - 1] ** 3 + 3 * (cmb_mass - core[-1]) / (4 * np.pi * rho[k - 1]))
     mantle = cmb_mass + integral(np.r_[r_cmb, r[k:]], np.r_[rho[k], rho[k:]])[1:]
     return {
-        'core': np.max(np.abs(core - m[:k])) / masses['core'],
-        'mantle': np.max(np.abs(mantle - m[k:])) / masses['mantle'],
+        'core': np.max(np.abs(core - m[:k])) / cmb_mass,
+        'mantle': np.max(np.abs(mantle - m[k:])) / (m[-1] - cmb_mass),
     }
 
 
@@ -161,7 +160,7 @@ def test_PALEOS_adiabatic_density_holds_the_enclosed_mass(mass):
 @pytest.mark.physics_invariant
 def test_layer_mass_misses_find_each_wrong_profile():
     """A sphere with a uniform core and a mantle density proportional to 1/r has exact masses:
-    the misses are small, and each wrong density or mass profile exceeds the limit.
+    the misses are small, and no wrong density or mass profile passes the limit.
     """
     r_cmb = 3.5e6  # [m], inside a cell of the grid
     r = np.linspace(0.0, 6.4e6, 150)
@@ -185,7 +184,9 @@ def test_layer_mass_misses_find_each_wrong_profile():
     node = np.arange(len(r))
     nan_mantle = _layer_mass_misses(r, np.where(node == 120, np.nan, rho), m, cmb_mass)
     assert not _all_below(nan_mantle, PROFILE_MASS_TOL)
-    assert _layer_mass_misses(r, rho, m, 0.0)['core'] == np.inf  # no core mass
+    for empty_layer_cmb_mass in (0.0, m[-1]):  # no core, no mantle
+        misses = _layer_mass_misses(r, rho, m, empty_layer_cmb_mass)
+        assert misses == {'core': np.inf, 'mantle': np.inf}
 
     for layer, wrong_m in (
         ('core', np.where(node == 40, 0.0, m)),
