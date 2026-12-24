@@ -23,6 +23,7 @@ from .interpolation import (
     _paleos_clamp_warned,
     load_paleos_table,
     require_eos_file,
+    shared_table,
 )
 from .registry_guard import StaleTableError
 
@@ -144,7 +145,7 @@ def get_tabulated_eos(
             require_eos_file(eos_file)
             if is_paleos:
                 # PALEOS 10-column format with log-log grid
-                interpolation_functions[eos_file] = load_paleos_table(eos_file)
+                interpolation_functions[eos_file] = shared_table(eos_file, load_paleos_table)
             elif material == 'melted_mantle' or material == 'solid_mantle':
                 # Load P-T-rho file
                 data = np.loadtxt(eos_file, delimiter='\t', skiprows=1)
