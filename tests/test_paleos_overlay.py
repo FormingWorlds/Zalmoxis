@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import weakref
+
 import numpy as np
 import pytest
 from hypothesis import given
@@ -20,14 +22,22 @@ _N_R = 5.0 * R / 0.100387  # 5 atoms per MgSiO3 [J/(kg K)]
 _LOG_P = np.round(np.arange(9.0, 11.42, 0.1), 10)
 _LOG_T = np.round(np.arange(2.9, 3.51, 0.1), 10)
 _CP = 1200.0
+# P [Pa], T [K], s [J/(kg K)] and whether the phase is corrected, from PALEOS v2
+_REFERENCE = (
+    (10**9.5, 10**3.0, 1930.33, False),
+    (10**10.5, 10**3.0, 1527.32, True),
+    (10**11.0, 10**3.3, 2136.55, True),
+    (10**11.3, 10**3.4, 2205.87, True),
+)
 
 
-def _table(tmp_path, name='t.dat', ds=0.0, cold=False, label=None):
+def _table(tmp_path, name='t.dat', ds=0.0, cold=False, label=None, no_value=None):
     """Write a table that has the reference entropies of PALEOS v2, plus ``ds`` [J/(kg K)] in
     bridgmanite and post-perovskite.
 
     s = s_ref + cp ln(T / T_ref) in each phase, with cp = 1200 J/(kg K). ``cold`` adds the
-    temperatures down to 10**2.4 K, and ``label`` replaces the 2 shifted labels.
+    temperatures down to 10**2.4 K, ``label`` replaces the 2 shifted labels, and the column
+    ``no_value`` is NaN at 10**10.5 Pa and 10**3 K.
     """
     lines = ['# P T rho u s cp cv alpha nabla_ad phase']
     log_t = np.round(np.arange(2.4, 3.51, 0.1), 10) if cold else _LOG_T
@@ -44,14 +54,25 @@ def _table(tmp_path, name='t.dat', ds=0.0, cold=False, label=None):
             if label and phase != 'solid-en':
                 phase = label
             P, T = 10.0**lp, 10.0**lt
-            values = P, T, 4000.0, 1e6 + 1000.0 * T, s, _CP, 1100.0, 2e-5
             nabla = 2e-5 * P / (4000.0 * _CP)
-            lines.append(' '.join(f'{v:.12e}' for v in (*values, nabla)) + f' {phase}')
+            values = [P, T, 4000.0, 1e6 + 1000.0 * T, s, _CP, 1100.0, 2e-5, nabla]
+            if no_value is not None and (lp, lt) == (10.5, 3.0):
+                values[no_value] = np.nan
+            lines.append(' '.join(f'{v:.12e}' for v in values) + f' {phase}')
     path = tmp_path / name
     path.write_text('\n'.join(lines) + '\n')
     return str(path)
 
 
+def _nabla(layout, path, cache, P, T):
+    """nabla_ad as the structure solve reads it from ``path`` in one of the 2 table layouts."""
+    if layout == 'paleos':
+        return tdep._get_paleos_nabla_ad(P, T, {'solid': {'eos_file': path}}, 'solid', cache)
+    material = {'eos_file': path, 'format': 'paleos_unified'}
+    return paleos._get_paleos_unified_nabla_ad(P, T, material, cache)
+
+
+@pytest.mark.physics_invariant
 def test_shift_has_the_limits_of_2_debye_solids():
     """Far above the Debye temperatures the entropy shift is 3 n R ln(1000 / 893), the heat
     capacity shift is 0, and the energy shift is 3 n R (3 / 8) (1000 - 893) K, because the
@@ -65,6 +86,7 @@ def test_shift_has_the_limits_of_2_debye_solids():
     )
 
 
+@pytest.mark.physics_invariant
 def test_shift_at_the_mantle_solidus_has_the_published_size():
     """The shift is 134.5, 138.7 and 139.6 J/(kg K) at 1000, 1800 and 2534 K; the Debye solid
     at 1000 K has an entropy of 44.7 J/(mol K) at 298.15 K."""
@@ -74,6 +96,7 @@ def test_shift_at_the_mantle_solidus_has_the_published_size():
     assert overlay._debye(1000.0, 298.15)[0] * 0.100387 == pytest.approx(44.7, abs=0.05)
 
 
+@pytest.mark.physics_invariant
 @given(T=st.floats(min_value=20.0, max_value=1e5))
 def test_shift_follows_one_free_energy_at_any_temperature(T):
     """The shifts are positive, and c = T ds/dT = du/dT."""
@@ -101,7 +124,7 @@ def test_option_is_debye893_until_it_is_set():
         st.integers(),
         st.floats(),
         st.text().filter(lambda t: t not in overlay.BRG_ENTROPY_OPTIONS),
-        st.sampled_from(['DEBYE893', ' paleos', 'debye']),
+        st.sampled_from(['DEBYE893', ' paleos', 'debye', np.array(['paleos']), ['paleos']]),
     )
 )
 def test_an_unknown_option_is_refused_and_changes_nothing(option):
@@ -154,7 +177,7 @@ def test_table_that_has_the_higher_entropy_is_not_shifted_again(tmp_path):
 @given(ds=st.one_of(st.floats(15.0, 120.0), st.floats(155.0, 1e4), st.floats(-1e3, -15.0)))
 def test_entropy_that_is_neither_old_nor_new_is_refused(ds):
     """A change of the reference entropies that is neither 0 nor the shift stops the reader."""
-    P, T, s, moves = map(np.array, zip(*overlay._REFERENCE))
+    P, T, s, moves = map(np.array, zip(*_REFERENCE))
     log_p, log_t = np.unique(np.log10(P)), np.unique(np.log10(T))
     grid = np.zeros((log_p.size, log_t.size))
     at = np.searchsorted(log_p, np.log10(P)), np.searchsorted(log_t, np.log10(T))
@@ -168,33 +191,29 @@ def test_entropy_that_is_neither_old_nor_new_is_refused(ds):
 
 
 def test_unknown_entropy_stops_the_loader_and_the_paleos_option_reads_it(tmp_path):
-    """The loader raises on a table with an entropy change of 60 J/(kg K), also when the table
-    does not reach a reference state; 'paleos' reads the table."""
+    """The loader raises on a table with an entropy change of 60 J/(kg K); 'paleos' reads it."""
     path = _table(tmp_path, ds=60.0)
     with pytest.raises(StaleTableError, match='neither'):
         eos_export.load_paleos_all_properties(path)
     overlay.set_brg_entropy('paleos')
-    assert np.isfinite(eos_export.load_paleos_all_properties(path)['s']).all()
-
-    log_p, log_t = _LOG_P[_LOG_P < 11.0], _LOG_T
-    s = np.full((log_p.size, log_t.size), overlay._REFERENCE[0][2])
-    with pytest.raises(StaleTableError, match='nan'):
-        overlay.needs_shift(log_p, log_t, s, 'x')
+    s = eos_export.load_paleos_all_properties(path)['s']
+    assert s[_LOG_P == 10.5, _LOG_T == 3.0] == pytest.approx(1587.32)
 
 
 @pytest.mark.parametrize('state', range(4))
 @pytest.mark.parametrize('corrected', [False, True])
-def test_each_reference_state_stops_an_unknown_table(state, corrected):
-    """A change of 60 J/(kg K) at 1 of the 4 reference states, the one in pyroxene included,
-    stops a table with the file entropy and one with the higher entropy."""
-    P, T, s, moves = map(np.array, zip(*overlay._REFERENCE))
+@pytest.mark.parametrize('change', [60.0, np.nan])
+def test_each_reference_state_stops_an_unknown_table(state, corrected, change):
+    """A change of 60 J/(kg K) or a missing value at 1 of the 4 reference states, the one in
+    pyroxene included, stops a table with the file entropy and one with the higher entropy."""
+    P, T, s, moves = map(np.array, zip(*_REFERENCE))
     s = s + corrected * np.where(moves, overlay.debye_shift(T)[0], 0.0)
-    log_p, log_t = np.log10(P), np.unique(np.log10(T))
+    log_p = np.log10(P)
+    log_t, it = np.unique(np.log10(T), return_inverse=True)
     grid = np.zeros((log_p.size, log_t.size))
-    at = np.arange(4), np.searchsorted(log_t, np.log10(T))
-    grid[at] = s
+    grid[np.arange(4), it] = s
     assert overlay.needs_shift(log_p, log_t, grid, 'x') is not corrected
-    grid[state, at[1][state]] += 60.0
+    grid[state, it[state]] += change
     with pytest.raises(StaleTableError, match='neither'):
         overlay.needs_shift(log_p, log_t, grid, 'x')
 
@@ -202,88 +221,119 @@ def test_each_reference_state_stops_an_unknown_table(state, corrected):
 def test_table_without_the_2_phases_is_read_without_a_check(tmp_path):
     """A table with another label in place of the 2 phases is not checked and not changed."""
     path = _table(tmp_path, ds=60.0, label='solid-other')
-    s = eos_export.load_paleos_all_properties(path)['s']
-    assert s[_LOG_P == 10.5, _LOG_T == 3.0] == pytest.approx(1587.32)
+    table = eos_export.load_paleos_all_properties(path)
+    assert table['s'][_LOG_P == 10.5, _LOG_T == 3.0] == pytest.approx(1587.32)
+    np.testing.assert_allclose(table['cp'], _CP)
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('layout', ['paleos', 'paleos_unified'])
 def test_structure_gradient_follows_the_new_heat_capacity(tmp_path, layout):
     """The adiabatic gradient of the structure solve is alpha P / (rho cp) with the shifted cp
     in bridgmanite, the file value in pyroxene, and the file value everywhere with the option
     'paleos'; the cached entry of one process serves both options."""
-    path = _table(tmp_path)
-    cache = {}
-
-    def nabla(P, T):
-        if layout == 'paleos':
-            return tdep._get_paleos_nabla_ad(
-                P, T, {'solid': {'eos_file': path}}, 'solid', cache
-            )
-        material = {'eos_file': path, 'format': 'paleos_unified'}
-        return paleos._get_paleos_unified_nabla_ad(P, T, material, cache)
-
+    path, cache = _table(tmp_path), {}
     dc = overlay.debye_shift([1000.0])[1, 0]
     assert dc > 10.0
     for option, extra in (('debye893', dc), ('paleos', 0.0), ('debye893', dc)):
         overlay.set_brg_entropy(option)
         want = 2e-5 * 10**10.5 / (4000.0 * (_CP + extra))
-        assert nabla(10**10.5, 1000.0) == pytest.approx(want, rel=1e-9)
-        assert nabla(10**9.5, 1000.0) == pytest.approx(
+        assert _nabla(layout, path, cache, 10**10.5, 1000.0) == pytest.approx(want, rel=1e-9)
+        assert _nabla(layout, path, cache, 10**9.5, 1000.0) == pytest.approx(
             2e-5 * 10**9.5 / (4000.0 * _CP), rel=1e-9
         )
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('layout', ['paleos', 'paleos_unified'])
 def test_structure_and_export_read_one_gradient_between_the_nodes(tmp_path, layout):
     """In a cell with pyroxene and bridgmanite nodes the structure solve interpolates the same
     corrected node values as the export tables. The product of the interpolated file gradient
-    and an interpolated factor is off by more than 1e-4 there. The nearest-node fallback also
-    holds corrected values."""
-    path = _table(tmp_path)
-    table = eos_export.load_paleos_all_properties(path)
-    axes = table['unique_log_p'], table['unique_log_t']
-    read = RegularGridInterpolator(axes, table['nabla_ad'])
-    load = {
-        'paleos': interpolation.load_paleos_table,
-        'paleos_unified': interpolation.load_paleos_unified_table,
-    }[layout]
-    cached = load(path)
-    entry = interpolation.brg_nabla_ad(cached, path)
+    and an interpolated factor is off by more than 1e-4 there."""
+    path, cache = _table(tmp_path), {}
+    new = eos_export.load_paleos_all_properties(path)
+    overlay.set_brg_entropy('paleos')
+    raw = eos_export.load_paleos_all_properties(path)['nabla_ad']
+    overlay.set_brg_entropy('debye893')
     points = np.array([[10.05, 3.03], [10.02, 2.95], [10.53, 3.17], [9.44, 3.0]])
-    np.testing.assert_allclose(entry['nabla_ad_interp'](points), read(points), rtol=1e-9)
-    fast = [interpolation._fast_bilinear(*p, entry['nabla_ad_grid'], entry) for p in points]
-    np.testing.assert_allclose(fast, read(points), rtol=1e-9)
-    product = cached['nabla_ad_interp'](points) * RegularGridInterpolator(
-        axes, table['nabla_ad'] / cached['nabla_ad_grid']
-    )(points)
-    assert abs(product[0] / read(points)[0] - 1.0) > 1e-4
-    node = [axes[0][15], axes[1][2]]
-    assert table['phase'][15, 2] == 'solid-brg'
-    assert float(entry['nabla_ad_nn'](node)[0]) == pytest.approx(table['nabla_ad'][15, 2])
-
-
-@pytest.mark.parametrize('first', ['debye893', 'paleos'])
-def test_disk_cache_holds_the_file_and_not_the_option(tmp_path, first):
-    """The binary cache of the unified table is the same for both options, so a run with the
-    other option can read it."""
-    path = _table(tmp_path)
-    overlay.set_brg_entropy(first)
-    cache = {}
-    material = {'eos_file': path, 'format': 'paleos_unified'}
-    paleos._get_paleos_unified_nabla_ad(10**10.5, 1000.0, material, cache)
-    entry = interpolation.read_cache(interpolation.cache_path_for(path))['entry']
-    assert 'brg_nabla_ad' not in entry
-    np.testing.assert_allclose(entry['cp_grid'], _CP)
-    assert entry['brg_cells'].sum() == (_LOG_P > 10.07).sum() * _LOG_T.size
-
-
-def test_structure_reader_leaves_a_table_with_the_higher_entropy(tmp_path):
-    """The factor on the gradient is 1 for a table that already has the higher entropy."""
-    path = _table(tmp_path, ds=138.0)
-    value = tdep._get_paleos_nabla_ad(
-        10**10.5, 1000.0, {'solid': {'eos_file': path}}, 'solid', {}
+    want, file, factor = (
+        RegularGridInterpolator((new['unique_log_p'], new['unique_log_t']), grid)(points)
+        for grid in (new['nabla_ad'], raw, new['nabla_ad'] / raw)
     )
-    assert value == pytest.approx(2e-5 * 10**10.5 / (4000.0 * _CP), rel=1e-9)
+    found = [_nabla(layout, path, cache, *10**x) for x in points]
+    np.testing.assert_allclose(found, want, rtol=1e-9)
+    assert abs(file[0] * factor[0] / want[0] - 1.0) > 1e-4
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('layout', ['paleos', 'paleos_unified'])
+@pytest.mark.parametrize('no_value', [8, 5], ids=['nabla_ad', 'cp'])
+def test_missing_node_gives_the_corrected_value_of_the_nearest_node(tmp_path, layout, no_value):
+    """Next to a bridgmanite node without a gradient or without a heat capacity the structure
+    solve takes the nearest other node, 10**10.6 Pa and 1000 K, with its corrected gradient,
+    which is 1 % below the file value."""
+    path = _table(tmp_path, no_value=no_value)
+    file = 2e-5 * 10**10.6 / (4000.0 * _CP)
+    want = file * _CP / (_CP + overlay.debye_shift([1000.0])[1, 0])
+    found = _nabla(layout, path, {}, 10**10.54, 10**3.02)
+    assert found == pytest.approx(want, rel=1e-9)
+    assert abs(found / file - 1.0) > 5e-3
+
+
+@pytest.mark.parametrize('first, second', [('debye893', 'paleos'), ('paleos', 'debye893')])
+def test_disk_cache_holds_the_file_and_not_the_option(tmp_path, monkeypatch, first, second):
+    """A run with the other option reads its own gradient from the binary cache that the first
+    run wrote, on a node, between the nodes and at a missing node, without the text table."""
+    path = _table(tmp_path, no_value=8)
+    points = 10 ** np.array([[10.8, 3.0], [10.05, 3.03], [10.54, 3.02]])
+
+    def read(option, cache):
+        overlay.set_brg_entropy(option)
+        return [_nabla('paleos_unified', path, cache, *x) for x in points]
+
+    text = {
+        o: read(o, {path: interpolation.load_paleos_unified_table(path)})
+        for o in (first, second)
+    }
+    assert np.min(np.abs(np.subtract(*text.values()) / text[first])) > 1e-3
+    read(first, {})
+    monkeypatch.delattr(interpolation, 'load_paleos_unified_table')
+    for option in (second, first):
+        np.testing.assert_array_equal(read(option, {}), text[option])
+
+
+def test_disk_cache_identity_holds_the_code_that_marks_the_corrected_cells():
+    """The cache holds the mask of the corrected cells: a change of the function that makes the
+    mask, or of the loader, makes a new cache."""
+    for function in (overlay.brg_cells, interpolation.load_paleos_unified_table):
+        assert interpolation._code_identity(function) in interpolation._CACHE_LOADER_CODE
+
+
+@pytest.mark.parametrize('layout', ['paleos', 'paleos_unified'])
+@pytest.mark.parametrize('ds', [0.0, 138.0], ids=['file', 'higher'])
+def test_corrected_gradient_is_made_once_and_freed_with_its_cache(
+    tmp_path, monkeypatch, layout, ds
+):
+    """20 reads with changes of the option build the corrected grid of a table once, or once
+    find that the table has the higher entropy and leave its gradient. The arrays go with the
+    cache, without a cycle that waits for the garbage collector."""
+    path, cache, calls = _table(tmp_path, ds=ds), {}, []
+    factor = overlay.nabla_ad_factor
+    monkeypatch.setattr(
+        interpolation, 'nabla_ad_factor', lambda *a: calls.append(a[1]) or factor(*a)
+    )
+    for option in ('debye893', 'paleos') * 10:
+        overlay.set_brg_entropy(option)
+        found = _nabla(layout, path, cache, 10**10.5, 1000.0)
+    assert found == pytest.approx(2e-5 * 10**10.5 / (4000.0 * _CP), rel=1e-9)
+    assert calls == [path]
+    overlay.set_brg_entropy('debye893')
+    entry = interpolation.brg_nabla_ad(cache[path], path)
+    assert interpolation.brg_nabla_ad(entry, path) is entry
+    grid = weakref.ref(cache[path]['density_grid'])
+    del entry
+    cache.clear()
+    assert grid() is None
 
 
 def test_low_temperature_extension_is_shifted_with_its_table(tmp_path):
