@@ -40,11 +40,12 @@ for phase in ('melt', 'solid'):
 
 ```text
 melt: 280 entropy nodes, step 22.24 J/(kg K), valid 0.695
-solid: 280 entropy nodes, step 33.34 J/(kg K), valid 0.317
+solid: 283 entropy nodes, step 33.34 J/(kg K), valid 0.335
 ```
 
 A valid node holds a PALEOS state of the phase; the other nodes are padded: each missing property holds the nearest finite value of that property in their pressure column, because SPIDER cannot read NaN.
 The solid entropy axis extends up to the melt range, so most of its nodes are padded.
+It has 3 nodes more than `n_S`. Most solid states below 300 K fit on the axis of 280 nodes; at high pressure some have less entropy than its first node, and Zalmoxis adds nodes of the same step for them ([solid states below 300 K](../Explanations/ps_tables.md#solid-states-below-300-k)).
 
 ## Step 2: read the melt table at the liquidus
 
@@ -93,17 +94,17 @@ print(f'solidus:                  {solidus(P[ip]):.1f} K')
 
 ```text
 P = 99.89 GPa, solidus entropy 3152.3 J/(kg K)
-  node 90: S = 3106.4, T = 4217.0 K, valid = True
-  node 91: S = 3139.7, T = 4322.8 K, valid = True
-  node 92: S = 3173.1, T = 4430.9 K, valid = True
-  node 93: S = 3206.4, T = 4430.9 K, valid = False
+  node 93: S = 3106.4, T = 4217.0 K, valid = True
+  node 94: S = 3139.7, T = 4322.8 K, valid = True
+  node 95: S = 3173.1, T = 4430.9 K, valid = True
+  node 96: S = 3206.4, T = 4430.9 K, valid = False
 T at the solidus entropy: 4363.7 K
 solidus:                  4396.7 K
 ```
 
-Nodes 91 and 92 hold $S_\mathrm{sol}$ between them, and both are solid states.
-Node 92, at 4430.9 K, lies above the solidus and below the liquidus: the solid window above the solidus fills it from the PALEOS solid table.
-Node 93 lies above that window. It is padded with the values of node 92.
+Nodes 94 and 95 hold $S_\mathrm{sol}$ between them, and both are solid states.
+Node 95, at 4430.9 K, lies above the solidus and below the liquidus: the solid window above the solidus fills it from the PALEOS solid table.
+Node 96 lies above that window. It is padded with the values of node 95.
 The temperature at $S_\mathrm{sol}$ is 32.9 K below the solidus (4396.655 K minus 4363.735 K before rounding), because the written solidus is smoothed too.
 
 ## Step 4: a column at low pressure
