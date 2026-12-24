@@ -60,6 +60,7 @@ from zalmoxis.config import (  # noqa: E402
 )
 from zalmoxis.constants import earth_mass, earth_radius  # noqa: E402
 from zalmoxis.eos import load_paleos_unified_table  # noqa: E402
+from zalmoxis.eos.interpolation import phase_label  # noqa: E402
 from zalmoxis.melting_curves import (  # noqa: E402
     monteux16_liquidus,
     monteux16_solidus,
@@ -612,7 +613,7 @@ def plot_mushy_zone(mushy_results):
 def plot_phase_regime(results):
     """Show which phase the adiabat samples at each radius.
 
-    Loads the unified PALEOS phase_grid for iron and MgSiO3 and
+    Loads the unified PALEOS tables for iron and MgSiO3 and
     determines the stable phase at each (P, T) along the converged
     1 M_earth adiabatic profile.
     """
@@ -662,7 +663,6 @@ def plot_phase_regime(results):
         ),
     ]:
         cache = load_paleos_unified_table(eos_file)
-        phase_grid = cache['phase_grid']
         unique_log_p = cache['unique_log_p']
         # Recover unique_log_t from the interpolator grid
         unique_log_t = cache['density_interp'].grid[1]
@@ -681,8 +681,7 @@ def plot_phase_regime(results):
             lt = np.log10(t_val)
             ip = np.argmin(np.abs(unique_log_p - lp))
             it = np.argmin(np.abs(unique_log_t - lt))
-            phase = phase_grid[ip, it]
-            phases.append(phase if phase else 'N/A')
+            phases.append(phase_label(cache, ip, it) or 'N/A')
 
         # Map phase strings to integers for coloring
         unique_phases = sorted(set(phases) - {'N/A', ''})

@@ -25,7 +25,7 @@ Tests are categorised by speed and purpose into four pytest markers.
 
 ## Prerequisites
 
-Install the development extras (pytest, pytest-xdist, pytest-cov, ruff):
+Install the development extras (pytest, pytest-xdist, pytest-cov, pytest-timeout, ruff):
 
 ```console
 pip install -e ".[develop]"
@@ -38,16 +38,17 @@ without `ZALMOXIS_ROOT` being set.
 
 ## Markers
 
-| Marker | Tests | Wall | Scope |
-|---|---|---|---|
-| `unit` | ~1124 | ~1.5 min | EOS helpers, config validation, mixing, binodal, melting curves, PALEOS loaders, JAX parity, structure-model branches, mocked-solver branch coverage. No real solver call (a handful of analytic-EOS smoke tests excepted). |
-| `smoke` | ~23 | ~5 to 10 min | Single 1 $M_\oplus$ full-solver runs that exercise the whole code path under relaxed cost. |
-| `integration` | ~2 | ~10 to 20 min | PALEOS rocky 1 + 5 $M_\oplus$ against published references. |
-| `slow` | ~44 | ~30+ min each | Composition grid sweeps and grid/tolerance convergence studies. Manual only. |
+| Marker | Wall | Scope |
+|---|---|---|
+| `unit` | ~1.5 min | EOS helpers, config validation, mixing, binodal, melting curves, PALEOS loaders, JAX parity, structure-model branches, mocked-solver branch coverage. No real solver call (a handful of analytic-EOS smoke tests excepted). |
+| `smoke` | ~5 to 10 min | Single 1 $M_\oplus$ full-solver runs that exercise the whole code path under relaxed cost. |
+| `integration` | ~10 to 20 min | PALEOS rocky 1 + 5 $M_\oplus$ against published references. |
+| `slow` | minutes each (2 ice-layer solves: ~150 s and ~250 s), time limit up to 130 min | Composition grid sweeps, grid/tolerance convergence studies and long single solves. Run by hand, except the tests that a special nightly job selects by their second mark ([CI tiers](#ci-tiers)). |
 
-Total collected: ~1175 tests. The exact counts drift as new branches are
-covered; `pytest -o "addopts=" --collect-only -m <marker>` reports the live
-number.
+The badges at the top of this page give the number of tests on `main` in the
+[public scheme](#public-2-category-scheme);
+`pytest -o "addopts=" --collect-only -q -m <marker>` reports the number for one
+marker in a checkout.
 
 The `wolfbower` marker is added to the tier marker of a full solve on the
 Wolf & Bower tables and moves it into its own nightly job. The four tier
