@@ -20,7 +20,7 @@ Tests are categorized by speed using four pytest markers (`unit`, `smoke`, `inte
 pytest -m unit                                            # ~1.5 min -- EOS helpers, mocked solver branches, no real solver
 pytest -m smoke                                           # ~5-10 min -- single-mass full-solver smoke
 pytest -m integration                                     # ~10-20 min -- published-reference comparisons
-pytest -m slow                                            # minutes per test, time limit up to 70 min -- composition / tolerance grids; special nightly jobs run some of them
+pytest -m slow                                            # minutes per test, time limit up to 130 min -- composition / tolerance grids; special nightly jobs run some of them
 pytest -m "(unit or smoke or integration) and not slow"   # full nightly tier
 ```
 
