@@ -14,7 +14,7 @@ The verification has 3 steps, each in one pytest tier:
 2. **Full solver with the analytic EOS (smoke tier):** Test the full solver chain (ODE + Picard + Brent + mass-radius loop) using the Seager et al. (2007)[^cite-seager2007] analytic EOS, which is a closed-form formula requiring no tabulated data. Compare against known physical benchmarks (Earth's radius, gravity, central pressure) and scaling laws.
 3. **Grids and tolerances (slow tier):** Check the error over several grids and solver tolerances, and the full-solver radius on 3 grids.
 
-The first-principles cases of these 3 steps are in [`tests/test_first_principles.py`](https://github.com/FormingWorlds/Zalmoxis/blob/main/tests/test_first_principles.py) (25 pytest tests); the table below names the test of every case on the tab. The tests of these cases draw their own plot pairs.
+The first-principles cases of these 3 steps are in [`tests/test_first_principles.py`](https://github.com/FormingWorlds/Zalmoxis/blob/main/tests/test_first_principles.py); the table below names the test of every case on the tab. The tests of these cases draw their own plot pairs.
 
 ## Cases by process
 
