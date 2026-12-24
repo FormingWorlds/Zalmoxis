@@ -45,8 +45,10 @@ without `ZALMOXIS_ROOT` being set.
 | `integration` | ~10 to 20 min | PALEOS rocky 1 + 5 $M_\oplus$ against published references. |
 | `slow` | ~30+ min each | Composition grid sweeps and grid/tolerance convergence studies. Manual only. |
 
-The badges at the top of this page give the number of tests on `main`;
-`pytest -o "addopts=" --collect-only -q -m <marker>` reports it for a checkout.
+The badges at the top of this page give the number of tests on `main` in the
+[public scheme](#public-2-category-scheme);
+`pytest -o "addopts=" --collect-only -q -m <marker>` reports the number for one
+marker in a checkout.
 
 The `wolfbower` marker is added to the tier marker of a full solve on the
 Wolf & Bower tables and moves it into its own nightly job. The four tier

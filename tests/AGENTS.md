@@ -41,8 +41,8 @@ A module-level constant read from an environment variable at import time does no
 This repository has no `tools/check_test_quality.py`; the marker check is `bash tools/validate_test_structure.sh`.
 
 - The badges at the top of `docs/Explanations/testing.md` give the test counts; do not write a count here.
-- One file can hold tests of 2 tiers when they check the same routine: then `pytestmark` names no tier, and each test or class carries its own tier marker.
-- Set a `timeout` to at least 3 times the longest time of the test on a GitHub runner. The limit includes the setup, and the first test of a worker also pays for the shared imports.
+- Exception to the shared rule on splitting a file: one file can hold tests of 2 or more tiers when they check the same routine; then `pytestmark` names no tier, and each test or class carries its one tier marker.
+- The limits in the table above are defaults: a test that needs more gets at least 3 times its longest time on a GitHub runner, setup included.
 - Unit tier: `pytest -o "addopts=" -m unit` (~1.5 min on the dev machine,
   ~1m54s ubuntu / ~2m29s macOS in CI).
 - Nightly tier: `pytest -o "addopts=" -m "(unit or smoke or integration) and not slow" -n auto`

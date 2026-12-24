@@ -200,7 +200,8 @@ The CMB lies between Seager's grid points, so interpolating across the discontin
 See `tests/test_MR_rocky.py` for the exact masking logic if you need to reproduce the assertion verbatim.
 
 !!! info "Run the smoke test directly"
-    `python -m pytest -o "addopts=" tests/test_MR_rocky.py -v` runs the same comparison Zalmoxis's CI uses on every push.
+    `python -m pytest -o "addopts=" tests/test_MR_rocky.py -v` runs the same comparison as the nightly CI of Zalmoxis.
+    It needs the test packages: `pip install -e ".[test]"`.
     The `-o "addopts="` override is needed because `pyproject.toml` defaults to `pytest-xdist` parallel execution.
 
 ## Step 6: sweep a parameter
