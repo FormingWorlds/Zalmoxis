@@ -299,26 +299,36 @@ def test_a_link_that_moves_during_the_read_and_back_is_not_held(tmp_path):
     assert interpolation.shared_table(str(a / 'own_table.dat'), read)['text'] == 'a'
 
 
-def test_a_link_that_moves_before_the_lookup_is_held_once(tmp_path, monkeypatch):
+@pytest.mark.parametrize('moves, text', [('before', 'b'), ('after', 'a')])
+def test_a_link_that_moves_at_the_look_is_held_once(tmp_path, monkeypatch, moves, text):
     """The place and the version of an entry come from one look at the link, so the next
-    lookup finds the entry."""
+    lookup finds the entry. The link moves to b right before the look, or right after it and
+    back to a before the read."""
     link = tmp_path / 'own_table.dat'
-    for name in 'ab':
-        (tmp_path / f'{name}.dat').write_text(name)
-    link.symlink_to(tmp_path / 'a.dat')
     real = interpolation.table_version
 
+    def point(name):
+        link.unlink(missing_ok=True)
+        link.symlink_to(tmp_path / f'{name}.dat')
+
     def moved(eos_file):
-        link.unlink()
-        link.symlink_to(tmp_path / 'b.dat')
-        return real(eos_file)
+        monkeypatch.setattr(interpolation, 'table_version', real)  # only the first look
+        if moves == 'before':
+            point('b')
+        version = real(eos_file)
+        point('b')
+        return version
 
     def read(eos_file):
+        point(text)
         return {'text': Path(eos_file).read_text()}
 
+    for name in 'ab':
+        (tmp_path / f'{name}.dat').write_text(name)
+    point('a')
     monkeypatch.setattr(interpolation, 'table_version', moved)
     first = interpolation.shared_table(str(link), read)
-    assert first['text'] == 'b'
+    assert first['text'] == text
     assert interpolation.shared_table(str(link), read) is first
 
 
