@@ -42,13 +42,13 @@ def _step_solid(P, T):
     return _s(P, T) - 200.0 * (P >= _P_STEP)
 
 
-def _build(tmp_path):
+def _build(tmp_path, solidus=_pdep_solidus):
     """Write both curves and the tables into ``tmp_path / 'ps'`` in the order PROTEUS uses."""
     solid = _write(tmp_path / 'solid.dat', _step_solid, 'solid')
     liquid = _write(tmp_path / 'liquid.dat', lambda P, T: _s_liq(T), 'liquid')
     opts = dict(P_range=(1e6, 1e10), n_P=60, output_dir=tmp_path / 'ps')
     opts |= dict(solid_eos_file=solid, liquid_eos_file=liquid)
-    curves = _pdep_solidus, _pdep_liquidus
+    curves = solidus, _pdep_liquidus
     curve = eos_export.generate_spider_phase_boundaries(*curves, solid, **opts)
     return curve, eos_export.generate_spider_eos_tables(solid, *curves, n_S=80, **opts)
 
@@ -98,3 +98,36 @@ def test_written_solidus_falls_where_the_solid_entropy_falls(tmp_path):
     assert above - below == pytest.approx(expected, abs=5.0)
     np.testing.assert_allclose(out['P_solidus_Pa'], P, rtol=1e-15)
     np.testing.assert_allclose(out['S_solidus'], S, rtol=1e-15)
+
+
+@pytest.mark.physics_invariant
+def test_solid_window_covers_a_solidus_maximum_between_2_columns(tmp_path, caplog):
+    """The first 2 of 60 columns lie at 1 and 170 MPa, both with a solidus of 2200 K, and the
+    solidus rises to 2350 K between them. The solid window of both columns reaches the
+    entropy of that maximum: no read at the written solidus uses a padded node, it returns
+    the solidus temperature, and no warning names the solid."""
+
+    def solidus(P):
+        return 2200.0 + 150.0 * np.exp(-((np.log10(P / 1e7) / 0.4) ** 2))
+
+    with caplog.at_level('WARNING', logger=eos_export.logger.name):
+        _, out = _build(tmp_path, solidus)
+    P, S, P_table, read_T = _reader(tmp_path / 'ps')
+    assert P_table[1] > 1e8
+    assert S.max() > S[np.isin(P, P_table[:2])].max() + 50.0
+    np.testing.assert_allclose(read_T((S, P)), solidus(P), rtol=0, atol=1e-6)
+    padded = RegularGridInterpolator((out['S_solid'], P_table), ~out['valid']['solid'] * 1.0)
+    Pq = np.geomspace(1e6, 1e10, 20000).clip(P[0], P[-1])
+    assert padded((np.interp(Pq, P, S), Pq)).max() == 0.0
+    assert not [m for m in caplog.messages if 'solid' in m]
+
+
+@pytest.mark.parametrize('n_P, n_S', [(1, 40), (0, 40), (12, 1), (12, 0)])
+def test_tables_need_2_pressures_and_2_entropies(tmp_path, n_P, n_S):
+    """A linear read needs 2 nodes on each axis: a smaller table stops before any file."""
+    solid = _write(tmp_path / 'solid.dat', _step_solid, 'solid')
+    with pytest.raises(ValueError, match='at least 2 pressures and 2 entropies'):
+        eos_export.generate_spider_eos_tables(
+            solid, _pdep_solidus, _pdep_liquidus, n_P=n_P, n_S=n_S, output_dir=tmp_path / 'ps'
+        )
+    assert not (tmp_path / 'ps').exists()
