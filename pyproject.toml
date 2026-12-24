@@ -56,19 +56,23 @@ documentation = "https://proteus-framework.org/Zalmoxis/"
 changelog = "https://github.com/FormingWorlds/Zalmoxis/releases"
 
 [project.optional-dependencies]
-develop = [
-    "coverage[toml]",
+# The packages of a test run; each workflow that runs pytest installs this list.
+test = [
     "hypothesis",
-    "pip-tools",
+    "proteus-mpl>=1.5.0",
     "pytest >= 8.1",
     "pytest-cov",
-    "pre-commit",
-    "ruff",
-    "pytest-rich",
     "pytest-timeout",
     "pytest-xdist",
-    "hypothesis",
-    "proteus-mpl>=1.5.0"
+]
+
+develop = [
+    "fwl-zalmoxis[test]",
+    "coverage[toml]",
+    "pip-tools",
+    "pre-commit",
+    "pytest-rich",
+    "ruff",
 ]
 
 docs = [
@@ -126,6 +130,7 @@ exclude_lines = [
 
 [tool.pytest.ini_options]
 minversion = "6.0"
+required_plugins = ["pytest-timeout"]
 addopts = "-ra -v -n auto --dist loadfile --strict-markers --strict-config"
 testpaths = ["tests"]
 pythonpath = ["src", "."]

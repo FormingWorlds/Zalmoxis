@@ -20,7 +20,7 @@ Given a total mass, layer composition, and temperature mode, Zalmoxis iterativel
 - **H$_2$ miscibility**: binodal suppression models for H$_2$-silicate and H$_2$-H$_2$O phase boundaries
 - **Temperature modes**: adiabatic (self-consistent), isothermal, linear, or prescribed profiles
 - **Parameter grids**: sweep any combination of input parameters via [TOML grid files](How-to/usage.md)
-- **First-principles verified**: 25 tests against exact analytical solutions (uniform/two-layer spheres, Gauss's law, hydrostatic balance, Earth benchmark, mass-radius scaling)
+- **First-principles verified**: tests against exact analytical solutions (uniform/two-layer spheres, Gauss's law, hydrostatic balance, Earth benchmark, mass-radius scaling)
 
 !!! info "PROTEUS framework"
     When used within PROTEUS, Zalmoxis is re-solved when one of its update triggers fires, to update the planetary radius, gravity profile, and density structure.
