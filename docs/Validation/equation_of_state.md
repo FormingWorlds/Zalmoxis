@@ -99,7 +99,7 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 **Why this check exists.** Aragog and SPIDER do not read the solidus as a temperature. They read an entropy curve $S_\mathrm{sol}(P)$ and take the temperature of the solid table at that entropy. If the curve and the table do not belong together, mantle rock starts to melt, or finishes to freeze, at a temperature that is not the solidus. The solid entropy drops at a phase change of the solid, for example at 12 GPa, where pyroxene changes to bridgmanite. A curve that smooths this drop, or a curve that must not fall with pressure, gives temperatures that are more than 100 K wrong there.
 
-**What it tests.** The test builds the tables and the written solidus as PROTEUS builds them, with 1350 pressures and 280 entropy nodes, for planets of 0.7, 1, 2, 3, 5 and 10 Earth masses. The top pressure of the tables is 200 GPa plus 150 GPa per Earth mass. The solidus temperature $T_\mathrm{sol}$ is 0.8 times the PALEOS liquidus. The test then reads the files as Aragog and SPIDER read them, with linear interpolation, at about 40000 pressures from 1 bar to the top of the tables. The temperature $T$ of the solid table at the written solidus must agree with $T_\mathrm{sol}$ within 5 K at every pressure.
+**What it tests.** The test builds the tables and the written solidus as PROTEUS builds them, with 1350 pressures and 280 entropy nodes, for planets of 0.7, 1, 2, 3, 5 and 10 Earth masses. The top pressure of the tables is 200 GPa plus 150 GPa per Earth mass. The solidus temperature $T_\mathrm{sol}$ is 0.8 times the PALEOS liquidus. The test then reads the files as Aragog and SPIDER read them, with linear interpolation, at 40000 pressures from 1 bar to the top of the tables. The temperature $T$ of the solid table at the written solidus must agree with $T_\mathrm{sol}$ within 5 K at every pressure.
 
 **How we know the right answer.** $T_\mathrm{sol}$ is the input of the table generator, a formula in pressure. The test compares the files with this formula.
 
@@ -108,16 +108,16 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 ![Difference between the temperature read at the written solidus and the solidus, for 6 planet masses](../assets/validation/eos_export_solidus_masses.svg#only-light){ width="80%" }
 ![Difference between the temperature read at the written solidus and the solidus, for 6 planet masses](../assets/validation/eos_export_solidus_masses_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $|T - T_\mathrm{sol}|$ in K, the largest value in each of 20 pressure intervals. Each colour is one planet mass. Solid lines are the written solidus; the test asserts that they stay below the grey line, the limit of 5 K. Dotted lines are a smooth solidus for comparison: a fit through 20 anchor points that is held at its running maximum. The dotted lines rise to 150 to 230 K near 12 GPa.
+**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $|T - T_\mathrm{sol}|$ in K, the largest value in each of 20 pressure intervals. Each colour is one planet mass. Solid lines are the written solidus; the test asserts that they stay below the grey line, the limit of 5 K. Dotted lines are a smooth solidus for comparison: a fit through 20 anchor points that is held at its running maximum. The dotted lines rise to 190 to 240 K near 12 GPa, and from 3 Earth masses on they are highest at the top of the tables.
 
 | Planet mass \[Earth masses\] | Written solidus: largest error \[K\] | At \[GPa\] | Smooth fit, 10 to 14 GPa \[K\] | Smooth fit, all pressures \[K\] |
 |---:|---:|---:|---:|---:|
-| 0.7 | 1.28 | 9.16 | 231 | 231 |
-| 1 | 0.68 | 9.23 | 150 | 150 |
-| 2 | 0.65 | 2.55 | 161 | 179 |
-| 3 | 0.84 | 146.3 | 206 | 290 |
-| 5 | 0.37 | 146.1 | 166 | 361 |
-| 10 | 0.43 | 2.55 | 216 | 783 |
+| 0.7 | 1.28 | 9.16 | 236 | 236 |
+| 1 | 0.68 | 9.23 | 192 | 192 |
+| 2 | 0.65 | 2.55 | 197 | 197 |
+| 3 | 0.84 | 146.3 | 231 | 293 |
+| 5 | 0.37 | 146.1 | 222 | 365 |
+| 10 | 0.43 | 2.55 | 218 | 789 |
 
 The largest errors of the written solidus lie between 2 points of the curve, at kinks of the melting curve (2.55 GPa) and at phase changes of the solid (about 9 and 146 GPa).
 
