@@ -12,7 +12,7 @@ from scipy.constants import R
 from scipy.interpolate import RegularGridInterpolator
 
 from zalmoxis import eos_export
-from zalmoxis.eos import interpolation, paleos, tdep
+from zalmoxis.eos import interpolation, paleos, tdep, temperature
 from zalmoxis.eos import paleos_overlay as overlay
 from zalmoxis.eos.registry_guard import StaleTableError
 
@@ -22,6 +22,7 @@ _N_R = 5.0 * R / 0.100387  # 5 atoms per MgSiO3 [J/(kg K)]
 _LOG_P = np.round(np.arange(9.0, 11.42, 0.1), 10)
 _LOG_T = np.round(np.arange(2.9, 3.51, 0.1), 10)
 _CP = 1200.0
+_GRIDS = ('density_grid', 'nabla_ad_grid')
 # P [Pa], T [K], s [J/(kg K)] and whether the phase is corrected, from PALEOS v2
 _REFERENCE = (
     (10**9.5, 10**3.0, 1930.33, False),
@@ -208,12 +209,16 @@ def test_each_reference_state_stops_an_unknown_table(state, corrected, change):
     pyroxene included, stops a table with the file entropy and one with the higher entropy."""
     P, T, s, moves = map(np.array, zip(*_REFERENCE))
     s = s + corrected * np.where(moves, overlay.debye_shift(T)[0], 0.0)
-    log_p = np.log10(P)
-    log_t, it = np.unique(np.log10(T), return_inverse=True)
+    log_p, log_t = (  # a node after each reference value, so a linear read uses 1 state
+        np.unique(np.r_[x, x + 0.01]) for x in (np.log10(P), np.log10(T))
+    )
+    at = np.searchsorted(log_p, np.log10(P)), np.searchsorted(log_t, np.log10(T))
     grid = np.zeros((log_p.size, log_t.size))
-    grid[np.arange(4), it] = s
+    grid[at] = s
     assert overlay.needs_shift(log_p, log_t, grid, 'x') is not corrected
-    grid[state, it[state]] += change
+    grid[at[0][state], at[1][state]] += change
+    read = RegularGridInterpolator((log_p, log_t), grid)(np.log10(np.column_stack([P, T])))
+    assert np.flatnonzero(np.abs(read - s) != 0).tolist() == [state]  # NaN != 0 is True
     with pytest.raises(StaleTableError, match='neither'):
         overlay.needs_shift(log_p, log_t, grid, 'x')
 
@@ -302,11 +307,21 @@ def test_disk_cache_holds_the_file_and_not_the_option(tmp_path, monkeypatch, fir
         np.testing.assert_array_equal(read(option, {}), text[option])
 
 
-def test_disk_cache_identity_holds_the_code_that_marks_the_corrected_cells():
+def test_disk_cache_identity_holds_the_code_that_marks_the_corrected_cells(monkeypatch):
     """The cache holds the mask of the corrected cells: a change of the function that makes the
     mask, or of the loader, makes a new cache."""
+    before, code = interpolation.cache_builder(), interpolation._CACHE_LOADER_CODE
     for function in (overlay.brg_cells, interpolation.load_paleos_unified_table):
-        assert interpolation._code_identity(function) in interpolation._CACHE_LOADER_CODE
+        identity = interpolation._code_identity(function)
+        assert identity in code
+        monkeypatch.setattr(
+            interpolation, '_CACHE_LOADER_CODE', code.replace(identity, 'other code')
+        )
+        interpolation.cache_builder.cache_clear()
+        assert interpolation.cache_builder() != before
+    monkeypatch.undo()
+    interpolation.cache_builder.cache_clear()
+    assert interpolation.cache_builder() == before
 
 
 @pytest.mark.parametrize('layout', ['paleos', 'paleos_unified'])
@@ -315,25 +330,31 @@ def test_corrected_gradient_is_made_once_and_freed_with_its_cache(
     tmp_path, monkeypatch, layout, ds
 ):
     """20 reads with changes of the option build the corrected grid of a table once, or once
-    find that the table has the higher entropy and leave its gradient. The arrays go with the
-    cache, without a cycle that waits for the garbage collector."""
+    find that the table has the higher entropy and leave its gradient: alpha P / (rho cp) with
+    the heat capacity of the file or the corrected one. The arrays go with the cache, without a
+    cycle that waits for the garbage collector."""
     path, cache, calls = _table(tmp_path, ds=ds), {}, []
     factor = overlay.nabla_ad_factor
-    monkeypatch.setattr(
-        interpolation, 'nabla_ad_factor', lambda *a: calls.append(a[1]) or factor(*a)
-    )
+
+    def count_factor(cached, name):
+        calls.append(name)
+        return factor(cached, name)
+
+    monkeypatch.setattr(interpolation, 'nabla_ad_factor', count_factor)
+    change = 0.0 if ds else overlay.debye_shift(1000.0)[1, 0]
     for option in ('debye893', 'paleos') * 10:
         overlay.set_brg_entropy(option)
+        cp = _CP + (change if option == 'debye893' else 0.0)
         found = _nabla(layout, path, cache, 10**10.5, 1000.0)
-    assert found == pytest.approx(2e-5 * 10**10.5 / (4000.0 * _CP), rel=1e-9)
+        assert found == pytest.approx(2e-5 * 10**10.5 / (4000.0 * cp), rel=1e-9)
     assert calls == [path]
     overlay.set_brg_entropy('debye893')
     entry = interpolation.brg_nabla_ad(cache[path], path)
     assert interpolation.brg_nabla_ad(entry, path) is entry
-    grid = weakref.ref(cache[path]['density_grid'])
+    grids = [weakref.ref(e[k]) for e in (cache[path], entry) for k in _GRIDS]
     del entry
     cache.clear()
-    assert grid() is None
+    assert [grid() for grid in grids] == [None] * 4
 
 
 def test_low_temperature_extension_is_shifted_with_its_table(tmp_path):
@@ -350,23 +371,49 @@ def test_low_temperature_extension_is_shifted_with_its_table(tmp_path):
     assert not (new['s'] - raw['s'])[_LOG_P < 10.05].any()
 
 
+def test_extension_with_another_phase_at_the_seam_is_refused(tmp_path):
+    """The label selects the corrected cells: an extension that continues bridgmanite as another
+    phase would add a false entropy step of 126 J/(kg K) at the seam, so it stops the load."""
+    main = _table(tmp_path)
+    cold = _table(tmp_path, 'cold.dat', cold=True, label='solid')
+    with pytest.raises(ValueError, match="phase 'solid' .* 'solid-brg'"):
+        eos_export.load_paleos_with_lowt_extension(main, cold)
+
+
+@pytest.mark.parametrize('selected', ['debye893', 'paleos'])
 def test_adiabat_profile_writer_uses_the_file_entropy_and_restores_the_option(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, selected
 ):
     """``write`` of the adiabat profile tool solves with the entropy of the PALEOS files, the one
     that the stored profiles and ``T_euler`` hold, and the option of the caller is back after it,
     also when a solve fails."""
     from tools.validation import adiabat_profiles
 
-    seen = []
+    seen, T = [], np.array([3000.0, 2000.0])
 
-    def solve(case):
-        seen.append(overlay.get_brg_entropy())
-        raise RuntimeError(f'stop at {case}')
+    def step(name, result):
+        def run(*args, **kwargs):
+            seen.append((name, overlay.get_brg_entropy()))
+            return dict(result) if isinstance(result, dict) else result
 
-    monkeypatch.setattr(adiabat_profiles, '_solve', solve)
-    overlay.set_brg_entropy('debye893')
-    with pytest.raises(RuntimeError, match='stop at default_k0'):
-        adiabat_profiles.write(tmp_path / 'profiles.npz')
-    assert seen == ['paleos']
-    assert overlay.get_brg_entropy() == 'debye893'
+        return run
+
+    record = dict.fromkeys(('radii', 'pressure', 'mass_enclosed'), [1.0, 2.0])
+    record |= {'T': T, 'accepted_on': 1, 'padded': False}
+    monkeypatch.setattr(adiabat_profiles, 'CASES', ('case',))
+    monkeypatch.setattr(adiabat_profiles, 'call_kwargs', lambda rec: {})
+    monkeypatch.setattr(adiabat_profiles, '_solve', step('solve', record))
+    monkeypatch.setattr(adiabat_profiles, 'forward_euler', step('euler', 0.9 * T))
+    monkeypatch.setattr(temperature, 'compute_adiabatic_temperature', step('rebuild', T))
+    overlay.set_brg_entropy(selected)
+    adiabat_profiles.write(tmp_path / 'profiles.npz')
+    assert seen == [(name, 'paleos') for name in ('solve', 'rebuild', 'euler')]
+    assert overlay.get_brg_entropy() == selected
+    np.testing.assert_array_equal(
+        adiabat_profiles.load(tmp_path / 'profiles.npz')['case']['T_euler'], 0.9 * T
+    )
+
+    monkeypatch.setattr(temperature, 'compute_adiabatic_temperature', step('rebuild', T + 1))
+    with pytest.raises(RuntimeError, match='does not give the temperature of the solve'):
+        adiabat_profiles.write(tmp_path / 'stopped.npz')
+    assert overlay.get_brg_entropy() == selected
