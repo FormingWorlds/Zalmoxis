@@ -116,7 +116,7 @@ def test_solid_window_covers_a_solidus_maximum_between_2_columns(tmp_path, caplo
     assert P_table[1] > 1e8
     assert S.max() > S[np.isin(P, P_table[:2])].max() + 50.0
     np.testing.assert_allclose(read_T((S, P)), solidus(P), rtol=0, atol=1e-6)
-    padded = RegularGridInterpolator((out['S_solid'], P_table), ~out['valid']['solid'] * 1.0)
+    padded = RegularGridInterpolator((out['S_solid'], P_table), ~out['valid']['solid'])
     Pq = np.geomspace(1e6, 1e10, 20000).clip(P[0], P[-1])
     assert padded((np.interp(Pq, P, S), Pq)).max() == 0.0
     assert not [m for m in caplog.messages if 'solid' in m]
@@ -138,7 +138,7 @@ def test_solid_window_grows_where_the_solidus_needs_a_hotter_solid(tmp_path, cap
     np.testing.assert_allclose(read_T((S, P)), _pdep_solidus(P), rtol=0, atol=1e-6)
     needed = S - np.array([falling(p, _pdep_solidus(p)) for p in P])
     assert needed.max() > 50.0
-    padded = RegularGridInterpolator((out['S_solid'], P_table), ~out['valid']['solid'] * 1.0)
+    padded = RegularGridInterpolator((out['S_solid'], P_table), ~out['valid']['solid'])
     assert padded((S, P)).max() == 0.0
     assert not [m for m in caplog.messages if 'solid' in m]
     assert (out['solid']['temperature'][:, 0] <= _pdep_liquidus(P_table[0]) * (1 + 1e-6)).all()
@@ -199,12 +199,12 @@ def test_one_pressure_with_both_entropies_is_no_curve(tmp_path):
 @pytest.mark.parametrize('n_P, n_S', [(1, 40), (0, 40), (12, 1), (12, 0)])
 def test_tables_need_2_pressures_and_2_entropies(tmp_path, n_P, n_S):
     """A linear read needs 2 nodes on each axis: a smaller table stops before any file."""
-    solid = _write(tmp_path / 'solid.dat', _step_solid, 'solid')
-    with pytest.raises(ValueError, match='at least 2 pressures and 2 entropies'):
+    solid, ps = tmp_path / 'solid.dat', tmp_path / 'ps'
+    with pytest.raises(ValueError, match='at least 2 (pressures|entropies)'):
         eos_export.generate_spider_eos_tables(
-            solid, _pdep_solidus, _pdep_liquidus, n_P=n_P, n_S=n_S, output_dir=tmp_path / 'ps'
+            solid, _pdep_solidus, _pdep_liquidus, n_P=n_P, n_S=n_S, output_dir=ps
         )
-    assert not (tmp_path / 'ps').exists()
+    assert not ps.exists()
 
 
 def test_solidus_takes_the_rising_crossing_nearest_to_the_phase_entropy():

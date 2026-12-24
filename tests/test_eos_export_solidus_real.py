@@ -38,7 +38,7 @@ def _errors(tables, folder, mass):
     ends = kw['P_range']
     np.testing.assert_allclose(P_curve[[0, -1]], ends, rtol=1e-12)
     assert np.isin(P_table, P_curve).all() and P_table.size == 1350
-    padded = RegularGridInterpolator((out['S_solid'], P_table), 1.0 - out['valid']['solid'])
+    padded = RegularGridInterpolator((out['S_solid'], P_table), ~out['valid']['solid'])
     P = np.unique(np.r_[np.geomspace(*ends, 20001), np.linspace(*ends, 20001)]).clip(*ends)
     for x in (P_curve, P):
         assert padded((np.interp(x, P_curve, S_curve), x)).max() == 0.0
