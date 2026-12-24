@@ -114,12 +114,12 @@ The table gives the largest errors with the default entropy. The last column rep
 
 | Planet mass \[Earth masses\] | Written solidus \[K\] | At \[GPa\] | Smooth fit, all pressures \[K\] | Smooth fit, 10 to 14 GPa \[K\] | The same with `paleos` \[K\] |
 |---:|---:|---:|---:|---:|---:|
-| 0.7 | 1.68 | 9.20 | 105 | 12 | 236 |
-| 1 | 0.68 | 9.22 | 58 | 15 | 192 |
-| 2 | 0.98 | 9.19 | 178 | 50 | 197 |
-| 3 | 0.65 | 2.55 | 289 | 14 | 231 |
-| 5 | 0.18 | 146.1 | 360 | 7 | 222 |
-| 10 | 0.68 | 145.4 | 781 | 60 | 218 |
+| 0.7 | 1.68 | 9.20 | 107 | 13 | 236 |
+| 1 | 0.68 | 9.22 | 59 | 22 | 192 |
+| 2 | 0.98 | 9.19 | 181 | 56 | 197 |
+| 3 | 0.65 | 2.55 | 292 | 17 | 231 |
+| 5 | 0.18 | 146.1 | 364 | 15 | 222 |
+| 10 | 0.68 | 145.4 | 787 | 61 | 218 |
 
 The largest errors of the written solidus lie between 2 points of the curve, at kinks of the melting curve (2.55 GPa) and at phase changes of the solid (about 9 and 146 GPa). The smooth fit has its largest errors at the top of the tables, where it is held at its maximum.
 
