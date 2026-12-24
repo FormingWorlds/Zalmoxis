@@ -2,7 +2,15 @@
 
 ## What this page checks
 
-This page checks 3 parts of Zalmoxis. The first is the export reader of the PALEOS equation-of-state (EOS) tables; Zalmoxis uses it to write the tables for Aragog and SPIDER. The second is the pair of phase tables, melt and solid, that Zalmoxis writes for SPIDER and Aragog, read at the written liquidus and solidus curves. The third is the density of an iron core that holds light elements. An EOS gives the density and other properties of a material as functions of pressure and temperature. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. If a phase table is wrong at its curve, Aragog uses a wrong phase-boundary temperature and density in every partly molten mesh cell. If the core density is wrong, the structure solve uses the wrong value at every core node. The radius and the interior profiles of the planet are then wrong too. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
+An equation of state (EOS) gives the density and other properties of a material at a given pressure and temperature. This page checks 3 parts of Zalmoxis:
+
+- the reader of the PALEOS EOS tables that Zalmoxis uses to write the tables for Aragog and SPIDER;
+- the solid and melt tables that Zalmoxis writes for Aragog and SPIDER, at the written phase-boundary curves and below 300 K;
+- the density of an iron core that holds light elements.
+
+If a phase table is wrong at its curve, Aragog uses a wrong temperature and density in every partly molten mesh cell. If the solid table is wrong below 300 K, a cold surface has a wrong temperature. If the core density is wrong, the radius and the interior profiles of the planet are wrong too.
+
+Each case compares the code with a known right answer within a stated tolerance. It says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
 
 ## PALEOS table loader
 
@@ -32,7 +40,7 @@ This case has no plot: it checks that 2 readers give identical arrays, an identi
 
 ## SPIDER phase tables at the phase-boundary curves
 
-**Why this check exists.** The SPIDER melt and solid tables hold the temperature, density, heat capacity, thermal expansivity and adiabatic gradient of each phase at the nodes of a regular grid of pressure and specific entropy $S$. A table cell is the interval between 2 neighbouring entropy nodes of one pressure column. Each table holds PALEOS states only inside the temperature window of its phase; the other nodes are padded, that is, each missing property holds the nearest finite value of that property in the column. SPIDER and Aragog read each table at a written phase-boundary curve, at one pressure column or between 2 columns. If a cell in such a read had a padded node, the read would give a wrong temperature, with the same value at both nodes of the cell. Zalmoxis fills each table in 2 passes: the first pass up to the phase boundary, the second pass beyond it ([phase windows](../Explanations/ps_tables.md#phase-windows-of-the-p-s-tables)). The test catches a window that ends at the melting temperatures alone (the first pass only) and a padded node in such a cell.
+**Why this check exists.** The SPIDER melt and solid tables hold the temperature, density, heat capacity, thermal expansivity and adiabatic gradient of each phase at the nodes of a regular grid of pressure and specific entropy $S$. A table cell is the interval between 2 neighbouring entropy nodes of one pressure column. Each table holds PALEOS states only inside the temperature window of its phase; the other nodes are padded, that is, each missing property holds the nearest finite value of that property in the column. SPIDER and Aragog read each table at a written phase-boundary curve, at one pressure column or between 2 columns. If a cell in such a read had a padded node, the read would give a wrong temperature, with the same value at both nodes of the cell. Zalmoxis fills each table in passes: the first pass up to the phase boundary, the second pass beyond it ([phase windows](../Explanations/ps_tables.md#phase-windows-of-the-p-s-tables)). The test catches a window that ends at the melting temperatures alone (the first pass only) and a padded node in such a cell.
 
 **What it tests.** `zalmoxis.eos_export.generate_spider_eos_tables` builds the tables from the PALEOS MgSiO$_3$ tables of Attia et al. (2026)[^cite-attia2026], with 1350 pressures and 280 entropy nodes, as PROTEUS builds them:
 
@@ -94,6 +102,89 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
     - Test id: `tests/test_eos_export_melt_window_real.py::test_tables_at_the_written_curves_match_the_phase_eos` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_melt_window_real.py`
     - Related unit tests in `tests/test_eos_export.py`, on synthetic tables (`test_window_starts_on_the_branch_that_reaches_the_liquidus` catches an inversion on the wrong branch of the liquid entropy): `TestMeltBelowLiquidus`, `TestSolidAboveSolidus` and `TestWrittenCurves` (a melting interval narrower than one entropy step, written curves shifted by one entropy step, curves outside the windows), and `TestWindowHelpers` (the window ends and the cell checks on hand-built inputs, with `test_check_warns_for_a_column_without_a_valid_node` for a column without a state of its phase).
+
+## Solid phase table below 300 K
+
+**Why this check exists.** Below its coldest node a pressure column of the solid table holds the temperature of this node. A mantle surface that gets there loses heat but does not cool: at 1 bar at 305 K for a table without the states below 297 K. The cold states must not change the warm part of the table.
+
+**What it tests.** `zalmoxis.eos_export.generate_spider_eos_tables` builds the tables to 350 GPa from the PALEOS v2 tables, with 1350 pressures and `n_S = 280` entropy nodes, to which Zalmoxis adds nodes for the cold states ([solid states below 300 K](../Explanations/ps_tables.md#solid-states-below-300-k)). At every pressure column the test takes the PALEOS solid entropy at each temperature node of the PALEOS table, from the coldest node of the column to 400 K. Linear interpolation of the solid table at this entropy must return the temperature of the node. A second build reads a copy of the PALEOS solid table without the states below 297 K. Both builds must hold the same values, bit for bit, at every solid node from 300 K up, in the melt table and in the phase-boundary curves.
+
+**How we know the right answer.** The PALEOS table gives the entropy at each temperature directly, without the entropy grid of the solid table.
+
+**Why it matters.** Aragog and SPIDER read the temperature of a solid mantle from this table. The surface temperature sets the heat that the planet loses.
+
+![Temperature of the solid table against entropy at 4 pressures, with and without the states below 297 K](../assets/validation/eos_export_solid_table_cold.svg#only-light){ width="80%" }
+![Temperature of the solid table against entropy at 4 pressures, with and without the states below 297 K](../assets/validation/eos_export_solid_table_cold_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the specific entropy in J/kg/K, and the y-axis the temperature in K. Each colour is one pressure. Dots are PALEOS solid states, every 8th temperature node. Solid lines are the table with the states from 100 K, which the test asserts. Dashed lines are the table without the states below 297 K, for context; they end in a flat part, because the padded nodes hold one temperature. A pass means that every solid line goes through the dots of its colour; the tolerance is too small to see. The dots to the left of a solid line are colder than its coldest node, and the test does not use them.
+
+**Known limits.**
+
+- The planned tolerance below 11.8 GPa was 0.1 K. At the clinoenstatite transition, from 6.6 to 7.2 GPa, the largest error is 0.206 K, because 1 table cell spans the transition. The tolerance there is 0.25 K; it was set after this measurement.
+- The entropy step of 33 J/kg/K is wide for the small cold entropies at high pressure. Above 113 GPa the temperature error therefore reaches 7.4 K. Over one table cell below 200 K, between 2 nodes with a PALEOS state, the heat $\int C_P\,\mathrm{d}T$ then differs from $\int T\,\mathrm{d}S$ by up to 11 %.
+- The test reads the table at its pressure columns. PALEOS changes from pyroxene to bridgmanite at 12 GPa. A read between the columns on the 2 sides mixes the entropies of 2 minerals: at the 2 column midpoints next to the change, at 11.8 and 12.1 GPa, the temperature is wrong by up to 21 K below 300 K, and by up to 61 K from 1000 to 1500 K. At the other midpoints below 300 K the error is at most 7.4 K where both columns have a PALEOS state at this entropy. Where only one of them has it, the read mixes in a padded value and the error reaches 30 K, at 114.3 GPa.
+
+??? info "Test details"
+    - Reference: the PALEOS MgSiO$_3$ solid table, read at its own temperature nodes (cross-code check).
+    - Tolerance: 0.1 K below 11.8 GPa, but 0.25 K from 6.6 to 7.2 GPa, where a cell spans the clinoenstatite transition; 1.7 K from 11.8 to 113 GPa; 7.5 K above. The largest errors are 0.088, 0.206, 1.594 and 7.361 K.
+    - The coldest node must be below 105 K at 1 bar and below 165 K at every pressure. At every pressure it must be the first node of the entropy axis at or above the PALEOS entropy at 100 K.
+    - Test id: `tests/test_eos_export_cold_solid_real.py::test_cold_nodes_return_the_solid_eos_and_keep_the_warm_table` (slow tier)
+    - Command: `pytest -o "addopts=" tests/test_eos_export_cold_solid_real.py`
+    - Related unit tests on synthetic tables: `tests/test_eos_export_cold_solid.py`.
+
+## Heat capacity of cold pyroxene
+
+**Why this check exists.** The heat capacity of a solid falls fast below 300 K. A table without the states below 297 K keeps its value at 305 K at every lower temperature, which is 93 % above the value measured at 150 K. A cold surface then cools too slowly.
+
+**What it tests.** The solid table of the case above at 1 bar, where MgSiO$_3$ is pyroxene. The test reads the heat capacity at constant pressure $C_P$ and the entropy at the temperatures of the measurements:
+
+- from 150 to 300 K, $C_P$ must agree within 2 %;
+- at 110 K, $C_P$ must be 5 to 8 % above the measurement;
+- from 110 K up, the entropy difference to 300 K must agree within 0.5 J/mol/K.
+
+**How we know the right answer.** Krupka et al. (1985)[^cite-krupka1985] measured $C_P$ of synthetic enstatite in an adiabatic calorimeter. Their Table 12 gives smoothed values of $C_P$ and entropy.
+
+**Why it matters.** The heat capacity of the upper rock sets how fast a solid surface cools for a given heat loss.
+
+![Heat capacity of the solid table at 1 bar and the calorimetry of Krupka et al. (1985)](../assets/validation/eos_export_cold_enstatite_cp.svg#only-light){ width="80%" }
+![Heat capacity of the solid table at 1 bar and the calorimetry of Krupka et al. (1985)](../assets/validation/eos_export_cold_enstatite_cp_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the temperature in K, and the y-axis the heat capacity in J/mol/K. Dots are the values of Krupka et al. (1985). The line is the solid table, from its coldest node at 104 K. A pass means that the line lies within 2 % of the dots from 150 K up. At 110 K the line lies 5 to 8 % above the dot. The plot does not show the entropy.
+
+**Known limits.** The sample is orthoenstatite, while PALEOS holds low-pressure clinoenstatite, another crystal form, at 1 bar below 300 K. The planned tolerance on $C_P$ from 150 to 300 K was 1 %. The largest difference is 1.68 %, and the tolerance of 2 % was set after this measurement, because of the other crystal form. At 110 K the table is 6.4 % above the calorimetry. The test does not cover bridgmanite ([known limits](../Explanations/ps_tables.md#solid-states-below-300-k)).
+
+??? info "Test details"
+    - Reference: Krupka et al. (1985), Table 12 (published table), in `tests/validation/data/krupka1985_enstatite_cp.csv`.
+    - Tolerance: $C_P$ 2 % from 150 to 300 K; the largest difference is 1.68 %, at 190 and 200 K. At 110 K $C_P$ is 5 to 8 % above the measurement. In the table without the states below 297 K, $C_P$ below its coldest node is 93.4 % above the value measured at 150 K, within 0.5 percentage points. Entropy 0.5 J/mol/K; the largest difference is 0.46 J/mol/K, at 150 K.
+    - Test id: `tests/test_eos_export_cold_solid_real.py::test_cold_pyroxene_heat_capacity_matches_calorimetry` (slow tier)
+    - Command: `pytest -o "addopts=" tests/test_eos_export_cold_solid_real.py`
+
+## Entropy step at the clinoenstatite transition
+
+**Why this check exists.** Each solid phase of MgSiO$_3$ has its own entropy reference in PALEOS. A wrong reference gives a wrong entropy step between 2 phases, and a rock parcel that crosses the transition then changes its temperature by a wrong amount.
+
+**What it tests.** The PALEOS v2 solid table, as `zalmoxis.eos_export.load_paleos_all_properties` reads it. At each of its 151 temperature nodes from 100 to 1000 K the test takes the entropy on both sides of the transition from low- to high-pressure clinoenstatite, near 6.7 GPa. A line through 2 nodes on each side extends the entropy to the boundary. The entropy must rise by more than 0 and less than 5 J/kg/K, and this step must agree with the Clausius-Clapeyron equation within 2.5 J/kg/K.
+
+**How we know the right answer.** The Clausius-Clapeyron equation gives the entropy step $\Delta S = \Delta V\,\mathrm{d}P/\mathrm{d}T$, with $\Delta V$ the step of the specific volume and $\mathrm{d}P/\mathrm{d}T$ the slope of the boundary. Sokolova et al. (2022)[^cite-sokolova2022] give a slope of $-0.0004$ GPa/K and a triple point at 1100 K and 6.5 GPa. The volumes come from the PALEOS table. Together they give a step of 3.2 to 3.3 J/kg/K.
+
+**Why it matters.** The step enters every adiabat that crosses the transition in the upper mantle of a solid planet.
+
+![Entropy step at the clinoenstatite transition against temperature for PALEOS v1 and v2](../assets/validation/eos_export_clinoenstatite_step.svg#only-light){ width="80%" }
+![Entropy step at the clinoenstatite transition against temperature for PALEOS v1 and v2](../assets/validation/eos_export_clinoenstatite_step_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the temperature in K, and the y-axis the entropy step in J/kg/K on a log scale. The solid line is PALEOS v2, which the test asserts. The dashed line is the Clausius-Clapeyron step. The grey line is the limit of 5 J/kg/K. The dotted line is PALEOS v1, for context; its steps of 46 to 47 J/kg/K lie above the limit. A pass means that the solid line lies below the grey line and within 2.5 J/kg/K of the dashed line.
+
+**Known limits.** The entropy of every phase tends to a constant as the temperature falls, so the PALEOS step shrinks towards 100 K. The boundary keeps a constant slope there, so the Clausius-Clapeyron step does not shrink. The 2 steps differ most, by 2.4 J/kg/K, at 100 K.
+
+An adiabat that is already at 100 K cannot cool to keep its entropy across the step. From 100 K at 6.82 GPa, `compute_entropy_adiabat` stays at 100 K up to 7 GPa, where the entropy is up to 0.77 % higher than at the start, and gives a warning.
+
+??? info "Test details"
+    - Reference: Clausius-Clapeyron equation (analytical) on the boundary of Sokolova et al. (2022), p. 8.
+    - Tolerance: step above 0 and below 5 J/kg/K, and within 2.5 J/kg/K of the Clausius-Clapeyron step. The steps of PALEOS v2 are 0.84 to 3.97 J/kg/K.
+    - PALEOS v1 ([Zenodo 19680050](https://doi.org/10.5281/zenodo.19680050)) steps: `tests/validation/data/clinoenstatite_step_v1.csv`.
+    - Test id: `tests/test_eos_export_cold_solid_real.py::test_clinoenstatite_step_follows_clausius_clapeyron` (slow tier)
+    - Adiabat from 100 K: `tests/test_eos_export_cold_solid_real.py::test_a_cold_adiabat_crosses_the_clinoenstatite_transition_at_the_table_start` (slow tier); the largest entropy difference is pinned to 0.77 %, within 0.01 percentage points.
+    - Command: `pytest -o "addopts=" tests/test_eos_export_cold_solid_real.py`
 
 ## Liquid iron and iron-water members of Luo et al. (2024)
 
@@ -209,4 +300,6 @@ The other tests in `tests/test_core_alloy.py` pin the linear law at 1 wt% agains
 [^cite-hirose2021]: K. Hirose, B. Wood, L. Vočadlo, *[Light elements in the Earth's core](https://doi.org/10.1038/s43017-021-00203-6)*, Nature Reviews Earth & Environment, 2, 645-658, 2021. [SciX](https://scixplorer.org/abs/2021NRvEE...2..645H/abstract).
 [^cite-luo2024]: H. Luo, C. Dorn, J. Deng, *[The interior as the dominant water reservoir in super-Earths and sub-Neptunes](https://doi.org/10.1038/s41550-024-02347-z)*, Nature Astronomy, 8, 1399-1407, 2024. [SciX](https://scixplorer.org/abs/2024NatAs...8.1399L/abstract).
 [^cite-li2019]: J. Li, B. Chen, M. Mookherjee, G. Morard, *[Carbon versus Other Light Elements in Earth's Core](https://doi.org/10.1017/9781108677950.003)*, in Deep Carbon: Past to Present, eds. B. N. Orcutt, I. Daniel, R. Dasgupta, Cambridge University Press, 40-65, 2019.
+[^cite-krupka1985]: K. M. Krupka, R. A. Robie, B. S. Hemingway, D. M. Kerrick, J. Ito, *Low-temperature heat capacities and derived thermodynamic properties of anthophyllite, diopside, enstatite, bronzite, and wollastonite*, American Mineralogist, 70, 249-260, 1985.
+[^cite-sokolova2022]: T. S. Sokolova, P. I. Dorogokupets, A. I. Filippova, *[Equations of state of clino- and orthoenstatite and phase relations in the MgSiO$_3$ system at pressures up to 12 GPa and high temperatures](https://doi.org/10.1007/s00269-022-01212-7)*, Physics and Chemistry of Minerals, 49, 37, 2022.
 [^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).

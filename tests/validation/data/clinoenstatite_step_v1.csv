@@ -1,0 +1,13 @@
+# Entropy step from low- to high-pressure clinoenstatite in the PALEOS solid MgSiO3 table,
+# PALEOS v1, https://doi.org/10.5281/zenodo.19680050, evaluated as the test evaluates PALEOS v2.
+# Columns T [K], step [J/kg/K].
+300.00,45.962
+339.17,46.212
+383.46,46.433
+433.52,46.626
+490.13,46.787
+554.12,46.916
+626.47,47.021
+708.27,47.078
+800.75,47.094
+905.30,47.077
