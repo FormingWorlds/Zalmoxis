@@ -48,7 +48,7 @@ At 12 GPa PALEOS changes from pyroxene (high-pressure clinoenstatite) to bridgma
   <figcaption>Left: the entropy of bridgmanite minus that of pyroxene at 12 GPa. Right: the entropy step divided by the volume step, the slope dP/dT of the phase boundary.</figcaption>
 </figure>
 
-At 2000 K the step in the PALEOS file is -176 J kg$^{-1}$ K$^{-1}$; Zalmoxis reads -37. Three mineral data sets give -31 to -63. This matters in a cooling mantle. SPIDER and Aragog carry entropy, so a large step at one pressure appears as a strong gradient that drives false heat flow, and it delays freezing below 12 GPa.
+At 2000 K the step in the PALEOS file is -176 J kg$^{-1}$ K$^{-1}$; Zalmoxis reads -37. Three mineral data sets give -31 to -63. This matters in a cooling mantle. SPIDER and Aragog carry entropy, so a large step at one pressure appears as a strong gradient that drives false heat flow. In a PROTEUS run of 1 Earth mass with the file entropy, the mantle between 8 and 12 GPa becomes solid while melt remains below it: at a melt fraction of 0.02, 16 % of the melt lies between 12 and 20 GPa. With the shifted entropy no melt remains there.
 
 ## What changes in the heat of melting
 
