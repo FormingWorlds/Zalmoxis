@@ -557,6 +557,8 @@ def solve_structure_via_jax(
                 'temperature_arrays must be two 1-D arrays of equal length, '
                 f'got shapes {T_axis_grid.shape} and {T_values.shape}.'
             )
+        if not np.all((T_values > 0) & np.isfinite(T_values)):
+            raise ValueError('temperature_arrays must be finite and above 0 K')
         T_axis_is_radius = True
     elif temperature_function is None:
         T_axis_grid = np.linspace(5.0, 13.0, 4)
