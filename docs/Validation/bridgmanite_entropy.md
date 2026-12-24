@@ -29,9 +29,9 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 
 **Why this check exists.** The first case shares its Debye temperature with the correction. Measured heat capacities test this number without any mineral model.
 
-**What it tests.** The test takes the entropy of bridgmanite at 298.15 K and compares it with the measured entropy at 1 bar. The PALEOS table holds bridgmanite only above 12 GPa. The test therefore adds the entropy that bridgmanite gains when its pressure falls from 12 GPa to 1 bar, the integral of $\alpha/\rho$ over pressure, with $\alpha$ the thermal expansivity and $\rho$ the density. Both are read from the table between 12 and 40 GPa and continued to 1 bar. The result must agree with the measured value within 5 J mol$^{-1}$ K$^{-1}$ (50 J kg$^{-1}$ K$^{-1}$).
+**What it tests.** The test takes the entropy of bridgmanite at 298.15 K and compares it with the measured entropy at 1 bar. The PALEOS table holds bridgmanite only above 12 GPa. The test therefore adds the entropy that bridgmanite gains when its pressure falls from 12 GPa to 1 bar, the integral of $\alpha/\rho$ over pressure, with $\alpha$ the thermal expansivity and $\rho$ the density. The test fits $\rho/\alpha$ of the table between 12 and 40 GPa and continues the fit to 1 bar. The result must agree with the measured value within 5 J mol$^{-1}$ K$^{-1}$ (50 J kg$^{-1}$ K$^{-1}$).
 
-**How we know the right answer.** Akaogi et al. (2008)[^cite-akaogi2008] measured the heat capacity of bridgmanite from 1.9 to 302 K in a calorimeter. The integral of the heat capacity over $\ln T$ is the entropy: $57.9 \pm 0.3$ J mol$^{-1}$ K$^{-1}$ at 298 K (Table 3, p. 292). A second value checks the step from 12 GPa to 1 bar: with the PALEOS file it gives 44.70, the exact entropy of a Debye solid with the PALEOS Debye temperature of 1000 K.
+**How we know the right answer.** Akaogi et al. (2008)[^cite-akaogi2008] measured the heat capacity of bridgmanite from 1.9 to 302 K in a calorimeter. The integral of the heat capacity over $\ln T$ is the entropy: $57.9 \pm 0.3$ J mol$^{-1}$ K$^{-1}$ at 298 K (Table 3, p. 292). A second value checks the step from 12 GPa to 1 bar: with the PALEOS file it gives 44.70, and a Debye solid with the PALEOS Debye temperature of 1000 K has 44.71.
 
 **Why it matters.** The entropy of a solid is an integral of its heat capacity, which a calorimeter measures. The data behind the PALEOS bridgmanite are volumes, which constrain the entropy only weakly.
 
@@ -98,7 +98,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 
 **Why this check exists.** The correction changes 5 properties of a table: the entropy, the 2 heat capacities, the internal energy and the adiabatic gradient. If one of them follows another formula, the table breaks the laws of thermodynamics, and energy appears or disappears when a cell heats or cools.
 
-**What it tests.** All changes must be derivatives of one free energy $f(T)$: the entropy changes by $-\mathrm{d}f/\mathrm{d}T$, the heat capacities by $-T\,\mathrm{d}^2f/\mathrm{d}T^2$, the internal energy by $f + T\Delta s$. The test takes every 20th temperature of the table above 290 K and every pressure where one of the 2 phases is stable. Density and expansivity, and every property of every other phase, must keep the exact values of the file.
+**What it tests.** All changes must be derivatives of one free energy $f(T)$: the entropy $s$ changes by $-\mathrm{d}f/\mathrm{d}T$, the heat capacities at constant pressure and volume, $c_p$ and $c_v$, by $-T\,\mathrm{d}^2f/\mathrm{d}T^2$, the internal energy by $f + T\Delta s$. The product $\nabla_\mathrm{ad} c_p$, with $\nabla_\mathrm{ad}$ the adiabatic gradient, must keep its value. The test takes every 20th temperature of the table above 290 K and every pressure where one of the 2 phases is stable. Density and expansivity, and every property of every other phase, must keep the exact values of the file.
 
 **How we know the right answer.** The test computes $f$ from the Debye formula with 893 K and 1000 K and differentiates it numerically. The code uses closed formulas for each property.
 

@@ -158,6 +158,6 @@ P [GPa]   S_sol, corrected   S_sol, PALEOS file
 ```
 
 At 11.42 GPa the solid is pyroxene, and both curves agree to 0.1 J/(kg K); the difference comes from the 2 entropy axes.
-From 12 GPa on the solid is bridgmanite, and the corrected curve lies 140 J/(kg K) higher.
+In the other 3 rows the solid is bridgmanite, and the corrected curve lies 140 J/(kg K) higher.
 With the entropy of the files, the solidus drops by 131 J/(kg K) between the first 2 rows; with the correction it rises.
 These 2 rows do not resolve the drop at 12 GPa itself, which the correction makes smaller but does not remove ([the written solidus](../Explanations/ps_tables.md#the-written-solidus)).

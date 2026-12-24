@@ -142,9 +142,9 @@ def _cp_akaogi(T):
     return 148.7 - 621.0 * T**-0.5 - 4.303e6 * T**-2 + 4.691e8 * T**-3
 
 
-def _at_1_bar(table, raw, T):
+def _at_1_bar(table, raw, alpha_over_rho, T):
     """Entropy [J/(mol K)] of metastable bridgmanite at 1 bar and T [K], as Zalmoxis reads it
-    and as the file holds it.
+    and as the file holds it. ``alpha_over_rho`` [m3/(kg K)] is the ratio of the 2 table grids.
 
     The entropy at the lowest bridgmanite node, 12.02 GPa, plus the integral of alpha / rho over
     pressure from 1 bar. Below that node 1 / (alpha / rho) is a parabola in P, fitted to the
@@ -153,7 +153,6 @@ def _at_1_bar(table, raw, T):
     lp = table['unique_log_p']
     nodes = lp[(lp > np.log10(12e9)) & (lp < np.log10(40e9))]
     P = 10.0**nodes
-    alpha_over_rho = table['alpha'] / table['rho']
     v_alpha = [_read(table, alpha_over_rho, 'brg', p, T) for p in P]
     fit = np.polynomial.Polynomial.fit(P, 1.0 / np.array(v_alpha), 2)
     volume_term = quad(lambda p: 1.0 / fit(p), 1e5, P[0])[0]
@@ -176,7 +175,8 @@ def test_bridgmanite_entropy_at_1_bar_matches_the_calorimetry(solid, validation_
     table, raw = solid
     T = np.array([298.15, 400, 600, 800, 1000, 1200, 1400, 1600, 1800, 2000])
     measured = np.array([_S298 + quad(lambda t: _cp_akaogi(t) / t, T[0], x)[0] for x in T])
-    new, old = np.array([_at_1_bar(table, raw, x) for x in T]).T
+    ratio = table['alpha'] / table['rho']
+    new, old = np.array([_at_1_bar(table, raw, ratio, x) for x in T]).T
     assert old[0] == pytest.approx(44.70, abs=0.05)
     assert abs(new[0] - _S298) < 5.0
 
