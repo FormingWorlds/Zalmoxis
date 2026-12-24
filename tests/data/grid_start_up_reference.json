@@ -1,5 +1,5 @@
 {
-"commit": "7019d8efc4f71c602b6ad968d97f04ca69dfaaad",
+"commit": "02d8582393cf1689011ab97d6626888f3ae4b2ec",
 "source_tree_clean": true,
 "tolerances": {"tolerance_outer":1e-06,"newton_tol":1e-06},
 "platform": "Linux-5.14.0-570.58.1.el9_6.x86_64-x86_64-with-glibc2.34 python 3.12.16 numpy 2.5.5",
