@@ -203,6 +203,17 @@ def test_a_pressure_axis_without_an_interval_leaves_the_earlier_files(tmp_path, 
     assert {p.name: p.read_bytes() for p in (tmp_path / 'ps').iterdir()} == before
 
 
+@pytest.mark.parametrize('n_S', [1, 0, -3])
+def test_an_entropy_axis_without_an_interval_is_refused(tmp_path, n_S):
+    """A linear read in entropy needs 2 nodes; with fewer no file is written."""
+    solid, ps = _write(tmp_path / 'solid.dat', _step_solid, 'solid'), tmp_path / 'ps'
+    with pytest.raises(ValueError, match=f'at least 2 entropies: n_S = {n_S}'):
+        eos_export.generate_spider_eos_tables(
+            solid, _pdep_solidus, _pdep_liquidus, (1e6, 1e10), 5, n_S, ps
+        )
+    assert not ps.exists()
+
+
 def test_one_pressure_with_both_entropies_is_no_curve(tmp_path):
     """A curve needs 2 points for a linear read: with 1 usable pressure no file is written."""
     solid = _write(tmp_path / 'solid.dat', _step_solid, 'solid')

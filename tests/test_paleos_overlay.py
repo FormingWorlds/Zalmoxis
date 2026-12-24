@@ -23,6 +23,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 _N_R = 5.0 * R / 0.100387  # 5 atoms per MgSiO3 [J/(kg K)]
 _LOG_P = np.round(np.arange(9.0, 11.42, 0.1), 10)
 _LOG_T = np.round(np.arange(2.9, 3.51, 0.1), 10)
+_LOG_T_COLD = np.round(np.arange(2.0, 2.81, 0.1), 10)
 _CP = 1200.0
 _GRIDS = ('density_grid', 'nabla_ad_grid')
 # P [Pa], T [K], s [J/(kg K)] and whether the phase is corrected, from PALEOS v2
@@ -39,11 +40,11 @@ def _table(tmp_path, name='t.dat', ds=0.0, cold=False, label=None, no_value=None
     bridgmanite and post-perovskite.
 
     s = s_ref + cp ln(T / T_ref) in each phase, with cp = 1200 J/(kg K). ``cold`` adds the
-    temperatures down to 10**2.4 K, ``label`` replaces the 2 shifted labels, and the column
+    temperatures down to 100 K, ``label`` replaces the 2 shifted labels, and the column
     ``no_value`` is NaN at 10**10.5 Pa and 10**3 K.
     """
     lines = ['# P T rho u s cp cv alpha nabla_ad phase']
-    log_t = np.round(np.arange(2.4, 3.51, 0.1), 10) if cold else _LOG_T
+    log_t = np.r_[_LOG_T_COLD, _LOG_T] if cold else _LOG_T
     slope = (2136.55 - 1527.32 - _CP * 0.3 * np.log(10)) / 0.5
     for lp in _LOG_P:
         for lt in log_t:
@@ -399,8 +400,9 @@ def test_corrected_gradient_is_made_once_and_freed_with_its_cache(
 ):
     """20 reads with changes of the option build the corrected grid of a table once, or once
     find that the table has the higher entropy and leave its gradient: alpha P / (rho cp) with
-    the heat capacity of the file or the corrected one. The arrays go with the cache, without a
-    cycle that waits for the garbage collector."""
+    the heat capacity of the file or the corrected one. The corrected grid is read-only, as
+    every shared array. The arrays go with the shared table and the last cache that holds it,
+    without a cycle that waits for the garbage collector."""
     path, cache, calls = _table(tmp_path, ds=ds), {}, []
     factor = overlay.nabla_ad_factor
 
@@ -419,33 +421,32 @@ def test_corrected_gradient_is_made_once_and_freed_with_its_cache(
     overlay.set_brg_entropy('debye893')
     entry = interpolation.brg_nabla_ad(cache[path], path)
     assert interpolation.brg_nabla_ad(entry, path) is entry
+    assert not any(entry[k].flags.writeable for k in _GRIDS)
     grids = [weakref.ref(e[k]) for e in (cache[path], entry) for k in _GRIDS]
     del entry
     cache.clear()
+    interpolation._TABLES.clear()
     assert [grid() for grid in grids] == [None] * 4
 
 
-def test_low_temperature_extension_is_shifted_with_its_table(tmp_path):
-    """The extension has no reference state of its own: its bridgmanite cells get the shift of
-    the table they extend, and the option 'paleos' leaves both."""
-    main, cold = _table(tmp_path), _table(tmp_path, 'cold.dat', cold=True)
-    new = eos_export.load_paleos_with_lowt_extension(main, cold)
+@pytest.mark.physics_invariant
+def test_cold_bridgmanite_is_shifted_once_and_joins_the_warm_states(tmp_path):
+    """The states below 300 K of one table get the shift of their own temperature, once:
+    12.5 J/(kg K) at 100 K and 93 at 316 K. The warm states equal those of a table without the cold ones,
+    so no entropy step appears at 300 K, and pyroxene keeps every bit."""
+    path, warm = _table(tmp_path, cold=True), _table(tmp_path, 'warm.dat')
+    new = [eos_export.load_paleos_all_properties(f) for f in (path, path, warm)]
     overlay.set_brg_entropy('paleos')
-    raw = eos_export.load_paleos_with_lowt_extension(main, cold)
-    T = 10 ** new['unique_log_t']
-    assert T[0] == pytest.approx(10**2.4)
-    change = (new['s'] - raw['s'])[_LOG_P == 10.5].ravel()
+    raw = eos_export.load_paleos_all_properties(path)
+    T = 10 ** new[0]['unique_log_t']
+    assert T[0] == pytest.approx(100.0) and T.size == _LOG_T_COLD.size + 7
+    brg, en = _LOG_P == 10.5, _LOG_P < 10.05
+    change = (new[0]['s'] - raw['s'])[brg].ravel()
     np.testing.assert_allclose(change, overlay.debye_shift(T)[0], rtol=1e-9)
-    assert not (new['s'] - raw['s'])[_LOG_P < 10.05].any()
-
-
-def test_extension_with_another_phase_at_the_seam_is_refused(tmp_path):
-    """The label selects the corrected cells: an extension that continues bridgmanite as another
-    phase would add a false entropy step of 126 J/(kg K) at the seam, so it stops the load."""
-    main = _table(tmp_path)
-    cold = _table(tmp_path, 'cold.dat', cold=True, label='solid')
-    with pytest.raises(ValueError, match="phase 'solid' .* 'solid-brg'"):
-        eos_export.load_paleos_with_lowt_extension(main, cold)
+    np.testing.assert_allclose(change[[0, 5]], [12.528, 93.421], atol=0.001)
+    np.testing.assert_array_equal(new[1]['s'], new[0]['s'])
+    np.testing.assert_array_equal(new[0]['s'][:, _LOG_T_COLD.size :], new[2]['s'])
+    assert not (new[0]['s'] - raw['s'])[en].any()
 
 
 @pytest.mark.parametrize('selected', ['debye893', 'paleos'])

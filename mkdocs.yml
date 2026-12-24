@@ -35,7 +35,6 @@ nav:
       - Coupling to PROTEUS: Explanations/proteus_coupling.md
       - Entropy of bridgmanite: Explanations/bridgmanite_entropy.md
       - Phase tables for SPIDER and Aragog: Explanations/ps_tables.md
-      - Low-temperature solid extension: Explanations/lowt_solid_extension.md
       - Code architecture: Explanations/code_architecture.md
       - Testing suite: Explanations/testing.md
 

@@ -158,7 +158,7 @@ When `interior_energetics.module` is `"spider"` or `"aragog"`, Zalmoxis generate
 ```toml
 [interior_struct.zalmoxis]
 lookup_nP = 1350    # number of pressure points
-lookup_nS = 280     # number of entropy points
+lookup_nS = 280     # number of entropy points; the solid table adds more for the states below 300 K
 ```
 
 The defaults are validated against SPIDER's tolerance for table sparsity. Halving these values cuts table-generation wall time by ~3x but can produce visible spline artifacts in SPIDER's adiabat lookup.

@@ -263,7 +263,7 @@ The mesh-convergence trigger (above) ensures the unfinished blend gets refined o
 
 ## EOS table generation
 
-Zalmoxis writes the EOS tables for SPIDER and Aragog as part of the structure solve. [Phase tables for SPIDER and Aragog](ps_tables.md) explains how the tables are built, which states fill each phase table at the solidus and the liquidus, and how the phase-boundary curves are smoothed. [Low-temperature solid extension](lowt_solid_extension.md) explains the solid table below 300 K.
+Zalmoxis writes the equation-of-state (EOS) tables for SPIDER and Aragog as part of the structure solve. [Phase tables for SPIDER and Aragog](ps_tables.md) explains how the tables are built, which states fill each phase table at the solidus and the liquidus, and how the phase-boundary curves are smoothed. [Solid states below 300 K](ps_tables.md#solid-states-below-300-k) explains how cold a surface the solid table can represent.
 
 ## Volatile-profile coupling
 

@@ -28,7 +28,7 @@ import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 
 from zalmoxis.eos.interpolation import ROW_DTYPE, read_table_columns, require_eos_file
-from zalmoxis.eos.paleos_overlay import as_in_file, brg_cells, shift_table
+from zalmoxis.eos.paleos_overlay import as_in_file, shift_table
 from zalmoxis.eos.registry_guard import verify
 
 logger = logging.getLogger('fwl.' + __name__)
@@ -40,6 +40,9 @@ logger = logging.getLogger('fwl.' + __name__)
 #: Parsed tables kept in memory per process; a super-liquidus solve uses the
 #: unified table plus a solid and liquid pair, so four covers one working set.
 _TABLE_CACHE_SIZE = 4
+
+#: Start [K] of the ``n_S`` solid entropy nodes; colder solid states add nodes below them.
+_T_SOLID_AXIS = 300.0
 
 
 def load_paleos_all_properties(eos_file):
@@ -94,12 +97,6 @@ def load_paleos_all_properties(eos_file):
     s, cp, cv, u and nabla_ad of bridgmanite and post-perovskite follow the option of
     :mod:`zalmoxis.eos.paleos_overlay`.
     """
-    return _load_table(eos_file, _parse_paleos_table if as_in_file() else _parse_shifted)
-
-
-def _load_table(eos_file, parse):
-    """Load a table with ``parse``, one of the 2 cached parsers; the rest is described in
-    :func:`load_paleos_all_properties`."""
     path = os.path.realpath(str(eos_file))
     msg = f'PALEOS table {str(eos_file)!r} is not a file'
     try:
@@ -114,152 +111,14 @@ def _load_table(eos_file, parse):
     verify(eos_file)
     st = os.stat(path)  # a fetch in verify may have replaced the file
     file_id = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-    cached = parse(path, file_id)
+    cached = _parse_paleos_table(path, file_id, as_in_file())
     return {k: v.view() if isinstance(v, np.ndarray) else v for k, v in cached.items()}
 
 
-_LOWT_PROPS = ('rho', 'u', 's', 'cp', 'cv', 'alpha', 'nabla_ad')
-_LOWT_INTERP = ('s', 'rho', 'cp', 'alpha', 'nabla_ad')
-_SEAM_RTOL = 1.0e-6
-
-
-def load_paleos_with_lowt_extension(eos_file, lowt_file):
-    """Load a PALEOS table with a low-temperature extension merged below it.
-
-    The extension continues the PALEOS log-T grid downward on the PALEOS pressure rows.
-    On each row an extension cell is used only below the lowest temperature at which the
-    PALEOS row holds a finite entropy, so PALEOS keeps priority wherever it covers a cell;
-    a PALEOS table that covers every extension cell gives the PALEOS table unchanged.
-
-    Parameters
-    ----------
-    eos_file : str or Path
-        PALEOS table (10-column format).
-    lowt_file : str or Path
-        Extension table in the same format, holding the PALEOS row minimum temperature
-        of every row it extends (the seam node).
-
-    Returns
-    -------
-    dict
-        The keys of :func:`load_paleos_all_properties`, on the merged temperature axis.
-
-    Raises
-    ------
-    ValueError
-        If the PALEOS table has fewer than two temperatures, if the extension pressure rows
-        differ from the PALEOS rows, if an extension node does not continue the PALEOS log-T
-        grid below it, or if on a row that uses the extension the two files share no seam
-        node (the PALEOS row starts above the extension, or the extension ends below the
-        row), or the seam node is not finite, or differs from PALEOS by more than 1e-6
-        relative in any property, or only one of the 2 labels there is bridgmanite or
-        post-perovskite, or if the used cells of a row (from its lowest node with a finite
-        extension s up to the seam) miss a node, hold a value that is not finite, have rho,
-        cp or cv <= 0, or do not rise strictly in s with T. alpha and nabla_ad may take
-        either sign.
-    """
-    base, ext = (_load_table(f, _parse_paleos_table) for f in (eos_file, lowt_file))
-    lp, lt_b, lt_e = base['unique_log_p'], base['unique_log_t'], ext['unique_log_t']
-    row = np.searchsorted(lp, ext['unique_log_p']).clip(max=lp.size - 1)
-    if not np.array_equal(lp[row], ext['unique_log_p']):
-        raise ValueError(f'{lowt_file}: a pressure row is not one of those of {eos_file}')
-    if lt_b.size < 2:
-        raise ValueError(f'{eos_file}: the PALEOS table needs at least two temperatures')
-    step = np.diff(lt_b).mean()
-    near = np.abs(lt_e[:, None] - lt_b[None, :])
-    match = np.where(near.min(axis=1) < 1.0e-3 * step, near.argmin(axis=1), -1)
-    new = lt_e[match < 0]
-    lt = np.concatenate([new, lt_b])
-    if np.any(new >= lt_b[0]) or np.any(np.abs(np.diff(lt) / step - 1.0) > 1.0e-4):
-        raise ValueError(f'{lowt_file}: the temperatures do not continue the PALEOS log-T grid')
-    n_new = new.size
-    col = np.where(match < 0, np.searchsorted(new, lt_e), match + n_new)
-
-    out = {}
-    for key in (*_LOWT_PROPS, 'phase'):
-        fill = '' if key == 'phase' else np.nan
-        grid = np.full((lp.size, lt.size), fill, dtype=base[key].dtype)
-        grid[:, n_new:] = base[key]
-        out[key] = grid
-    for j, i in enumerate(row):
-        finite = np.flatnonzero(np.isfinite(out['s'][i]))
-        ext_cols = col[np.isfinite(ext['s'][j])]
-        if finite.size == 0 or not np.any(ext_cols < finite[0]):
-            continue
-        k0 = finite[0]
-        seam = np.flatnonzero(col == k0)
-        P_row = 10.0 ** lp[i]
-        if seam.size == 0:
-            raise ValueError(
-                f'{eos_file}: the PALEOS row at P = {P_row:.6e} Pa starts at T = '
-                f'{10.0 ** lt[k0]:.6e} K and {lowt_file} ends at T = '
-                f'{10.0 ** lt[ext_cols.max()]:.6e} K on that row: no common seam node'
-            )
-        if not all(np.isfinite(ext[key][j, seam[0]]) for key in _LOWT_PROPS):
-            raise ValueError(
-                f'{lowt_file}: no finite seam value at P = {P_row:.6e} Pa, T = {10.0 ** lt[k0]:.6e} K'
-            )
-        for key in _LOWT_PROPS:
-            e, b = ext[key][j, seam[0]], out[key][i, k0]
-            if not np.isfinite(b):
-                raise ValueError(
-                    f'{eos_file}: PALEOS seam value is not finite: {key} at P = {P_row:.6e} Pa'
-                )
-            if not abs(e - b) <= _SEAM_RTOL * abs(b):
-                raise ValueError(
-                    f'{lowt_file}: seam mismatch in {key} at P = {P_row:.6e} Pa, '
-                    f'T = {10.0 ** lt[k0]:.6e} K: extension {e!r}, PALEOS {b!r}'
-                )
-        labels = np.array([ext['phase'][j, seam[0]], out['phase'][i, k0]])
-        if np.ptp(brg_cells(labels).astype(int)):  # only one side gets the corrected entropy
-            raise ValueError(
-                f'{lowt_file}: seam mismatch at P = {P_row:.6e} Pa: phase {str(labels[0])!r} '
-                f'continues the PALEOS phase {str(labels[1])!r}'
-            )
-        lo = ext_cols.min()
-        use = np.flatnonzero((col >= lo) & (col < k0))
-        for key in (*_LOWT_PROPS, 'phase'):
-            out[key][i, col[use]] = ext[key][j, use]
-        block = np.array([out[key][i, lo:k0] for key in _LOWT_PROPS])
-        if not np.isfinite(block).all():
-            raise ValueError(
-                f'{lowt_file}: a missing or non-finite extension cell at P = {P_row:.6e} Pa'
-            )
-        if np.any(block[[0, 3, 4]] <= 0.0):
-            raise ValueError(
-                f'{lowt_file}: rho, cp or cv is not positive at P = {P_row:.6e} Pa'
-            )
-        if np.any(np.diff(out['s'][i, lo : k0 + 1]) <= 0.0):
-            raise ValueError(
-                f'{lowt_file}: s does not increase with T below P = {P_row:.6e} Pa'
-            )
-
-    first = np.flatnonzero(np.isfinite(out['s']).any(axis=0))[0]
-    out = {key: grid[:, first:] for key, grid in out.items()}
-    lt = lt[first:]
-    out.update(
-        unique_log_p=np.array(lp),
-        unique_log_t=lt,
-        p_min=base['p_min'],
-        p_max=base['p_max'],
-        t_min=10.0 ** lt[0],
-        t_max=base['t_max'],
-    )
-    for value in out.values():
-        if isinstance(value, np.ndarray):
-            value.setflags(write=False)
-    return out if as_in_file() else shift_table(out, eos_file)
-
-
 @lru_cache(maxsize=_TABLE_CACHE_SIZE)
-def _parse_shifted(eos_file, file_id):
-    """The table of :func:`_parse_paleos_table` with the higher bridgmanite entropy."""
-    return shift_table(_parse_paleos_table(eos_file, file_id), eos_file)
-
-
-@lru_cache(maxsize=_TABLE_CACHE_SIZE)
-def _parse_paleos_table(eos_file, file_id):
-    """Parse one table file; ``file_id`` only keys the cache."""
+def _parse_paleos_table(eos_file, file_id, in_file):
+    """Parse one table file, with its own bridgmanite entropy when ``in_file`` and else with
+    the higher one; ``file_id`` only keys the cache."""
     rows = np.atleast_1d(read_table_columns(eos_file, range(10), dtype=ROW_DTYPE))
     if np.char.str_len(rows['phase']).max(initial=0) >= 32:
         raise ValueError(f'{eos_file}: a phase label is 32 characters or longer')
@@ -318,7 +177,22 @@ def _parse_paleos_table(eos_file, file_id):
     for value in result.values():
         if isinstance(value, np.ndarray):
             value.setflags(write=False)
-    return result
+    return result if in_file else shift_table(result, eos_file)
+
+
+def clear_table_cache():
+    """Release the tables that :func:`load_paleos_all_properties` keeps.
+
+    A later call parses its table again. Arrays that a caller still holds stay valid.
+
+    Returns
+    -------
+    int
+        Number of tables released.
+    """
+    released = _parse_paleos_table.cache_info().currsize
+    _parse_paleos_table.cache_clear()
+    return released
 
 
 def _build_interpolator(unique_log_p, unique_log_t, grid):
@@ -1124,6 +998,37 @@ def _column_window(logP, T_lo, T_hi, s_interp):
     return T_lo_valid, T_hi_valid, min(Sa, Sb), max(Sa, Sb)
 
 
+def _check_cold_solid(table, T_top, eos_file):
+    """Stop when the states of a solid table below ``T_top`` [K] do not give one T(S).
+
+    From its coldest state up to the first node at or above ``T_top`` a pressure row must hold
+    every state, with finite rho, s, cp, alpha and nabla_ad, rho and cp above 0, and s rising
+    with T. Every row of the unified and the solid PALEOS v2 table starts at 100 K. The
+    ValueError names ``eos_file`` and the lowest pressure of a row that breaks one of these
+    conditions.
+    """
+    k_end = np.searchsorted(table['unique_log_t'], np.log10(T_top)) + 1
+    cold = np.array([table[key][:, :k_end] for key in ('rho', 's', 'cp', 'alpha', 'nabla_ad')])
+    rho, s, cp = cold[:3]
+    above_coldest = np.logical_or.accumulate(table['phase'][:, :k_end] != '', axis=1)
+    good = (rho > 0) & (cp > 0) & np.isfinite(cold).all(axis=0)
+    good[:, 1:] &= ~(np.diff(s, axis=1) <= 0)
+    bad_rows = np.flatnonzero((above_coldest & ~good).any(axis=1))
+    if bad_rows.size:
+        raise ValueError(
+            f'{eos_file}: no unique T(S) below {T_top:.0f} K at P = '
+            f'{10.0 ** table["unique_log_p"][bad_rows[0]]:.6e} Pa: a state is missing or not '
+            'finite, rho or cp is not above 0, or s does not rise with T'
+        )
+
+
+def _add_nodes_below(S_grid, S_lo):
+    """Entropy axis ``S_grid`` with nodes of the same step below it, none below ``S_lo``."""
+    dS = (S_grid[-1] - S_grid[0]) / (S_grid.size - 1)
+    n_add = int((S_grid[0] - S_lo) / dS)
+    return np.concatenate([S_grid[0] - dS * np.arange(n_add, 0, -1), S_grid])
+
+
 def generate_spider_eos_tables(
     eos_file,
     solidus_func,
@@ -1134,7 +1039,6 @@ def generate_spider_eos_tables(
     output_dir=None,
     solid_eos_file=None,
     liquid_eos_file=None,
-    solid_lowt_file=None,
 ):
     """Generate full SPIDER P-S EOS lookup tables from a PALEOS unified table.
 
@@ -1176,12 +1080,10 @@ def generate_spider_eos_tables(
     The algorithm:
     1. Load PALEOS P-T table with all properties (rho, s, cp, alpha, nabla_ad)
     2. At each (P, T) grid point, we have S directly from the table
-    3. Fill each phase in its temperature window: the solid from the lowest table
-       temperature (at least 300 K) to the solidus, the melt from the liquidus up; with the
-       two-phase tables the windows described above extend the solid up to the entropy node
-       above the solidus entropy and the melt down to the entropy node below the liquidus
-       entropy; with ``solid_lowt_file`` the solid cells below the lowest PALEOS temperature
-       are inverted on the merged extension table (see ``solid_lowt_file`` below)
+    3. Fill each phase in its temperature window: the solid from the lowest temperature of
+       its table to the solidus, the melt from the liquidus up; with the two-phase tables the
+       windows described above extend the solid up to the entropy node above the solidus
+       entropy and the melt down to the entropy node below the liquidus entropy
     4. For each phase, build a P-S grid by interpolation
     5. Write 2D tables in SPIDER format
 
@@ -1198,21 +1100,15 @@ def generate_spider_eos_tables(
     n_P : int
         Number of pressure points in the output grid.
     n_S : int
-        Number of entropy points in the output grid.
+        Number of entropy points of the melt axis, and of the solid axis from 300 K (or from
+        the lowest temperature of ``eos_file``, when that is higher) up. A solid table that
+        starts at a lower temperature adds solid nodes of the same step below them, down to
+        its lowest entropy at the output pressures. The added nodes change no node and no
+        valid cell of the other ``n_S``.
     output_dir : str or Path or None
         Directory for output files. If None, returns data without writing.
     solid_eos_file, liquid_eos_file : str or Path or None
         Two-phase PALEOS solid and liquid tables, used for every lookup when both are set.
-    solid_lowt_file : str or Path or None
-        Low-temperature extension of the solid table, merged by
-        :func:`load_paleos_with_lowt_extension`; needs the two-phase tables. The solid
-        entropy axis keeps its nodes and gains nodes of the same step below them, down to
-        the lowest node that is not below the lowest entropy a pressure column can invert
-        on the merged table. Every cell the PALEOS table inverts is computed as without
-        the extension; the cells below the PALEOS minimum temperature are inverted on the
-        merged table, also when no node is added. A warning names an extension that adds
-        no node; when the extension reaches below the PALEOS minimum temperature, the log
-        gives the number of filled cells.
 
     Returns
     -------
@@ -1230,17 +1126,14 @@ def generate_spider_eos_tables(
     ------
     ValueError
         When ``n_P`` or ``n_S`` is below 2 or ``P_range`` does not rise from above 0 Pa to a
-        finite pressure, when ``solid_lowt_file`` is set without both
-        two-phase tables, or when :func:`load_paleos_with_lowt_extension` refuses the
-        extension (seam mismatch, grid or row guards); with the two-phase tables,
+        finite pressure, or when the solid states below 300 K do not give one T(S)
+        (:func:`_check_cold_solid`); with the two-phase tables,
         when a cell read at the written liquidus
         (melt) or solidus (solid) has an invalid node (:func:`_check_curve_cells`; a column
         without any state of the phase warns instead); a NaN solidus at some pressures gives
         no melt window there, so the melt check raises where the column holds melt states.
     """
     logger.info('Generating SPIDER P-S EOS tables from %s', eos_file)
-    if solid_lowt_file is not None and not (solid_eos_file and liquid_eos_file):
-        raise ValueError('a low-temperature solid extension needs the two-phase tables')
     _check_pressure_axis(P_range, n_P)
     if n_S < 2:
         raise ValueError(f'the tables need at least 2 entropies: n_S = {n_S}')
@@ -1315,7 +1208,7 @@ def generate_spider_eos_tables(
 
     # Sample T finely to determine S ranges (vectorized per pressure)
     n_T_sample = 500
-    T_lo_global = max(table['t_min'], 300.0)
+    T_lo_global = max(table['t_min'], _T_SOLID_AXIS)
     T_hi_global = min(table['t_max'], 1e5)
 
     for ip in range(n_P):
@@ -1413,54 +1306,24 @@ def generate_spider_eos_tables(
     S_solid_grid = np.linspace(S_global_min_solid, S_global_max_solid, n_S)
     S_melt_grid = np.linspace(S_global_min_melt, S_global_max_melt, n_S)
 
-    def _T_hi_ext(P):
+    # Solid states below the start of that axis: added nodes, filled in a pass of their own
+    cold_tab, cold_file = (solid_tab, solid_eos_file) if twophase else (table, eos_file)
+    has_cold = cold_tab['t_min'] < T_lo_global
+
+    def _T_hi_cold(P):
         return np.minimum(T_lo_global, solidus_func(P))
 
-    lowt = None
-    if solid_lowt_file is not None:
-        merged = load_paleos_with_lowt_extension(solid_eos_file, solid_lowt_file)
-        if merged['t_min'] < T_lo_global:
-            mlp, mlt = merged['unique_log_p'], merged['unique_log_t']
-            lowt = {k: _build_interpolator(mlp, mlt, merged[k]) for k in _LOWT_INTERP}
-            windows = [
-                _column_window(np.log10(P), merged['t_min'], _T_hi_ext(P), lowt['s'])
-                for P in P_out
-            ]
-            S_lo = min((w[2] for w in windows if w is not None), default=np.inf)
-            dS = (S_global_max_solid - S_global_min_solid) / (n_S - 1)
-            n_add = int(np.floor((S_global_min_solid - S_lo) / dS)) if np.isfinite(S_lo) else 0
-            if n_add > 0:
-                below = S_global_min_solid - dS * np.arange(n_add, 0, -1)
-                S_solid_grid = np.concatenate([below, S_solid_grid])
-                logger.info(
-                    'Low-T extension: %d solid entropy nodes below %.0f J/(kg*K), down to %.0f',
-                    n_add,
-                    S_global_min_solid,
-                    S_solid_grid[0],
-                )
-            elif not np.isfinite(S_lo):
-                logger.warning(
-                    'Low-T extension %s gives no entropy that a column can invert at the '
-                    'output pressures; the solid entropy axis is unchanged',
-                    solid_lowt_file,
-                )
-            else:
-                logger.warning(
-                    'Low-T extension %s: no solid entropy node fits below %.1f J/(kg*K) '
-                    '(lowest extended entropy %.1f, node step %.1f); the axis keeps its nodes '
-                    'and the extension can still fill cells PALEOS cannot invert',
-                    solid_lowt_file,
-                    S_global_min_solid,
-                    S_lo,
-                    dS,
-                )
-        else:
-            logger.warning(
-                'Low-T extension %s reaches no temperature below %.1f K; '
-                'the solid entropy axis is unchanged',
-                solid_lowt_file,
-                T_lo_global,
-            )
+    if has_cold:
+        _check_cold_solid(cold_tab, T_lo_global, cold_file)
+        windows = [
+            _column_window(np.log10(P), cold_tab['t_min'], _T_hi_cold(P), s_solid_interp)
+            for P in P_out
+        ]
+        S_lo = min((w[2] for w in windows if w is not None), default=S_global_min_solid)
+        S_solid_grid = _add_nodes_below(S_solid_grid, S_lo)
+        logger.info(
+            '%d solid entropy nodes added below %.0f K', S_solid_grid.size - n_S, T_lo_global
+        )
 
     logger.info(
         'Entropy ranges: solid [%.0f, %.0f], melt [%.0f, %.0f] J/(kg*K)',
@@ -1644,6 +1507,11 @@ def generate_spider_eos_tables(
             if twophase
             else None
         )
+        fut_cold = (
+            pool.submit(_fill_solid, lambda P: cold_tab['t_min'], _T_hi_cold, 'cold solid')
+            if has_cold
+            else None
+        )
         fut_melt = pool.submit(_fill_melt, liquidus_func, _T_hi_melt, 'melt')
         fut_below = (
             pool.submit(_fill_melt, _melt_window_lo, liquidus_func, 'melt below the liquidus')
@@ -1654,28 +1522,17 @@ def generate_spider_eos_tables(
         if fut_above is not None:
             n_above = _merge_gap(solid_grids, solid_nad_finite, *fut_above.result())
             logger.info('solid phase: %d cells above the solidus from the solid table', n_above)
+        if fut_cold is not None:
+            n_cold = _merge_gap(solid_grids, solid_nad_finite, *fut_cold.result())
+            logger.info(
+                'solid phase: %d cells below %.0f K from the solid table', n_cold, T_lo_global
+            )
         melt_grids, melt_nad_finite = fut_melt.result()
         if fut_below is not None:
             n_below = _merge_gap(melt_grids, melt_nad_finite, *fut_below.result())
             logger.info(
                 'melt phase: %d cells below the liquidus from the liquid table', n_below
             )
-
-    if lowt is not None:
-        ext_grids, ext_nad_finite = _fill_phase_grid(
-            P_out,
-            S_solid_grid,
-            lambda P: merged['t_min'],
-            _T_hi_ext,
-            'solid below the PALEOS minimum temperature',
-            *(lowt[k] for k in _LOWT_INTERP),
-        )
-        n_ext = _merge_gap(solid_grids, solid_nad_finite, ext_grids, ext_nad_finite)
-        logger.info(
-            'Low-T extension: %d solid cells below %.0f K filled from the extension',
-            n_ext,
-            T_lo_global,
-        )
 
     # The linear read between 2 columns can need a hotter solid than the PALEOS entropy at the
     # solidus showed: those columns get the solid up to the liquidus and the read starts again.
@@ -2081,6 +1938,28 @@ def generate_aragog_pt_tables_2phase(
     }
 
 
+def _entropy_point(P, T, log_t_min):
+    """(log10 P [Pa], log10 T [K]) of an entropy read, at least 1 Pa and ``log_t_min``."""
+    return np.array([[np.log10(max(P, 1.0)), max(np.log10(T), log_t_min)]])
+
+
+def _surface_start(T_surface, log_t_min):
+    """Temperature [K] of the surface state: ``T_surface``, or the table start if it is colder."""
+    if not 0.0 < T_surface < np.inf:
+        raise ValueError(
+            f'the surface temperature must be above 0 K and finite, got {T_surface}'
+        )
+    return max(T_surface, 10.0**log_t_min)
+
+
+def _no_surface_entropy(P_surface, T_surface, eos_file):
+    """Error for a surface at P [Pa] and T [K] where ``eos_file`` holds no entropy."""
+    return ValueError(
+        f'PALEOS entropy lookup at (P={P_surface:.2e} Pa, T={T_surface:.1f} K) returned NaN. '
+        f'This should not happen at surface conditions. Check eos_file={eos_file}.'
+    )
+
+
 def compute_surface_entropy(
     eos_file,
     T_surface,
@@ -2115,7 +1994,8 @@ def compute_surface_entropy(
         Path to the PALEOS unified EOS table (used when 2-phase tables
         are not provided).
     T_surface : float
-        Surface temperature [K].
+        Surface temperature [K], above 0. Below the first temperature of ``eos_file`` the
+        entropy is that of the first temperature, and an error if the table starts above 300 K.
     P_surface : float
         Surface pressure [Pa]. Default 1 bar = 1e5 Pa.
     solidus_func, liquidus_func : callable or None
@@ -2142,15 +2022,17 @@ def compute_surface_entropy(
     FileNotFoundError
         If ``eos_file`` cannot be loaded.
     ValueError
-        If the entropy lookup at (P_surface, T_surface) returns NaN.
-        This is a genuine out-of-table call (rare at surface conditions)
-        and indicates a config mismatch or a corrupt table.
+        If ``T_surface`` is not above 0 K and finite, or if the entropy lookup at
+        (P_surface, T_surface) returns NaN. The second is a genuine out-of-table
+        call (rare at surface conditions) and indicates a config mismatch or a
+        corrupt table.
     """
     table = load_paleos_all_properties(eos_file)
     if table is None:
         raise FileNotFoundError(f'PALEOS table not found: {eos_file}')
 
     s_interp = _build_interpolator(table['unique_log_p'], table['unique_log_t'], table['s'])
+    log_t_min = min(table['unique_log_t'][0], np.log10(_T_SOLID_AXIS))
 
     s_solid_interp = None
     s_liquid_interp = None
@@ -2166,7 +2048,7 @@ def compute_surface_entropy(
             )
 
     def _lookup_unified(P, T):
-        pt = np.array([[np.log10(max(P, 1.0)), np.log10(max(T, 300.0))]])
+        pt = _entropy_point(P, T, log_t_min)
         return float(s_interp(pt).item())
 
     def _lookup_phase_weighted(P, T):
@@ -2187,12 +2069,12 @@ def compute_surface_entropy(
             # melting curves (solidus equal to the liquidus, no mushy
             # interval) still route molten points to the liquid table.
             if s_liquid_interp is not None and T_liq >= T_sol and T >= T_liq:
-                pt = np.array([[np.log10(max(P, 1.0)), np.log10(max(T, 300.0))]])
+                pt = _entropy_point(P, T, log_t_min)
                 return float(s_liquid_interp(pt).item())
             if T_sol < T < T_liq and T_liq > T_sol:
                 phi = (T - T_sol) / (T_liq - T_sol)
-                pt_sol = np.array([[np.log10(max(P, 1.0)), np.log10(max(T_sol, 300.0))]])
-                pt_liq = np.array([[np.log10(max(P, 1.0)), np.log10(max(T_liq, 300.0))]])
+                pt_sol = _entropy_point(P, T_sol, log_t_min)
+                pt_liq = _entropy_point(P, T_liq, log_t_min)
                 if s_solid_interp is not None and s_liquid_interp is not None:
                     S_sol = float(s_solid_interp(pt_sol).item())
                     S_liq = float(s_liquid_interp(pt_liq).item())
@@ -2202,14 +2084,9 @@ def compute_surface_entropy(
                 return phi * S_liq + (1 - phi) * S_sol
         return _lookup_unified(P, T)
 
-    S_target = _lookup_phase_weighted(P_surface, T_surface)
-
+    S_target = _lookup_phase_weighted(P_surface, _surface_start(T_surface, log_t_min))
     if not np.isfinite(S_target):
-        raise ValueError(
-            f'PALEOS entropy lookup at (P={P_surface:.2e} Pa, '
-            f'T={T_surface:.1f} K) returned NaN. This should not happen '
-            f'at surface conditions. Check eos_file={eos_file}.'
-        )
+        raise _no_surface_entropy(P_surface, T_surface, eos_file)
 
     logger.info(
         'Surface entropy: T_surf=%.1f K, P_surf=%.2e Pa, S_target=%.2f J/(kg*K)',
@@ -2256,7 +2133,10 @@ def compute_entropy_adiabat(
         Path to the PALEOS unified EOS table (used for single-phase regions
         and as fallback).
     T_surface : float
-        Surface temperature [K].
+        Surface temperature [K], above 0. Below the first temperature of ``eos_file`` the
+        adiabat starts at the first temperature. At a pressure where every state has more
+        entropy than the surface, the adiabat takes the first temperature, with a warning.
+        Above the last state at ``P_surface``, ``S_target`` is NaN and the profile is flat.
     P_surface : float
         Surface pressure [Pa].
     P_cmb : float
@@ -2283,7 +2163,8 @@ def compute_entropy_adiabat(
     Raises
     ------
     ValueError
-        If ``n_points`` is below 2.
+        If ``n_points`` is below 2, if ``T_surface`` is not above 0 K and finite, or if it is
+        below the start of a table that starts above 300 K.
     FileNotFoundError
         If the PALEOS table is not found.
     """
@@ -2299,6 +2180,7 @@ def compute_entropy_adiabat(
     log_p_grid = table['unique_log_p']
     log_t_grid = table['unique_log_t']
     s_interp = _build_interpolator(log_p_grid, log_t_grid, table['s'])
+    log_t_min = min(log_t_grid[0], np.log10(_T_SOLID_AXIS))
 
     # Build phase-specific entropy interpolators if 2-phase tables available
     s_solid_interp = None
@@ -2317,7 +2199,7 @@ def compute_entropy_adiabat(
 
     def entropy_single_phase(P, T):
         """Evaluate single-phase entropy from PALEOS."""
-        pt = np.array([[np.log10(max(P, 1.0)), np.log10(max(T, 300.0))]])
+        pt = _entropy_point(P, T, log_t_min)
         return float(s_interp(pt).item())
 
     def entropy_total(P, T):
@@ -2349,12 +2231,12 @@ def compute_entropy_adiabat(
             # melting curves (solidus equal to the liquidus, no mushy
             # interval) still route molten points to the liquid table.
             if s_liquid_interp is not None and T_liq >= T_sol and T >= T_liq:
-                pt = np.array([[np.log10(max(P, 1.0)), np.log10(max(T, 300.0))]])
+                pt = _entropy_point(P, T, log_t_min)
                 return float(s_liquid_interp(pt).item())
             if T_sol < T < T_liq and T_liq > T_sol:
                 phi = (T - T_sol) / (T_liq - T_sol)
-                pt_sol = np.array([[np.log10(max(P, 1.0)), np.log10(max(T_sol, 300.0))]])
-                pt_liq = np.array([[np.log10(max(P, 1.0)), np.log10(max(T_liq, 300.0))]])
+                pt_sol = _entropy_point(P, T_sol, log_t_min)
+                pt_liq = _entropy_point(P, T_liq, log_t_min)
                 if s_solid_interp is not None and s_liquid_interp is not None:
                     S_sol = float(s_solid_interp(pt_sol).item())
                     S_liq = float(s_liquid_interp(pt_liq).item())
@@ -2364,8 +2246,12 @@ def compute_entropy_adiabat(
                 return phi * S_liq + (1 - phi) * S_sol
         return entropy_single_phase(P, T)
 
-    # Compute target entropy at the surface
-    S_target = entropy_total(P_surface, T_surface)
+    # Compute target entropy at the surface, which is not colder than the table
+    T_min = 10.0**log_t_min
+    T_start = _surface_start(T_surface, log_t_min)
+    S_target = entropy_total(P_surface, T_start)
+    if np.isnan(S_target) and np.log10(T_start) < log_t_grid[0]:
+        raise _no_surface_entropy(P_surface, T_surface, eos_file)
     logger.debug(
         'Entropy adiabat: T_surf=%.1f K, P_surf=%.2e Pa, S_target=%.2f J/(kg*K)',
         T_surface,
@@ -2381,8 +2267,9 @@ def compute_entropy_adiabat(
     T_profile = np.zeros(n_points)
     S_profile = np.zeros(n_points)
 
-    T_prev = T_surface
+    T_prev = T_start
     n_nan_bracket = 0
+    excess_at_start = []  # S - S_target [J/kg/K] at the pressures that stay at T_min
     for i, P_i in enumerate(P_grid):
 
         def residual(T_cand):
@@ -2394,7 +2281,7 @@ def compute_entropy_adiabat(
         # NaN region at low P / high T (MgSiO3 vapour regime). Expanding
         # into that region propagates NaN into brentq via the standard
         # `NaN > 0 == False` pitfall and crashes the whole run.
-        T_lo = T_prev * 0.8
+        T_lo = max(T_prev * 0.8, T_min)  # the entropy is constant below
         T_hi = T_prev * 2.0
         s_lo = residual(T_lo)
         s_hi = residual(T_hi)
@@ -2415,7 +2302,7 @@ def compute_entropy_adiabat(
                 T_hi = 0.5 * (T_hi + T_prev)
                 s_hi = residual(T_hi)
             elif s_lo > 0:
-                T_lo *= 0.5
+                T_lo = max(T_lo * 0.5, T_min)
                 s_lo = residual(T_lo)
             else:
                 T_hi *= 2.0
@@ -2423,7 +2310,10 @@ def compute_entropy_adiabat(
             n_expand += 1
 
         bracket_ok = np.isfinite(s_lo) and np.isfinite(s_hi) and s_lo * s_hi <= 0
-        if not bracket_ok:  # pragma: no cover - PALEOS-table NaN-bracket fallback; defensive
+        if not bracket_ok and T_lo == T_min and s_lo > 0:
+            excess_at_start.append(s_lo)
+            T_profile[i] = T_min
+        elif not bracket_ok:  # pragma: no cover - PALEOS-table NaN-bracket fallback; defensive
             n_nan_bracket += 1
             logger.warning(
                 'Could not bracket S root at P=%.2e Pa '
@@ -2449,8 +2339,18 @@ def compute_entropy_adiabat(
             n_points,
         )
 
-    S_drift = abs(S_profile[-1] - S_target) / abs(S_target) * 100
-    logger.debug('Entropy adiabat: T_cmb=%.1f K, S_drift=%.4f%%', T_profile[-1], S_drift)
+    if excess_at_start:
+        logger.warning(
+            'Entropy adiabat: at %d of %d pressures every state has more entropy than the '
+            'surface. The profile stays at %.1f K there, up to %.3g J/kg/K above S_target.',
+            len(excess_at_start),
+            n_points,
+            T_min,
+            max(excess_at_start),
+        )
+
+    S_drift = S_profile[-1] - S_target
+    logger.debug('Entropy adiabat: T_cmb=%.1f K, S_drift=%.4g J/kg/K', T_profile[-1], S_drift)
 
     return {
         'P': P_grid,
