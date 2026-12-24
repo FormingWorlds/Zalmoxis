@@ -125,7 +125,7 @@ def test_a_temperature_the_tables_cannot_carry_runs_on_numpy(temperature_functio
     with caplog.at_level('WARNING', logger='fwl.zalmoxis.structure_model'):
         jax, cache = _solve(temperature_function, use_jax=True)
     ref, _ = _solve(temperature_function, use_jax=False)
-    assert cache['_jax_fell_back'] is True
+    assert cache.get('_jax_fell_back') is True
     assert any('radius' in m and 'numpy' in m for m in caplog.messages)
     np.testing.assert_array_equal(jax, ref)
 
