@@ -152,7 +152,7 @@ class TestTabulateAdiabat:
     """Sample temperature_function on a log-P grid for the JAX RHS."""
 
     def test_returns_log_p_grid_and_T_values_with_matching_length(self):
-        """Default n_pts=4000 yields two same-length 1-D arrays."""
+        """Default n_pts=4500 yields two same-length 1-D arrays."""
 
         def temperature_function(r, P):
             # Realistic adiabat: T = 2000 K * (P / 1e5)^0.25
@@ -160,13 +160,13 @@ class TestTabulateAdiabat:
 
         radii = np.linspace(0.0, 6.371e6, 200)
         log_p_grid, T_values = _tabulate_adiabat(radii, temperature_function)
-        assert log_p_grid.shape == (4000,)
-        assert T_values.shape == (4000,)
+        assert log_p_grid.shape == (4500,)
+        assert T_values.shape == (4500,)
         assert log_p_grid[0] == pytest.approx(5.0)
-        assert log_p_grid[-1] == pytest.approx(13.0)
+        assert log_p_grid[-1] == pytest.approx(14.0)
         # Discriminating values: T at end-points must match the closed form.
         np.testing.assert_allclose(T_values[0], 2000.0, rtol=1e-12)
-        np.testing.assert_allclose(T_values[-1], 2000.0 * (1e13 / 1e5) ** 0.25, rtol=1e-12)
+        np.testing.assert_allclose(T_values[-1], 2000.0 * (1e14 / 1e5) ** 0.25, rtol=1e-12)
 
     def test_explicit_n_pts_respected(self):
         """Edge: ``n_pts=10`` produces 10 grid points, not the default."""

@@ -87,6 +87,7 @@ def make_temperature_function(r_arr: np.ndarray, T_arr: np.ndarray, r_cmb: float
             return _T_cmb
         return float(np.interp(r, _r, _T))
 
+    _temperature_function.axis = 'radius'
     return _temperature_function
 
 

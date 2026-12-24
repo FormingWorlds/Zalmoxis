@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 pytestmark = pytest.mark.unit
@@ -319,7 +319,7 @@ def test_rhs_is_continuous_across_zero_pressure(unified, temperature):
     np.testing.assert_allclose(rhs[0], rhs[1], rtol=1e-12)
 
 
-_CROSSED = [8850.23, 8862.0, 8875.77]  # K, liquidus to solidus of the curves below at 500 GPa
+_T_LIQ, _T_SOL = 8850.23, 8875.77  # K: Monteux16 at 500 GPa
 
 
 def _tdep_pair(pressure, temperature, t_sol, t_liq):
@@ -328,27 +328,26 @@ def _tdep_pair(pressure, temperature, t_sol, t_liq):
     from zalmoxis.jax_eos.tdep import get_tdep_density_jax
     from zalmoxis.jax_eos.wrapper import _extract_sub_args
 
-    mat, tables = {}, {}
-    for phase, rho in (('solid_mantle', 5000.0), ('melted_mantle', 4500.0)):
-        mat[phase] = {'eos_file': f'/synthetic/{phase}', 'format': 'paleos'}
-        entry = _synthetic_unified_cache(rho, 1200.0, -300.0, 2000.0, 6000.0)
-        tables[f'/synthetic/{phase}'] = {**entry, 'type': 'paleos'}
-    jax_args = {
-        **_extract_sub_args(tables['/synthetic/solid_mantle'], 'sol'),
-        **_extract_sub_args(tables['/synthetic/melted_mantle'], 'liq'),
-    }
+    mat, tables, jax_args = {}, {}, {}
+    for phase, prefix, rho in (
+        ('solid_mantle', 'sol', 5000.0),
+        ('melted_mantle', 'liq', 4500.0),
+    ):
+        path = f'/synthetic/{phase}'
+        mat[phase] = {'eos_file': path, 'format': 'paleos'}
+        tables[path] = _synthetic_unified_cache(rho, 1200.0, -300.0, 2000.0, 6000.0)
+        tables[path]['type'] = 'paleos'
+        jax_args.update(_extract_sub_args(tables[path], prefix))
 
     def rho_np(lo, hi):
-        return get_Tdep_density(
-            pressure, temperature, mat, lambda P: lo, lambda P: hi, dict(tables)
-        )
+        return get_Tdep_density(pressure, temperature, mat, lambda P: lo, lambda P: hi, tables)
 
     rho_jx = float(get_tdep_density_jax(pressure, temperature, t_sol, t_liq, **jax_args))
     return rho_np(t_sol, t_liq), rho_jx, rho_np(2e4, 3e4), rho_np(1.0, 2.0)
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('temperature', [8000.0, *_CROSSED, 9500.0])
+@pytest.mark.parametrize('temperature', [8000.0, _T_LIQ, 8862.0, _T_SOL, 9500.0])
 def test_tdep_phase_where_the_solidus_lies_above_the_liquidus(temperature):
     """The Monteux16 solidus lies 25.5 K above the A-chondritic liquidus at 500 GPa. Both paths
     take the solid at and below the solidus and the melt above it, which is less dense."""
@@ -358,8 +357,8 @@ def test_tdep_phase_where_the_solidus_lies_above_the_liquidus(temperature):
         'Monteux16-solidus', 'Monteux16-liquidus-A-chondritic'
     )
     t_sol, t_liq = float(solidus(5e11)), float(liquidus(5e11))
-    assert (t_liq, t_sol) == pytest.approx((8850.23, 8875.77), abs=0.01)
-    if temperature == _CROSSED[-1]:
+    assert (t_liq, t_sol) == pytest.approx((_T_LIQ, _T_SOL), abs=0.01)
+    if temperature == _T_SOL:
         temperature = t_sol
     rho_np, rho_jx, solid, melt = _tdep_pair(5e11, temperature, t_sol, t_liq)
     assert solid > 1.05 * melt
@@ -367,16 +366,17 @@ def test_tdep_phase_where_the_solidus_lies_above_the_liquidus(temperature):
     assert rho_jx == pytest.approx(rho_np, rel=1e-12)
 
 
-@settings(max_examples=200, deadline=None)
-@given(
-    log_p=st.floats(9.0, 12.0),
-    temperature=st.floats(1000.0, 10000.0),
-    t_sol=st.one_of(st.just(float('nan')), st.floats(1000.0, 10000.0)),
-    width=st.one_of(st.just(float('nan')), st.just(0.0), st.floats(-3000.0, 3000.0)),
-)
-def test_tdep_density_parity_for_any_order_of_the_curves(log_p, temperature, t_sol, width):
+_CURVE_T = st.one_of(st.sampled_from([float('nan'), 5000.0]), st.floats(1000.0, 10000.0))
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=300, deadline=None)
+@given(st.floats(9.0, 12.0), st.floats(1000.0, 10000.0), _CURVE_T, _CURVE_T)
+@example(11.0, 6000.0, float('nan'), 5000.0)
+@example(11.0, 6000.0, 5000.0, float('nan'))
+def test_tdep_density_parity_for_any_order_of_the_curves(log_p, temperature, t_sol, t_liq):
     """Any solidus and liquidus, crossed, equal or NaN: JAX returns the numpy density, which
     lies between the melt and the solid one."""
-    rho_np, rho_jx, solid, melt = _tdep_pair(10.0**log_p, temperature, t_sol, t_sol + width)
+    rho_np, rho_jx, solid, melt = _tdep_pair(10.0**log_p, temperature, t_sol, t_liq)
     assert rho_jx == pytest.approx(rho_np, rel=1e-9)
     assert melt * (1 - 1e-12) <= rho_np <= solid * (1 + 1e-12)

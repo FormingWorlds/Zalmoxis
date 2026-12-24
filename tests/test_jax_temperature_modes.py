@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tests._converged_solve import assert_finished
+from tests._converged_solve import solve_converged
 from tests.test_spider_coupling_convergence import _has_paleos_data
 from zalmoxis.config import (
     load_material_dictionaries,
@@ -13,9 +13,10 @@ from zalmoxis.config import (
     load_zalmoxis_config,
 )
 from zalmoxis.constants import earth_mass
-from zalmoxis.solver import main
 
 pytest.importorskip('jax')
+
+import zalmoxis.jax_eos.wrapper as jw  # noqa: E402
 
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(1800)]
 
@@ -42,8 +43,9 @@ def _solve(mode, use_jax, input_dir):
     curves = load_solidus_liquidus_functions(
         cfg['layer_eos_config'], cfg['rock_solidus'], cfg['rock_liquidus']
     )
-    res = main(cfg, load_material_dictionaries(), curves, str(input_dir))
-    assert_finished(res)
+    calls = jw._CALL_COUNT
+    res = solve_converged(cfg, load_material_dictionaries(), curves, str(input_dir))
+    assert (jw._CALL_COUNT > calls) == use_jax
     return res
 
 
@@ -53,8 +55,8 @@ def _solve(mode, use_jax, input_dir):
     'mode', ['linear', 'prescribed', 'isothermal', 'adiabatic', 'adiabatic_from_cmb']
 )
 def test_jax_and_numpy_give_the_same_radius(mode, tmp_path, caplog):
-    """R and P_c of the 2 paths agree to 1e-4 and the JAX path does not fall back. A linear or
-    prescribed T held at its mid-radius value moves R by 2.9 % or more, far outside the tolerance."""
+    """R and P_c of the 2 paths agree to 1e-4; the JAX integration runs in the JAX solve only,
+    which does not fall back. A linear or prescribed T held at its mid-radius value moves R by 2.9 % or more, far outside the tolerance."""
     if not _has_paleos_data():
         pytest.skip('PALEOS tables not on disk')
     with caplog.at_level('WARNING', logger='fwl.zalmoxis'):

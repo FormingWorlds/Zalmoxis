@@ -16,9 +16,9 @@ falls back to the numpy path at the caller (solver._solve).
 
 The wrapper does three things per call:
  1. Extract cache contents into flat arrays the JIT function needs.
- 2. Tabulate temperature_function(r, P) on a log-P or a radius grid,
-    whichever it depends on, so the RHS can do jnp.interp without
-    calling back into Python.
+ 2. Tabulate temperature_function(r, P) on the axis that it states,
+    log P or radius, so the RHS can do jnp.interp without calling back
+    into Python.
  3. Call solve_structure_jax and return numpy arrays in the same
     layout as the numpy solve_structure.
 
@@ -124,51 +124,53 @@ def _extract_liquidus(cached, prefix='core'):
     return out
 
 
-def _tabulate_adiabat(radii, temperature_function, n_pts=4000):
-    """Build a log_P → T lookup covering the structure's pressure range.
+_LOG_P_TABLE_MAX = 14.0  # log10(100 TPa), the top of the PALEOS tables
 
-    Samples ``temperature_function``, which must not depend on r, at ``n_pts`` pressures
-    spanning the expected physical range. Uses a log-uniform grid.
-    """
-    # Cover 1 bar to 10 TPa, wider than any current PROTEUS config
-    log_p_min = 5.0  # log10(1 bar)
-    log_p_max = 13.0  # log10(10 TPa)
-    log_p_grid = np.linspace(log_p_min, log_p_max, n_pts)
-    P_grid = 10.0**log_p_grid
+
+def _tabulate_adiabat(radii, temperature_function, n_pts=4500):
+    """T [K] of a function of P alone at ``n_pts`` pressures from 1 bar to 100 TPa, equally
+    spaced in log10(P / Pa), and that axis."""
+    log_p_grid = np.linspace(5.0, _LOG_P_TABLE_MAX, n_pts)
     r_mid = 0.5 * (float(radii[0]) + float(radii[-1]))
-    T_values = np.array([float(temperature_function(r_mid, P)) for P in P_grid], dtype=float)
-    return log_p_grid, T_values
+    T_values = [float(temperature_function(r_mid, P)) for P in 10.0**log_p_grid]
+    return log_p_grid, np.array(T_values)
 
 
 def _tabulate_temperature(radii, temperature_function):
-    """Tabulate T(r, P) on the one variable it depends on.
+    """Tabulate T(r, P) on the one variable that it states in its attribute ``axis``.
 
     Parameters
     ----------
     radii : ndarray
         Radial nodes [m] of the solve, in increasing order.
     temperature_function : callable
-        ``T(r, P)`` [K] at a radius [m] and a pressure [Pa].
+        ``T(r, P)`` [K] at a radius [m] and a pressure [Pa], with ``axis`` 'radius' or 'pressure'.
 
     Returns
     -------
     tuple
-        ``(grid, T_values, on_radius)``. The grid is the radius [m] when T changes along the
-        nodes, else log10(P / Pa). The radius grid holds every node and 9 points in each
-        interval between them.
+        ``(grid, T_values, on_radius)``: the radius [m] at every node and at 9 points in each
+        interval between them, or log10(P / Pa), with T [K] there.
 
     Raises
     ------
     ValueError
-        If T changes with both variables, or is NaN at a sampled state.
+        If the function does not state its axis, or T is not finite and above 0 K.
     """
-    probe = np.array([[temperature_function(r, 10.0**p) for p in range(5, 14)] for r in radii])
-    if np.all(probe == probe[0]):
-        return *_tabulate_adiabat(radii, temperature_function), False
-    if np.any(probe != probe[:, :1]):
-        raise ValueError('JAX path: T is not a function of the radius or the pressure alone')
-    grid = np.linspace(radii[0], radii[-1], 10 * (len(radii) - 1) + 1)
-    return grid, np.array([float(temperature_function(r, 1e11)) for r in grid]), True
+    axis = getattr(temperature_function, 'axis', None)
+    if axis not in ('radius', 'pressure'):
+        raise ValueError(
+            "the temperature function does not state its axis, 'radius' or 'pressure'"
+        )
+    if axis == 'pressure':
+        grid, T_values = _tabulate_adiabat(radii, temperature_function)
+    else:
+        n = len(radii)
+        grid = np.interp(np.arange(10 * n - 9) / 10, np.arange(n), radii)
+        T_values = np.array([float(temperature_function(r, 1e11)) for r in grid])
+    if not np.all((T_values > 0) & np.isfinite(T_values)):
+        raise ValueError(f'the temperature on the {axis} axis is not finite and above 0 K')
+    return grid, T_values, axis == 'radius'
 
 
 def _validate_wet_mantle(volatile_profile, mantle_lm, material_dictionaries):
@@ -395,12 +397,12 @@ def solve_structure_via_jax(
       ``update_structure_from_interior`` with SPIDER/Aragog's T(r)
       staggered grid).
 
-    * ``temperature_function(r, P) -> T`` — a Python callable. The
-      wrapper samples it on the variable it depends on
+    * ``temperature_function(r, P) -> T`` — a Python callable whose
+      attribute ``axis`` states the one variable T depends on, 'radius'
+      or 'pressure'. The wrapper samples it there
       (``_tabulate_temperature``) and caches the table per function
-      object: ``log10(P)`` for an adiabat, the radius for a linear or
-      prescribed profile. Its attribute ``core``, the temperature
-      function of the core nodes, must depend on P alone.
+      object and radial grid. Its attribute ``core``, the temperature
+      function of the core nodes, must have the axis 'pressure'.
 
     If neither is provided, the RHS uses a constant 3000 K fallback
     (bench idealisation only; not physically meaningful for real
@@ -411,7 +413,8 @@ def solve_structure_via_jax(
     Raises
     ------
     ValueError
-        When the temperature depends on both r and P, or that of the core on r.
+        When a temperature function states no axis or gives an invalid T, when that of the
+        core is on the radius, or when the central pressure is above a pressure table.
         When the solve stops before ``radii[-1]`` and the stop is not the
         surface (``stop_is_surface``). ``solve_structure`` then retries on
         numpy. Such a solve costs the diffrax ``max_steps`` spin (about 10 s)
@@ -573,7 +576,9 @@ def solve_structure_via_jax(
         _adia_cache = interpolation_cache.setdefault('_jax_adiabat_cache', {})
 
         def _tab(f):
-            key = id(f), radii_arr[0], radii_arr[-1]
+            if getattr(f, 'axis', None) == 'pressure' and y0[2] > 10.0**_LOG_P_TABLE_MAX:
+                raise ValueError(f'central pressure {y0[2]:.3g} Pa above the T table (1e14 Pa)')
+            key = id(f), radii_arr.tobytes()
             _entry = _adia_cache.get(key)
             if _entry is None or _entry[0] is not f:
                 _entry = (f, *_tabulate_temperature(radii_arr, f))
@@ -588,7 +593,7 @@ def solve_structure_via_jax(
         if core_temperature_arrays is None and core_tf is not None:
             grid, values, on_radius = _tab(core_tf)
             if on_radius:
-                raise ValueError('JAX path: the core temperature depends on the radius')
+                raise ValueError('JAX path: the core temperature is on the radius')
             core_temperature_arrays = (10.0**grid, values)
 
     if _PROFILE:  # pragma: no cover - dev profiling, gated on ZALMOXIS_JAX_PROFILE

@@ -975,7 +975,9 @@ def main(
         is temperature in K. When provided, bypasses the internal
         temperature mode dispatch (isothermal/linear/prescribed/adiabatic).
         Used by PROTEUS to pass SPIDER/Aragog T(r) profiles directly
-        in memory.
+        in memory. Its attribute ``axis``, 'radius' or 'pressure', states the
+        one variable T depends on; without it the solve runs on numpy. Its
+        attribute ``core``, if any, is the temperature function of the core nodes.
     temperature_arrays : tuple[ndarray, ndarray] or None, optional
         Explicit r-indexed T profile ``(r_arr, T_arr)``, ``r_arr`` increasing.
         Consumed only with ``config_params['use_jax']=True``; it then gives T
@@ -2524,14 +2526,8 @@ def _solve(
         elif temperature_function is not None:
             # External T(r,P) provided (e.g. from SPIDER/Aragog in memory).
             # Skip internal mode dispatch and adiabat blending entirely.
-            _ext_tf = temperature_function  # avoid shadowing in nested defs
-
-            def _temperature_func(r, P, _f=_ext_tf):
-                return _f(r, P)
-
-            temperatures = np.array(
-                [_temperature_func(radii[i], pressure[i]) for i in range(num_layers)]
-            )
+            _temperature_func = temperature_function
+            temperatures = _node_T(radii, pressure, mass_enclosed)
         elif uses_Tdep:
             # Build the radial temperature profile. For 'adiabatic' and
             # 'adiabatic_from_cmb' this is the linear initial guess; the
@@ -2597,6 +2593,8 @@ def _solve(
                     f.full = _adiabat_blend >= 1.0
                     if core is not None:
                         f.core = _table_t(*core, low=True)
+                        f.core.axis = 'pressure'
+                    f.axis = 'pressure'  # of blend 1; the passes below it run on numpy
                     return f
 
                 _temperature_func = _layered(adiabat_T)
@@ -2633,6 +2631,7 @@ def _solve(
                 def _temperature_func(r, P, _tf=_linear_tf):
                     return _tf(r)
 
+                _temperature_func.axis = 'radius'
                 temperatures = _linear_tf(radii)
         else:
             # T-independent EOS path: density does not depend on T, so the

@@ -63,6 +63,7 @@ def _solve(path, w_liquid, w_solid=None, components=None, ice=False, curves=True
     def temperature(r, P):
         return float(np.interp(np.log10(max(P, 1.0)), world['T_grid'], world['T_vals']))
 
+    temperature.axis = 'pressure'
     layers = {'core': LayerMixture([FE], [1.0]), 'mantle': LayerMixture(names, fractions)}
     if ice:
         layers['ice_layer'] = LayerMixture([H2O], [1.0])

@@ -166,8 +166,7 @@ def get_tdep_density_jax(
     specific_volume = frac_melt * (1.0 / rho_liquid) + (1.0 - frac_melt) * (1.0 / rho_solid)
     rho_mixed = 1.0 / specific_volume
 
-    # Phase rule of numpy get_Tdep_density: solid without a valid curve and at or below the
-    # solidus, also where the solidus lies above the liquidus; else melt from the liquidus up.
+    # Where the curves cross both tests can hold; the solidus goes first, as on numpy.
     melt_curve_valid = jnp.isfinite(T_sol) & jnp.isfinite(T_liq)
     return jnp.where(
         ~melt_curve_valid | (temperature <= T_sol),
