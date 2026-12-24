@@ -356,7 +356,7 @@ The unit tests in `tests/test_jax_temperature_axis.py` compare the mass, the gra
 
 ??? info "Test details"
     - Reference: the numpy path (cross-code check).
-    - Tolerance: $R$ and $P_c$ agree to a relative $10^{-4}$, on 75 nodes, at `tolerance_outer` $10^{-4}$ and `relative_tolerance` $10^{-7}$. With the default `tolerance_outer` of $10^{-3}$ on the mass, the 2 radii can differ by about $3 \times 10^{-4}$.
+    - Tolerance: $R$ and $P_c$ agree to a relative $10^{-4}$, on 75 nodes, at `tolerance_outer` $10^{-4}$ and `relative_tolerance` $10^{-7}$. With the default `tolerance_outer` of $10^{-3}$ on the mass, the 2 radii of these 5 cases differ by up to $4 \times 10^{-4}$.
     - Test id: `tests/test_jax_temperature_modes.py::test_jax_and_numpy_give_the_same_radius`
     - Command: `pytest -o "addopts=" -m reference_pinned tests/test_jax_temperature_modes.py`
 

@@ -34,7 +34,7 @@ def _solve(mode, use_jax, input_dir):
         cmb_temperature=4500.0,
         temp_profile_file='profile.txt',
         num_layers=75,
-        tolerance_outer=1e-4,  # on the mass; the default 1e-3 leaves 3e-4 in the radius
+        tolerance_outer=1e-4,  # on the mass; the default 1e-3 leaves up to 4e-4 in the radius
         relative_tolerance=1e-7,
         absolute_tolerance=1e-8,
         use_jax=use_jax,
