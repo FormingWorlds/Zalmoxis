@@ -14,7 +14,8 @@ Run every block from the repository root, in one Python session, in the order of
 The block builds the tables of a 1 Earth-mass planet as PROTEUS does: 1350 pressures up to 350 GPa, 280 entropy nodes, the PALEOS MgSiO$_3$ solid and liquid tables, and a solidus at 0.8 times the PALEOS liquidus.
 The unified table is the first argument; with both sub-tables given, every property comes from the solid and liquid tables, and the first argument sets only the lowest and highest temperature of the windows.
 With `output_dir=None` the function returns the tables and writes no file.
-`tables['S_curve']` holds the written liquidus $S_\mathrm{liq}(P)$ and solidus $S_\mathrm{sol}(P)$ at each pressure, the curves that SPIDER and Aragog read.
+`tables['S_curve']` holds the written liquidus $S_\mathrm{liq}(P)$ and solidus $S_\mathrm{sol}(P)$ at the table columns, where this tutorial reads them.
+The full solidus that SPIDER and Aragog read has more pressures between the columns: `tables['P_solidus_Pa']` and `tables['S_solidus']`. Take these 2 arrays when you read the solidus between columns: the values at the columns alone miss the solidus temperature there by up to 13.8 K (5 Earth masses), more than the 5 K limit of the [validation](../Validation/equation_of_state.md#solidus-read-back-from-the-solid-table-for-6-planet-masses).
 
 ```python
 import numpy as np
@@ -42,12 +43,12 @@ for phase in ('melt', 'solid'):
 
 ```text
 melt: 280 entropy nodes, step 22.24 J/(kg K), valid 0.695
-solid: 283 entropy nodes, step 33.34 J/(kg K), valid 0.335
+solid: 285 entropy nodes, step 33.01 J/(kg K), valid 0.348
 ```
 
 A valid node holds a PALEOS state of the phase; the other nodes are padded: each missing property holds the nearest finite value of that property in their pressure column, because SPIDER cannot read NaN.
 The solid entropy axis extends up to the melt range, so most of its nodes are padded.
-It has 3 nodes more than `n_S`. Most solid states below 300 K fit on the axis of 280 nodes; at high pressure some have less entropy than its first node, and Zalmoxis adds nodes of the same step for them ([solid states below 300 K](../Explanations/ps_tables.md#solid-states-below-300-k)).
+It has 5 nodes more than `n_S`. Most solid states below 300 K fit on the axis of 280 nodes; at high pressure some have less entropy than its first node, and Zalmoxis adds nodes of the same step for them ([solid states below 300 K](../Explanations/ps_tables.md#solid-states-below-300-k)).
 
 ## Step 2: read the melt table at the liquidus
 
@@ -96,18 +97,19 @@ print(f'solidus:                  {solidus(P[ip]):.1f} K')
 
 ```text
 P = 99.89 GPa, solidus entropy 3302.8 J/(kg K)
-  node 93: S = 3266.2, T = 4278.6 K, valid = True
-  node 94: S = 3299.2, T = 4384.7 K, valid = True
-  node 95: S = 3332.2, T = 4493.0 K, valid = True
-  node 96: S = 3365.2, T = 4493.0 K, valid = False
+  node 98: S = 3266.2, T = 4278.6 K, valid = True
+  node 99: S = 3299.2, T = 4384.7 K, valid = True
+  node 100: S = 3332.2, T = 4493.0 K, valid = True
+  node 101: S = 3365.2, T = 4493.0 K, valid = False
 T at the solidus entropy: 4396.7 K
 solidus:                  4396.7 K
 ```
 
-Nodes 94 and 95 hold $S_\mathrm{sol}$ between them, and both are solid states.
-Node 95, at 4493.0 K, lies above the solidus and below the liquidus: the solid window above the solidus fills it from the PALEOS solid table.
-Node 96 lies above that window. It is padded with the values of node 95.
+Nodes 99 and 100 hold $S_\mathrm{sol}$ between them, and both are solid states.
+Node 100, at 4493.0 K, lies above the solidus and below the liquidus: the solid window above the solidus fills it from the PALEOS solid table.
+Node 101 lies above that window. It is padded with the values of node 100.
 The temperature at $S_\mathrm{sol}$ is the solidus: Zalmoxis takes the written solidus from this table, as the entropy at which the table gives the solidus temperature ([the written solidus](../Explanations/ps_tables.md#the-written-solidus)).
+The printed nodes are rounded; the block computes with the full values.
 
 ## Step 4: a column at low pressure
 
@@ -137,12 +139,14 @@ The melt entropy axis starts at 3202.0 J/(kg K), the liquidus entropy of the 1 b
 
 Zalmoxis raises the entropy of bridgmanite and post-perovskite when it reads the PALEOS tables ([why](../Explanations/bridgmanite_entropy.md)).
 The block builds the tables again with the entropy of the PALEOS files and compares the 2 written solidus curves, in J/(kg K).
-`set_brg_entropy` holds for the whole Python process, so the block sets the default again at its end.
+`set_brg_entropy` holds for the whole Python process, so the block sets the default again at its end, also when the build stops with an error.
 
 ```python
 set_brg_entropy('paleos')
-as_in_file = generate_spider_eos_tables(unified, solidus, paleos_liquidus, n_S=280, **kw)
-set_brg_entropy('debye893')
+try:
+    as_in_file = generate_spider_eos_tables(unified, solidus, paleos_liquidus, n_S=280, **kw)
+finally:
+    set_brg_entropy('debye893')
 
 print('P [GPa]   S_sol, corrected   S_sol, PALEOS file')
 for target in (11.5, 12.5, 25.0, 100.0):

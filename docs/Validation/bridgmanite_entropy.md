@@ -29,7 +29,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 
 **Why this check exists.** The first case shares its Debye temperature with the correction. Measured heat capacities test this number without any mineral model.
 
-**What it tests.** The test takes the entropy of bridgmanite at 298.15 K and compares it with the measured entropy at 1 bar. The PALEOS table holds bridgmanite only above 12 GPa. The test therefore adds the entropy that bridgmanite gains when its pressure falls from 12 GPa to 1 bar, the integral of $\alpha/\rho$ over pressure, with $\alpha$ the thermal expansivity and $\rho$ the density. The test fits the inverse, $\rho/\alpha$, of the table between 12 and 40 GPa, because it is close to a parabola in pressure, continues the fit to 1 bar, and integrates its inverse. The result must agree with the measured value within 5 J mol$^{-1}$ K$^{-1}$ (50 J kg$^{-1}$ K$^{-1}$).
+**What it tests.** The test takes the entropy of bridgmanite at 298.15 K and compares it with the measured entropy at 1 bar. The PALEOS table holds bridgmanite only above 12 GPa. The test therefore adds the entropy that bridgmanite gains when its pressure falls from 12 GPa to 1 bar, the integral of $\alpha/\rho$ over pressure, with $\alpha$ the thermal expansivity and $\rho$ the density. The test fits the inverse, $\rho/\alpha$, of the table between 12 and 40 GPa, because it is close to a parabola in pressure, continues the fit to 1 bar, and integrates its inverse. The result must lie within 5 J mol$^{-1}$ K$^{-1}$ (50 J kg$^{-1}$ K$^{-1}$) of the measured value. This limit is our choice, about 9 % of the entropy and about 16 times the error of the measurement; the file entropy, 13.2 below, fails it.
 
 **How we know the right answer.** Akaogi et al. (2008)[^cite-akaogi2008] measured the heat capacity of bridgmanite from 1.9 to 302 K in a calorimeter. The integral of the heat capacity over $\ln T$ is the entropy: $57.9 \pm 0.3$ J mol$^{-1}$ K$^{-1}$ at 298 K (Table 3, p. 292). A second value checks the step from 12 GPa to 1 bar: with the PALEOS file it gives 44.70, and a Debye solid with the PALEOS Debye temperature of 1000 K has 44.71.
 
@@ -38,7 +38,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 ![Entropy difference to calorimetry at 1 bar from 298 to 2000 K](../assets/validation/brg_entropy_1_bar.svg#only-light){ width="75%" }
 ![Entropy difference to calorimetry at 1 bar from 298 to 2000 K](../assets/validation/brg_entropy_1_bar_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the temperature in K. The y-axis is the entropy minus the measured one, $s - s_\mathrm{measured}$, in J kg$^{-1}$ K$^{-1}$. The test asserts the first point, at 298 K: it must lie inside the bar, the limit. Zalmoxis lies 42 below the measurement there (53.66 J mol$^{-1}$ K$^{-1}$), the PALEOS file 131 below, and the test asserts its value, 44.70 J mol$^{-1}$ K$^{-1}$. The points at higher temperature are context: the measured entropy is continued with a fit of the heat capacity from the same paper (Table 5, p. 294), which holds to about 1000 K (p. 295). Along it the difference shrinks from -42 to +15 at 2000 K; the PALEOS file stays 124 to 154 below.
+**How to read the plot.** The x-axis is the temperature in K. The y-axis is the entropy minus the measured one, $s - s_\mathrm{measured}$, in J kg$^{-1}$ K$^{-1}$. The test asserts the first point, at 298 K: it must lie inside the bar, the limit. Zalmoxis lies 42 below the measurement there (53.66 J mol$^{-1}$ K$^{-1}$, 7 % low), the PALEOS file 131 below, and the test asserts its value, 44.70 J mol$^{-1}$ K$^{-1}$. The points at higher temperature are context, not measurements: a fit of the heat capacity from the same paper (Table 5, p. 294) continues the measured entropy. The fit holds to about 1000 K (p. 295); above that the comparison is an extrapolation. The difference goes from -42 at 298 K to +15 at 2000 K. The PALEOS file stays 124 to 154 below.
 
 **Known limit.** Akaogi et al. (2008) derive a Debye temperature of $912 \pm 3$ K from their data (Table 3). A correction with 912 K in place of 893 K is 26 J kg$^{-1}$ K$^{-1}$ smaller at 1800 K, 113 in place of 139.
 
@@ -52,7 +52,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 
 **Why this check exists.** The correction moves bridgmanite and leaves pyroxene as it is. The 2 phases meet at 12 GPa, so a wrong correction shows directly in the entropy step between them.
 
-**What it tests.** The test takes the entropy step $\Delta s$ and the volume step $\Delta v$ from pyroxene (high-pressure clinoenstatite) to bridgmanite at 12 GPa, at 1000, 1500, 2000 and 2500 K. The ratio $\Delta s/\Delta v$ must lie between 0.2 and 1.7 MPa/K.
+**What it tests.** The test takes the entropy step $\Delta s$ and the volume step $\Delta v$ from pyroxene (high-pressure clinoenstatite) to bridgmanite at 12 GPa, at 1000, 1500, 2000 and 2500 K. It continues each phase to 12 GPa from its own side, linearly in log pressure. The ratio $\Delta s/\Delta v$ must lie between 0.2 and 1.7 MPa/K.
 
 **How we know the right answer.** The Clausius-Clapeyron relation says that this ratio is the slope $\mathrm{d}P/\mathrm{d}T$ of the boundary between 2 phases in equilibrium. Three mineral data sets, Stixrude & Lithgow-Bertelloni (2011)[^cite-stixrude2011], Stixrude & Lithgow-Bertelloni (2022)[^cite-stixrude2022] and Stixrude & Lithgow-Bertelloni (2024)[^cite-stixrude2024], give 0.46 to 1.64 MPa/K for the same 2 phases at the same points. The limits enclose the 3 sets.
 
@@ -66,7 +66,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 **Known limit.** In PALEOS the boundary at 12 GPa is a fixed line and not computed from the 2 entropies, so the correction does not move it.
 
 ??? info "Test details"
-    - Reference: Stixrude & Lithgow-Bertelloni (2011, 2022, 2024), computed with BurnMan 3.2.0.
+    - Reference: Stixrude & Lithgow-Bertelloni (2011), Stixrude & Lithgow-Bertelloni (2022) and Stixrude & Lithgow-Bertelloni (2024), computed with BurnMan 3.2.0.
     - Tolerance: $0.2 < \Delta s/\Delta v < 1.7$ MPa/K at the 4 temperatures; the PALEOS file must give more than 3 MPa/K.
     - Test id: `tests/test_brg_entropy_real.py::test_boundary_slope_at_12_gpa_lies_in_the_range_of_3_mineral_data_sets` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_brg_entropy_real.py`
@@ -98,7 +98,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 
 **Why this check exists.** The correction changes 5 properties of a table: the entropy, the 2 heat capacities, the internal energy and the adiabatic gradient. If one of them follows another formula, the table breaks the laws of thermodynamics, and energy appears or disappears when a cell heats or cools.
 
-**What it tests.** All changes must be derivatives of one free energy $f(T)$: the entropy $s$ changes by $-\mathrm{d}f/\mathrm{d}T$, the heat capacities at constant pressure and volume, $c_p$ and $c_v$, by $-T\,\mathrm{d}^2f/\mathrm{d}T^2$, the internal energy by $f + T\Delta s$. The product $\nabla_\mathrm{ad} c_p$, with $\nabla_\mathrm{ad}$ the adiabatic gradient, must keep its value. The test takes every 20th temperature of the table above 290 K and every pressure where one of the 2 phases is stable. Density and expansivity, and every property of every other phase, must keep the exact values of the file.
+**What it tests.** All changes must be derivatives of one free energy $f(T)$: the entropy $s$ changes by $-\mathrm{d}f/\mathrm{d}T$, the heat capacities at constant pressure and volume, $c_p$ and $c_v$, by $-T\,\mathrm{d}^2f/\mathrm{d}T^2$, the internal energy by $f + T\Delta s$. The product $\nabla_\mathrm{ad} c_p$, with $\nabla_\mathrm{ad}$ the adiabatic gradient, must keep its value. The test takes every 40th temperature of the table, from its first one at 100 K up, and every pressure where one of the 2 phases is stable. Density and expansivity, and every property of every other phase, must keep the exact values of the file.
 
 **How we know the right answer.** The test computes $f$ from the Debye formula with 893 K and 1000 K and differentiates it numerically. The code uses closed formulas for each property.
 

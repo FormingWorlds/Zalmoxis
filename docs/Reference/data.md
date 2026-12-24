@@ -40,6 +40,14 @@ The table below lists every data file used by Zalmoxis, organised by subdirector
 | `chabrier2021_HHe_Y0292.dat` | `data/EOS_Chabrier2021_HHe/` | Same as above | Chabrier & Debras (2021)[^cite-chabrier2021] | H/He mixture at $Y = 0.292$. Not registered (available for future use). |
 | `chabrier2021_HHe_Y0297.dat` | `data/EOS_Chabrier2021_HHe/` | Same as above | Chabrier & Debras (2021)[^cite-chabrier2021] | H/He mixture at $Y = 0.297$. Not registered (available for future use). |
 
+#### Columns and grid of the PALEOS tables
+
+The tables have 13 columns in SI units: pressure $P$, temperature $T$, density $\rho$, specific internal energy $u$, specific entropy $s$, the heat capacities $c_p$ and $c_v$, thermal expansivity $\alpha$, the adiabatic gradient $\nabla_\mathrm{ad}$, the identifier of the stable phase at each grid point, the isothermal and adiabatic bulk moduli $K_T$ and $K_S$, and the unrelaxed shear modulus $\mu$. The H$_2$O table also holds the mean molecular weight and the ionisation and dissociation fractions, after the phase, and its $\mu$ column is empty (NaN). Zalmoxis reads the first 10 columns.
+
+The grid is log-uniform with 150 points per decade in $P$ and in $T$. $P$ goes from 1 bar (iron and MgSiO$_3$) or 0.1 Pa (H$_2$O) to 100 TPa, and $T$ from 100 to 100,000 K. The solid and liquid MgSiO$_3$ files cover only the temperatures of their phase, as the table above gives them.
+
+The files hold the entropy of PALEOS. The correction of [bridgmanite and post-perovskite](../Explanations/bridgmanite_entropy.md) acts in memory when Zalmoxis reads a table.
+
 ### Melting curves
 
 **Tabulated** (downloaded data files):

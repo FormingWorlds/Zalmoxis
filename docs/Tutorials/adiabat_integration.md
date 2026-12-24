@@ -56,7 +56,7 @@ h = 0.005   centre 6686.27 K   largest difference 0.406 K
 h = 0.0025  centre 6686.61 K   largest difference 0.066 K
 ```
 
-The largest difference falls from 15.7 K to 0.07 K, but not by the same factor at each halving of $h$, and once it grows. The gradient changes slope at the table grid lines and changes steeply at the iron melting boundary, so the error depends on where the substeps meet these places.
+The largest difference falls from 15.7 K to 0.07 K, but not by the same factor at each halving of $h$. From 0.02 to 0.01 it grows, from 0.735 K to 2.213 K. The gradient changes slope at the table grid lines and changes steeply at the iron melting boundary, so the error depends on where the substeps meet these places.
 The default $h = 0.0025$ gives a largest difference of 0.066 K from the finer integration. The finer integration itself differs by up to 0.015 K from the DOP853 reference in [Adiabat integration on real profiles](../Validation/thermal_state.md#adiabat-integration-on-real-profiles).
 
 ## Step 3: move the top pressure around 1 bar

@@ -9,15 +9,17 @@ For configuration syntax and examples, see the [configuration guide](../How-to/c
 ## PALEOS (Iron, MgSiO3, H2O)
 
 The PALEOS tables (`PALEOS:iron`, `PALEOS:MgSiO3`, `PALEOS:H2O`) are the standard EOS in Zalmoxis. PALEOS is described in Attia et al. (2026)[^cite-attia2026] and developed at [github.com/maraattia/PALEOS](https://github.com/maraattia/PALEOS); the tables used by Zalmoxis are distributed via [Zenodo record 10.5281/zenodo.19000315](https://doi.org/10.5281/zenodo.19000315), which resolves to the newest release; Zalmoxis pins the unified iron, MgSiO3, and H2O tables to v2.0.0 ([10.5281/zenodo.24929219](https://doi.org/10.5281/zenodo.24929219)) and the two-phase MgSiO3 tables to v2.0.0 ([10.5281/zenodo.25242964](https://doi.org/10.5281/zenodo.25242964)) through the fwl-io shared manifest.
-Each material is contained in a single file with all thermodynamically stable phases: iron has 5 phases (alpha-bcc, delta-bcc, gamma-fcc, epsilon-hcp, liquid), MgSiO$_3$ has 6 phases (3 pyroxene polymorphs, bridgmanite, postperovskite, liquid), and H$_2$O has 7 EOS (ice Ih through X, liquid, vapor, superionic).
+Each material is contained in a single file with all thermodynamically stable phases: iron has 5 phases (alpha-bcc, delta-bcc, gamma-fcc, epsilon-hcp, liquid), MgSiO$_3$ has 6 phases (3 pyroxene polymorphs, bridgmanite, post-perovskite, liquid), and H$_2$O has 7 EOS (ice Ih through X, liquid, vapor, superionic). [Reference data](../Reference/data.md#columns-and-grid-of-the-paleos-tables) lists the columns, the units and the grid.
 
-The tables provide 13 columns in SI units: $P$, $T$, $\rho$, $u$, $s$, $c_p$, $c_v$, $\alpha$, $\nabla_{\mathrm{ad}}$, the stable phase identifier at each grid point, and the isothermal and adiabatic bulk moduli and the unrelaxed shear modulus ($K_T$, $K_S$, $\mu$). The H$_2$O table also holds the mean molecular weight and the ionisation and dissociation fractions, after the phase, and its $\mu$ column is empty (NaN). Zalmoxis reads the first 10 columns.
-For bridgmanite and post-perovskite Zalmoxis does not use the entropy and the heat capacity of the files as they are: it [raises the entropy](bridgmanite_entropy.md) to agree with calorimetry.
-The grid is log-uniform with 150 points per decade in both $P$ (from 1 bar for iron and MgSiO$_3$ and from 0.1 Pa for H$_2$O, to 100 TPa) and $T$ (100 to 100,000 K).
+For bridgmanite and post-perovskite the default correction [raises the entropy](bridgmanite_entropy.md) of the files and changes the heat capacity. Its Debye temperature comes from a mineral data set; laboratory calorimetry is the check.
 
 **Single-table architecture.** The density at any $(P, T)$ is obtained by a single interpolation on the table, which already provides the stable-phase value.
 No external solidus/liquidus curves or separate solid/liquid files are needed.
 This eliminates the phase-routing complexity required by the two-phase and WolfBower EOS families.
+
+**Mass limit.** All three tables extend to 100 TPa, supporting planets up to ~50 $M_\oplus$.
+
+### How melting changes the density
 
 **Phase boundary.** The PALEOS MgSiO$_3$ liquidus has a well-defined analytic functional form: a piecewise Simon-Glatzel fit using Belonoshko et al. (2005)[^cite-belonoshko2005] below 2.55 GPa and Fei et al. (2021)[^cite-fei2021] above, with the crossover pressure chosen for continuity.
 This analytic liquidus is implemented as `paleos_liquidus(P)` in `melting_curves.py` and is used in the vectorized density and $\nabla_{\mathrm{ad}}$ code paths.
@@ -30,6 +32,8 @@ The liquidus serves as the basis for an optional mushy zone controlled by the `m
 
 Each PALEOS material can have its own mushy zone width. Per-material overrides take precedence over the global default. This is useful when mixing materials with different phase transition characteristics (e.g., a wider mushy zone for MgSiO$_3$ with a sharp boundary for iron).
 
+### How the gradient sets the temperature
+
 **Adiabatic gradient.** All three tables include the dimensionless adiabatic gradient $\nabla_{\mathrm{ad}} = (d \ln T / d \ln P)_S$.
 In an adiabatic mode the temperature profile integrates $d \ln T / d \ln P = \nabla_{\mathrm{ad}}$ from the surface inward or from the CMB outward; [How the adiabat is integrated](adiabat_integration.md) describes the step and its accuracy.
 Each material follows its own adiabat: with `PALEOS:iron`, the iron core is temperature-dependent and follows its own adiabat using $\nabla_{\mathrm{ad}}$ from the iron table, instead of being isothermal at the CMB temperature.
@@ -37,8 +41,6 @@ Each material follows its own adiabat: with `PALEOS:iron`, the iron core is temp
 **Grid coverage.** Some cells at corners of the $P$-$T$ domain are missing where the thermodynamic solver did not converge.
 Per-cell temperature clamping restricts queries to the valid data range at each pressure, and a nearest-neighbor fallback handles remaining NaN results near the ragged domain boundary.
 In adiabatic mode, the temperature is parameterized as $T(P)$ rather than $T(r)$, ensuring that the Brent pressure solver always evaluates thermodynamically consistent $(P, T)$ pairs within the valid table domain.
-
-**Mass limit.** All three tables extend to 100 TPa, supporting planets up to ~50 $M_\oplus$.
 
 ---
 

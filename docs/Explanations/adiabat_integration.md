@@ -5,7 +5,7 @@ How does Zalmoxis turn the adiabatic gradient of an equation of state (EOS) tabl
 In the temperature modes `adiabatic` and `adiabatic_from_cmb`, the temperature follows an adiabat: the temperature profile of material that is compressed without heat exchange, so that its entropy stays constant.
 `compute_adiabatic_temperature` in `zalmoxis.eos.temperature` integrates this adiabat from one node of the radial grid to the next.
 It uses the midpoint rule in $\ln P$ with substeps of at most 0.0025 in $\ln P$, and it holds the temperature constant below 1 bar.
-On the stored profiles of the default configuration and of the PROTEUS initial structure, the PALEOS v2 result lies within 0.20 K of an independent high-accuracy integration on macOS with the entropy of the PALEOS files, and within 0.10 K with the [default entropy](bridgmanite_entropy.md) ([the values per profile](../Validation/thermal_state.md#adiabat-integration-on-real-profiles)); the test bound is 1 K.
+On the stored profiles of the default configuration and of the PROTEUS initial structure, the result with PALEOS v2 and the [default entropy](bridgmanite_entropy.md) lies within 0.10 K of an independent integration on macOS, and within 0.20 K with the entropy of the PALEOS files ([values per profile](../Validation/thermal_state.md#adiabat-integration-on-real-profiles)). The test bound is 1 K.
 
 ## The equation
 
@@ -28,16 +28,14 @@ $$k_1 = \nabla_\mathrm{ad}(e^x, e^y), \qquad y \leftarrow y + \delta \, \nabla_\
 The error of one substep is proportional to $\delta^3$, so the error of the whole profile falls as $h^2$ when $\nabla_\mathrm{ad}$ is smooth.
 For a constant $\nabla_\mathrm{ad}$ the step is exact: $T = T_a (P / P_a)^{\nabla_\mathrm{ad}}$, with $T_a$ and $P_a$ the anchor values.
 
-The real-profile test stores 4 starts of the default configuration at a surface temperature of 2515 K. The 4 inputs scale the target mass by $1 + k \times 10^{-12}$ ($k$ = 0 to 3). The mass tolerance is $10^{-3}$, and the range of the 4 integrated masses is about 0.068 % of their mean.
-On the stored PALEOS v2 structures the pressure is 397.5 to 397.6 GPa at the centre and 139 GPa at the CMB. The 4 adiabats reach 6682 to 6689 K at the centre with the default entropy, and 6702 to 6709 K with the entropy of the PALEOS files. Each integration takes 6150 to 6153 substeps and reads $\nabla_\mathrm{ad}$ twice per substep.
+For example, on the 4 stored profiles of the default configuration each integration takes 6150 to 6153 substeps and reads $\nabla_\mathrm{ad}$ twice per substep.
 
 ## Accuracy on the PALEOS tables
 
 PALEOS gives $\nabla_\mathrm{ad}$ by bilinear interpolation in $(\log_{10} P, \log_{10} T)$.
 This value is continuous, but its slope jumps at every grid line of the table.
 In the default core the adiabat runs close to the melting curve of the PALEOS v2 iron table, where $\nabla_\mathrm{ad}$ changes steeply.
-On each of the 4 stored default profiles, the nearest table node changes between liquid and solid iron 9 to 11 times from about 309 to 360 GPa. With the entropy of the PALEOS files the adiabat is hotter, and the label changes 9 times from about 319 to 360 GPa.
-This count uses linear interpolation of temperature between pressure nodes and the nearest neighbour in log pressure and log temperature. It counts changes in the table label, not separate layers in the core.
+On each of the 4 stored default profiles, the nearest table node changes between liquid and solid iron 9 to 11 times. These are changes of the table label, not separate layers in the core.
 A substep that crosses such a kink or a steep step loses part of its second-order accuracy, so on the real tables the error does not fall exactly as $h^2$.
 At the default $h = 0.0025$, the largest error on the 6 stored profiles with PALEOS v2 and the default entropy is 0.0934 K. The 1 K limit applies only to these profiles.
 The checks therefore use 2 tests: the order on smooth $\nabla_\mathrm{ad}$ with known solutions, and an error bound of 1 K on real profiles against an independent integration.
@@ -143,6 +141,7 @@ So the strict accept test (the result key `accepted_on` is `'strict'`) accepts a
 - **Water below 1 bar.** A water layer, whose table reaches 0.1 Pa, is also isothermal below 1 bar.
 - **Layer boundary inside a padded top cell.** The adiabat does not cut a padded cell, and the shell takes one mixture over it ([How the density solve reads the temperature over the top cell](#how-the-density-solve-reads-the-temperature-over-the-top-cell)). An ice layer thinner than the top cell puts its boundary there: with the surface anchor every node below the cell is then off, with the CMB anchor only the padded node. The solver logs a warning ([the measured size](../Validation/thermal_state.md#the-adiabat-across-the-mantle-and-ice-boundary)).
 - **CMB and ice boundary in one segment.** With no mantle node, the CMB cut takes $P$ linear in $m$, which moves the centre by 0.011 K in one measured case ([known limits](../Validation/thermal_state.md#the-adiabat-across-the-mantle-and-ice-boundary)).
+- **Rock at 12 GPa.** The adiabat does not warm where pyroxene changes to bridgmanite, although rock at constant entropy would. With the default entropy the rock below is 54 to 66 K too cold ([the structure adiabat across 12 GPa](bridgmanite_entropy.md#the-structure-adiabat-across-12-gpa)).
 - **Core at the iron melting curve.** Where the core adiabat meets the melting curve of the PALEOS iron table, the integration follows the $\nabla_\mathrm{ad}$ column into the solid branch, while a core at constant entropy would stay on the melting curve. For 4 solves of `input/default.toml` at 2515 K the integrated centre is 724 to 732 K colder than the path at the constant table entropy of the core top, known to about the 84 to 106 K spacing of the table nodes.
 
 ## Ranges and checks of the inputs
