@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-This page checks 3 parts of Zalmoxis. The first is the export reader of the PALEOS equation-of-state (EOS) tables; Zalmoxis uses it to write the tables for Aragog and SPIDER. The second is the pair of phase tables, melt and solid, that Zalmoxis writes for SPIDER and Aragog, read at the written liquidus and solidus curves. The third is the density of an iron core that holds light elements. An EOS gives the density and other properties of a material as functions of pressure and temperature. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. If a phase table is wrong at its curve, Aragog uses a wrong phase-boundary temperature and density in every partly molten mesh cell. If the core density is wrong, the structure solve uses the wrong value at every core node. The radius and the interior profiles of the planet are then wrong too. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
+This page checks 4 parts of Zalmoxis. The first is the export reader of the PALEOS equation-of-state (EOS) tables; Zalmoxis uses it to write the tables for Aragog and SPIDER. The second is the pair of phase tables, melt and solid, that Zalmoxis writes for SPIDER and Aragog, read at the written liquidus and solidus curves. The third is the density of an iron core that holds light elements. The fourth is the volume of H$_2$ dissolved in the molten mantle. An EOS gives the density and other properties of a material as functions of pressure and temperature. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. If a phase table is wrong at its curve, Aragog uses a wrong phase-boundary temperature and density in every partly molten mesh cell. If the core density is wrong, the structure solve uses the wrong value at every core node. The radius and the interior profiles of the planet are then wrong too. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
 
 ## PALEOS table loader
 
@@ -202,6 +202,40 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
     - Test id: `tests/test_core_alloy.py::TestHiroseCalibration::test_the_outer_cores_on_the_liquid_iron_side` (unit tier; needs PALEOS and the PALEOS iron table under `data/`, skips without them)
     - Command: `pytest -o "addopts=" tests/test_core_alloy.py -k liquid_iron_side`; the plot: `pytest -o "addopts=" tests/test_core_alloy.py -k liquid_iron_side --validation-plots`
 
+## Volume of H2 dissolved in silicate melt
+
+**Why this check exists.** A little H$_2$ takes much volume: 1 % of the mass takes 16 % of the volume of a melt at 5 GPa and 4000 K. A wrong volume of H$_2$ therefore gives a wrong mantle density and a wrong planet radius.
+
+**What it tests.** The density that the solver gives MgSiO$_3$ melt with [dissolved H$_2$](../Explanations/mixing.md#hydrogen-dissolved-in-the-mantle), `calculate_mixed_density` with a `VolatileProfile`, on the PALEOS melt table and the H table of Chabrier et al. (2019)[^cite-chabrier2019]. The test takes 11 states from 1.79 to 10.42 GPa, 3000 to 6000 K and 1.2 to 16.7 wt% H$_2$. At each state it computes the volume per mole of H$_2$: the volume of the mixture minus the volume that its MgSiO$_3$ has without H$_2$. This volume must be 1.0 to 1.4 times the simulated one. Pure melt must have its simulated volume within the published error, 1.7 %.
+
+Two other rules must fail:
+
+- H$_2$ at the density of the melt gives less than 0.2 times the simulated volume at every state.
+- The mixing rule of Rogers et al. (2025)[^cite-rogers2025], Eq. 12, gives 1.5 to 2.1 times the simulated volume at the 8 states above 2 GPa with more than 5 wt% H$_2$. It takes the harmonic mean of the molar volumes of H$_2$ and melt, weighted with mole fractions, at the densities of Young et al. (2025)[^cite-young2025]: 0.09 g/cm$^3$ for H$_2$ and 2.5 g/cm$^3$ for the melt. The test compresses this mixture as the melt. At the other 3 states it gives 0.8 to 1.3 times.
+
+**How we know the right answer.** Gilmore & Stixrude (2026)[^cite-gilmore2026] simulated melts of MgSiO$_3$ and H$_2$ atom by atom from quantum mechanics (density functional theory) and give the volume of each simulated cell. The volume of H$_2$ in the simulation is the volume of the cell minus that of its MgSiO$_3$ from the PALEOS table.
+
+**Why it matters.** The structure solve uses this density in every mantle shell with dissolved H$_2$. The ratio shows by how much the added volume is too large.
+
+![Volume of H2 in MgSiO3 melt from Zalmoxis and from 2 other rules against the simulated volume](../assets/validation/dissolved_h2_volume.svg#only-light){ width="80%" }
+![Volume of H2 in MgSiO3 melt from Zalmoxis and from 2 other rules against the simulated volume](../assets/validation/dissolved_h2_volume_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the simulated volume of H$_2$ and the y-axis the volume from each rule, both in cm$^3$ per mole of H$_2$. Small volumes belong to high pressures. The solid line is a perfect match and the dashed line is 1.4 times the simulated volume. A pass means that every circle (Zalmoxis) lies between these 2 lines. The circles lie at 1.13 to 1.37. The upward triangles are the rule of Rogers et al.: at the 8 states named above they lie above the dashed line. The downward triangles give H$_2$ the density of the melt and lie far below the solid line.
+
+The dotted line is 10.6 cm$^3$/mol, the volume in basalt melt that Hirschmann et al. (2012)[^cite-hirschmann2012], Fig. 4, derive from their measured solubility of H$_2$ at 0.7 to 3 GPa, for 1673 K. It is outside the temperatures of the test and is not tested.
+
+**Known limits.**
+
+- The volume of Zalmoxis is too large at every state, by 13 to 37 %. [Hydrogen dissolved in the mantle](../Explanations/mixing.md#hydrogen-dissolved-in-the-mantle) gives the effect on the radius.
+- No simulated volume exists above 10.4 GPa.
+- The paper has 2 more states with 1 phase, at 1.48 GPa and 6000 K and at 1.41 GPa and 8000 K. They lie above the highest temperature of the PALEOS melt table (5934 K at 1.41 GPa), so the test leaves them out. Four states with 2 phases have no single melt volume.
+
+??? info "Test details"
+    - Reference: Gilmore & Stixrude (2026)[^cite-gilmore2026], Extended Data Tables 1 and 2, from the [Zenodo record](https://doi.org/10.5281/zenodo.17716049); stored in `tests/validation/data/gilmore_stixrude2026_volumes.csv`.
+    - Tolerance: 1.0 to 1.4 times the simulated volume of H$_2$; pure melt to its published error, 1.7 %.
+    - Test id: `tests/test_dissolved_h2_volume.py::test_h2_volume_in_melt_against_simulated_volumes` (smoke tier; needs the PALEOS melt table and the H table under `data/`, skips without them)
+    - Command: `pytest -o "addopts=" tests/test_dissolved_h2_volume.py`; the plot: `pytest -o "addopts=" tests/test_dissolved_h2_volume.py --validation-plots`
+
 ## Related tests
 
 The other tests in `tests/test_core_alloy.py` pin the linear law at 1 wt% against the $\beta$ values of the [mixing page](../Explanations/mixing.md#light-element-core), the effective $\beta_\mathrm{H}$ of the Fe-H-O carrier, its continuity where the O rest changes sign and across the faces of the Luo fit box, and the composition and density bounds, the warning where S, O and C together need more Fe than the core holds in the units of the alloy liquidus (Fe$_3$S, FeO, Fe$_3$C, Fe$_7$C$_3$), and, on the PALEOS iron table, that the density falls with H for Si-bearing cores down to the linear-factor bound, up to 16000 K at every pressure and up to 59000 K above 20 GPa, and that without the bound it can rise. `tests/test_core_alloy_solve.py` (integration tier) solves a 1 $M_\oplus$ planet with 1 wt% H as the carrier (`CoreAlloy:H-Luo`) in the core, whose first trials sample the outer core below the Luo fit range; it converges, passes the accepted-structure checks and keeps the core 10 to 17 % lighter than iron at every core node. The same planet with 1 wt% of the default `CoreAlloy:H` has a core of $1 - 0.07/0.975$ of the iron density at every core node, which the Luo law misses by up to 8.2 %.
@@ -210,3 +244,8 @@ The other tests in `tests/test_core_alloy.py` pin the linear law at 1 wt% agains
 [^cite-luo2024]: H. Luo, C. Dorn, J. Deng, *[The interior as the dominant water reservoir in super-Earths and sub-Neptunes](https://doi.org/10.1038/s41550-024-02347-z)*, Nature Astronomy, 8, 1399-1407, 2024. [SciX](https://scixplorer.org/abs/2024NatAs...8.1399L/abstract).
 [^cite-li2019]: J. Li, B. Chen, M. Mookherjee, G. Morard, *[Carbon versus Other Light Elements in Earth's Core](https://doi.org/10.1017/9781108677950.003)*, in Deep Carbon: Past to Present, eds. B. N. Orcutt, I. Daniel, R. Dasgupta, Cambridge University Press, 40-65, 2019.
 [^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).
+[^cite-chabrier2019]: G. Chabrier, S. Mazevet, F. Soubiran, *[A new equation of state for dense hydrogen-helium mixtures](https://doi.org/10.3847/1538-4357/aaf99f)*, The Astrophysical Journal, 872, 51, 2019. [SciX](https://scixplorer.org/abs/2019ApJ...872...51C/abstract).
+[^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026. [SciX](https://scixplorer.org/abs/2026Natur.650...60G/abstract).
+[^cite-rogers2025]: J. G. Rogers, E. D. Young, H. E. Schlichting, *[Redefining interiors and envelopes: hydrogen-silicate miscibility and its consequences for the structure and evolution of sub-Neptunes](https://doi.org/10.1093/mnras/staf1940)*, Monthly Notices of the Royal Astronomical Society, 544, 3496-3511, 2025. [SciX](https://scixplorer.org/abs/2025MNRAS.544.3496R/abstract).
+[^cite-young2025]: E. D. Young, A. Werlen, S. P. Marcum, L. Stixrude, C. P. Dullemond, *[Differentiation, the exception, not the rule: evidence for full miscibility in sub-Neptune interiors](https://doi.org/10.3847/PSJ/ae1012)*, The Planetary Science Journal, 6, 251, 2025. [SciX](https://scixplorer.org/abs/2025PSJ.....6..251Y/abstract).
+[^cite-hirschmann2012]: M. M. Hirschmann, A. C. Withers, P. Ardia, N. T. Foley, *[Solubility of molecular hydrogen in silicate melts and consequences for volatile evolution of terrestrial planets](https://doi.org/10.1016/j.epsl.2012.06.031)*, Earth and Planetary Science Letters, 345-348, 38-48, 2012. [SciX](https://scixplorer.org/abs/2012E%26PSL.345...38H/abstract).

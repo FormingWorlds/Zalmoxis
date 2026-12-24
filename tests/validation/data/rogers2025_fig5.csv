@@ -1,0 +1,31 @@
+# Interior of a 6 Earth mass planet with 3 % H2 by mass, Rogers, Young & Schlichting (2025), MNRAS 544, 3496, doi:10.1093/mnras/staf1940, Fig. 5 (arXiv:2509.13320, PDF page 8)
+# read_1: vector paths of the PDF, axes fitted to the major ticks (residual at most 2e-5 of the axis unit); read_2: independent raster read at 600 dpi, read_2_err from line width and axis fit
+# curve: "miscible" lets H2 dissolve in the melt, "standard" keeps it in the envelope. time_yr is nominal: the last row of each curve is its end near 9e9 yr
+quantity,unit,curve,time_yr,read_1,read_2,read_2_err
+h2_share_in_interior,fraction,miscible,5e+06,0.7516,0.7456,0.0074
+h2_share_in_interior,fraction,miscible,1e+08,0.4612,0.4603,0.0088
+h2_share_in_interior,fraction,miscible,9e+09,0.1786,0.1799,0.0088
+binodal_radius,R_earth,standard,5e+06,1.81,1.81,0.0057
+binodal_radius,R_earth,standard,1e+08,1.779,1.779,0.0048
+binodal_radius,R_earth,standard,9e+09,1.745,1.744,0.0048
+binodal_radius,R_earth,miscible,5e+06,2.15,2.147,0.0048
+binodal_radius,R_earth,miscible,1e+08,1.985,1.983,0.0057
+binodal_radius,R_earth,miscible,9e+09,1.817,1.819,0.0061
+binodal_temperature,1e3 K,standard,5e+06,6.517,6.498,0.033
+binodal_temperature,1e3 K,standard,1e+08,4.858,4.859,0.031
+binodal_temperature,1e3 K,standard,9e+09,3.226,3.222,0.028
+binodal_temperature,1e3 K,miscible,5e+06,4.035,4.026,0.026
+binodal_temperature,1e3 K,miscible,1e+08,3.757,3.757,0.028
+binodal_temperature,1e3 K,miscible,9e+09,3.11,3.117,0.028
+binodal_pressure,GPa,standard,5e+06,3.009,3.005,0.13
+binodal_pressure,GPa,standard,1e+08,4.888,4.851,0.17
+binodal_pressure,GPa,standard,9e+09,6.421,6.409,0.22
+binodal_pressure,GPa,miscible,5e+06,0.9304,0.9455,0.036
+binodal_pressure,GPa,miscible,1e+08,2.526,2.51,0.087
+binodal_pressure,GPa,miscible,9e+09,4.87,4.786,0.22
+mean_interior_density,g/cm3,standard,5e+06,5.392,5.387,0.03
+mean_interior_density,g/cm3,standard,1e+08,5.679,5.672,0.028
+mean_interior_density,g/cm3,standard,9e+09,6.023,6.021,0.028
+mean_interior_density,g/cm3,miscible,5e+06,3.288,3.297,0.028
+mean_interior_density,g/cm3,miscible,1e+08,4.139,4.124,0.028
+mean_interior_density,g/cm3,miscible,9e+09,5.359,5.344,0.03

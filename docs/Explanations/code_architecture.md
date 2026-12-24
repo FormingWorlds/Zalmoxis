@@ -195,11 +195,11 @@ What it specialises:
 - The PALEOS-2phase mantle density (`get_tdep_density_jax`, solid + liquid sub-tables, volume-average mushy mix).
 - The coupled RHS (`coupled_odes_jax`) and the diffrax-driven integration with an event-based pressure-zero terminator.
 
-The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without light elements) and a PALEOS MgSiO$_3$ mantle in the unified table (`PALEOS:MgSiO3`) or the 2-phase tables (`PALEOS-2phase:MgSiO3`), dry or wet with exactly one active `paleos_unified` volatile. Anything outside that envelope (a third layer such as ice, other mixtures, a Chabrier H$_2$ volatile, a global-miscibility or `x_interior` profile, several volatiles) raises `ValueError` in `solve_structure_via_jax`, and `solve_structure` falls back to the numpy path for the rest of the `main` call.
+The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without light elements) and a PALEOS MgSiO$_3$ mantle in the unified table (`PALEOS:MgSiO3`) or the 2-phase tables (`PALEOS-2phase:MgSiO3`), dry or with the `paleos_unified` volatiles of a `VolatileProfile`, such as H$_2$ and H$_2$O together. Anything outside that envelope (a third layer such as ice, other mixtures, a global-miscibility or `x_interior` profile) raises `ValueError` in `solve_structure_via_jax`, and `solve_structure` falls back to the numpy path for the rest of the `main` call.
 
-**Float64 enforcement.** `jax_eos/__init__.py` calls `jax.config.update('jax_enable_x64', True)` at import. Without this, JAX defaults to float32 and downstream density / pressure / temperature accumulate ~$10^{-7}$ relative error, far above the parity tolerance.
+**Float64 enforcement.** `jax_eos/__init__.py` calls `jax.config.update('jax_enable_x64', True)` at import. Without this, JAX defaults to float32 and downstream density / pressure / temperature accumulate ~$10^{-7}$ relative error, far above the tolerance of the comparisons of one table lookup.
 
-**Parity guarantee.** The JAX kernels match their numpy reference to FP-rounding precision (rtol $\leq 10^{-12}$ on bilinear, rtol $\leq 10^{-6}$ on the full RHS, rtol $\leq 10^{-5}$ on the full solve at solver tolerance). Tests in `tests/test_jax_*_parity.py`.
+**How closely do the two paths agree?** The tests compare JAX with numpy at several levels: one table lookup, one shell, one integration and one planet. Each level has its own tolerance, because errors add up along the solve. In a partly molten shell JAX also reads the melting curves from a table, which adds the error of that table. [JAX and numpy right-hand sides](../Validation/hydrostatic_structure.md#jax-and-numpy-right-hand-sides) lists the quantities, tolerances and tests.
 
 **Temperature.** The compiled integration reads the temperature from a table with one axis. `solve_structure_via_jax` in `jax_eos/wrapper.py` fills it from one of 2 inputs:
 

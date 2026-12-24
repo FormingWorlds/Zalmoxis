@@ -110,13 +110,7 @@ def _synthetic_world():
     T_vals = 1500.0 + 6000.0 * (T_grid - 9.0) / 3.0
 
     from zalmoxis.constants import G
-    from zalmoxis.mixing import (
-        _COMPONENT_RHO_MIN,
-        _COMPONENT_RHO_SCALE,
-        CONDENSED_RHO_MIN_DEFAULT,
-        CONDENSED_RHO_SCALE_DEFAULT,
-        _get_mushy_zone_factor,
-    )
+    from zalmoxis.mixing import _get_mushy_zone_factor
 
     def extract(cache, prefix):
         out = {
@@ -148,26 +142,16 @@ def _synthetic_world():
         'T_values': T_vals,
         'mushy_zone_factor_core': 1.0,
         'mushy_zone_factor_mantle': _get_mushy_zone_factor(sil_eos, {sil_eos: 0.8}),
-        'melt_log_p_min': float(melt_lp[0]),
-        'melt_dlog_p': float(melt_lp[1] - melt_lp[0]),
-        'melt_n': 256,
+        'melt_log_p': melt_lp,
         'log_T_liq_table': np.ascontiguousarray(log_T_liq),
         'log_T_sol_table': np.ascontiguousarray(log_T_sol),
         'G': G,
-        'vol_w_liquid': 0.083,
-        'vol_w_solid': 0.0,
-        'vol_mushy_zone_factor': 1.0,
-        'sil_rho_min': _COMPONENT_RHO_MIN.get(sil_eos, CONDENSED_RHO_MIN_DEFAULT),
-        'sil_rho_scale': _COMPONENT_RHO_SCALE.get(sil_eos, CONDENSED_RHO_SCALE_DEFAULT),
-        'vol_rho_min': _COMPONENT_RHO_MIN.get(vol_eos, CONDENSED_RHO_MIN_DEFAULT),
-        'vol_rho_scale': _COMPONENT_RHO_SCALE.get(vol_eos, CONDENSED_RHO_SCALE_DEFAULT),
     }
     jax_args.update(extract(caches['/synthetic/core.dat'], 'core'))
     # The core kernel takes the liquidus set through the same names but
     # without the sub-table split; drop the two keys the extract helper
     # adds that the core call signature does not carry.
     jax_args.update(extract(caches['/synthetic/sil.dat'], 'mun'))
-    jax_args.update(extract(caches['/synthetic/vol.dat'], 'vol'))
 
     return {
         'eos': (core_eos, sil_eos, vol_eos),
@@ -224,6 +208,7 @@ def test_rhs_parity_synthetic_unified_wet_and_dry():
     reference) on the synthetic planet: unified mantle, dry and with
     the wet volatile blend."""
     from zalmoxis.jax_eos.rhs import coupled_odes_jax
+    from zalmoxis.jax_eos.wrapper import _volatile_args
     from zalmoxis.mixing import LayerMixture, VolatileProfile
     from zalmoxis.structure_model import coupled_odes
 
@@ -236,12 +221,10 @@ def test_rhs_parity_synthetic_unified_wet_and_dry():
 
     cases = [
         (
-            False,
             None,
             {'core': LayerMixture([core_eos], [1.0]), 'mantle': LayerMixture([sil_eos], [1.0])},
         ),
         (
-            True,
             VolatileProfile(
                 w_liquid={vol_eos: 0.083},
                 w_solid={vol_eos: 0.0},
@@ -256,7 +239,12 @@ def test_rhs_parity_synthetic_unified_wet_and_dry():
 
     rng = np.random.default_rng(823)
     M_planet = 6.0e24
-    for has_volatile, profile, layer_mixtures in cases:
+    for profile, layer_mixtures in cases:
+        volatiles = ()
+        if profile is not None:
+            volatiles = _volatile_args(
+                {vol_eos: (0.083, 0.0)}, profile, world['mats'], world['interp_cache']
+            )
         n_compared = 0
         for _ in range(60):
             r = rng.uniform(1e5, 7e6)
@@ -283,7 +271,7 @@ def test_rhs_parity_synthetic_unified_wet_and_dry():
                 coupled_odes_jax(
                     r,
                     y,
-                    has_volatile=has_volatile,
+                    volatiles=volatiles,
                     mantle_is_unified=True,
                     **world['jax_args'],
                 )

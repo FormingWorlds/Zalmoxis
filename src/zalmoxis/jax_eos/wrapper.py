@@ -9,10 +9,10 @@ Scope: 2-layer config with a paleos_unified core (PALEOS:iron) and a
 mantle in either representation: the unified single table
 (PALEOS:MgSiO3, the production default) or the 2-phase solid/melted
 sub-tables (PALEOS-2phase:MgSiO3). A wet mantle (VolatileProfile with
-one paleos_unified volatile) is supported on top of either. Anything
-outside this envelope (3-layer ice, uniform-spread multi-component
-mixing, H2 profiles) falls back to the numpy path at the caller
-(solver._solve).
+paleos_unified volatiles, such as H2 and H2O together) is supported on
+top of either. Anything outside this envelope (3-layer ice,
+uniform-spread multi-component mixing, binodal-controlled profiles)
+falls back to the numpy path at the caller (solver._solve).
 
 The wrapper does three things per call:
  1. Extract cache contents into flat arrays the JIT function needs.
@@ -103,7 +103,9 @@ def _extract_sub_args(cached, prefix):
 def _extract_liquidus(cached, prefix='core'):
     """Flatten liquidus curve data for paleos_unified tables.
 
-    Cached on the cache entry itself for the same reason as _extract_sub_args.
+    Cached on the cache entry itself for the same reason as _extract_sub_args. A table without
+    a liquidus gets one zero as its curve, since jnp.interp needs a point; its flag is 0, and
+    the density then never uses the curve.
     """
     cache_key = f'_jax_liquidus::{prefix}'
     cached_args = cached.get(cache_key)
@@ -112,8 +114,8 @@ def _extract_liquidus(cached, prefix='core'):
     liq_lp = np.asarray(cached.get('liquidus_log_p', []), dtype=float)
     liq_lt = np.asarray(cached.get('liquidus_log_t', []), dtype=float)
     out = {
-        f'{prefix}_liquidus_log_p': liq_lp,
-        f'{prefix}_liquidus_log_t': liq_lt,
+        f'{prefix}_liquidus_log_p': liq_lp if len(liq_lp) else np.zeros(1),
+        f'{prefix}_liquidus_log_t': liq_lt if len(liq_lt) else np.zeros(1),
         f'{prefix}_liquidus_min_log_p': float(liq_lp[0]) if len(liq_lp) else 0.0,
         f'{prefix}_liquidus_max_log_p': float(liq_lp[-1]) if len(liq_lp) else 0.0,
         f'{prefix}_has_liquidus_f': 1.0 if len(liq_lp) else 0.0,
@@ -172,52 +174,36 @@ def _tabulate_temperature(radii, temperature_function):
 def _validate_wet_mantle(volatile_profile, mantle_lm, material_dictionaries):
     """Check a VolatileProfile against the JAX wet-mantle envelope.
 
-    Supported: exactly one active volatile, paleos_unified format, no
-    binodal physics (Chabrier:H needs the H2 suppression factor, which
-    is not ported), no global miscibility, no x_interior. Anything else
-    raises ValueError so the caller falls back to the numpy path.
+    Supported: one or more active volatiles, no global miscibility, no
+    x_interior. Anything else raises ValueError so the caller falls back
+    to the numpy path.
 
-    Returns (vol_eos_name, (w_liquid, w_solid)).
+    Returns {EOS name: (w_liquid, w_solid)} of the active volatiles, in
+    the order of the mantle mixture.
     """
     if getattr(volatile_profile, 'global_miscibility', False):
         raise ValueError('JAX wet path does not support global_miscibility profiles')
     if getattr(volatile_profile, 'x_interior', None):
         raise ValueError('JAX wet path does not support x_interior profiles')
 
-    # A profile entry for the primary silicate itself is degenerate
-    # input: numpy's VolatileProfile.blend() adds its weight to the
-    # volatile total and then overwrites its fraction with the
-    # remainder, a double-count this 2-component blend does not (and
-    # should not) replicate. Reject nonzero primary weights so the
-    # numpy fallback preserves that behavior; zero-weight primary
-    # entries contribute nothing in blend() and are tolerated.
+    # The primary silicate is the remainder, also where the profile lists it
     primary = volatile_profile.primary_component
-    w_l_primary = float(volatile_profile.w_liquid.get(primary, 0.0))
-    w_s_primary = float(volatile_profile.w_solid.get(primary, 0.0))
-    if w_l_primary > 0.0 or w_s_primary > 0.0:
-        raise ValueError(
-            'JAX wet path: the profile carries nonzero weights for its '
-            f'primary component {primary!r}'
-        )
-
     managed = (set(volatile_profile.w_liquid) | set(volatile_profile.w_solid)) - {primary}
     active = {}
-    for key in managed:
+    for key in mantle_lm.components:
         w_l = float(volatile_profile.w_liquid.get(key, 0.0))
         w_s = float(volatile_profile.w_solid.get(key, 0.0))
-        if (w_l > 0.0 or w_s > 0.0) and key in mantle_lm.components:
+        if key in managed and (w_l > 0.0 or w_s > 0.0):
             active[key] = (w_l, w_s)
-    if len(active) != 1:
-        raise ValueError(
-            'JAX wet path supports exactly one active volatile in the '
-            f'mantle mixture, got {sorted(active) or "none"}'
-        )
-    # Every mixture component must be the primary silicate, the active
-    # volatile, or profile-managed with zero weight in both phases
-    # (which contributes nothing in numpy's apply_to_mixture either).
-    # An unmanaged extra component keeps its fraction on the numpy path,
-    # so dropping it here would silently misrepresent the density;
-    # reject instead, and the caller falls back to numpy.
+    if not active:
+        raise ValueError('JAX wet path: the mantle mixture holds no active volatile')
+    # numpy takes the silicate as the remainder of the whole profile, also of such a species.
+    for phase in (volatile_profile.w_liquid, volatile_profile.w_solid):
+        missing = [k for k in managed if phase.get(k, 0.0) > 0.0 and k not in active]
+        if missing:
+            raise ValueError(f'JAX wet path: {missing!r} is not in the mantle mixture')
+    # A component outside the profile keeps its fraction on numpy, so dropping it here would
+    # change the density. One that the profile sets to zero in both phases adds nothing.
     allowed = managed | {primary}
     extras = [c for c in mantle_lm.components if c not in allowed]
     if extras:
@@ -225,15 +211,148 @@ def _validate_wet_mantle(volatile_profile, mantle_lm, material_dictionaries):
             'JAX wet path: mantle mixture carries components outside the '
             f'volatile profile: {extras!r}'
         )
-    ((vol_eos, scalars),) = active.items()
-    if vol_eos == 'Chabrier:H':
-        raise ValueError(
-            'JAX wet path does not support Chabrier:H (binodal suppression not ported)'
+    for vol_eos in active:
+        if material_dictionaries.get(vol_eos) is None:
+            raise ValueError(f'JAX wet path: no material entry for {vol_eos!r}')
+    return active
+
+
+def _volatile_args(
+    active,
+    volatile_profile,
+    material_dictionaries,
+    interpolation_cache,
+    mushy_zone_factors=None,
+    condensed_rho_min=None,
+    condensed_rho_scale=None,
+):
+    """Build the ``volatiles`` argument of ``coupled_odes_jax``.
+
+    Parameters
+    ----------
+    active : dict
+        Mass fractions (melt, solid) per volatile, from ``_validate_wet_mantle``.
+    volatile_profile : VolatileProfile
+        Profile of the mantle; decides whether its H2 counts as dissolved.
+    material_dictionaries, interpolation_cache : dict
+        EOS registry and table cache.
+    mushy_zone_factors : dict or float or None
+        Per-EOS mushy zone factors.
+    condensed_rho_min, condensed_rho_scale : float or None
+        Vapour weight of a volatile without own values [kg/m^3]; None gives the defaults.
+
+    Returns
+    -------
+    tuple of dict
+        Per volatile the mass fractions, the vapour weight, ``dissolved`` (weight 1), the
+        pressure floor [Pa] of the lookup, and ``table``, the arguments of
+        ``get_paleos_unified_density_jax`` after the temperature.
+
+    Raises
+    ------
+    ValueError
+        If the table of a volatile is not a paleos_unified one with a file.
+    """
+    from ..eos.dispatch import _is_paleos_api
+    from ..eos.interpolation import _ensure_unified_cache
+    from ..mixing import DISSOLVED_H2_P_FLOOR, _get_mushy_zone_factor, is_dissolved_h2
+
+    out = []
+    for vol_eos, (w_liquid, w_solid) in active.items():
+        vol_mat = material_dictionaries[vol_eos]
+        if '_api_resolved' not in vol_mat:
+            if _is_paleos_api(vol_mat):
+                from ..eos.paleos_api_cache import resolve_registry_entry
+
+                resolve_registry_entry(vol_mat)
+            vol_mat['_api_resolved'] = True
+        if vol_mat.get('format') != 'paleos_unified':
+            raise ValueError(
+                f'JAX wet path requires a paleos_unified volatile, got '
+                f'format {vol_mat.get("format")!r} for {vol_eos!r}'
+            )
+        if not vol_mat.get('eos_file'):
+            raise ValueError(
+                f'paleos_unified volatile entry for {vol_eos!r} carries no eos_file'
+            )
+        cached = _ensure_unified_cache(vol_mat['eos_file'], interpolation_cache)
+        table = {**_extract_sub_args(cached, 'vol'), **_extract_liquidus(cached, 'vol')}
+        table = {k.removeprefix('vol_'): v for k, v in table.items()}
+        table['mushy_zone_factor'] = float(_get_mushy_zone_factor(vol_eos, mushy_zone_factors))
+        rho_min, rho_scale = _vapour_weight(vol_eos, condensed_rho_min, condensed_rho_scale)
+        dissolved = is_dissolved_h2(vol_eos, volatile_profile)
+        out.append(
+            {
+                'w_liquid': w_liquid,
+                'w_solid': w_solid,
+                'rho_min': rho_min,
+                'rho_scale': rho_scale,
+                'dissolved': dissolved,
+                'p_floor': DISSOLVED_H2_P_FLOOR if dissolved else 0.0,
+                'table': table,
+            }
         )
-    vol_mat = material_dictionaries.get(vol_eos)
-    if vol_mat is None:
-        raise ValueError(f'JAX wet path: no material entry for {vol_eos!r}')
-    return vol_eos, scalars
+    return tuple(out)
+
+
+def _vapour_weight(eos_name, condensed_rho_min, condensed_rho_scale):
+    """Centre and width [kg/m^3] of the vapour weight of one component, as
+    ``calculate_mixed_density`` resolves them: its own value, else the config, else the default."""
+    from .. import mixing
+
+    if condensed_rho_min is None:
+        condensed_rho_min = mixing.CONDENSED_RHO_MIN_DEFAULT
+    if condensed_rho_scale is None:
+        condensed_rho_scale = mixing.CONDENSED_RHO_SCALE_DEFAULT
+    return (
+        mixing._COMPONENT_RHO_MIN.get(eos_name, float(condensed_rho_min)),
+        mixing._COMPONENT_RHO_SCALE.get(eos_name, float(condensed_rho_scale)),
+    )
+
+
+def _melting_curve_nodes(solidus_func, liquidus_func, n=400, tol=2e-7):
+    """Nodes on which linear interpolation in (log10 P, log10 T) gives both melting curves.
+
+    Parameters
+    ----------
+    solidus_func, liquidus_func : callable
+        Melting temperature [K] at a pressure [Pa].
+    n : int
+        Number of equal cells in log10 P from 1 bar to 5 TPa to start from.
+    tol : float
+        Largest error in log10 T at the middle of a cell; a cell that misses it is halved.
+
+    Returns
+    -------
+    tuple of ndarray
+        log10 P [Pa], log10 of the solidus and log10 of the liquidus [K] at the nodes.
+
+    Notes
+    -----
+    Where a curve goes from one published fit to the next it has a kink (PALEOS, 2.55 GPa) or a
+    jump (Monteux et al. 2016, 20 GPa). Within a cell with either one, the largest error is at
+    most twice that at the middle. A jump, and the end of a tabulated curve (NaN beyond it),
+    lie between 2 neighbouring floating-point numbers; exactly at either one, rounding decides
+    which side JAX takes.
+    """
+
+    def curves(x):
+        return np.log10([float(solidus_func(10.0**x)), float(liquidus_func(10.0**x))])
+
+    def between(a, b):
+        middle = 0.5 * (a[0] + b[0]), curves(0.5 * (a[0] + b[0]))
+        off = np.abs(middle[1] - 0.5 * (a[1] + b[1])) > tol
+        end = np.isnan(a[1]) != np.isnan(b[1])  # a tabulated curve has no value on one side
+        if not np.any(off | end) or not a[0] < middle[0] < b[0]:
+            return []
+        return [*between(a, middle), middle, *between(middle, b)]
+
+    start = [(x, curves(x)) for x in np.linspace(5.0, np.log10(5e12), n + 1)]
+    nodes = start[:1]
+    for a, b in zip(start, start[1:]):
+        nodes += [*between(a, b), b]
+    log_p, log_t = map(np.array, zip(*nodes))
+    return log_p, *log_t.T
 
 
 def solve_structure_via_jax(
@@ -256,7 +375,7 @@ def solve_structure_via_jax(
     condensed_rho_min=None,  # sigmoid center for the wet-mantle harmonic mean
     condensed_rho_scale=None,
     binodal_T_scale=None,
-    volatile_profile=None,  # VolatileProfile: single-volatile wet mantle
+    volatile_profile=None,  # VolatileProfile of a wet mantle
     surface_pressure=0.0,  # target surface pressure [Pa], for pad_after_stop
     core_temperature_arrays=None,  # (P_arr, T_arr): core T(P), checked by solver.main
 ):
@@ -310,6 +429,8 @@ def solve_structure_via_jax(
     core_lm = layer_mixtures['core']
     if 'inner_core' in layer_mixtures:
         raise ValueError('JAX path requires a one-layer core, got an inner_core layer')
+    if 'ice_layer' in layer_mixtures:
+        raise ValueError('JAX path requires a core and a mantle only, got an ice_layer')
     # The core kernel reads one EOS table; a core with light elements solves on numpy.
     core_eos = core_lm.components[0]
     if is_alloy_mixture(core_lm):
@@ -341,18 +462,12 @@ def solve_structure_via_jax(
         )
     core_cached = _ensure_unified_cache(core_mat['eos_file'], interpolation_cache)
 
-    # Mantle components. The dry path requires a single-component
-    # mantle; a multi-component mixture without a profile has no JAX
-    # implementation of the uniform-spread harmonic mean, and silently
-    # taking components[0] would drop the other components' mass, so
-    # reject it (numpy fallback). With a VolatileProfile, exactly one
-    # paleos_unified volatile is supported alongside the Tdep silicate.
+    # Without a profile only a single-component mantle has a JAX density (the uniform-spread
+    # mean is not ported); with one, any paleos_unified volatiles beside the silicate.
     mantle_lm = layer_mixtures['mantle']
-    vol_eos = None
+    active = {}
     if volatile_profile is not None:
-        vol_eos, vol_scalars = _validate_wet_mantle(
-            volatile_profile, mantle_lm, material_dictionaries
-        )
+        active = _validate_wet_mantle(volatile_profile, mantle_lm, material_dictionaries)
         mantle_eos = volatile_profile.primary_component
         if mantle_eos not in mantle_lm.components:
             raise ValueError(
@@ -414,30 +529,15 @@ def solve_structure_via_jax(
             f'{mantle_mat.get("format")!r} for {mantle_eos!r}'
         )
 
-    # Volatile cache (wet mantle only): paleos_unified, same extraction
-    # as the core. Resolve the PALEOS-API entry lazily like the others.
-    vol_cached = None
-    if vol_eos is not None:
-        vol_mat = material_dictionaries[vol_eos]
-        if '_api_resolved' not in vol_mat:
-            if _is_paleos_api(vol_mat):
-                from ..eos.paleos_api_cache import resolve_registry_entry
-
-                resolve_registry_entry(vol_mat)
-            vol_mat['_api_resolved'] = True
-        if vol_mat.get('format') != 'paleos_unified':
-            raise ValueError(
-                f'JAX wet path requires a paleos_unified volatile, got '
-                f'format {vol_mat.get("format")!r} for {vol_eos!r}'
-            )
-        _vol_file = vol_mat.get('eos_file')
-        if not _vol_file:
-            # Raise ValueError, not KeyError: the caller's numpy
-            # fallback only catches ValueError (mirrors the mantle guard).
-            raise ValueError(
-                f'paleos_unified volatile entry for {vol_eos!r} carries no eos_file'
-            )
-        vol_cached = _ensure_unified_cache(_vol_file, interpolation_cache)
+    volatiles = _volatile_args(
+        active,
+        volatile_profile,
+        material_dictionaries,
+        interpolation_cache,
+        mushy_zone_factors,
+        condensed_rho_min,
+        condensed_rho_scale,
+    )
 
     # mushy_zone_factor for the CORE (paleos_unified takes one; mantle uses Tdep
     # which handles its own solid/liquid separately).
@@ -495,7 +595,7 @@ def solve_structure_via_jax(
         _PHASE_TIMES['adiabat_tab'] += _time.perf_counter() - _p_t0
         _p_t0 = _time.perf_counter()
 
-    # Both melting curves sampled in log T on a 256-point log-P axis (exact for power laws).
+    # Both melting curves as log T on nodes in log P from 1 bar to 5 TPa.
     # Missing curves are valid for an all-unified mantle: NaN tables send phi to the same
     # 0.5 fallback numpy uses; a 2-phase Tdep mantle needs the curves.
     if solidus_func is None or liquidus_func is None:
@@ -504,44 +604,27 @@ def solve_structure_via_jax(
                 'JAX path needs solidus/liquidus functions for a PALEOS-2phase mantle'
             )
         _nan4 = np.full(4, np.nan)
-        melt_curves = {
-            'melt_log_p_min': 8.0,
-            'melt_dlog_p': 1.0,
-            'melt_n': 4,
+        _entry = {
+            'melt_log_p': np.array([8.0, 9.0, 10.0, 11.0]),
             'log_T_liq_table': _nan4,
             'log_T_sol_table': _nan4,
         }
-        _entry = melt_curves
         _key = None
     else:
         _key = (id(solidus_func), id(liquidus_func))
         _hit = _MELT_TABLE_CACHE.get(_key)
         _same = _hit is not None and _hit[0] is solidus_func and _hit[1] is liquidus_func
         _entry = _hit[2] if _same else None
-    _melt_cache = _MELT_TABLE_CACHE
     if _entry is None:
-        n_melt = 256
-        log_p_axis = np.linspace(np.log10(1e8), np.log10(5e12), n_melt)
-        p_axis = 10.0**log_p_axis
-        T_liq_samples = np.array([float(liquidus_func(P)) for P in p_axis], dtype=float)
-        T_sol_samples = np.array([float(solidus_func(P)) for P in p_axis], dtype=float)
+        log_p, log_T_sol, log_T_liq = _melting_curve_nodes(solidus_func, liquidus_func)
         _entry = {
-            'melt_log_p_min': float(log_p_axis[0]),
-            'melt_dlog_p': float(log_p_axis[1] - log_p_axis[0]),
-            'melt_n': int(n_melt),
-            'log_T_liq_table': np.ascontiguousarray(
-                np.log10(T_liq_samples),
-                dtype=np.float64,
-            ),
-            'log_T_sol_table': np.ascontiguousarray(
-                np.log10(T_sol_samples),
-                dtype=np.float64,
-            ),
+            'melt_log_p': log_p,
+            'log_T_liq_table': log_T_liq,
+            'log_T_sol_table': log_T_sol,
         }
-        if len(_melt_cache) > 64:
-            _melt_cache.pop(next(iter(_melt_cache)))
-        _melt_cache[_key] = (solidus_func, liquidus_func, _entry)
-    melt_curves = _entry
+        if len(_MELT_TABLE_CACHE) > 64:
+            _MELT_TABLE_CACHE.pop(next(iter(_MELT_TABLE_CACHE)))
+        _MELT_TABLE_CACHE[_key] = (solidus_func, liquidus_func, _entry)
 
     # Physical constant G matching numpy path
     from ..constants import G
@@ -566,46 +649,12 @@ def solve_structure_via_jax(
     else:
         jax_args.update(_extract_sub_args(sol_cached, 'sol'))
         jax_args.update(_extract_sub_args(liq_cached, 'liq'))
-    jax_args.update(melt_curves)
+    jax_args.update(_entry)
 
-    has_volatile = vol_cached is not None
-    if has_volatile:
-        from ..mixing import (
-            _COMPONENT_RHO_MIN,
-            _COMPONENT_RHO_SCALE,
-            CONDENSED_RHO_MIN_DEFAULT,
-            CONDENSED_RHO_SCALE_DEFAULT,
-            _get_mushy_zone_factor,
-        )
-
-        # Sigmoid centers and widths exactly as calculate_mixed_density
-        # resolves them: per-component override, else the config value,
-        # else the mixing-module default.
-        _rho_min_cfg = (
-            float(condensed_rho_min)
-            if condensed_rho_min is not None
-            else CONDENSED_RHO_MIN_DEFAULT
-        )
-        _rho_scale_cfg = (
-            float(condensed_rho_scale)
-            if condensed_rho_scale is not None
-            else CONDENSED_RHO_SCALE_DEFAULT
-        )
-        w_liq_v, w_sol_v = vol_scalars
-        jax_args.update(_extract_sub_args(vol_cached, 'vol'))
-        jax_args.update(_extract_liquidus(vol_cached, 'vol'))
-        jax_args.update(
-            {
-                'vol_w_liquid': float(w_liq_v),
-                'vol_w_solid': float(w_sol_v),
-                'vol_mushy_zone_factor': float(
-                    _get_mushy_zone_factor(vol_eos, mushy_zone_factors)
-                ),
-                'sil_rho_min': _COMPONENT_RHO_MIN.get(mantle_eos, _rho_min_cfg),
-                'sil_rho_scale': _COMPONENT_RHO_SCALE.get(mantle_eos, _rho_scale_cfg),
-                'vol_rho_min': _COMPONENT_RHO_MIN.get(vol_eos, _rho_min_cfg),
-                'vol_rho_scale': _COMPONENT_RHO_SCALE.get(vol_eos, _rho_scale_cfg),
-            }
+    if volatiles:
+        jax_args['volatiles'] = volatiles
+        jax_args['sil_rho_min'], jax_args['sil_rho_scale'] = _vapour_weight(
+            mantle_eos, condensed_rho_min, condensed_rho_scale
         )
 
     if core_temperature_arrays is not None:  # the core density reads T(P) of the table
@@ -622,7 +671,6 @@ def solve_structure_via_jax(
         rtol=float(relative_tolerance),
         atol=float(absolute_tolerance),
         T_axis_is_radius=T_axis_is_radius,
-        has_volatile=has_volatile,
         mantle_is_unified=mantle_is_unified,
         **jax_args,
     )

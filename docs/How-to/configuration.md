@@ -87,11 +87,12 @@ Rules:
 - Components are separated by `+`.
 - Each component uses the format `<source>:<composition>:<mass_fraction>`.
 - If the fraction is omitted (single-material backward compat), it defaults to 1.0.
-- Mass fractions must sum to 1.0 (automatically normalized if not).
+- Mass fractions must sum to 1.0 (automatically normalized if not). A fraction that is not finite, or a component listed twice in a layer, raises `ValueError`.
 - Any EOS type can be mixed with any other (tabulated + analytic, T-dependent + T-independent).
 - Density is computed via a **phase-aware suppressed harmonic mean**: each component is weighted by a smooth sigmoid function of its density before entering the harmonic mean. This prevents non-condensed volatiles (vapor, supercritical gas) from dominating the mixture. See the [mixing documentation](../Explanations/mixing.md) for the physics.
+- [Hydrogen dissolved in the mantle](../Explanations/mixing.md#hydrogen-dissolved-in-the-mantle) has no such weight: it counts with its full mass fraction. This is the H$_2$ of a volatile profile, which `"strong"` makes from the EOS string ([partition rule](#volatile-partition-rule)); with `"uniform"`, H$_2$ keeps the weight.
 - For mixtures where all components are well above the sigmoid center (iron at $\rho > 7000$, MgSiO$_3$ at $\rho > 2500$ kg/m$^3$), the suppression is negligible and the result is identical to the standard harmonic mean.
-- For adiabatic mode, $\nabla_{\mathrm{ad}}$ uses the same sigmoid-weighted average across components.
+- For adiabatic mode, $\nabla_{\mathrm{ad}}$ uses the fractions of the EOS string with the sigmoid weights, also for dissolved H$_2$.
 - Mixing fractions can be updated at runtime by PROTEUS/CALLIOPE without re-parsing the config.
 
 !!! warning "Mixing T-dependent with T-independent EOS"
@@ -179,9 +180,19 @@ See the [mixing documentation](../Explanations/mixing.md) for the physics.
 
 Both parameters must be positive. The validation rejects non-positive values at config load time.
 
+#### Volatile partition rule
+
+| Field | Required | Default | Description |
+|---|---|---|---|
+| `partition_rule` | No | `"uniform"` | Where the volatiles of the mantle EOS string go. `"uniform"`: the same fraction in every shell, without a volatile profile. `"strong"`: all in the melt, none in the solid; the run repeats the structure solve until the melt fraction of the mantle stays the same. `"D_const"` and `"solubility"` are reserved and raise `NotImplementedError`. |
+
+`partition_rule` is a key of the `[EOS]` section. [Phase-aware volatile partitioning](../Explanations/mixing.md#phase-aware-volatile-partitioning) explains the rules, and the [tutorial](../Tutorials/dissolved_hydrogen.md) runs a planet with `"strong"`.
+
 #### Binodal (miscibility) suppression parameters (H2-containing mixtures only)
 
-When `Chabrier:H` is mixed with silicate or water components, an additional binodal (miscibility) suppression determines whether H$_2$ participates in the harmonic mean at each $(P, T)$ point.
+H$_2$ that a volatile profile dissolves in the mantle (`partition_rule = "strong"`, or a coupled PROTEUS run) counts in full, without the weights of this section ([Hydrogen dissolved in the mantle](../Explanations/mixing.md#hydrogen-dissolved-in-the-mantle)).
+
+When `Chabrier:H` is mixed with silicate or water components in another way, an additional binodal (miscibility) suppression determines whether H$_2$ participates in the harmonic mean at each $(P, T)$ point.
 Two independent binodal models are evaluated automatically:
 
 - **H$_2$-MgSiO$_3$**: Rogers et al. (2025)[^cite-rogers2025] analytic binodal fit.
@@ -196,7 +207,7 @@ See the [binodal physics documentation](../Explanations/binodal.md) for details.
 | `binodal_T_scale` | No | `50.0` | K | Sigmoid width for binodal suppression. Controls how sharply H$_2$ is excluded below the miscibility boundary. With the default of 50 K, the sigmoid goes from $\sigma = 0.02$ to $\sigma = 0.98$ over a temperature range of approximately 400 K. Smaller values produce a sharper transition. Has no effect on layers without `Chabrier:H` components. |
 
 !!! note "Per-component density suppression"
-    When `Chabrier:H` is present in a mixture, the density-based sigmoid (controlled by `condensed_rho_min` and `condensed_rho_scale`) and the binodal sigmoid are combined multiplicatively: $\sigma_{\mathrm{total}} = \sigma_{\mathrm{density}} \times \sigma_{\mathrm{binodal}}$. H$_2$ uses a per-component `condensed_rho_min` of 30 kg/m$^3$ (near the H$_2$ critical density) and `condensed_rho_scale` of 10 kg/m$^3$ internally, regardless of the global config values. The global `condensed_rho_min` and `condensed_rho_scale` still apply to other volatile components (e.g., H$_2$O at 322 kg/m$^3$) in the same mixture.
+    When `Chabrier:H` is present in a mixture without a volatile profile, the density-based sigmoid (controlled by `condensed_rho_min` and `condensed_rho_scale`) and the binodal sigmoid are combined multiplicatively: $\sigma_{\mathrm{total}} = \sigma_{\mathrm{density}} \times \sigma_{\mathrm{binodal}}$. H$_2$ uses a per-component `condensed_rho_min` of 30 kg/m$^3$ (near the H$_2$ critical density) and `condensed_rho_scale` of 10 kg/m$^3$ internally, regardless of the global config values. The global `condensed_rho_min` and `condensed_rho_scale` still apply to other volatile components (e.g., H$_2$O at 322 kg/m$^3$) in the same mixture.
 
 #### Melting curve selection
 

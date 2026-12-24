@@ -64,6 +64,7 @@ from .mixing import (
     any_component_is_tdep,
     build_partition_profile,
     calculate_mixed_density_batch,
+    check_volatile_profile,
     compute_melt_fraction,
     get_mixed_nabla_ad,
     parse_all_layer_mixtures,
@@ -1117,6 +1118,10 @@ def main(
                 ', '.join(_trigger),
             )
     band_limit(config_params)  # a bad limit fails before the solve, not after it
+    if volatile_profile is not None:
+        mixes = layer_mixtures or parse_all_layer_mixtures(config_params['layer_eos_config'])
+        trial = config_params.get('_trial_profile')
+        check_volatile_profile(volatile_profile, mixes.get('mantle'), warn=not trial)
     table = mantle_T = None
     if core_temperature_arrays is not None:
         core_temperature_arrays = table = check_core_temperature_arrays(core_temperature_arrays)
@@ -4075,7 +4080,7 @@ def solve_strong_partition(
         phi_avg_built = phi_avg
         profile, _, _ = build_partition_profile(mantle_mixture, 'strong', phi_avg_built)
         result = main(
-            config_params,
+            {**config_params, '_trial_profile': True},
             material_dictionaries,
             melting_curves_functions,
             input_dir,
@@ -4137,6 +4142,7 @@ def solve_strong_partition(
             phi_avg_built,
         )
 
+    check_volatile_profile(profile)
     # Below the floor the strong rule collapses to the uniform spread
     # (see apply_partition_rule); surface that the run is effectively
     # uniform rather than reporting a converged strong solve.

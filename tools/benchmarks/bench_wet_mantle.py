@@ -4,9 +4,7 @@
 Runs `zalmoxis.solver.main()` on the reference config with a
 strong-partition VolatileProfile (PALEOS:H2O in the melt, w_solid = 0),
 once on the numpy path and once on the JAX path, and reports wall time,
-planet radius, and the relative radius difference. The JAX wet path is
-the `has_volatile=True` variant of `coupled_odes_jax`; before it existed
-every wet solve forced numpy.
+planet radius, and the relative radius difference.
 
 Usage
 -----
