@@ -157,6 +157,19 @@ def test_a_temperature_the_tables_cannot_carry_runs_on_numpy(
     np.testing.assert_array_equal(again, ref)
 
 
+@pytest.mark.parametrize('p_c', [1.01e13, 5.1e13, 9.9e13])
+def test_a_central_pressure_inside_the_table_stays_on_jax(p_c, caplog):
+    """The pressure search of a planet of 10 Earth masses tries central pressures up to about
+    50 TPa; the JAX integration runs up to the top of the table at 100 TPa and matches numpy."""
+    calls = jw._CALL_COUNT
+    with caplog.at_level('WARNING', logger='fwl.zalmoxis.structure_model'):
+        jax, _ = _solve(_adiabat, use_jax=True, p_c=p_c)
+    assert jw._CALL_COUNT == calls + 1
+    assert not any('fell back to numpy' in m for m in caplog.messages)
+    ref, _ = _solve(_adiabat, use_jax=False, p_c=p_c)
+    np.testing.assert_allclose(jax[:, 1:], ref[:, 1:], rtol=1e-4)
+
+
 @pytest.mark.parametrize('bad', [np.nan, np.inf, -np.inf, 0.0, -300.0])
 @pytest.mark.parametrize('axis', ['radius', 'pressure'])
 def test_an_invalid_temperature_raises_before_the_solve(axis, bad):
@@ -277,11 +290,17 @@ def _depends_on(f):
 
 def test_the_passes_that_blend_the_adiabat_run_on_numpy():
     """An adiabatic solve on the JAX path starts on T(r) and ends on T(P), both on JAX; the
-    passes between them, at an adiabat blend of 0.25 to 0.75, blend the 2 and run on numpy."""
+    passes between them, at an adiabat blend of 0.25 to 0.75, blend the 2 and run on numpy.
+    On JAX the function states its variable, and that of the core states the pressure."""
     seen, blended = [], {}
 
     def structure(*args, **kwargs):
-        seen.append((*_depends_on(args[13]), kwargs['use_jax']))
+        f = args[13]
+        seen.append((*_depends_on(f), kwargs['use_jax']))
+        if kwargs['use_jax']:
+            on_radius = seen[-1][0]
+            assert getattr(f, 'axis', None) == ('radius' if on_radius else 'pressure')
+            assert on_radius or getattr(f.core, 'axis', None) == 'pressure'
         blended.update({} if kwargs['use_jax'] else {id(args[13]): args[13]})
         return _canned_structure(*args, **kwargs)
 
