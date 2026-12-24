@@ -4,7 +4,8 @@ Solves the adiabatic case at 1 and 5 M_earth at smoke tier. The integration
 tier (PALEOS rocky linear 1+5 M_earth) handles the published-reference
 comparison; this file is the regression guard on the T(P)
 parameterisation at high mass without paying the 10 M_earth wall-time,
-and on the mass that the returned density holds at both masses.
+and on the mass that the returned density holds at both masses. A unit test
+checks that mass comparison on a sphere with exact masses.
 """
 
 from __future__ import annotations
@@ -47,31 +48,29 @@ def _layer_mass_misses(r, rho, m, cmb_mass):
     Returns
     -------
     dict
-        Miss [-] of the ``'core'`` and of the ``'mantle'``, never negative. It is infinite for
-        a layer mass that is not positive and finite.
+        Miss [-] of the ``'core'`` and of the ``'mantle'``, never negative. Both are infinite
+        when the mass of one layer is not positive and finite.
     """
+    masses = {'core': cmb_mass, 'mantle': m[-1] - cmb_mass}
+    if not all(0 < mass < np.inf for mass in masses.values()):
+        return dict.fromkeys(masses, np.inf)
 
     def integral(r, rho):
         return cumulative_trapezoid(4 * np.pi * r**2 * rho, r, initial=0)
-
-    def miss(difference, layer_mass):
-        if not 0 < layer_mass < np.inf:
-            return np.inf
-        return np.max(np.abs(difference)) / layer_mass
 
     k = np.count_nonzero(is_core(m, cmb_mass))  # first mantle node
     core = integral(r[:k], rho[:k])
     r_cmb = np.cbrt(r[k - 1] ** 3 + 3 * (cmb_mass - core[-1]) / (4 * np.pi * rho[k - 1]))
     mantle = cmb_mass + integral(np.r_[r_cmb, r[k:]], np.r_[rho[k], rho[k:]])[1:]
     return {
-        'core': miss(core - m[:k], cmb_mass),
-        'mantle': miss(mantle - m[k:], m[-1] - cmb_mass),
+        'core': np.max(np.abs(core - m[:k])) / masses['core'],
+        'mantle': np.max(np.abs(mantle - m[k:])) / masses['mantle'],
     }
 
 
 def _all_below(misses, limit):
-    """True when the miss of each layer is below ``limit``."""
-    return max(misses.values()) < limit
+    """True when the miss of each layer is below ``limit``, which a NaN is not."""
+    return all(miss < limit for miss in misses.values())
 
 
 @pytest.mark.smoke
@@ -157,9 +156,8 @@ def test_PALEOS_adiabatic_density_holds_the_enclosed_mass(mass):
     assert _all_below(misses, PROFILE_MASS_TOL), f'{mass} M_earth density mass off: {misses}'
 
 
-@pytest.mark.smoke
-@pytest.mark.timeout(3000)
-@pytest.mark.paleos_adiabat
+@pytest.mark.unit
+@pytest.mark.timeout(30)
 @pytest.mark.physics_invariant
 def test_layer_mass_misses_find_each_wrong_profile():
     """A sphere with a uniform core and a mantle density proportional to 1/r has exact masses:
