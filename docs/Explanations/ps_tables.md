@@ -59,13 +59,13 @@ At which entropy does the solid start to melt? SPIDER and Aragog take the melt f
 
 A read at the written solidus then returns $T_\mathrm{sol}$ to rounding at each point of the curve. The curve has a point at each pressure column. It also has up to `n_P` points spaced evenly in $\log P$, less the 2 ends and any that coincide with a column, because $T_\mathrm{sol}$ is steep at low pressure, where the columns are far apart.
 
-**The curve can fall with pressure.** It has no fit and no running maximum. At 12 GPa, along 0.8 times the PALEOS liquidus, high-pressure clinoenstatite changes to bridgmanite and the solid entropy drops, by 14 J kg$^{-1}$ K$^{-1}$ with the [corrected entropy of bridgmanite](bridgmanite_entropy.md) and by 154 with the entropy of the PALEOS files. The written solidus follows this drop within 2 pressure columns, 0.5 GPa in the table of a 1 Earth-mass planet.
+**The curve can fall with pressure.** It has no fit and no running maximum. At 12 GPa high-pressure clinoenstatite changes to bridgmanite, and the solid entropy drops: at 2534 K, 0.8 times the PALEOS liquidus there, by 14 J kg$^{-1}$ K$^{-1}$ with the [corrected entropy of bridgmanite](bridgmanite_entropy.md) and by 154 with the entropy of the PALEOS files. The written solidus follows this drop within 2 pressure columns, 0.5 GPa in the table of a 1 Earth-mass planet.
 
 **Limits.**
 
 - With `mushy_zone_factor` near 1 the table does not rise above $T_\mathrm{sol}$. The curve then keeps the PALEOS solid entropy at $T_\mathrm{sol}$, and a warning gives the number of these pressures.
-- In a table with few pressure columns the solidus can read a padded node between 2 columns: 8 times in a table of 100 columns to 1.7 TPa, never in the 1350 columns that PROTEUS writes by default. The solid window then warns about padded columns.
-- A pressure where PALEOS gives no solid entropy at $T_\mathrm{sol}$ is left out. If none is left, the function writes no `solidus_P-S.dat` and warns.
+- The solid window of a column ends at its liquidus. In a table of 100 columns to 1.7 TPa the solidus between the first 2 columns, at 1 bar and 17 GPa, rises above the liquidus at 1 bar, so a read there uses padded nodes of the first column. A warning names the column, and the largest error is 8 K. No read uses a padded node in the 1350 columns that PROTEUS writes by default.
+- A pressure where PALEOS gives no solid entropy at $T_\mathrm{sol}$ is left out. If none is left, the function warns, writes no `solidus_P-S.dat` and removes one from an earlier build.
 
 **Where this is checked.** [Solidus read back from the solid table for 6 planet masses](../Validation/equation_of_state.md#solidus-read-back-from-the-solid-table-for-6-planet-masses).
 
@@ -120,7 +120,7 @@ The numbers below come from a scan of 1 to 10 Earth-mass planets in steps of 0.2
 | Lever-rule melt fraction of material on the PALEOS liquidus | 0.97 to 0.98 | 0.97 (1), 0.90 (5), 0.84 (10 Earth masses) |
 | Written entropy of fusion above that of the PALEOS liquid and the corrected solid | 2.1 to 2.8 % | 2.7 % (1), 11 % (5), 19 % (10 Earth masses) |
 
-Above its peak the plateau raises $S_\mathrm{liq}$ and leaves $S_\mathrm{sol}$ as it is. The lever-rule melt fraction there is lower than the entropies on the 2 melting curves give, and the entropy of fusion is larger. The smoothing itself departs from the liquid entropy at the PALEOS liquidus by at most 59 J kg$^{-1}$ K$^{-1}$, near 2.5 GPa.
+Far above its peak the plateau raises $S_\mathrm{liq}$ and leaves $S_\mathrm{sol}$ as it is. The lever-rule melt fraction there is lower than the entropies on the 2 melting curves give, and the entropy of fusion is larger. Near the peak the smoothing can have the opposite effect. The smoothing itself departs from the liquid entropy at the PALEOS liquidus by at most 59 J kg$^{-1}$ K$^{-1}$, near 2.5 GPa.
 
 ## Rectangular pressure grid
 

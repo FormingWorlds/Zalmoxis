@@ -40,8 +40,9 @@ def _errors(tables, folder, mass):
     np.testing.assert_allclose(P_curve[[0, -1]], ends, rtol=1e-12)
     assert np.isin(P_table, P_curve).all() and P_table.size == 1350
     padded = RegularGridInterpolator((out['S_solid'], P_table), ~out['valid']['solid'] * 1.0)
-    assert padded((S_curve, P_curve)).max() == 0.0
     P = np.unique(np.r_[np.geomspace(*ends, 20001), np.linspace(*ends, 20001)]).clip(*ends)
+    for x in (P_curve, P):
+        assert padded((np.interp(x, P_curve, S_curve), x)).max() == 0.0
     written = np.abs(read_T((np.interp(P, P_curve, S_curve), P)) - solidus(P))
 
     eos = eos_export.load_paleos_all_properties(tables['solid'])
@@ -89,7 +90,7 @@ def test_solidus_reads_back_the_melting_curve_for_six_planet_masses(
         near = (P > 10e9) & (P < 14e9)
         assert np.max(old[near]) > fit_misses
         results[mass] = P, written, old
-    assert np.max(results[10.0][2]) > 500.0
+    assert results[10.0][2][-1] > 500.0
 
     def figure():
         import matplotlib.pyplot as plt

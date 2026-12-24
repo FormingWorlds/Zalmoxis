@@ -108,7 +108,7 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 ![Difference between the temperature read at the written solidus and the solidus, for 6 planet masses](../assets/validation/eos_export_solidus_masses.svg#only-light){ width="80%" }
 ![Difference between the temperature read at the written solidus and the solidus, for 6 planet masses](../assets/validation/eos_export_solidus_masses_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $|T - T_\mathrm{sol}|$ in K, the largest value in each of 20 pressure intervals. Each colour is one planet mass. Solid lines are the written solidus; the test asserts that they stay below the grey line, the limit of 5 K. Dotted lines are a smooth solidus for comparison: a fit through 20 anchor points that is held at its running maximum. All lines use the default entropy (`debye893`).
+**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $|T - T_\mathrm{sol}|$ in K, the largest value in each of 20 pressure intervals. Each colour is one planet mass. Solid lines are the written solidus; the test asserts that they stay below the grey line, the limit of 5 K. Dotted lines are a smooth solidus for comparison: a fit through 20 anchor points that is held at its running maximum. The PALEOS solid table converts this fit to a temperature, because the solid window of the test follows the written solidus and does not reach the fit. In tables whose window follows the fit, the largest errors are the same within 4 %. All lines use the default entropy (`debye893`).
 
 The table gives the largest errors with the default entropy. The last column repeats the fit with the entropy of the PALEOS files (`paleos`), where the drop at 12 GPa is larger.
 
@@ -124,8 +124,8 @@ The table gives the largest errors with the default entropy. The last column rep
 The largest errors of the written solidus lie between 2 points of the curve, at kinks of the melting curve (2.55 GPa) and at phase changes of the solid (about 9 and 146 GPa). The smooth fit has its largest errors at the top of the tables, where it is held at its maximum.
 
 ??? info "Test details"
-    - Reference: 0.8 times the PALEOS liquidus, the solidus that the tables are built for (Attia et al. 2026)[^cite-attia2026].
-    - Tolerance: $|T - T_\mathrm{sol}| < 5$ K at every pressure. Between 10 and 14 GPa the smooth fit must miss by more than this limit for each mass, and by more than 120 K with `paleos`; at 10 Earth masses it must miss by more than 500 K. This shows that the test tells the 2 curves apart.
+    - Reference: 0.8 times the PALEOS liquidus, the solidus that the tables are built for, from Attia et al. (2026)[^cite-attia2026].
+    - Tolerance: $|T - T_\mathrm{sol}| < 5$ K at every pressure, and no read of a padded node. The curve must hold both ends of the pressure range and every column. Between 10 and 14 GPa the smooth fit must miss by more than this limit for each mass, and by more than 120 K with `paleos`; at 10 Earth masses it must miss by more than 500 K. This shows that the test tells the 2 curves apart.
     - Test id: `tests/test_eos_export_solidus_real.py::test_solidus_reads_back_the_melting_curve_for_six_planet_masses` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_solidus_real.py`
     - Related unit tests in `tests/test_eos_export_solidus.py`, on synthetic tables with an entropy step: the written solidus reads back the solidus temperature and falls at the step.

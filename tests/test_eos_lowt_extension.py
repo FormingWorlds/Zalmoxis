@@ -840,7 +840,7 @@ def test_extension_needs_two_entropy_nodes(tmp_path):
         solid_eos_file=solid,
         liquid_eos_file=liquid,
     )
-    with pytest.raises(ValueError, match='needs n_S >= 2'):
+    with pytest.raises(ValueError, match='at least 2 pressures and 2 entropies'):
         eos_export.generate_spider_eos_tables(**kw, n_S=1, solid_lowt_file=ext)
     assert (
         eos_export.generate_spider_eos_tables(**kw, n_S=2, solid_lowt_file=ext)['S_solid'].size

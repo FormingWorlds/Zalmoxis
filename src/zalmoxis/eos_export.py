@@ -440,7 +440,7 @@ def generate_spider_phase_boundaries(
     maximum in pressure (``np.maximum.accumulate``), so it is non-decreasing
     and flat above its highest value. This plateau is a solver-stability
     choice, not a property of the tables: for PALEOS MgSiO3 the liquid-table
-    entropy along the liquidus peaks near 164 GPa and then falls, and with
+    entropy along the liquidus peaks near 145 GPa and then falls, and with
     the falling curve the time step of coupled SPIDER and Aragog runs
     collapses at the onset of crystallisation. The size of the plateau in
     entropy, temperature, melt fraction and entropy of fusion for 1 to 10
@@ -507,6 +507,9 @@ def generate_spider_phase_boundaries(
     )
 
     if n_valid == 0:
+        if output_dir is not None:  # no curve of an earlier build stays
+            for curve in ('solidus', 'liquidus'):
+                (Path(output_dir) / f'{curve}_P-S.dat').unlink(missing_ok=True)
         logger.error(
             'No valid phase boundary points. Check that the melting curve '
             'temperature range overlaps the PALEOS table temperature range '
@@ -855,17 +858,31 @@ def _solid_window_end(P, T_sol, T_liq, S_curve, S_grid, s_interp):
     return float(T[reach[0]] if reach.size else T[end])
 
 
-def _with_neighbours(S):
-    """S at each pressure column and its 2 neighbours, stacked; an edge column repeats."""
-    return np.stack([np.r_[S[:1], S[:-1]], S, np.r_[S[1:], S[-1:]]])
+def _curve_reach(P_out, S_curve, P, S):
+    """Lowest and highest entropy of a written curve between the neighbours of each column.
+
+    ``S_curve`` is the curve at the columns ``P_out`` and ``S`` the curve at its own
+    pressures ``P``. A read between 2 columns uses both, so a column is read at every curve
+    entropy from the column before it to the column after it.
+    """
+    ends = np.r_[S_curve[0], S_curve, S_curve[-1]]
+    interval = np.searchsorted(P_out, P, side='right')  # i: from column i - 1 to column i
+    out = []
+    for f in (np.fmin, np.fmax):
+        extreme = f(ends[:-1], ends[1:])
+        f.at(extreme, interval, S)
+        out.append(f(extreme[:-1], extreme[1:]))
+    return tuple(out)
 
 
-def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp, held=None):
+def _check_curve_cells(
+    phase, P_out, S_grid, valid, S_curve, edge_func, s_interp, held=None, reach=None
+):
     """Check the table cells read at a written phase-boundary curve; raise or warn for padding.
 
     SPIDER and Aragog read the solid table at the written solidus and the melt table at the
     written liquidus, bilinearly between 2 pressure columns, so column i is read in every
-    cell between the lowest and the highest curve entropy of columns i - 1, i and i + 1.
+    cell between the lowest and the highest curve entropy from column i - 1 to i + 1.
     An entropy is read in the cell whose lower node is the last node at or below it, and off
     the axis or on its top node in the end cell, as Aragog clips it. The check covers each
     column with a finite curve. A column without any state of the phase is padded from
@@ -894,6 +911,8 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
         Entropy of the phase on the (log10 P, log10 T) grid.
     held : ndarray of bool, shape (nS, nP), optional
         Cells that hold a state of the phase, an inverted temperature; ``valid`` is added.
+    reach : tuple of 2 ndarray, optional
+        :func:`_curve_reach` of the curve; by default from ``S_curve``, linear in pressure.
 
     Raises
     ------
@@ -905,12 +924,12 @@ def _check_curve_cells(phase, P_out, S_grid, valid, S_curve, edge_func, s_interp
         S_e = s_interp(
             np.column_stack([np.log10(P_out), np.log10([edge_func(P) for P in P_out])])
         )
-    nb = _with_neighbours(S_curve)
+    lowest, highest = reach or _curve_reach(P_out, S_curve, P_out, S_curve)
 
     def cell(S):  # lower node of the cell an entropy is read in
         return np.clip(np.searchsorted(S_grid, S, side='right') - 1, 0, S_grid.size - 2)
 
-    lo, hi = cell(np.fmin.reduce(nb)), cell(np.fmax.reduce(nb)) + 1
+    lo, hi = cell(lowest), cell(highest) + 1
     e, o = (-1, 0) if solid else (0, -1)  # the node at the window edge, the outer node
     bad, edge = [], []
     covered = np.isfinite(S_curve)
@@ -1184,8 +1203,8 @@ def generate_spider_eos_tables(
     Raises
     ------
     ValueError
-        When ``solid_lowt_file`` is set without both two-phase tables or with
-        ``n_S < 2``, or when :func:`load_paleos_with_lowt_extension` refuses the
+        When ``n_P`` or ``n_S`` is below 2, when ``solid_lowt_file`` is set without both
+        two-phase tables, or when :func:`load_paleos_with_lowt_extension` refuses the
         extension (seam mismatch, grid or row guards); with the two-phase tables,
         when a cell read at the written liquidus
         (melt) or solidus (solid) has an invalid node (:func:`_check_curve_cells`; a column
@@ -1195,8 +1214,8 @@ def generate_spider_eos_tables(
     logger.info('Generating SPIDER P-S EOS tables from %s', eos_file)
     if solid_lowt_file is not None and not (solid_eos_file and liquid_eos_file):
         raise ValueError('a low-temperature solid extension needs the two-phase tables')
-    if solid_lowt_file is not None and n_S < 2:
-        raise ValueError('a low-temperature solid extension needs n_S >= 2')
+    if n_P < 2 or n_S < 2:
+        raise ValueError(f'the tables need at least 2 pressures and 2 entropies: {n_P}, {n_S}')
     table = load_paleos_all_properties(eos_file)
 
     log_p_grid = table['unique_log_p']
@@ -1334,10 +1353,9 @@ def generate_spider_eos_tables(
             'solid': _curve_at_columns('solidus', P_out, P_sol, S_sol),
             'melt': _curve_at_columns('liquidus', P_out, c['P_Pa'], c['S_liquidus']),
         }
-        # A read between 2 columns spans the curve at both: the windows cover the neighbours.
-        S_reach = {
-            p: f.reduce(_with_neighbours(S_curve[p]))
-            for p, f in (('solid', np.fmax), ('melt', np.fmin))
+        reach = {  # sets the windows
+            'solid': _curve_reach(P_out, S_curve['solid'], P_sol, S_sol),
+            'melt': _curve_reach(P_out, S_curve['melt'], c['P_Pa'], c['S_liquidus']),
         }
 
     S_global_min_solid = np.min(S_min_solid[valid_solid])
@@ -1575,7 +1593,7 @@ def generate_spider_eos_tables(
     def _melt_window_lo(P):
         T_liq = liquidus_func(P)
         T_node = _liquidus_node_temperature(
-            P, T_liq, np.interp(P, P_out, S_reach['melt']), S_melt_grid, s_melt_interp
+            P, T_liq, np.interp(P, P_out, reach['melt'][0]), S_melt_grid, s_melt_interp
         )
         return _rising_branch_start(
             P, np.minimum(solidus_func(P), T_node), T_liq, s_melt_interp
@@ -1586,7 +1604,7 @@ def generate_spider_eos_tables(
             P,
             solidus_func(P),
             liquidus_func(P),
-            np.interp(P, P_out, S_reach['solid']),
+            np.interp(P, P_out, reach['solid'][1]),
             S_solid_grid,
             s_solid_interp,
         )
@@ -1679,12 +1697,26 @@ def generate_spider_eos_tables(
                 P_sol[~found][0],
             )
     if twophase:
-        for phase, grid, edge, s_int in (
-            ('solid', S_solid_grid, _solid_window_hi, s_solid_interp),
-            ('melt', S_melt_grid, _melt_window_lo, s_melt_interp),
+        for phase, grid, edge, s_int, read in (
+            (
+                'solid',
+                S_solid_grid,
+                _solid_window_hi,
+                s_solid_interp,
+                _curve_reach(P_out, S_curve['solid'], P_sol, S_sol),
+            ),
+            ('melt', S_melt_grid, _melt_window_lo, s_melt_interp, reach['melt']),
         ):
             _check_curve_cells(
-                phase, P_out, grid, valid_masks[phase], S_curve[phase], edge, s_int, held[phase]
+                phase,
+                P_out,
+                grid,
+                valid_masks[phase],
+                S_curve[phase],
+                edge,
+                s_int,
+                held[phase],
+                read,
             )
         # a mush between the curves needs the melt read above the solid read
         T_m, T_s = (
