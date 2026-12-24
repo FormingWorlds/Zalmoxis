@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import weakref
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -223,6 +225,38 @@ def test_each_reference_state_stops_an_unknown_table(state, corrected, change):
         overlay.needs_shift(log_p, log_t, grid, 'x')
 
 
+def test_refusal_gives_the_states_and_the_3_sets_of_entropies(tmp_path):
+    """The message holds the 4 pressures [GPa] and temperatures [K], and the entropies found, of
+    PALEOS v2 and with the shift [J/(kg K)], each at its state and with 1 decimal."""
+    with pytest.raises(StaleTableError) as error:
+        eos_export.load_paleos_all_properties(_table(tmp_path, ds=60.02))
+    lists = re.findall(r'\[([^\]]*)\]', str(error.value))
+    found = np.array([[float(x) for x in text.split()] for text in lists])
+    P, T, s, moves = map(np.array, zip(*_REFERENCE))
+    shifted = s + np.where(moves, overlay.debye_shift(T)[0], 0.0)
+    expected = [[3.2, 31.6, 100.0, 199.5], np.round(T), np.round(s + 60.02 * moves, 1), s]
+    np.testing.assert_allclose(found, [*expected, np.round(shifted, 1)], rtol=0, atol=1e-9)
+    assert found[4, 0] == pytest.approx(1930.3) and found[4, 1] == pytest.approx(1661.8)
+
+
+@pytest.mark.parametrize('axis', ['pressure', 'temperature'])
+def test_table_that_does_not_reach_a_reference_state_is_refused(axis):
+    """A table that ends below 1 of the 4 reference states cannot be identified: the check
+    raises its own error with a missing entropy there, not the one of the interpolation."""
+    P, T, s, _ = map(np.array, zip(*_REFERENCE))
+    log_p, log_t = np.unique(np.log10(P)), np.unique(np.log10(T))
+    grid = np.zeros((log_p.size, log_t.size))
+    grid[np.searchsorted(log_p, np.log10(P)), np.searchsorted(log_t, np.log10(T))] = s
+    assert overlay.needs_shift(log_p, log_t, grid, 'x')
+    if axis == 'pressure':
+        log_p, grid = log_p[:-1], grid[:-1]
+    else:
+        log_t, grid = log_t[:-1], grid[:, :-1]
+    with pytest.raises(Exception, match='.') as error:
+        overlay.needs_shift(log_p, log_t, grid, 'x')
+    assert error.type is StaleTableError and 'nan] J/(kg K)' in str(error.value)
+
+
 def test_table_without_the_2_phases_is_read_without_a_check(tmp_path):
     """A table with another label in place of the 2 phases is not checked and not changed."""
     path = _table(tmp_path, ds=60.0, label='solid-other')
@@ -322,6 +356,40 @@ def test_disk_cache_identity_holds_the_code_that_marks_the_corrected_cells(monke
     monkeypatch.undo()
     interpolation.cache_builder.cache_clear()
     assert interpolation.cache_builder() == before
+
+
+@pytest.mark.parametrize('layout', ['paleos', 'paleos_unified'])
+def test_corrected_gradient_is_missing_outside_the_table_like_that_of_the_file(
+    tmp_path, layout
+):
+    """Outside the pressures or temperatures of the table the corrected interpolator gives NaN,
+    as the one of the file does; at a node the 2 differ by the change of the heat capacity."""
+    path, cache = _table(tmp_path), {}
+    _nabla(layout, path, cache, 10**10.5, 1000.0)
+    entry = interpolation.brg_nabla_ad(cache[path], path)
+    states = [(10.5, 3.0), (12.0, 3.0), (8.0, 3.0), (10.5, 2.0), (10.5, 4.0)]
+    file, corrected = (e['nabla_ad_interp'](states) for e in (cache[path], entry))
+    assert np.isnan([file[1:], corrected[1:]]).all()
+    change = overlay.debye_shift(1000.0)[1, 0]
+    assert corrected[0] / file[0] == pytest.approx(_CP / (_CP + change), rel=1e-9)
+
+
+@pytest.mark.parametrize('layout', ['paleos', 'paleos_unified'])
+def test_rows_at_zero_pressure_leave_the_structure_table_unchanged(tmp_path, layout):
+    """Rows at P = 0, which has no logarithm, are not read: axes and grids stay the same."""
+    path = _table(tmp_path)
+    head, first, *rest = Path(path).read_text().splitlines()
+    zero = ' '.join(['0.0', *first.split()[1:]])
+    padded = tmp_path / 'padded.dat'
+    padded.write_text('\n'.join([head, zero, first, *rest]) + '\n')
+    tables = []
+    for name in (path, str(padded)):
+        cache = {}
+        _nabla(layout, name, cache, 10**10.5, 1000.0)
+        tables.append(cache[name])
+    assert tables[1]['p_min'] == pytest.approx(1e9)
+    for key in ('unique_log_p', 'unique_log_t', 's_grid', 'cp_grid', 'brg_cells', *_GRIDS):
+        np.testing.assert_array_equal(tables[1][key], tables[0][key], err_msg=key)
 
 
 @pytest.mark.parametrize('layout', ['paleos', 'paleos_unified'])
