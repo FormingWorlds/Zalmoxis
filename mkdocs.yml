@@ -22,6 +22,7 @@ nav:
       - First run: Tutorials/firstrun.md
       - Surface pressure check: Tutorials/surface_pressure.md
       - Two-layer Earth core: Tutorials/two_layer_core.md
+      - Hydrogen in the mantle: Tutorials/dissolved_hydrogen.md
       - Adiabat integration: Tutorials/adiabat_integration.md
       - SPIDER P-S tables: Tutorials/spider_tables.md
 

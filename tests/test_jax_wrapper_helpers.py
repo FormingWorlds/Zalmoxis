@@ -124,6 +124,8 @@ class TestExtractLiquidus:
         assert out['core_has_liquidus_f'] == pytest.approx(0.0)
         assert out['core_liquidus_min_log_p'] == pytest.approx(0.0)
         assert out['core_liquidus_max_log_p'] == pytest.approx(0.0)
+        for key in ('core_liquidus_log_p', 'core_liquidus_log_t'):
+            assert out[key].shape == (1,)  # jnp.interp needs a point
 
     def test_completely_absent_keys_handled_via_get_default(self):
         """Edge: cache that never set 'liquidus_log_p' at all -> empty defaults."""

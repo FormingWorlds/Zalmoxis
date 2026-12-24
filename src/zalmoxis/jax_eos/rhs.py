@@ -1,8 +1,11 @@
 """JAX-native coupled_odes RHS for the 2-layer (core + mantle) planet.
 
-Port of ``zalmoxis.structure_model.coupled_odes`` for the Stage-1b
-configuration: a two-layer planet with PALEOS:iron (paleos_unified) core
-and PALEOS-2phase:MgSiO3 (Tdep) mantle. Returns [dM/dr, dg/dr, dP/dr].
+Port of ``zalmoxis.structure_model.coupled_odes`` for a two-layer planet:
+a PALEOS:iron (paleos_unified) core and a silicate mantle, either
+PALEOS-2phase:MgSiO3 (Tdep) or PALEOS:MgSiO3 (paleos_unified). The mantle
+can hold dissolved volatiles (``volatiles``), whose volumes add to that of
+the silicate as in ``mixing.calculate_mixed_density``. Returns
+[dM/dr, dg/dr, dP/dr].
 
 Layer dispatch is the only data-dependent branch. In numpy:
 
@@ -45,12 +48,75 @@ from functools import partial
 import jax
 import jax.numpy as jnp
 
+from ..mixing import add_dissolved_h2
 from ..structure_model import core_temperature
 from .paleos import get_paleos_unified_density_jax
 from .tdep import get_tdep_density_jax
 
 
-@partial(jax.jit, static_argnames=('T_axis_is_radius', 'has_volatile', 'mantle_is_unified'))
+def _melt_fraction_jax(temperature, T_sol, T_liq):
+    """Lever-rule melt fraction of ``mixing.compute_melt_fraction``: 0.5 without valid curves, and
+    a step at the solidus where the liquidus is not above it. It is not the smoothstep that the
+    2-phase silicate density uses between its sub-tables."""
+    melt_valid = jnp.isfinite(T_sol) & jnp.isfinite(T_liq)
+    safe_dT = jnp.where(T_liq > T_sol, T_liq - T_sol, 1.0)
+    phi_linear = jnp.clip((temperature - T_sol) / safe_dT, 0.0, 1.0)
+    phi_step = jnp.where(temperature > T_sol, 1.0, 0.0)
+    return jnp.where(melt_valid, jnp.where(T_liq > T_sol, phi_linear, phi_step), 0.5)
+
+
+def _wet_density_jax(
+    rho_sil, pressure, temperature, phi, volatiles, sil_rho_min, sil_rho_scale
+):
+    """Density of silicate with volatiles, as ``mixing.calculate_mixed_density`` with a profile.
+
+    Parameters
+    ----------
+    rho_sil : jnp.ndarray
+        Silicate density [kg/m^3].
+    pressure, temperature : jnp.ndarray
+        Local state [Pa], [K].
+    phi : jnp.ndarray
+        Melt fraction of ``_melt_fraction_jax``.
+    volatiles : tuple of dict
+        One entry per volatile, from ``wrapper._volatile_args``.
+    sil_rho_min, sil_rho_scale : float
+        Centre and width of the vapour weight of the silicate [kg/m^3].
+
+    Returns
+    -------
+    jnp.ndarray
+        Mixture density [kg/m^3]. A component at fraction 0 is skipped; an invalid density of a
+        component with a fraction above 0 gives NaN (None in numpy).
+    """
+
+    def term(w, rho, rho_min, rho_scale, full_weight):
+        # (weighted fraction, its volume, valid); safe substitutes keep unused lanes NaN-free
+        ok = jnp.isfinite(rho) & (rho > 0.0)
+        rho = jnp.where(ok, rho, 1.0)
+        arg = jnp.clip(-(rho - rho_min) / rho_scale, -500.0, 500.0)
+        sigma = jnp.where(full_weight, 1.0, 1.0 / (1.0 + jnp.exp(arg)))
+        w_eff = jnp.where(w > 0.0, w * sigma, 0.0)
+        return w_eff, w_eff / rho, ok | (w <= 0.0)
+
+    fractions = [phi * v['w_liquid'] + (1.0 - phi) * v['w_solid'] for v in volatiles]
+    w_sil = jnp.maximum(0.0, 1.0 - sum(fractions))
+    w_rest, v_rest, valid = term(w_sil, rho_sil, sil_rho_min, sil_rho_scale, False)
+    w_h2 = v_h2 = 0.0
+    for w, v in zip(fractions, volatiles):
+        rho = get_paleos_unified_density_jax(
+            jnp.maximum(pressure, v['p_floor']), temperature, **v['table']
+        )
+        w_i, v_i, ok = term(w, rho, v['rho_min'], v['rho_scale'], v['dissolved'])
+        h2 = jnp.where(v['dissolved'], 1.0, 0.0)
+        w_h2, v_h2 = w_h2 + h2 * w_i, v_h2 + h2 * v_i
+        w_rest, v_rest = w_rest + (1.0 - h2) * w_i, v_rest + (1.0 - h2) * v_i
+        valid = valid & ok
+    w_sum, volume = add_dissolved_h2(w_h2, v_h2, w_rest, v_rest, xp=jnp)
+    return jnp.where(valid & (w_sum > 0.0) & (volume > 0.0), w_sum / volume, jnp.nan)
+
+
+@partial(jax.jit, static_argnames=('T_axis_is_radius', 'mantle_is_unified'))
 def coupled_odes_jax(
     radius: jnp.ndarray,
     y: jnp.ndarray,  # shape (3,): [mass, gravity, pressure]
@@ -133,68 +199,22 @@ def coupled_odes_jax(
     mun_liquidus_min_log_p: float = 0.0,
     mun_liquidus_max_log_p: float = 0.0,
     mun_has_liquidus_f: jnp.ndarray = None,  # type: ignore[assignment]
-    # Mantle liquidus and solidus tabulated on a UNIFORM log10(P [Pa])
-    # axis as ``log10(T)`` values. The wrapper samples
-    # ``log10(liquidus_func(P))`` and ``log10(solidus_func(P))`` on the
-    # same regular grid (log_p_min + i * dlog_p, i = 0..N-1) and passes
-    # the index parameters here so the RHS does an O(1) regular-grid
-    # lookup (no binary search) — matches the pre-fix Stix14 inlined
-    # power law in cost while keeping full liquidus generality. The
-    # pattern mirrors paleos.get_paleos_unified_density_jax which uses
-    # the same (log_p_min, dlog_p, n) trick. Linear interp on
-    # (log_P, log_T) is bit-exact for any single power law T = A*P^B
-    # and ≤1e-7 off the piecewise PALEOS-liquidus at the kink.
-    # Tabulating BOTH curves (vs T_sol = T_liq * mzf) supports
-    # independently-defined solidus/liquidus pairs.
-    melt_log_p_min: float = 8.0,  # log10(P_min)
-    melt_dlog_p: float = 0.0,  # log10(P) sample spacing
-    melt_n: int = 0,  # number of samples
+    # Mantle melting curves as log10(T [K]) at the nodes melt_log_p in log10(P [Pa]), from
+    # wrapper._melting_curve_nodes; both curves, as the solidus need not scale with the liquidus.
+    melt_log_p: jnp.ndarray = None,  # type: ignore[assignment]
     log_T_liq_table: jnp.ndarray = None,  # type: ignore[assignment]
     log_T_sol_table: jnp.ndarray = None,  # type: ignore[assignment]
     # physical constant G (SI)
     G: float = 6.6743e-11,
-    # --- wet mantle (volatile-blended, has_volatile=True only) ---
-    # One paleos_unified volatile component mixed into the mantle via the
-    # per-shell phi blend of a VolatileProfile: w(phi) = phi * w_liq +
-    # (1 - phi) * w_sol with the LINEAR lever-rule phi of
-    # mixing.compute_melt_fraction (the smoothstep inside the Tdep
-    # kernel is a separate, intra-silicate device). Density is the
-    # suppressed harmonic mean of mixing.calculate_mixed_density with
-    # the same sigmoid weights. All scalars/tables are ignored (and may
-    # stay None) when has_volatile=False; the flag is static so the dry
-    # trace is unchanged.
-    vol_w_liquid: jnp.ndarray = None,  # type: ignore[assignment]
-    vol_w_solid: jnp.ndarray = None,  # type: ignore[assignment]
-    vol_mushy_zone_factor: jnp.ndarray = None,  # type: ignore[assignment]
-    sil_rho_min: float = 322.0,  # condensed-weight sigmoid center, silicate
-    sil_rho_scale: float = 50.0,  # sigmoid width, silicate
-    vol_rho_min: float = 322.0,  # sigmoid center, volatile
-    vol_rho_scale: float = 50.0,  # sigmoid width, volatile
-    vol_density_grid: jnp.ndarray = None,  # type: ignore[assignment]
-    vol_unique_log_p: jnp.ndarray = None,  # type: ignore[assignment]
-    vol_unique_log_t: jnp.ndarray = None,  # type: ignore[assignment]
-    vol_logp_min: float = 0.0,
-    vol_logt_min: float = 0.0,
-    vol_dlog_p: float = 0.0,
-    vol_dlog_t: float = 0.0,
-    vol_n_p: int = 0,
-    vol_n_t: int = 0,
-    vol_p_min: float = 0.0,
-    vol_p_max: float = 0.0,
-    vol_lt_min_per_p: jnp.ndarray = None,  # type: ignore[assignment]
-    vol_lt_max_per_p: jnp.ndarray = None,  # type: ignore[assignment]
-    vol_liquidus_log_p: jnp.ndarray = None,  # type: ignore[assignment]
-    vol_liquidus_log_t: jnp.ndarray = None,  # type: ignore[assignment]
-    vol_liquidus_min_log_p: float = 0.0,
-    vol_liquidus_max_log_p: float = 0.0,
-    vol_has_liquidus_f: jnp.ndarray = None,  # type: ignore[assignment]
+    # --- wet mantle: one dict per volatile of the VolatileProfile, from wrapper._volatile_args;
+    # the empty tuple is the dry mantle (a separate trace) ---
+    volatiles: tuple = (),
+    sil_rho_min: float = 322.0,  # vapour-weight sigmoid centre of the silicate [kg/m^3]
+    sil_rho_scale: float = 50.0,  # sigmoid width of the silicate [kg/m^3]
     # Temperature-axis convention (static, selects P- vs r-indexed branch).
     # Kept at the end of the signature so older callers that rely on the
     # positional order of the EOS-cache args are not affected.
     T_axis_is_radius: bool = False,
-    # Wet-mantle flag (static). True adds the volatile blend to the
-    # mantle density; False reproduces the dry trace exactly.
-    has_volatile: bool = False,
     # Mantle-representation flag (static). False: PALEOS-2phase solid +
     # melted sub-tables through the Tdep kernel (the original path).
     # True: single unified PALEOS table through the same kernel the core
@@ -215,22 +235,13 @@ def coupled_odes_jax(
     else:
         temperature = jnp.interp(jnp.log10(jnp.maximum(pressure, 1.0)), T_axis_grid, T_values)
 
-    # Melting curves at this pressure: O(1) regular-grid lookup on
-    # log_T tables (see arg comments above for the rationale). Compute
-    # the float index, clip into [0, N-2], and linearly interp the two
-    # bracketing samples. This avoids the O(log N) binary search
-    # jnp.interp would do, matching the cost of the pre-fix Stix14
-    # inlined power law.
-    log_p_for_melt = jnp.log10(jnp.maximum(pressure, 1.0))
-    melt_idx_f = (log_p_for_melt - melt_log_p_min) / melt_dlog_p
-    melt_i = jnp.clip(jnp.floor(melt_idx_f).astype(jnp.int32), 0, melt_n - 2)
-    melt_frac = melt_idx_f - melt_i.astype(log_p_for_melt.dtype)
-    log_T_liq_lo = log_T_liq_table[melt_i]
-    log_T_liq_hi = log_T_liq_table[melt_i + 1]
-    log_T_sol_lo = log_T_sol_table[melt_i]
-    log_T_sol_hi = log_T_sol_table[melt_i + 1]
-    log_T_liq = (1.0 - melt_frac) * log_T_liq_lo + melt_frac * log_T_liq_hi
-    log_T_sol = (1.0 - melt_frac) * log_T_sol_lo + melt_frac * log_T_sol_hi
+    # Melting curves: linear in log10(T) between the nodes, continued beyond the first and last
+    log_p = jnp.log10(jnp.maximum(pressure, 1.0))
+    i = jnp.searchsorted(melt_log_p, log_p, side='right') - 1
+    i = jnp.clip(i, 0, melt_log_p.shape[0] - 2)
+    f = (log_p - melt_log_p[i]) / (melt_log_p[i + 1] - melt_log_p[i])
+    log_T_liq = (1.0 - f) * log_T_liq_table[i] + f * log_T_liq_table[i + 1]
+    log_T_sol = (1.0 - f) * log_T_sol_table[i] + f * log_T_sol_table[i + 1]
     T_liq = 10.0**log_T_liq  # no switch at P <= 0: a jump there stalls the surface steps
     T_sol = 10.0**log_T_sol
 
@@ -327,79 +338,11 @@ def coupled_odes_jax(
             liq_lt_max_per_p,
         )
 
-    if has_volatile:
-        # Wet mantle: blend one volatile into the silicate density,
-        # mirroring mixing.calculate_mixed_density with a
-        # VolatileProfile. The blend phi is the LINEAR lever rule of
-        # mixing.compute_melt_fraction (clamped [0, 1]; degenerate
-        # T_liq <= T_sol maps to a step at T_sol; invalid curves map
-        # to 0.5), distinct from the smoothstep used inside the Tdep
-        # silicate kernel.
-        melt_valid = jnp.isfinite(T_sol) & jnp.isfinite(T_liq)
-        safe_dT_blend = jnp.where(T_liq > T_sol, T_liq - T_sol, 1.0)
-        phi_linear = jnp.clip((temperature - T_sol) / safe_dT_blend, 0.0, 1.0)
-        phi_degen = jnp.where(temperature > T_sol, 1.0, 0.0)
-        phi = jnp.where(
-            melt_valid,
-            jnp.where(T_liq > T_sol, phi_linear, phi_degen),
-            0.5,
+    if volatiles:
+        phi = _melt_fraction_jax(temperature, T_sol, T_liq)
+        rho_mantle = _wet_density_jax(
+            rho_mantle, pressure, temperature, phi, volatiles, sil_rho_min, sil_rho_scale
         )
-
-        # VolatileProfile.blend: volatile fraction from the phi blend,
-        # silicate takes the remainder (fractions already sum to 1).
-        w_vol = phi * vol_w_liquid + (1.0 - phi) * vol_w_solid
-        w_sil = jnp.maximum(0.0, 1.0 - w_vol)
-
-        rho_vol = get_paleos_unified_density_jax(
-            pressure,
-            temperature,
-            vol_mushy_zone_factor,
-            vol_density_grid,
-            vol_unique_log_p,
-            vol_unique_log_t,
-            vol_logp_min,
-            vol_logt_min,
-            vol_dlog_p,
-            vol_dlog_t,
-            vol_n_p,
-            vol_n_t,
-            vol_p_min,
-            vol_p_max,
-            vol_lt_min_per_p,
-            vol_lt_max_per_p,
-            vol_liquidus_log_p,
-            vol_liquidus_log_t,
-            vol_liquidus_min_log_p,
-            vol_liquidus_max_log_p,
-            vol_has_liquidus_f,
-        )
-
-        # Suppressed harmonic mean as in mixing.calculate_mixed_density (same clamp): w_i <= 0
-        # skips a component; an invalid density with w_i > 0 makes the mixture NaN (None in
-        # numpy), so the RHS is NaN at P > 0. Safe substitutes keep unused lanes NaN-free.
-        def _condensed_weight_jax(rho_i, rho_min, rho_scale):
-            arg = jnp.clip(-(rho_i - rho_min) / rho_scale, -500.0, 500.0)
-            return 1.0 / (1.0 + jnp.exp(arg))
-
-        vol_ok = jnp.isfinite(rho_vol) & (rho_vol > 0.0)
-        sil_ok = jnp.isfinite(rho_mantle) & (rho_mantle > 0.0)
-        vol_active = w_vol > 0.0
-        sil_active = w_sil > 0.0
-        rho_vol_safe = jnp.where(vol_ok, rho_vol, 1.0)
-        rho_sil_safe = jnp.where(sil_ok, rho_mantle, 1.0)
-        sigma_sil = _condensed_weight_jax(rho_sil_safe, sil_rho_min, sil_rho_scale)
-        sigma_vol = _condensed_weight_jax(rho_vol_safe, vol_rho_min, vol_rho_scale)
-        w_eff_sil = jnp.where(sil_active, w_sil * sigma_sil, 0.0)
-        w_eff_vol = jnp.where(vol_active, w_vol * sigma_vol, 0.0)
-        w_eff_sum = w_eff_sil + w_eff_vol
-        inv_rho_sum = w_eff_sil / rho_sil_safe + w_eff_vol / rho_vol_safe
-        mix_ok = (
-            (sil_ok | ~sil_active)
-            & (vol_ok | ~vol_active)
-            & (w_eff_sum > 0.0)
-            & (inv_rho_sum > 0.0)
-        )
-        rho_mantle = jnp.where(mix_ok, w_eff_sum / inv_rho_sum, jnp.nan)
 
     # Layer selection
     rho = jnp.where(mass < cmb_mass, rho_core, rho_mantle)

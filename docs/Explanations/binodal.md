@@ -5,6 +5,8 @@ When H$_2$ is mixed with silicate (MgSiO$_3$) or water (H$_2$O) in a mantle laye
 Below the binodal temperature, H$_2$ is immiscible and should not contribute to the structural density.
 Above the binodal, H$_2$ is miscible and participates in the harmonic mean.
 
+This suppression applies to H$_2$ that the configuration mixes into a layer (`partition_rule = "uniform"`), and to a profile with `global_miscibility`. H$_2$ that a `VolatileProfile` places in the melt or the solid is dissolved already: it counts in full, without the weights of this page ([Hydrogen dissolved in the mantle](mixing.md#hydrogen-dissolved-in-the-mantle)).
+
 For configuration syntax, see the [configuration guide](../How-to/configuration.md#binodal-miscibility-suppression-parameters-h2-containing-mixtures-only).
 For the density-based sigmoid suppression (the other half of the total suppression), see the [mixing documentation](mixing.md).
 
@@ -154,7 +156,7 @@ mantle          = "PALEOS:MgSiO3:0.97+Chabrier:H:0.03"
 binodal_T_scale = 50.0    # K, sigmoid width for binodal transition
 ```
 
-The binodal models are activated automatically when `Chabrier:H` coexists with MgSiO$_3$ or H$_2$O in the same layer. No additional configuration is needed.
+The binodal models are activated automatically when `Chabrier:H` coexists with MgSiO$_3$ or H$_2$O in the same layer and is not [dissolved in the mantle](mixing.md#hydrogen-dissolved-in-the-mantle). No additional configuration is needed.
 
 For a sub-Neptune configuration example, see [configuration example 4](../How-to/configuration.md#configuration-examples).
 
