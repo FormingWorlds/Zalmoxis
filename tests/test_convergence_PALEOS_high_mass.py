@@ -69,6 +69,11 @@ def _layer_mass_misses(r, rho, m, cmb_mass):
     }
 
 
+def _all_below(misses, limit):
+    """True when the miss of each layer is below ``limit``."""
+    return max(misses.values()) < limit
+
+
 @pytest.mark.smoke
 @pytest.mark.timeout(3000)
 @pytest.mark.paleos_adiabat
@@ -149,9 +154,7 @@ def test_PALEOS_adiabatic_density_holds_the_enclosed_mass(mass):
     misses = _layer_mass_misses(
         *(results[key] for key in ('radii', 'density', 'mass_enclosed', 'cmb_mass'))
     )
-    assert all(miss < PROFILE_MASS_TOL for miss in misses.values()), (
-        f'{mass} M_earth density mass off: {misses}'
-    )
+    assert _all_below(misses, PROFILE_MASS_TOL), f'{mass} M_earth density mass off: {misses}'
 
 
 @pytest.mark.smoke
@@ -172,7 +175,7 @@ def test_layer_mass_misses_find_each_wrong_profile():
         4 / 3 * np.pi * 12000.0 * r**3,
         cmb_mass + 2 * np.pi * 6000.0 * r_cmb * (r**2 - r_cmb**2),
     )
-    assert max(_layer_mass_misses(r, rho, m, cmb_mass).values()) < 0.1 * PROFILE_MASS_TOL
+    assert _all_below(_layer_mass_misses(r, rho, m, cmb_mass), 0.1 * PROFILE_MASS_TOL)
 
     low_core = _layer_mass_misses(r, np.where(core, 0.995, 1.0) * rho, m, cmb_mass)
     low_mantle = _layer_mass_misses(r, np.where(core, 1.0, 0.995) * rho, m, cmb_mass)
@@ -182,6 +185,10 @@ def test_layer_mass_misses_find_each_wrong_profile():
     m0 = m[~core][0]
     shells = (r**3 - r[~core][0] ** 3) / (r[-1] ** 3 - r[~core][0] ** 3)
     node = np.arange(len(r))
+    nan_mantle = _layer_mass_misses(r, np.where(node == 120, np.nan, rho), m, cmb_mass)
+    assert not _all_below(nan_mantle, PROFILE_MASS_TOL)
+    assert _layer_mass_misses(r, rho, m, 0.0)['core'] == np.inf  # no core mass
+
     for layer, wrong_m in (
         ('core', np.where(node == 40, 0.0, m)),
         ('mantle', np.where(node == 120, m[119], m)),
