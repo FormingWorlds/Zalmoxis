@@ -64,7 +64,7 @@ At 25 GPa the relation gives 3.83 MJ kg$^{-1}$, the file 4.48 and Zalmoxis 3.95.
 
 ## What changes in the structure
 
-A higher heat capacity gives a smaller adiabatic gradient, so for one surface temperature the lower mantle and the core are cooler. In the tutorial [Integrate an adiabat and check its step size](../Tutorials/adiabat_integration.md), at a fixed pressure profile, the centre is 6687 K in place of 6706 K. In a solve of `input/default.toml` the centre temperature falls by 5.5 K, the central pressure by 0.26 GPa and the radius by 75 m. This is less than the default mass tolerance allows between 2 solves of one planet ([15 K at the centre](../Validation/thermal_state.md#centre-temperature-over-round-off-starts)).
+A higher heat capacity gives a smaller adiabatic gradient, so for one surface temperature the lower mantle and the core are cooler. In the tutorial [Integrate an adiabat and check its step size](../Tutorials/adiabat_integration.md), at a fixed pressure profile, the centre is 6687 K in place of 6706 K. In a solve of `input/default.toml` the centre temperature changes by 1.1 K and the radius by 5 m. Such a solve does not resolve the effect, because this is less than the scatter that the default mass tolerance allows between 2 solves of one planet ([15 K at the centre](../Validation/thermal_state.md#centre-temperature-over-round-off-starts)).
 
 ## Limits
 
