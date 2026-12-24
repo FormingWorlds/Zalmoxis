@@ -16,6 +16,7 @@ from tools.setup.setup_tests import load_model_output, load_zeng_curve
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 def test_mass_radius_water(cached_solver):
     """50 % H2O planet R(M) must agree with Zeng+2019 within 3 % at 1 M_earth."""
     zeng_masses, zeng_radii = load_zeng_curve('massradius_50percentH2O_300K_1mbar.txt')

@@ -7,12 +7,14 @@ solver on a 1 M_earth sub-Neptune-relevant config with PALEOS data.
 
 from __future__ import annotations
 
+import math
 import os
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 
+from tests._converged_solve import assert_finished
 from zalmoxis.mixing import (
     LayerMixture,
     build_partition_profile,
@@ -465,7 +467,7 @@ class TestSolveStrongPartitionMassAndLayers:
 class TestSolveStrongPartitionSmoke:
     """1 M_earth sub-Neptune-relevant run with PALEOS-2phase mantle + H2O."""
 
-    @pytest.mark.timeout(3600)  # the 2800 s clock plus the 600 s retry
+    @pytest.mark.timeout(3600)
     def test_one_earth_mass_strong_partition_converges(self, zalmoxis_root):
         """A 1 M_earth planet with a 10% H2O mantle on partition_rule='strong'
         runs end-to-end, the outer phi_avg loop converges, and the bulk H2O
@@ -485,8 +487,7 @@ class TestSolveStrongPartitionSmoke:
             'core_mass_fraction': 0.325,
             'mantle_mass_fraction': 0,
             'temperature_mode': 'adiabatic',
-            # The full ramp on a busy 4-vCPU CI runner
-            'wall_timeout': 2800.0,
+            'wall_timeout': math.inf,
             'surface_temperature': 3000.0,
             'center_temperature': 6000.0,
             'temp_profile_file': '',
@@ -522,7 +523,7 @@ class TestSolveStrongPartitionSmoke:
             phi_tolerance=5e-3,
         )
 
-        assert result['converged'], 'inner Zalmoxis solve did not converge'
+        assert_finished(result)
         assert result['strong_partition_converged'], 'phi_avg outer loop did not converge'
         assert result['X_bulk_mantle'] == {'PALEOS:H2O': pytest.approx(0.1)}
         assert 0.0 <= result['phi_avg_converged'] <= 1.0

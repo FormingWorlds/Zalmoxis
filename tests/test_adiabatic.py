@@ -1347,6 +1347,7 @@ def test_padded_top_shell_lookup_follows_the_adiabat(monkeypatch):
     import os
 
     import zalmoxis.solver as zs
+    from tests._converged_solve import solve_converged
     from tests.test_surface_node import (
         _assert_padded,
         _stop_below_r,
@@ -1367,10 +1368,10 @@ def test_padded_top_shell_lookup_follows_the_adiabat(monkeypatch):
         return table(pressure, *args, **kwargs)
 
     monkeypatch.setattr(zs, '_adiabat_table', spy_table)
-    cfg = dict(ap._default_config(0), wall_timeout=1e6)
+    cfg = ap._default_config(0)
     melt = ap._melt('config', cfg)
     misses = _stop_below_r(monkeypatch)  # whether a solve pads depends on round-off
-    res = zs.main(cfg, load_material_dictionaries(), melt, os.path.join(root, 'input'))
+    res = solve_converged(cfg, load_material_dictionaries(), melt, os.path.join(root, 'input'))
     r, P, T = (np.asarray(res[k], float) for k in ('radii', 'pressure', 'temperature'))
     assert res['padded']
     _assert_padded(P, misses)

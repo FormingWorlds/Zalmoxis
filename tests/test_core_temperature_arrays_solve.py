@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from tests._converged_solve import assert_finished
 from tests._core_table_helpers import (
     CLOSURE,
     STEP,
@@ -115,7 +116,9 @@ def test_a_table_of_the_core_t_of_an_r_indexed_run_gives_its_structure():
     b = zs.main(
         cp, mat, mf, _INPUT_DIR, temperature_arrays=arrays, core_temperature_arrays=table
     )
-    assert a['converged'] and b['converged'] and b['core_T_used'] is True
+    assert_finished(a)
+    assert_finished(b)
+    assert b['core_T_used'] is True
     assert _key(b) == pytest.approx(_key(a), rel=1e-4)
 
 
@@ -167,7 +170,8 @@ def test_the_core_adiabat_of_a_10_earth_mass_planet_is_accepted_as_a_table():
     res = zs.main(
         cp, mat, mf, _INPUT_DIR, temperature_arrays=mantle, core_temperature_arrays=table
     )
-    assert res['converged'] and res['accepted_on'] is not None and res['core_T_used'] is True
+    assert_finished(res)
+    assert res['core_T_used'] is True
     assert res['core_T_max_excess'] < zs._CORE_T_MAX_EXCESS
     _assert_node_rule(res, mantle, table)
 

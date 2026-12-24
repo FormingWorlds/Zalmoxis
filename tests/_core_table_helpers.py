@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.integrate import trapezoid
 
+from tests._converged_solve import assert_finished
 from tests.test_jax_temperature_arrays import _INPUT_DIR, _chili_like_profile, _load_fixtures
 from zalmoxis import solver as zs
 from zalmoxis.structure_model import core_temperature, is_core
@@ -35,7 +36,8 @@ def _solve(jax=True, table=None, check=True, **over):
         temperature_arrays=(r, t),
         **kw,
     )
-    assert res['converged'] or not check, res.get('accepted_on')
+    if check:
+        assert_finished(res)
     return res, (r, t)
 
 
