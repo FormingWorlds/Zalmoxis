@@ -57,7 +57,7 @@ At which entropy does the solid start to melt? SPIDER and Aragog take the melt f
 2. It finds the table cell in which this temperature rises, with entropy, from at or below $T_\mathrm{sol}(P)$ to above it; if there are several, the one nearest to the PALEOS solid entropy at $T_\mathrm{sol}$.
 3. It interpolates linearly in the cell, which gives $S_\mathrm{sol}(P)$.
 
-A read at the written solidus then returns $T_\mathrm{sol}$ to rounding at each point of the curve. The curve has a point at each pressure column. It also has up to `n_P` points spaced evenly in $\log P$, less the 2 ends and any that coincide with a column, because $T_\mathrm{sol}$ is steep at low pressure, where the columns are far apart.
+A read at the written solidus then returns $T_\mathrm{sol}$ to rounding at each point of the curve, except at the pressures of the first limit below. The curve has a point at each pressure column. It also has up to `n_P` points spaced evenly in $\log P$, less the 2 ends and any within $10^{-6}$ of the mean column distance from a column, because $T_\mathrm{sol}$ is steep at low pressure, where the columns are far apart.
 
 **The curve can fall with pressure.** It has no fit and no running maximum. At 12 GPa high-pressure clinoenstatite changes to bridgmanite, and the solid entropy drops: at 2534 K, 0.8 times the PALEOS liquidus there, by 154 J kg$^{-1}$ K$^{-1}$. The written solidus follows this drop within 2 pressure columns, 0.5 GPa in the table of a 1 Earth-mass planet.
 
