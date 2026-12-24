@@ -2,7 +2,7 @@
 
 The end-to-end JAX path is covered by ``test_jax_wrapper_end_to_end.py``.
 This file targets the pure-Python helpers (``_extract_sub_args``,
-``_extract_liquidus``, ``_tabulate_adiabat``) plus the early-error paths
+``_extract_liquidus``, ``_tabulate_temperature``) plus the early-error paths
 in ``solve_structure_via_jax`` that raise before the JIT solve is reached.
 
 Anti-happy-path: each test class includes ≥ 1 edge case and ≥ 1
@@ -17,7 +17,7 @@ import pytest
 from zalmoxis.jax_eos.wrapper import (
     _extract_liquidus,
     _extract_sub_args,
-    _tabulate_adiabat,
+    _tabulate_temperature,
 )
 
 pytestmark = pytest.mark.unit
@@ -144,68 +144,23 @@ class TestExtractLiquidus:
 
 
 # ---------------------------------------------------------------------------
-# _tabulate_adiabat
+# _tabulate_temperature on the pressure axis (radius axis: test_jax_temperature_axis.py)
 # ---------------------------------------------------------------------------
 
 
-class TestTabulateAdiabat:
-    """Sample temperature_function on a log-P grid for the JAX RHS."""
+def test_the_pressure_table_spans_1_bar_to_100_tpa():
+    """4500 values of an adiabat T = 2000 K (P / 1 bar)^0.25, equally spaced in log P."""
 
-    def test_returns_log_p_grid_and_T_values_with_matching_length(self):
-        """Default n_pts=4500 yields two same-length 1-D arrays."""
+    def temperature_function(r, P):
+        return 2000.0 * (P / 1e5) ** 0.25
 
-        def temperature_function(r, P):
-            # Realistic adiabat: T = 2000 K * (P / 1e5)^0.25
-            return 2000.0 * (max(P, 1.0) / 1e5) ** 0.25
-
-        radii = np.linspace(0.0, 6.371e6, 200)
-        log_p_grid, T_values = _tabulate_adiabat(radii, temperature_function)
-        assert log_p_grid.shape == (4500,)
-        assert T_values.shape == (4500,)
-        assert log_p_grid[0] == pytest.approx(5.0)
-        assert log_p_grid[-1] == pytest.approx(14.0)
-        # Discriminating values: T at end-points must match the closed form.
-        np.testing.assert_allclose(T_values[0], 2000.0, rtol=1e-12)
-        np.testing.assert_allclose(T_values[-1], 2000.0 * (1e14 / 1e5) ** 0.25, rtol=1e-12)
-
-    def test_explicit_n_pts_respected(self):
-        """Edge: ``n_pts=10`` produces 10 grid points, not the default."""
-
-        def temperature_function(r, P):
-            return 1500.0
-
-        radii = np.linspace(0.0, 6.371e6, 50)
-        log_p_grid, T_values = _tabulate_adiabat(radii, temperature_function, n_pts=10)
-        assert log_p_grid.shape == (10,)
-        assert T_values.shape == (10,)
-
-    def test_temperature_function_called_at_midpoint_radius(self):
-        """The sampler uses r_mid = 0.5 * (r[0] + r[-1]).
-
-        Discriminating: a temperature_function that is r-dependent must
-        evaluate at the midpoint, not at r=0 or r=R.
-        """
-        captured = []
-
-        def temperature_function(r, P):
-            captured.append(r)
-            return 1500.0
-
-        radii = np.array([0.0, 1e7])  # midpoint = 5e6
-        _tabulate_adiabat(radii, temperature_function, n_pts=3)
-        # All three samples carried r = 5e6.
-        for r in captured:
-            assert r == pytest.approx(5e6, rel=1e-12)
-
-    def test_constant_temperature_function_returns_constant_T_values(self):
-        """Edge: T_func returning a constant gives a constant ``T_values`` array."""
-
-        def temperature_function(r, P):
-            return 2500.0  # not 1.0 (per discriminating-value rule)
-
-        radii = np.linspace(0.0, 6.371e6, 50)
-        _, T_values = _tabulate_adiabat(radii, temperature_function, n_pts=20)
-        np.testing.assert_allclose(T_values, 2500.0, rtol=1e-12)
+    temperature_function.axis = 'pressure'
+    grid, T_values, on_radius = _tabulate_temperature(
+        np.array([0.0, 1e7]), temperature_function
+    )
+    assert not on_radius
+    np.testing.assert_allclose(grid, np.linspace(5.0, 14.0, 4500), rtol=1e-14)
+    np.testing.assert_allclose(T_values, 2000.0 * 10.0 ** (0.25 * (grid - 5.0)), rtol=1e-12)
 
 
 # ---------------------------------------------------------------------------

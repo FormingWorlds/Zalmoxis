@@ -24,7 +24,7 @@ Temperature lookup supports two axis conventions, selected by the
   * ``False`` (default) — ``T_axis_grid`` is ``log10(P)`` and T comes
     from ``jnp.interp(log10(pressure), T_axis_grid, T_values)``, for a
     T of P alone, such as Zalmoxis' internal adiabat. The wrapper builds
-    the table via ``_tabulate_adiabat`` across a log-uniform P grid.
+    the table via ``_tabulate_temperature`` on a log-uniform P grid.
   * ``True`` — ``T_axis_grid`` is a radial grid and T comes from
     ``jnp.interp(radius, T_axis_grid, T_values)``, for a T of r alone:
     the linear and prescribed temperature modes, and callers with an

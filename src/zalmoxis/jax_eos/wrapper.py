@@ -124,18 +124,6 @@ def _extract_liquidus(cached, prefix='core'):
     return out
 
 
-_LOG_P_TABLE_MAX = 14.0  # log10(100 TPa), the top of the PALEOS tables
-
-
-def _tabulate_adiabat(radii, temperature_function, n_pts=4500):
-    """T [K] of a function of P alone at ``n_pts`` pressures from 1 bar to 100 TPa, equally
-    spaced in log10(P / Pa), and that axis."""
-    log_p_grid = np.linspace(5.0, _LOG_P_TABLE_MAX, n_pts)
-    r_mid = 0.5 * (float(radii[0]) + float(radii[-1]))
-    T_values = [float(temperature_function(r_mid, P)) for P in 10.0**log_p_grid]
-    return log_p_grid, np.array(T_values)
-
-
 def _tabulate_temperature(radii, temperature_function):
     """Tabulate T(r, P) on the one variable that it states in its attribute ``axis``.
 
@@ -150,7 +138,8 @@ def _tabulate_temperature(radii, temperature_function):
     -------
     tuple
         ``(grid, T_values, on_radius)``: the radius [m] at every node and at 9 points in each
-        interval between them, or log10(P / Pa), with T [K] there.
+        interval between them, or 4500 values of log10(P / Pa) from 1 bar to 100 TPa, the top
+        of the PALEOS tables; and T [K] there.
 
     Raises
     ------
@@ -158,16 +147,18 @@ def _tabulate_temperature(radii, temperature_function):
         If the function does not state its axis, or T is not finite and above 0 K.
     """
     axis = getattr(temperature_function, 'axis', None)
-    if axis not in ('radius', 'pressure'):
+    if axis == 'pressure':
+        grid = np.linspace(5.0, 14.0, 4500)
+        T_values = [temperature_function(radii[-1], P) for P in 10.0**grid]
+    elif axis == 'radius':
+        n = len(radii)
+        grid = np.interp(np.arange(10 * n - 9) / 10, np.arange(n), radii)
+        T_values = [temperature_function(r, 1e11) for r in grid]
+    else:
         raise ValueError(
             "the temperature function does not state its axis, 'radius' or 'pressure'"
         )
-    if axis == 'pressure':
-        grid, T_values = _tabulate_adiabat(radii, temperature_function)
-    else:
-        n = len(radii)
-        grid = np.interp(np.arange(10 * n - 9) / 10, np.arange(n), radii)
-        T_values = np.array([float(temperature_function(r, 1e11)) for r in grid])
+    T_values = np.array(T_values, dtype=float)
     if not np.all((T_values > 0) & np.isfinite(T_values)):
         raise ValueError(f'the temperature on the {axis} axis is not finite and above 0 K')
     return grid, T_values, axis == 'radius'
@@ -576,7 +567,7 @@ def solve_structure_via_jax(
         _adia_cache = interpolation_cache.setdefault('_jax_adiabat_cache', {})
 
         def _tab(f):
-            if getattr(f, 'axis', None) == 'pressure' and y0[2] > 10.0**_LOG_P_TABLE_MAX:
+            if getattr(f, 'axis', None) == 'pressure' and y0[2] > 1e14:
                 raise ValueError(f'central pressure {y0[2]:.3g} Pa above the T table (1e14 Pa)')
             key = id(f), radii_arr.tobytes()
             _entry = _adia_cache.get(key)

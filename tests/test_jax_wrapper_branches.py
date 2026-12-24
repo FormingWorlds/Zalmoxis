@@ -649,9 +649,9 @@ class TestCacheKeyIdentity:
         still gets its own tabulation, and the same one again reuses its entry."""
         monkeypatch.setattr(jw, 'id', lambda obj: 7, raising=False)
         monkeypatch.setattr(jw, '_MELT_TABLE_CACHE', {})
-        tabulated, tabulate = [], jw._tabulate_adiabat
+        tabulated, tabulate = [], jw._tabulate_temperature
         monkeypatch.setattr(
-            jw, '_tabulate_adiabat', lambda *a: tabulated.append(1) or tabulate(*a)
+            jw, '_tabulate_temperature', lambda *a: tabulated.append(1) or tabulate(*a)
         )
         _, _, cache = _common_fixtures()
         funcs = [self._make(t) for t in (1000.0, 1001.0, 1002.0)]
@@ -687,9 +687,9 @@ class TestCacheKeyIdentity:
                 return self.value
 
         monkeypatch.setattr(jw, '_MELT_TABLE_CACHE', {})
-        tabulated, tabulate = [], jw._tabulate_adiabat
+        tabulated, tabulate = [], jw._tabulate_temperature
         monkeypatch.setattr(
-            jw, '_tabulate_adiabat', lambda *a: tabulated.append(1) or tabulate(*a)
+            jw, '_tabulate_temperature', lambda *a: tabulated.append(1) or tabulate(*a)
         )
         _, _, cache = _common_fixtures()
         t, sol, liq = Curve(1000.0), Curve(2000.0), Curve(3000.0)
@@ -705,9 +705,9 @@ class TestCacheKeyIdentity:
     def test_cached_functions_stay_available(self, monkeypatch):
         """With real ids, earlier functions keep their entries while new ones are added."""
         monkeypatch.setattr(jw, '_MELT_TABLE_CACHE', {})
-        tabulated, tabulate = [], jw._tabulate_adiabat
+        tabulated, tabulate = [], jw._tabulate_temperature
         monkeypatch.setattr(
-            jw, '_tabulate_adiabat', lambda *a: tabulated.append(1) or tabulate(*a)
+            jw, '_tabulate_temperature', lambda *a: tabulated.append(1) or tabulate(*a)
         )
         _, _, cache = _common_fixtures()
         funcs = [self._make(t) for t in (1000.0, 1001.0, 1002.0)]
