@@ -123,6 +123,8 @@ The table gives the largest errors with the default entropy. The last column rep
 
 The largest errors of the written solidus lie between 2 points of the curve, at kinks of the melting curve (2.55 GPa) and at phase changes of the solid (about 9 and 146 GPa). With the default entropy the smooth fit has its largest errors at the top of the tables, where it is held at its maximum.
 
+**Known limit.** The case holds for the 1350 columns of PROTEUS and a `mushy_zone_factor` of 0.8. In a table of 100 columns to 1.7 TPa the first 2 columns lie at 1 bar and 17 GPa. The solidus between them rises above the liquidus at 1 bar, where the solid window ends, so a read there uses padded nodes of the first column. The warning names that column, and the largest error is 8 K.
+
 ??? info "Test details"
     - Reference: 0.8 times the PALEOS liquidus, the solidus that the tables are built for, from Attia et al. (2026)[^cite-attia2026].
     - Tolerance: $|T - T_\mathrm{sol}| < 5$ K at every pressure, and no read of a padded node. The curve must hold both ends of the pressure range and every column. Between 10 and 14 GPa the smooth fit must miss by more than this limit for each mass, and by more than 120 K with `paleos`; at the highest pressure of the table for 10 Earth masses it must miss by more than 500 K. This shows that the test tells the 2 curves apart.

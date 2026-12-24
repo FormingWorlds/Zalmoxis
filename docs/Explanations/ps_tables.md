@@ -64,7 +64,7 @@ A read at the written solidus then returns $T_\mathrm{sol}$ to rounding at each 
 **Limits.**
 
 - With `mushy_zone_factor` near 1 the table does not rise above $T_\mathrm{sol}$. The curve then keeps the PALEOS solid entropy at $T_\mathrm{sol}$, and a warning gives the number of these pressures.
-- The solid window of a column ends at its liquidus. In a table of 100 columns to 1.7 TPa the solidus between the first 2 columns, at 1 bar and 17 GPa, rises above the liquidus at 1 bar, so a read there uses padded nodes of the first column. A warning names the column, and the largest error is 8 K. With the 1350 columns that PROTEUS writes by default and `mushy_zone_factor` 0.8, no read uses a padded node for the 6 planet masses of the check below.
+- The solid window of a column ends at its liquidus. On a coarse pressure grid the solidus between 2 columns can lie above the liquidus of the first one. A read there uses padded nodes, and a warning names the column. The check below gives an example and shows that the default grid of PROTEUS has no such read.
 - A pressure where PALEOS gives no solid entropy at $T_\mathrm{sol}$ is left out. If none is left, the function warns, writes no `solidus_P-S.dat` and removes one from an earlier build.
 
 **Where this is checked.** [Solidus read back from the solid table for 6 planet masses](../Validation/equation_of_state.md#solidus-read-back-from-the-solid-table-for-6-planet-masses).

@@ -1,13 +1,12 @@
 """Entropy of bridgmanite and post-perovskite in the PALEOS MgSiO3 tables.
 
-PALEOS takes bridgmanite from Wolf et al. (2015, https://doi.org/10.1002/2015JB012108) with a
-Debye temperature of 1000 K; their volume data constrain it to 991 +- 77 K (p. 7470). This
-gives an entropy of 44.7 J/(mol K) at 298 K, where Akaogi et al. (2008,
-https://doi.org/10.1007/s00269-008-0222-x, Table 3) measured 57.93 +- 0.32.
+PALEOS takes bridgmanite from Wolf et al. (2015, J. Geophys. Res. Solid Earth 120, 7460) with
+a Debye temperature of 1000 K; their volume data constrain it to 991 +- 77 K (p. 7470). This
+gives an entropy of 44.7 J/(mol K) at 298 K, where Akaogi et al. (2008, Phys. Chem. Miner. 35,
+287, Table 3) measured 57.93 +- 0.32.
 
 This module adds the difference of 2 Debye functions to the 2 phases: 893 K, the value of
-Stixrude and Lithgow-Bertelloni (2024, https://doi.org/10.1093/gji/ggae126, Table C1), minus
-1000 K. One free energy f(T), without its zero-point part, gives the shifts of s, cp, cv and u.
+Stixrude and Lithgow-Bertelloni (2024, Geophys. J. Int. 237, 1699, Table C1), minus 1000 K. One free energy f(T), without its zero-point part, gives the shifts of s, cp, cv and u.
 Density and expansivity do not change, and nabla_ad = alpha P / (rho cp) follows the new cp.
 
 The option holds for the whole process, so every reader of the tables uses one entropy.
