@@ -123,21 +123,43 @@ def test_solid_window_covers_a_solidus_maximum_between_2_columns(tmp_path, caplo
 
 
 @pytest.mark.physics_invariant
-def test_solid_window_grows_where_the_solidus_needs_a_hotter_solid(tmp_path, caplog):
-    """The solid entropy falls by 40 J/(kg K) for each e-fold of pressure, and the first 2 of 60
-    columns lie at 1 and 170 MPa. Between them the linear read of the table needs a higher
+def test_solid_window_ends_at_the_node_that_the_solidus_needs(tmp_path):
+    """Each column holds solid up to the first entropy node at or above the solidus between its
+    2 neighbour columns, or up to the last node below the liquidus. Hotter nodes are padded:
+    no read at the solidus uses them, and the solid is metastable there."""
+    _, out = _build(tmp_path)
+    P, S, P_table, _ = _reader(tmp_path / 'ps')
+    nodes, solid = out['S_solid'], out['valid']['solid']
+    edges = np.r_[P_table[0], P_table, P_table[-1]]
+    needed = [S[(P >= lo) & (P <= hi)].max() for lo, hi in zip(edges[:-2], edges[2:])]
+    entropy = [[_step_solid(p, T) for T in _T_NODES] for p in _P_NODES]
+    read = RegularGridInterpolator((np.log10(_P_NODES), np.log10(_T_NODES)), entropy)
+    liquidus = read(np.log10(np.column_stack([P_table, _pdep_liquidus(P_table)])))
+    last = np.minimum(np.searchsorted(nodes, needed), np.searchsorted(nodes, liquidus) - 1)
+    top = [np.flatnonzero(column).max() for column in solid.T]
+    np.testing.assert_array_equal(top, last)
+    assert (np.asarray(top) < nodes.size - 1).any()
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('slope, least', [(40.0, 50.0), (12.2, 1.0)])
+def test_solid_window_grows_where_the_solidus_needs_a_hotter_solid(
+    tmp_path, caplog, slope, least
+):
+    """The solid entropy falls by 40 J/(kg K) for each e-fold of pressure, or by 12.2, where the
+    window misses only the last node. The first 2 of 60 columns lie at 1 and 170 MPa. Between them the linear read of the table needs a higher
     entropy than the solid has at its solidus. The window of these columns follows, up to the
     liquidus, so the read returns the solidus temperature and uses no padded node."""
 
     def falling(P, T):
-        return 1000.0 * np.log(T / 300.0) - 40.0 * np.log(P / 1e6)
+        return 1000.0 * np.log(T / 300.0) - slope * np.log(P / 1e6)
 
     with caplog.at_level('WARNING', logger=eos_export.logger.name):
         _, out = _build(tmp_path, solid_entropy=falling)
     P, S, P_table, read_T = _reader(tmp_path / 'ps')
     np.testing.assert_allclose(read_T((S, P)), _pdep_solidus(P), rtol=0, atol=1e-6)
     needed = S - np.array([falling(p, _pdep_solidus(p)) for p in P])
-    assert needed.max() > 50.0
+    assert needed.max() > least
     padded = RegularGridInterpolator((out['S_solid'], P_table), ~out['valid']['solid'])
     assert padded((S, P)).max() == 0.0
     assert not [m for m in caplog.messages if 'solid' in m]
@@ -207,6 +229,18 @@ def test_tables_need_2_pressures_and_2_entropies(tmp_path, n_P, n_S):
     assert not ps.exists()
 
 
+def test_the_smallest_table_has_2_pressures_above_0_and_2_entropies(tmp_path):
+    """2 nodes on each axis are enough for a linear read, and any pressure above 0 Pa is one."""
+    solid = _write(tmp_path / 'solid.dat', _step_solid, 'solid')
+    curves = lambda P: 1500.0, lambda P: 3000.0
+    out = eos_export.generate_spider_eos_tables(
+        solid, *curves, P_range=(1e6, 2e6), n_P=2, n_S=2
+    )
+    assert out['solid']['temperature'].shape == out['melt']['temperature'].shape == (2, 2)
+    assert np.isfinite(out['solid']['temperature']).all()
+    assert eos_export._check_pressure_axis((0.5, 1e9), 2) is None
+
+
 def test_solidus_takes_the_rising_crossing_nearest_to_the_phase_entropy():
     """A column that passes 2000 K upwards between entropies 0 and 1, downwards between 1 and 2
     and upwards again between 2 and 3 has 2 solidus entropies. The PALEOS entropy selects the
@@ -220,3 +254,23 @@ def test_solidus_takes_the_rising_crossing_nearest_to_the_phase_entropy():
     S, found = eos_export._solidus_from_table(P, T_sol, S_eos, *args)
     np.testing.assert_allclose(S, [0.5, 2.5, 2.4, 1.4, 0.5, 2.0], rtol=1e-12)
     assert found.tolist() == [True, True, True, False, True, True]
+
+
+def test_solidus_that_stays_at_a_node_temperature_is_read_at_its_upper_end():
+    """Between 2 nodes at the solidus temperature the table does not rise and gives no entropy;
+    the solidus is read at the upper node, where the temperature starts to rise."""
+    T = np.repeat([[1900.0], [2000.0], [2000.0], [2100.0]], 2, axis=1)
+    args = np.array([1e9]), np.array([2000.0]), np.array([1.2])
+    S, found = eos_export._solidus_from_table(*args, np.array([1e9, 2e9]), np.arange(4.0), T)
+    assert S.tolist() == [2.0] and found.tolist() == [True]
+
+
+def test_solidus_columns_leave_out_a_pressure_at_a_table_column():
+    """7 log-spaced pressures from 1 to 1e6 Pa and 7 table columns: 1e-6 of a table step is
+    0.143 Pa. 10 and 100 Pa lie 0.1 Pa above and below a column and are left out; 1000 and
+    10000 Pa lie 0.2 Pa from one and stay, as does 1e5 Pa in the last interval."""
+    columns = np.array([1.0, 9.9, 100.1, 999.8, 10000.2, 5e4, 1e6])
+    found = eos_export._solidus_columns((1.0, 1e6), columns)
+    expected = np.sort(np.r_[columns, 1e3, 1e4, 1e5])
+    np.testing.assert_allclose(found, expected, rtol=1e-12)
+    assert found.size == 10

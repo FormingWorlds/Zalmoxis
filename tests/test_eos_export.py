@@ -2060,7 +2060,7 @@ class TestWrittenCurves:
         """A solid table that ends below the solidus at every pressure gives one warning, no
         solidus entropy and no solidus file, also in the folder of an earlier build; the tables
         are written. The first function has no pressure with both entropies and removes both
-        curves of the earlier build."""
+        curves of the earlier build. A second build finds no file to remove and ends too."""
         _, liquid = synthetic_2phase
         cold = _write_solid(tmp_path / 'cold.dat', T_nodes=np.array([1000.0, 1500.0, 2000.0]))
         kw = dict(P_range=(1e6, 1e9), n_P=12, output_dir=tmp_path / 'ps')
@@ -2080,6 +2080,8 @@ class TestWrittenCurves:
         assert out['S_solidus'].size == 0 and np.isnan(out['S_curve']['solid']).all()
         assert not (tmp_path / 'ps' / 'solidus_P-S.dat').exists()
         assert (tmp_path / 'ps' / 'temperature_solid.dat').is_file()
+        out = eos_export.generate_spider_eos_tables(liquid, *melting_curves, n_S=40, **kw)
+        assert out['S_solidus'].size == 0 and not curves[0].exists()
 
     def test_written_curves_are_the_ones_the_tables_use(
         self, synthetic_2phase, melting_curves, tmp_path
