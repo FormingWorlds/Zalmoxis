@@ -73,6 +73,7 @@ def _slb():
     ]
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_bridgmanite_and_post_perovskite_entropy_match_the_2024_mineral_data(
     solid, validation_plot
@@ -159,6 +160,7 @@ def _at_1_bar(table, raw, T):
     return [_M * (_read(table, t['s'], 'brg', P[0], T) + volume_term) for t in (table, raw)]
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_bridgmanite_entropy_at_1_bar_matches_the_calorimetry(solid, validation_plot):
     """The entropy of bridgmanite at 298.15 K and 1 bar agrees with the calorimetry of Akaogi
@@ -195,6 +197,7 @@ def test_bridgmanite_entropy_at_1_bar_matches_the_calorimetry(solid, validation_
     validation_plot(figure, 'brg_entropy_1_bar')
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_boundary_slope_at_12_gpa_lies_in_the_range_of_3_mineral_data_sets(
     solid, validation_plot
@@ -253,6 +256,7 @@ def test_boundary_slope_at_12_gpa_lies_in_the_range_of_3_mineral_data_sets(
     validation_plot(figure, 'brg_entropy_step')
 
 
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_heat_of_melting_at_25_gpa_follows_clausius_clapeyron(solid, validation_plot):
     """The heat of melting at 25 GPa, T_m (s_liquid - s_solid) of the 2 tables, agrees with

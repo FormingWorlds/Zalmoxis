@@ -70,9 +70,12 @@ def _ext(tmp_path, k_top=6, rows=None, ds=0.0, drho=0.0, name='ext.dat'):
 
 @pytest.fixture(autouse=True)
 def _fresh_table_cache():
-    eos_export._parse_paleos_table.cache_clear()
+    parsers = (eos_export._parse_paleos_table, eos_export._parse_shifted)
+    for parser in parsers:
+        parser.cache_clear()
     yield
-    eos_export._parse_paleos_table.cache_clear()
+    for parser in parsers:
+        parser.cache_clear()
 
 
 class TestMergeLowTExtension:

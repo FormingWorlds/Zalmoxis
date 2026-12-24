@@ -26,9 +26,12 @@ pytestmark = [
 @pytest.fixture(autouse=True)
 def _fresh_table_cache():
     """Parse each table in the test itself and release it afterwards."""
-    eos_export._parse_paleos_table.cache_clear()
+    parsers = (eos_export._parse_paleos_table, eos_export._parse_shifted)
+    for parser in parsers:
+        parser.cache_clear()
     yield
-    eos_export._parse_paleos_table.cache_clear()
+    for parser in parsers:
+        parser.cache_clear()
 
 
 def _real_paleos_tables(highres=False):
