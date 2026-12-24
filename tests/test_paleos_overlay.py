@@ -348,3 +348,25 @@ def test_low_temperature_extension_is_shifted_with_its_table(tmp_path):
     change = (new['s'] - raw['s'])[_LOG_P == 10.5].ravel()
     np.testing.assert_allclose(change, overlay.debye_shift(T)[0], rtol=1e-9)
     assert not (new['s'] - raw['s'])[_LOG_P < 10.05].any()
+
+
+def test_adiabat_profile_writer_uses_the_file_entropy_and_restores_the_option(
+    monkeypatch, tmp_path
+):
+    """``write`` of the adiabat profile tool solves with the entropy of the PALEOS files, the one
+    that the stored profiles and ``T_euler`` hold, and the option of the caller is back after it,
+    also when a solve fails."""
+    from tools.validation import adiabat_profiles
+
+    seen = []
+
+    def solve(case):
+        seen.append(overlay.get_brg_entropy())
+        raise RuntimeError(f'stop at {case}')
+
+    monkeypatch.setattr(adiabat_profiles, '_solve', solve)
+    overlay.set_brg_entropy('debye893')
+    with pytest.raises(RuntimeError, match='stop at default_k0'):
+        adiabat_profiles.write(tmp_path / 'profiles.npz')
+    assert seen == ['paleos']
+    assert overlay.get_brg_entropy() == 'debye893'
