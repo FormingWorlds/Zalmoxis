@@ -1,4 +1,4 @@
-"""The JAX structure solve reads T on the axis its temperature function depends on.
+"""The JAX structure solve reads T on the axis that its temperature function states.
 
 ``solve_structure`` runs once per path at a fixed central pressure on the synthetic unified
 tables of ``test_jax_parity_synthetic``, so no EOS file is needed. The numpy path calls the
@@ -7,15 +7,23 @@ temperature function at every step and is the reference.
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
+import zalmoxis.solver as zs
 from tests.test_accepted_on import WALL, _analytic_ramp, _canned_structure
+from tests.test_failed_structure_solve import ROOT, _cfg, _synthetic_jax_world
 from tests.test_jax_parity_synthetic import _synthetic_world
-from zalmoxis.mixing import LayerMixture
-from zalmoxis.structure_model import solve_structure
+from zalmoxis.mixing import parse_all_layer_mixtures
+from zalmoxis.structure_model import is_core, solve_structure, temperature_from_arrays
 
 pytest.importorskip('jax')
+
+import zalmoxis.jax_eos.wrapper as jw  # noqa: E402
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
 
@@ -24,63 +32,59 @@ _P_C = 5.0e11  # Pa
 _X = np.linspace(0.0, 1.0, 40)
 
 
-def _linear(r, P):
-    return 1500.0 + 4500.0 * (1.0 - r / _R)
+def _on(axis, f):
+    """``f`` with the statement that it depends on ``axis`` alone."""
+    f.axis = axis
+    return f
 
 
-def _prescribed(r, P):
-    return float(np.interp(r, _X * _R, 6000.0 - 4500.0 * _X**3))
+_linear = _on('radius', lambda r, P: 1500.0 + 4500.0 * (1.0 - r / _R))
+_prescribed = temperature_from_arrays((_X * _R, 6000.0 - 4500.0 * _X**3))
+_isothermal = _on('radius', lambda r, P: 2500.0)
+_adiabat = _on('pressure', lambda r, P: 1500.0 * (max(P, 1e5) / 1e9) ** 0.2)
 
 
-def _isothermal(r, P):
-    return 2500.0
-
-
-def _adiabat(r, P):
-    return 1500.0 * (max(P, 1e5) / 1e9) ** 0.2
-
-
-def _both(r, P):
-    return 0.5 * (_linear(r, P) + _adiabat(r, P))
+def _peak(x):
+    """1 at 0 and 0 beyond 0.4 of a radial interval: no node of ``_X`` is near its top."""
+    return max(0.0, 1.0 - 39.0 * abs(x) / 0.4)
 
 
 def _layered(mantle, core):
     """A temperature function with a core part, as the solver builds it for a full adiabat."""
-
-    def f(r, P):
-        return mantle(r, P)
-
+    f = _on(mantle.axis, lambda r, P: mantle(r, P))
     f.core = lambda r, P: core(r, P) + 300.0
+    if hasattr(core, 'axis'):
+        f.core.axis = core.axis
     return f
 
 
-def _solve(temperature_function, use_jax, cache=None, r_out=_R):
-    """Mass [kg], gravity [m/s2] and pressure [Pa] of 1 solve out to ``r_out`` [m], and its
-    interpolation cache."""
+def _solve(temperature_function, use_jax, cache=None, radii=_X * _R, p_c=_P_C):
+    """Mass [kg], gravity [m/s2] and pressure [Pa] at ``radii`` [m] of 1 solve from the central
+    pressure ``p_c`` [Pa], and its interpolation cache. A JAX solve that did not fall back has
+    run the JAX integration once."""
     world = _synthetic_world()
     core, mantle, _ = world['eos']
     cache = world['interp_cache'] if cache is None else cache
+    calls = jw._CALL_COUNT
     out = solve_structure(
-        layer_mixtures={
-            'core': LayerMixture([core], [1.0]),
-            'mantle': LayerMixture([mantle], [1.0]),
-        },
+        layer_mixtures=parse_all_layer_mixtures({'core': core, 'mantle': mantle}),
         cmb_mass=world['cmb_mass'],
         core_mantle_mass=6e24,
-        radii=np.linspace(0.0, r_out, 40),
+        radii=radii,
         adaptive_radial_fraction=0.98,
         relative_tolerance=1e-7,
         absolute_tolerance=1e-8,
         maximum_step=2.5e5,
         material_dictionaries=world['mats'],
         interpolation_cache=cache,
-        y0=[0.0, 0.0, _P_C],
+        y0=[0.0, 0.0, p_c],
         solidus_func=world['sol_func'],
         liquidus_func=world['liq_func'],
         temperature_function=temperature_function,
         mushy_zone_factors=world['mushy_zone_factors'],
         use_jax=use_jax,
     )
+    assert jw._CALL_COUNT - calls == (use_jax and '_jax_fell_back' not in cache)
     return np.array(out), cache
 
 
@@ -115,19 +119,74 @@ def test_jax_and_numpy_integrate_the_same_temperature(temperature_function):
 
 
 @pytest.mark.parametrize(
-    'temperature_function',
-    [_both, _layered(_adiabat, _linear), _layered(_adiabat, _both)],
-    ids=['mantle', 'core-of-r', 'core-of-both'],
+    'temperature_function, p_c, message',
+    [
+        (lambda r, P: 2000.0 + 5000.0 * _peak(r / _R - 0.5), _P_C, 'state'),
+        (lambda r, P: _linear(r, P) + 5000.0 * _peak(np.log10(P / 3e11)), _P_C, 'state'),
+        (_on('r', lambda r, P: 2000.0), _P_C, 'state'),
+        (_on(True, lambda r, P: 2000.0), _P_C, 'state'),
+        (_layered(_adiabat, lambda r, P: 4000.0), _P_C, 'state'),
+        (_layered(_adiabat, _linear), _P_C, 'core'),
+        (_adiabat, 1.01e14, '1e14 Pa'),
+        (_layered(_linear, _adiabat), 1.01e14, '1e14 Pa'),
+    ],
+    ids=[
+        'peak-of-r-between-nodes',
+        'both-variables',
+        'unknown-axis',
+        'boolean-axis',
+        'core-without-axis',
+        'core-of-r',
+        'pressure-above-the-table',
+        'core-pressure-above-the-table',
+    ],
 )
-def test_a_temperature_the_tables_cannot_carry_runs_on_numpy(temperature_function, caplog):
-    """T of both r and P, or a core part that depends on r, has no JAX table: the solve warns
-    and returns the numpy profile, bit for bit."""
+def test_a_temperature_the_tables_cannot_carry_runs_on_numpy(
+    temperature_function, p_c, message, caplog
+):
+    """A function that does not state its axis, a core part of r and a central pressure above
+    the table have no JAX table: the first solve warns once, and it and the next one return the
+    numpy profile, bit for bit."""
     with caplog.at_level('WARNING', logger='fwl.zalmoxis.structure_model'):
-        jax, cache = _solve(temperature_function, use_jax=True)
-    ref, _ = _solve(temperature_function, use_jax=False)
-    assert cache.get('_jax_fell_back') is True
-    assert any('radius' in m and 'numpy' in m for m in caplog.messages)
+        jax, cache = _solve(temperature_function, use_jax=True, p_c=p_c)
+        again, _ = _solve(temperature_function, use_jax=True, p_c=p_c, cache=cache)
+    ref, _ = _solve(temperature_function, use_jax=False, p_c=p_c)
+    warned = [m for m in caplog.messages if 'fell back to numpy' in m]
+    assert len(warned) == 1 and message in warned[0]
     np.testing.assert_array_equal(jax, ref)
+    np.testing.assert_array_equal(again, ref)
+
+
+@pytest.mark.parametrize('bad', [np.nan, np.inf, -np.inf, 0.0, -300.0])
+@pytest.mark.parametrize('axis', ['radius', 'pressure'])
+def test_an_invalid_temperature_raises_before_the_solve(axis, bad):
+    """1 invalid value of T [K] in the whole table raises, and T just above 0 does not."""
+    radii = _X * _R
+    top = {'radius': radii[20], 'pressure': 1e14}[axis]
+
+    def table(value):
+        f = _on(axis, lambda r, P: value if top in (r, P) else 2000.0)
+        return jw._tabulate_temperature(radii, f)
+
+    assert np.sum(table(1e-3)[1] == 1e-3) == 1
+    with pytest.raises(ValueError, match='finite and above 0 K'):
+        table(bad)
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=100, deadline=None)
+@given(st.lists(st.floats(1.0, 1e6), min_size=2, max_size=30), st.integers(0, 2**32 - 1))
+def test_the_radius_table_holds_every_node(steps, seed):
+    """On any increasing grid the table rises in r, holds each node and its T exactly, and has
+    9 points inside each interval."""
+    radii = np.concatenate([[0.0], np.cumsum(steps)])
+    temperature = np.random.default_rng(seed).uniform(300.0, 9000.0, radii.size)
+    f = temperature_from_arrays((radii, temperature))
+    grid, values, on_radius = jw._tabulate_temperature(radii, f)
+    assert on_radius and np.all(np.diff(grid) > 0)
+    np.testing.assert_array_equal(grid[::10], radii)
+    np.testing.assert_array_equal(values[::10], temperature)
+    assert grid.size == 10 * (radii.size - 1) + 1
 
 
 @pytest.mark.parametrize('temperature_function', [_linear, _adiabat], ids=['r', 'P'])
@@ -147,15 +206,48 @@ def test_the_table_of_a_function_is_built_once(temperature_function):
     np.testing.assert_array_equal(first, second)
 
 
-def test_a_larger_grid_gets_its_own_table():
-    """The table of T(r) ends at the outer node, so a solve to a larger radius with the same
-    function and cache samples it again and returns the profile of an empty cache."""
-    _, cache = _solve(_linear, use_jax=True, r_out=0.7 * _R)
-    again, _ = _solve(_linear, use_jax=True, cache=cache)
-    fresh, _ = _solve(_linear, use_jax=True)
-    held, _ = _solve(lambda r, P: _linear(min(r, 0.7 * _R), P), use_jax=True)
+@pytest.mark.parametrize(
+    'radii',
+    [0.7 * _X * _R, np.linspace(0.0, _R, 41), np.append(_X[:-1] ** 1.5, 1.0) * _R],
+    ids=['outer-radius', 'node-count', 'inner-nodes'],
+)
+def test_another_grid_gets_its_own_table(radii):
+    """A solve on another grid with the same function and cache samples T(r) again and returns
+    the profile of an empty cache."""
+    wavy = _on('radius', lambda r, P: 4000.0 + 2500.0 * np.sin(80.0 * r / _R))
+    _, cache = _solve(wavy, use_jax=True, radii=radii)
+    again, _ = _solve(wavy, use_jax=True, cache=cache)
+    fresh, _ = _solve(wavy, use_jax=True)
     np.testing.assert_array_equal(again, fresh)
-    assert abs(held[2, -1] / fresh[2, -1] - 1) > 1e-3
+    assert len(cache['_jax_adiabat_cache']) == 2
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('use_jax', [False, True], ids=['numpy', 'jax'])
+def test_main_keeps_the_core_part_of_a_layered_temperature(use_jax, monkeypatch):
+    """``main`` integrates and returns the core temperature of the caller in the core and the
+    mantle temperature above it; the hot core gives a larger planet than one T throughout."""
+    world = _synthetic_jax_world(monkeypatch, True)
+    cfg = _cfg(
+        outer_solver='picard',
+        use_jax=use_jax,
+        relative_tolerance=1e-8,
+        layer_eos_config={'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'},
+    )
+    mantle = _on('pressure', lambda r, P: 2300.0)
+
+    def run(f):
+        calls = jw._CALL_COUNT
+        args = cfg, world['mats'], None, os.path.join(ROOT, 'input')
+        res = zs.main(*args, temperature_function=f)
+        assert res['converged'] and (jw._CALL_COUNT > calls) == use_jax
+        return res
+
+    res = run(_layered(mantle, _on('pressure', lambda r, P: 5700.0)))
+    core = is_core(res['mass_enclosed'], res['cmb_mass'])
+    assert 5 < core.sum() < 45
+    np.testing.assert_array_equal(res['temperature'], np.where(core, 6000.0, 2300.0))
+    assert res['radii'][-1] > 1.002 * run(mantle)['radii'][-1]
 
 
 def _depends_on(f):
@@ -167,10 +259,11 @@ def _depends_on(f):
 def test_the_passes_that_blend_the_adiabat_run_on_numpy():
     """An adiabatic solve on the JAX path starts on T(r) and ends on T(P), both on JAX; the
     passes between them, at an adiabat blend of 0.25 to 0.75, blend the 2 and run on numpy."""
-    seen = []
+    seen, blended = [], {}
 
     def structure(*args, **kwargs):
         seen.append((*_depends_on(args[13]), kwargs['use_jax']))
+        blended.update({} if kwargs['use_jax'] else {id(args[13]): args[13]})
         return _canned_structure(*args, **kwargs)
 
     r, _ = _analytic_ramp(
@@ -182,5 +275,11 @@ def test_the_passes_that_blend_the_adiabat_run_on_numpy():
         use_jax=True,
     )
     assert r['converged'] and r['adiabat_blend'] == pytest.approx(1.0)
-    assert set(seen) == {(True, False, True), (True, True, False), (False, True, True)}
-    assert seen[0] == (True, False, True) and seen[-1] == (False, True, True)
+    radial_jax, blend_numpy, adiabat_jax = (
+        (True, False, True),
+        (True, True, False),
+        (False, True, True),
+    )
+    assert list(dict.fromkeys(seen)) == [radial_jax, blend_numpy, adiabat_jax]
+    assert seen == sorted(seen, key=[radial_jax, blend_numpy, adiabat_jax].index)
+    assert len(blended) == 3
