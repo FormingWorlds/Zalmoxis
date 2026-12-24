@@ -470,32 +470,31 @@ def test_a_fetcher_that_cannot_be_built_gives_the_stale_error(tmp_path, pinned, 
 
 
 @pytest.mark.parametrize(
-    'stored',
+    'change',
     [
-        {'format': 1, 'source_md5': None, 'entry': {'p_min': -1.0}},
-        {'source_md5': '0' * 32, 'entry': {'p_min': -1.0}},
-        {'entry': {'p_min': -1.0}},
+        {},
+        {'format': interpolation.CACHE_FORMAT - 1},
+        {'source_md5': '0' * 32},
         {'source_md5': None},
+        {'entry': None},
     ],
-    ids=['another format', 'another md5', 'no md5', 'no entry'],
+    ids=['same', 'another format', 'another md5', 'no md5', 'no entry'],
 )
-def test_a_cache_of_another_format_md5_or_without_an_entry_is_rebuilt(tmp_path, pinned, stored):
-    """With the table present, a cache whose format or md5 differs, or that lacks either or its
-    entry, is rebuilt from the text table, not used."""
+def test_a_cache_that_differs_in_one_field_is_rebuilt(tmp_path, pinned, change):
+    """With the table present, a cache with the format, the md5 and an entry is used. A
+    change or a missing value of one field alone gives the table of the text file."""
     path = tmp_path / NAME
     path.write_text(pinned)
-    full = {**stored}
-    if full.get('source_md5') is None and 'source_md5' in full:
-        full['source_md5'] = _md5(pinned.encode())
-    interpolation.write_cache(
-        interpolation.cache_path_for(str(path)),
-        {
-            'format': interpolation.CACHE_FORMAT,
-            'builder': interpolation.cache_builder(),
-            **full,
-        },
-    )
-    assert interpolation._ensure_unified_cache(str(path), {})['p_min'] == pytest.approx(1e9)
+    stored = {
+        'format': interpolation.CACHE_FORMAT,
+        'builder': interpolation.cache_builder(),
+        'source_md5': _md5(pinned.encode()),
+        'entry': {'p_min': -1.0},
+    }
+    stored = {k: v for k, v in (stored | change).items() if v is not None}
+    interpolation.write_cache(interpolation.cache_path_for(str(path)), stored)
+    p_min = interpolation._ensure_unified_cache(str(path), {})['p_min']
+    assert p_min == pytest.approx(1e9 if change else -1.0)
 
 
 def test_a_cache_without_its_table_and_without_an_md5_is_refused(tmp_path, pinned):

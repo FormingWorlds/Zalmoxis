@@ -226,8 +226,9 @@ def test_boundary_slope_at_12_gpa_lies_in_the_range_of_3_mineral_data_sets(
             for g in (t['s'], 1.0 / t['rho'])
         )
         step[name] = ds, ds / dv / 1e6
+    minerals = _slb()
     for year in ('2011', '2022', '2024'):
-        S = {(q, x): (s, v) for tag, q, P, x, s, v in _slb() if year in tag and P == 12e9}
+        S = {(q, x): (s, v) for tag, q, P, x, s, v in minerals if year in tag and P == 12e9}
         ds, dv = np.array([np.subtract(S['brg', x], S['hpcen', x]) for x in T]).T
         step[f'SLB {year}'] = ds, ds / dv / 1e6
         assert ((step[f'SLB {year}'][1] > 0.2) & (step[f'SLB {year}'][1] < 1.7)).all()

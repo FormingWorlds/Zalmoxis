@@ -135,10 +135,18 @@ def _boundary_rows(tables, base, P_max, l_interp, s_interp, factor):
         T_eos = _T_solid(s_interp, p, S_c['solid'][ip], T_tab)
         solid.append((T_tab - T_eos, np.nanmax(mids) if len(mids) > 1 else 0.0))
     pads = {}
-    for ph in ('melt', 'solid'):
-        S, v, c = out[f'S_{ph}'], out['valid'][ph], S_c[ph]
-        lo = np.maximum(np.searchsorted(S, np.minimum(c[:-1], c[1:]), side='right') - 1, 0)
-        hi = np.minimum(np.searchsorted(S, np.maximum(c[:-1], c[1:]), side='right'), S.size - 1)
+    knots = {
+        'melt': (curve['P_Pa'], curve['S_liquidus']),
+        'solid': (out['P_solidus_Pa'], out['S_solidus']),
+    }
+    for ph, (P_k, S_k) in knots.items():
+        S, v = out[f'S_{ph}'], out['valid'][ph]
+        x = np.union1d(P, P_k)  # every point of the curve in each pressure interval
+        c, at = np.interp(x, P_k, S_k), np.searchsorted(x, P)
+        ends = [(c[a : b + 1].min(), c[a : b + 1].max()) for a, b in zip(at[:-1], at[1:])]
+        c_lo, c_hi = np.transpose(ends)
+        lo = np.maximum(np.searchsorted(S, c_lo, side='right') - 1, 0)
+        hi = np.minimum(np.searchsorted(S, c_hi, side='right'), S.size - 1)
         ok = (hi > 0) & (lo < S.size - 1)  # the span overlaps the axis, clipped to its ends
         pads[ph] = sum(not v[lo[i] : hi[i] + 1, i : i + 2].all() for i in np.flatnonzero(ok))
     return P, np.array(melt), np.array(solid), pads, out

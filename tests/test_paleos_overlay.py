@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import re
 import weakref
 from pathlib import Path
@@ -35,17 +36,21 @@ _REFERENCE = (
 )
 
 
-def _table(tmp_path, name='t.dat', ds=0.0, cold=False, label=None, no_value=None):
+def _table(
+    tmp_path, name='t.dat', ds=0.0, cold=False, label=None, no_value=None, corrected=False
+):
     """Write a table that has the reference entropies of PALEOS v2, plus ``ds`` [J/(kg K)] in
     bridgmanite and post-perovskite.
 
     s = s_ref + cp ln(T / T_ref) in each phase, with cp = 1200 J/(kg K). ``cold`` adds the
     temperatures down to 100 K, ``label`` replaces the 2 shifted labels, and the column
-    ``no_value`` is NaN at 10**10.5 Pa and 10**3 K.
+    ``no_value`` is NaN at 10**10.5 Pa and 10**3 K. ``corrected`` gives the 2 phases the shift of
+    s, cp, cv and u and the nabla_ad of the new cp.
     """
     lines = ['# P T rho u s cp cv alpha nabla_ad phase']
     log_t = np.r_[_LOG_T_COLD, _LOG_T] if cold else _LOG_T
     slope = (2136.55 - 1527.32 - _CP * 0.3 * np.log(10)) / 0.5
+    shifts = dict(zip(log_t, overlay.debye_shift(10.0**log_t).T))
     for lp in _LOG_P:
         for lt in log_t:
             if lp < 10.07:
@@ -58,8 +63,10 @@ def _table(tmp_path, name='t.dat', ds=0.0, cold=False, label=None, no_value=None
             if label and phase != 'solid-en':
                 phase = label
             P, T = 10.0**lp, 10.0**lt
-            nabla = 2e-5 * P / (4000.0 * _CP)
-            values = [P, T, 4000.0, 1e6 + 1000.0 * T, s, _CP, 1100.0, 2e-5, nabla]
+            ds_T, dc, du = shifts[lt] if corrected and phase != 'solid-en' else (0.0, 0.0, 0.0)
+            nabla = 2e-5 * P / (4000.0 * (_CP + dc))
+            values = [P, T, 4000.0, 1e6 + 1000.0 * T + du, s + ds_T, _CP + dc, 1100.0 + dc]
+            values += [2e-5, nabla]
             if no_value is not None and (lp, lt) == (10.5, 3.0):
                 values[no_value] = np.nan
             lines.append(' '.join(f'{v:.12e}' for v in values) + f' {phase}')
@@ -170,12 +177,25 @@ def test_loader_shifts_the_2_phases_and_leaves_the_rest(tmp_path):
 
 
 def test_table_that_has_the_higher_entropy_is_not_shifted_again(tmp_path):
-    """A table whose 3 reference states carry the shift is read as it is."""
-    path = _table(tmp_path, ds=138.0)
-    s = eos_export.load_paleos_all_properties(path)['s']
-    assert s[_LOG_P == 10.5, _LOG_T == 3.0] == pytest.approx(1527.32 + 138.0)
+    """A table that has the shift in all 5 columns is read as it is, by the export reader and by
+    the structure solve, and equals the corrected table of the file entropy."""
+    path = _table(tmp_path, 'higher.dat', corrected=True)
+    table = eos_export.load_paleos_all_properties(path)
+    assert table['s'][_LOG_P == 10.5, _LOG_T == 3.0] == pytest.approx(
+        1527.32 + 134.50, abs=0.01
+    )
+    shifted = eos_export.load_paleos_all_properties(_table(tmp_path))
     overlay.set_brg_entropy('paleos')
-    np.testing.assert_array_equal(eos_export.load_paleos_all_properties(path)['s'], s)
+    file = eos_export.load_paleos_all_properties(path)
+    for prop in ('s', 'cp', 'cv', 'u', 'nabla_ad'):
+        np.testing.assert_array_equal(table[prop], file[prop])
+        np.testing.assert_allclose(shifted[prop], file[prop], rtol=1e-10, err_msg=prop)
+    overlay.set_brg_entropy('debye893')
+    cache = {}
+    assert _nabla('paleos_unified', path, cache, 10**10.5, 1000.0) == pytest.approx(
+        file['nabla_ad'][_LOG_P == 10.5, _LOG_T == 3.0][0], rel=1e-10
+    )
+    assert interpolation.brg_nabla_ad(cache[path], path) is cache[path]
 
 
 @given(ds=st.one_of(st.floats(15.0, 120.0), st.floats(155.0, 1e4), st.floats(-1e3, -15.0)))
@@ -221,7 +241,7 @@ def test_each_reference_state_stops_an_unknown_table(state, corrected, change):
     assert overlay.needs_shift(log_p, log_t, grid, 'x') is not corrected
     grid[at[0][state], at[1][state]] += change
     read = RegularGridInterpolator((log_p, log_t), grid)(np.log10(np.column_stack([P, T])))
-    assert np.flatnonzero(np.abs(read - s) != 0).tolist() == [state]  # NaN != 0 is True
+    assert np.flatnonzero(read != s).tolist() == [state]
     with pytest.raises(StaleTableError, match='neither'):
         overlay.needs_shift(log_p, log_t, grid, 'x')
 
@@ -253,9 +273,9 @@ def test_table_that_does_not_reach_a_reference_state_is_refused(axis):
         log_p, grid = log_p[:-1], grid[:-1]
     else:
         log_t, grid = log_t[:-1], grid[:, :-1]
-    with pytest.raises(Exception, match='.') as error:
+    with pytest.raises(StaleTableError, match=r'nan\] J/\(kg K\)') as error:
         overlay.needs_shift(log_p, log_t, grid, 'x')
-    assert error.type is StaleTableError and 'nan] J/(kg K)' in str(error.value)
+    assert error.type is StaleTableError
 
 
 def test_table_without_the_2_phases_is_read_without_a_check(tmp_path):
@@ -321,9 +341,9 @@ def test_missing_node_gives_the_corrected_value_of_the_nearest_node(tmp_path, la
 
 
 @pytest.mark.parametrize('first, second', [('debye893', 'paleos'), ('paleos', 'debye893')])
-def test_disk_cache_holds_the_file_and_not_the_option(tmp_path, monkeypatch, first, second):
+def test_disk_cache_holds_the_file_and_not_the_option(tmp_path, first, second):
     """A run with the other option reads its own gradient from the binary cache that the first
-    run wrote, on a node, between the nodes and at a missing node, without the text table."""
+    run wrote, on a node, between the nodes and at a missing node; the text table is gone."""
     path = _table(tmp_path, no_value=8)
     points = 10 ** np.array([[10.8, 3.0], [10.05, 3.03], [10.54, 3.02]])
 
@@ -337,8 +357,12 @@ def test_disk_cache_holds_the_file_and_not_the_option(tmp_path, monkeypatch, fir
     }
     assert np.min(np.abs(np.subtract(*text.values()) / text[first])) > 1e-3
     read(first, {})
-    monkeypatch.delattr(interpolation, 'load_paleos_unified_table')
+    Path(path).unlink()
+    assert [p.name for p in tmp_path.iterdir()] == [
+        Path(interpolation.cache_path_for(path)).name
+    ]
     for option in (second, first):
+        interpolation._TABLES.clear()  # as in a new process
         np.testing.assert_array_equal(read(option, {}), text[option])
 
 
@@ -447,6 +471,33 @@ def test_cold_bridgmanite_is_shifted_once_and_joins_the_warm_states(tmp_path):
     np.testing.assert_array_equal(new[1]['s'], new[0]['s'])
     np.testing.assert_array_equal(new[0]['s'][:, _LOG_T_COLD.size :], new[2]['s'])
     assert not (new[0]['s'] - raw['s'])[en].any()
+
+
+def test_cold_states_are_checked_with_the_entropy_that_the_tables_get(tmp_path):
+    """A row of cold states whose entropy rises by 10 J/(kg K) in the file, from bridgmanite at
+    100 K to another phase at 126 K, falls by 2.5 with the shift of the first state: the table
+    generator stops there, and builds the tables with the entropy of the file."""
+    path = Path(_table(tmp_path, cold=True))
+    lines = path.read_text().splitlines()
+    k = 1 + np.flatnonzero(_LOG_P == 10.5)[0] * (_LOG_T_COLD.size + _LOG_T.size)
+    first, second = lines[k].split(), lines[k + 1].split()
+    assert first[-1] == 'solid-brg' and float(first[1]) == pytest.approx(100.0)
+    second[4], second[-1] = f'{float(first[4]) + 10.0:.12e}', 'solid-en'
+    lines[k + 1] = ' '.join(second)
+    path.write_text('\n'.join(lines) + '\n')
+    build = functools.partial(
+        eos_export.generate_spider_eos_tables,
+        path,
+        lambda P: 2000.0,
+        lambda P: 2500.0,
+        P_range=(1e9, 10**11.3),
+        n_P=12,
+        n_S=40,
+    )
+    with pytest.raises(ValueError, match=r'below 300 K at P = 3\.162278e\+10 Pa'):
+        build()
+    overlay.set_brg_entropy('paleos')
+    assert build()['valid']['solid'].any()
 
 
 @pytest.mark.parametrize('selected', ['debye893', 'paleos'])

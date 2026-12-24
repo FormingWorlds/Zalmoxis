@@ -20,7 +20,8 @@ _LIMIT_K = 5.0
 
 
 def _errors(tables, folder, mass):
-    """(P [Pa], |T - T_sol| [K] at the written solidus, the same for the fitted solidus).
+    """(P [Pa], |T - T_sol| [K] at the written solidus, the same for the fitted solidus, and the
+    smallest liquidus minus solidus in entropy [J/(kg K)] and in temperature [K]).
 
     The tables are built as PROTEUS builds them for ``mass``. The written solidus is read
     from the files with linear interpolation, as SPIDER and Aragog read them; the solidus
@@ -36,14 +37,19 @@ def _errors(tables, folder, mass):
         tables['unified'], solidus, paleos_liquidus, n_S=280, **kw
     )
     P_curve, S_curve, P_table, read_T = _reader(folder)
+    P_liq, S_liq = fitted['P_Pa'], fitted['S_liquidus']
     ends = kw['P_range']
     np.testing.assert_allclose(P_curve[[0, -1]], ends, rtol=1e-12)
     assert np.isin(P_table, P_curve).all() and P_table.size == 1350
     padded = RegularGridInterpolator((out['S_solid'], P_table), ~out['valid']['solid'])
-    P = np.unique(np.r_[np.geomspace(*ends, 20001), np.linspace(*ends, 20001)]).clip(*ends)
-    for x in (P_curve, P):
-        assert padded((np.interp(x, P_curve, S_curve), x)).max() == 0.0
-    written = np.abs(read_T((np.interp(P, P_curve, S_curve), P)) - solidus(P))
+    P = np.r_[np.geomspace(*ends, 20001), np.linspace(*ends, 20001), P_curve, P_liq]
+    P = np.unique(P.clip(*ends))
+    S_s, S_m = np.interp(P, P_curve, S_curve), np.interp(P, P_liq, S_liq)
+    assert padded((S_s, P)).max() == 0.0
+    T_s = read_T((S_s, P))
+    T_m = RegularGridInterpolator((out['S_melt'], P_table), out['melt']['temperature'])
+    gaps = np.min(S_m - S_s), np.min(T_m((S_m, P)) - T_s)
+    written = np.abs(T_s - solidus(P))
 
     eos = eos_export.load_paleos_all_properties(tables['solid'])
     s_interp = eos_export._build_interpolator(
@@ -51,14 +57,13 @@ def _errors(tables, folder, mass):
     )
     T = 10 ** eos['unique_log_t']
     old = np.empty(P.size)
-    for i in range(P.size):
-        near = (T > 0.6 * solidus(P[i])) & (T < 1.25 * solidus(P[i]))
-        S = s_interp((np.log10(P[i]), np.log10(T[near])))
-        old[i] = abs(
-            np.interp(np.interp(P[i], fitted['P_Pa'], fitted['S_solidus']), S, T[near])
-            - solidus(P[i])
-        )
-    return P, written, old
+    for i, p in enumerate(P):
+        target = solidus(p)
+        near = T[(T > 0.6 * target) & (T < 1.25 * target)]
+        S = s_interp((np.log10(p), np.log10(near)))
+        S_fit = np.interp(p, fitted['P_Pa'], fitted['S_solidus'])
+        old[i] = abs(np.interp(S_fit, S, near) - target)
+    return P, written, old, gaps
 
 
 @pytest.mark.physics_invariant
@@ -70,7 +75,9 @@ def test_solidus_reads_back_the_melting_curve_for_six_planet_masses(
     """At 40000 pressures from 1 bar to the top of the tables, the bilinear read of the solid
     P-S table at the written solidus gives 0.8 times the PALEOS liquidus within 5 K, for 0.7,
     1, 2, 3, 5 and 10 Earth masses at the resolution of PROTEUS (1350 x 280), with the
-    bridgmanite entropy of either option.
+    bridgmanite entropy of either option. The written liquidus lies above the written solidus,
+    in entropy and in the temperature of the tables, at each of these pressures and at every
+    point of both curves.
 
     The solidus fitted through 20 anchors and held at its running maximum misses it by over
     5 K at the pyroxene to bridgmanite boundary at 12 GPa for each mass, and by over 120 K with
@@ -85,7 +92,8 @@ def test_solidus_reads_back_the_melting_curve_for_six_planet_masses(
     tables = _tables()
     results = {}
     for mass in _MASSES:
-        P, written, old = _errors(tables, tmp_path / f'{mass}', mass)
+        P, written, old, gaps = _errors(tables, tmp_path / f'{mass}', mass)
+        assert min(gaps) > 0.0, f'{mass} Earth masses: the written curves cross'
         assert written.max() < _LIMIT_K, f'{mass} Earth masses: {written.max():.2f} K'
         near = (P > 10e9) & (P < 14e9)
         assert np.max(old[near]) > fit_misses
