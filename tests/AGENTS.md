@@ -40,7 +40,9 @@ A module-level constant read from an environment variable at import time does no
 
 This repository has no `tools/check_test_quality.py`; the marker check is `bash tools/validate_test_structure.sh`.
 
-- 2929 tests collected with the EOS data linked: 2695 unit, 165 smoke, 22 integration, 47 slow.
+- The badges at the top of `docs/Explanations/testing.md` give the test counts; do not write a count here.
+- One file can hold tests of 2 tiers when they check the same routine: then `pytestmark` names no tier, and each test or class carries its own tier marker.
+- Set a `timeout` to at least 3 times the longest time of the test on a GitHub runner. The limit includes the setup, and the first test of a worker also pays for the shared imports.
 - Unit tier: `pytest -o "addopts=" -m unit` (~1.5 min on the dev machine,
   ~1m54s ubuntu / ~2m29s macOS in CI).
 - Nightly tier: `pytest -o "addopts=" -m "(unit or smoke or integration) and not slow" -n auto`
@@ -63,7 +65,7 @@ This repository has no `tools/check_test_quality.py`; the marker check is `bash 
   `-m smoke`. Tests without a marker are invisible to CI.
 - Use `pytest.approx` for float comparisons, never `==`.
 - First-principles verification suite: `tests/test_first_principles.py`
-  (25 tests: uniform and two-layer spheres, Gauss's law, hydrostatic balance,
+  (uniform and two-layer spheres, Gauss's law, hydrostatic balance,
   binding energy, Earth benchmark, mass-radius scaling, CMF trend, pure iron,
   conservation, grid and tolerance convergence).
 
