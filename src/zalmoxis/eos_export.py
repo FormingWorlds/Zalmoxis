@@ -148,11 +148,12 @@ def load_paleos_with_lowt_extension(eos_file, lowt_file):
     ------
     ValueError
         If the PALEOS table has fewer than two temperatures, if the extension pressure rows
-        differ from the PALEOS rows, if an extension node does not continue the PALEOS
-        log-T grid below it, or if on a row that uses the extension the two files share
-        no seam node (the PALEOS row starts above the extension, or the extension ends below
-        the row), or the seam node is not finite, or differs from PALEOS by more than 1e-6 relative in any
-        property, or only one of the 2 labels there is bridgmanite or post-perovskite, or if the used cells of a row (from its lowest node with a finite
+        differ from the PALEOS rows, if an extension node does not continue the PALEOS log-T
+        grid below it, or if on a row that uses the extension the two files share no seam
+        node (the PALEOS row starts above the extension, or the extension ends below the
+        row), or the seam node is not finite, or differs from PALEOS by more than 1e-6
+        relative in any property, or only one of the 2 labels there is bridgmanite or
+        post-perovskite, or if the used cells of a row (from its lowest node with a finite
         extension s up to the seam) miss a node, hold a value that is not finite, have rho,
         cp or cv <= 0, or do not rise strictly in s with T. alpha and nabla_ad may take
         either sign.
@@ -1151,15 +1152,14 @@ def generate_spider_eos_tables(
     the solidus entropy, but never above the liquidus
     (:func:`_solid_window_end`), so the solid cell that holds the solidus entropy
     has two solid states. A column whose cell at the written solidus is still
-    padded gets the solid up to the liquidus. With the two-phase tables the melt window starts at the solidus, or
-    at the entropy node below the liquidus entropy when that is colder
-    (:func:`_liquidus_node_temperature`), and higher where the liquid entropy
-    drops below the liquidus (:func:`_rising_branch_start`): the liquid table
-    holds the liquid below its liquidus, so the melt cell that holds the
-    liquidus entropy has two liquid states. With the unified table only, the
-    melt window starts at the liquidus, because the unified table holds solid
-    states below it, and the solid window ends at the solidus; a warning says that
-    both tables are padded there. A cell is 0
+    padded gets the solid up to the liquidus. With the two-phase tables the melt window
+    starts at the solidus, or at the entropy node below the liquidus entropy when that is
+    colder (:func:`_liquidus_node_temperature`), and higher where the liquid entropy drops
+    below the liquidus (:func:`_rising_branch_start`): the liquid table holds the liquid
+    below its liquidus, so the melt cell that holds the liquidus entropy has two liquid
+    states. With the unified table only, the melt window starts at the liquidus, because the
+    unified table holds solid states below it, and the solid window ends at the solidus; a
+    warning says that both tables are padded there. A cell is 0
     where it is padded, each property with its nearest finite value in the pressure column
     (SPIDER tables cannot hold NaN), and 0 where the temperature inverts but the
     table nabla_ad is not finite: that cell keeps its other values and has

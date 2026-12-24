@@ -6,8 +6,9 @@ gives an entropy of 44.7 J/(mol K) at 298 K, where Akaogi et al. (2008, Phys. Ch
 287, Table 3) measured 57.93 +- 0.32.
 
 This module adds the difference of 2 Debye functions to the 2 phases: 893 K, the value of
-Stixrude and Lithgow-Bertelloni (2024, Geophys. J. Int. 237, 1699, Table C1), minus 1000 K. One free energy f(T), without its zero-point part, gives the shifts of s, cp, cv and u.
-Density and expansivity do not change, and nabla_ad = alpha P / (rho cp) follows the new cp.
+Stixrude and Lithgow-Bertelloni (2024, Geophys. J. Int. 237, 1699, Table C1), minus 1000 K. One
+free energy f(T), without its zero-point part, gives the shifts of s, cp, cv and u. Density and
+expansivity do not change, and nabla_ad = alpha P / (rho cp) follows the new cp.
 
 The option holds for the whole process, so every reader of the tables uses one entropy.
 """
