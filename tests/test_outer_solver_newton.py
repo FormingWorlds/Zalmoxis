@@ -24,6 +24,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
+from tests._converged_solve import solve_converged
 from zalmoxis.solver import StructureSolveError, _solve_newton_outer
 
 # Tier markers are applied per class so that the synthetic-M(R)
@@ -536,6 +537,7 @@ def _data_available():
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 @pytest.mark.skipif(not _data_available(), reason='EOS data not staged locally')
 class TestNewtonEndToEndEarthLike:
     """End-to-end Newton on a 1 M_E isothermal config.
@@ -560,7 +562,6 @@ class TestNewtonEndToEndEarthLike:
             load_solidus_liquidus_functions,
             load_zalmoxis_config,
         )
-        from zalmoxis.solver import main
 
         cfg_path = os.path.join(
             os.path.dirname(os.path.abspath(__file__)),
@@ -580,7 +581,6 @@ class TestNewtonEndToEndEarthLike:
         cp['newton_max_iter'] = 15
         cp['use_jax'] = False
         cp['use_anderson'] = False
-        cp['wall_timeout'] = 300.0
 
         layer_eos_config = cp['layer_eos_config']
         mat_dicts = load_material_dictionaries()
@@ -595,10 +595,9 @@ class TestNewtonEndToEndEarthLike:
             os.path.join(os.path.dirname(_zal.__file__), '..', '..', 'input')
         )
 
-        result = main(cp, mat_dicts, melt_funcs, input_dir)
+        result = solve_converged(cp, mat_dicts, melt_funcs, input_dir)
 
-        assert result['converged'] is True
-        assert result['converged_mass'] is True
+        assert result['converged'] is result['converged_mass'] is True
         # Newton with tol=1e-3: assert at most 5e-3 to allow inner-Picard noise
         assert result['best_mass_error'] < 5.0e-3, (
             f'Newton should reach |dM/M| < 5e-3 on Earth-like, '

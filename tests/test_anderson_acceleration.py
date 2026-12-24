@@ -22,6 +22,7 @@ import sys
 import numpy as np
 import pytest
 
+from tests._converged_solve import solve_converged
 from zalmoxis.solver import _anderson_mix
 
 # Tier markers are applied per class so that the unit-tier helper class
@@ -184,7 +185,6 @@ def _run_main_once(use_anderson):
         load_solidus_liquidus_functions,
         load_zalmoxis_config,
     )
-    from zalmoxis.solver import main
 
     cfg_path = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
@@ -195,9 +195,6 @@ def _run_main_once(use_anderson):
         pytest.skip(f'bench_performance.toml not available at {cfg_path}')
 
     config_params = load_zalmoxis_config(cfg_path)
-    # Cap wall_timeout well above expected convergence time (Anderson
-    # should converge in ~15 s max even on slow hardware).
-    config_params['wall_timeout'] = 300.0
     if use_anderson:
         config_params['use_anderson'] = True
 
@@ -216,7 +213,7 @@ def _run_main_once(use_anderson):
     )
 
     t0 = time.perf_counter()
-    result = main(
+    result = solve_converged(
         config_params,
         material_dictionaries=mat_dicts,
         melting_curves_functions=melt_funcs,
@@ -237,6 +234,7 @@ def _data_available():
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 @pytest.mark.skipif(not _data_available(), reason='EOS data not staged locally')
 class TestFullSolveAnderson:
     """Stage-1b-scale full-solve parity.

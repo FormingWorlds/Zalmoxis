@@ -18,6 +18,7 @@ import os
 import numpy as np
 import pytest
 
+from tests._converged_solve import assert_finished
 from tools.setup.setup_tests import run_zalmoxis_RTPress100TPa
 
 
@@ -29,6 +30,7 @@ def test_RTPress100TPa_mass_limit_raises():
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 @pytest.mark.parametrize(
     'mass', [1, 5]
 )  # RTPress100TPa valid up to ~50 M_earth; test low and moderate masses
@@ -51,17 +53,10 @@ def test_RTPress100TPa_converges(mass, zalmoxis_root):
     # Run Zalmoxis with RTPress100TPa EOS
     results = run_zalmoxis_RTPress100TPa(mass)
 
-    # Filter out any failed convergence
-    failed_cases = [(id_mass) for (id_mass, converged, _) in results if not converged]
-
-    if failed_cases:
-        failed_str = ', '.join([f'mass={id_mass:.2f}' for id_mass in failed_cases])
-        pytest.fail(f'The following masses did not converge {mass}: {failed_str}')
-
     # Check density profiles for physical correctness
     for id_mass, converged, model_results in results:
-        if not converged:
-            continue
+        assert_finished(model_results)
+        assert converged, f'mass={id_mass:.2f} of {mass} did not converge'
 
         density = model_results['density']
         mass_enclosed = model_results['mass_enclosed']
@@ -103,3 +98,18 @@ def test_RTPress100TPa_converges(mass, zalmoxis_root):
                     f'Mantle density {max_mantle_rho:.0f} kg/m3 above MgSiO3 maximum (15000) '
                     f'for {id_mass} M_earth'
                 )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('converged, label', [(False, 'strict'), (True, 'max_iter')])
+def test_an_unfinished_RTPress100TPa_solve_is_named_as_such(
+    monkeypatch, tmp_path, converged, label
+):
+    """A result refused after its convergence (the check of the table band keeps the label
+    'strict') and one taken at the iteration limit fail as an unfinished solve."""
+    res = {'converged': converged, 'accepted_on': label, 'stopped_on_wall_clock': False}
+    monkeypatch.setitem(
+        globals(), 'run_zalmoxis_RTPress100TPa', lambda mass: [(mass, converged, res)]
+    )
+    with pytest.raises(AssertionError, match='unfinished solve'):
+        test_RTPress100TPa_converges(1, tmp_path)
