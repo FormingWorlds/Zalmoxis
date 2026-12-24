@@ -173,6 +173,21 @@ def test_an_invalid_temperature_raises_before_the_solve(axis, bad):
         table(bad)
 
 
+@pytest.mark.parametrize('bad', [np.nan, np.inf, 0.0, -300.0])
+def test_an_invalid_value_in_the_temperature_arrays_raises_before_the_solve(bad):
+    """1 invalid T [K] in the arrays of the caller raises; the integration does not start."""
+    core, mantle, _ = (world := _synthetic_world())['eos']
+    layers = parse_all_layer_mixtures({'core': core, 'mantle': mantle})
+    curves, calls = (world['sol_func'], world['liq_func']), jw._CALL_COUNT
+    args = (layers, world['cmb_mass'], 6e24, _X * _R, 0.98, 1e-7, 1e-8, 2.5e5, world['mats'])
+    arrays = _X * _R, np.where(np.arange(40) == 20, bad, 3000.0)
+    with pytest.raises(ValueError, match='finite and above 0 K'):
+        jw.solve_structure_via_jax(
+            *args, world['interp_cache'], [0.0, 0.0, _P_C], *curves, temperature_arrays=arrays
+        )
+    assert jw._CALL_COUNT == calls
+
+
 @pytest.mark.physics_invariant
 @settings(max_examples=100, deadline=None)
 @given(st.lists(st.floats(1.0, 1e6), min_size=2, max_size=30), st.integers(0, 2**32 - 1))
