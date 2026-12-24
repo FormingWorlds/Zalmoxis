@@ -1778,7 +1778,7 @@ def generate_spider_eos_tables(
         if twophase:
             fpath = output_dir / 'solidus_P-S.dat'
             if P_sol.size:
-                _write_spider_1d(str(fpath), P_sol, S_sol)
+                _write_spider_1d(fpath, P_sol, S_sol)
                 logger.info('Wrote %s (%d points)', fpath, P_sol.size)
             else:
                 fpath.unlink(missing_ok=True)  # of an earlier build
