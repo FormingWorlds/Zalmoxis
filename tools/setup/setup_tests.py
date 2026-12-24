@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import math
 import os
 import tempfile
 
+from tests._converged_solve import solve_converged
 from zalmoxis import get_zalmoxis_root
 from zalmoxis.config import (
     load_material_dictionaries,
@@ -65,17 +67,6 @@ def run_zalmoxis_rocky_water(id_mass, config_type, cmf, immf, layer_eos_override
     if layer_eos_override:
         config_params['layer_eos_config'] = layer_eos_override
 
-    # Give the analytic Seager solve a generous wall-clock budget. It converges
-    # in tens of seconds, but under pytest-xdist the suite oversubscribes the
-    # CPU and the same solve can take far longer in wall time. At the solver's
-    # 300 s default that contention can trip the wall-clock bail mid-solve and
-    # return an early, non-converged density profile, so the reference
-    # comparisons see a wrong profile instead of the converged one. 3600 s is
-    # far above any contended wall time for this solve yet still bounds a
-    # genuinely stuck one, matching the override the benchmark and JAX suites
-    # already use.
-    config_params['wall_timeout'] = 3600.0
-
     # Create a temporary output file
     suffix = '_rocky.txt' if config_type == 'rocky' else '_water.txt'
     with tempfile.NamedTemporaryFile(delete=False, mode='w', suffix=suffix) as temp_output_file:
@@ -91,7 +82,7 @@ def run_zalmoxis_rocky_water(id_mass, config_type, cmf, immf, layer_eos_override
     # Without ``model_results=``, ``post_processing`` re-runs ``main()``
     # internally — the helper would then pay the full Picard solve twice
     # per test (~doubles smoke wall time).
-    model_results = main(
+    model_results = solve_converged(
         config_params,
         material_dictionaries=load_material_dictionaries(),
         melting_curves_functions=load_solidus_liquidus_functions(
@@ -119,15 +110,13 @@ def run_zalmoxis_rocky_water(id_mass, config_type, cmf, immf, layer_eos_override
     return output_file, profile_output_file
 
 
-def run_zalmoxis_TdepEOS(id_mass, wall_timeout=None):
-    """Run Zalmoxis with the default Tdep EOS config for a given mass.
+def run_zalmoxis_TdepEOS(id_mass):
+    """Run Zalmoxis with the default Tdep EOS config for a given mass, without a wall clock.
 
     Parameters
     ----------
     id_mass : float
         Mass of the planet in Earth masses.
-    wall_timeout : float or None, optional
-        Wall-clock limit of the solve in s; None keeps the value of the config.
 
     Returns
     -------
@@ -140,8 +129,7 @@ def run_zalmoxis_TdepEOS(id_mass, wall_timeout=None):
 
     # Modify the configuration parameters as needed
     config_params['planet_mass'] = id_mass * earth_mass
-    if wall_timeout is not None:
-        config_params['wall_timeout'] = wall_timeout
+    config_params['wall_timeout'] = math.inf
 
     # Create a temporary output file
     with tempfile.NamedTemporaryFile(delete=False, mode='w') as temp_output_file:
@@ -185,7 +173,7 @@ def run_zalmoxis_TdepEOS(id_mass, wall_timeout=None):
 
 
 def run_zalmoxis_RTPress100TPa(id_mass):
-    """Run Zalmoxis with RTPress100TPa:MgSiO3 mantle EOS for a given mass.
+    """Run Zalmoxis with an RTPress100TPa:MgSiO3 mantle for a given mass, without a wall clock.
 
     Parameters
     ----------
@@ -207,6 +195,7 @@ def run_zalmoxis_RTPress100TPa(id_mass):
         'core': 'Seager2007:iron',
         'mantle': 'RTPress100TPa:MgSiO3',
     }
+    config_params['wall_timeout'] = math.inf
 
     # Create a temporary output file
     with tempfile.NamedTemporaryFile(delete=False, mode='w') as temp_output_file:

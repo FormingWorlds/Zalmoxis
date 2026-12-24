@@ -41,7 +41,8 @@ def cpu_key(system=sys.platform, machine=platform.machine(), cpuinfo=None):
 
 
 def solve_arrays():
-    """Numeric entries of a default 1 M_E solve, by key."""
+    """Numeric entries of a default 1 M_E solve, by key; a RuntimeError when the solve did not
+    converge on its strict test or within its mass tolerance."""
     from zalmoxis import get_zalmoxis_root
     from zalmoxis.config import (
         load_material_dictionaries,
@@ -53,9 +54,7 @@ def solve_arrays():
 
     root = get_zalmoxis_root()
     cfg = load_zalmoxis_config(os.path.join(root, 'input', 'default.toml'))
-    # a cut breaks bit-identity; about 1.5 x the 419 s of this solve under coverage, alone on
-    # an EPYC 7763 runner (nightly job default_invariance)
-    cfg['wall_timeout'] = 630.0
+    cfg['wall_timeout'] = np.inf  # a cut breaks bit-identity
     melt = load_solidus_liquidus_functions(
         cfg['layer_eos_config'],
         cfg['rock_solidus'],
@@ -64,6 +63,9 @@ def solve_arrays():
     )
     mixes = parse_all_layer_mixtures(cfg['layer_eos_config'])
     res = main(cfg, load_material_dictionaries(), melt, os.path.join(root, 'input'), mixes)
+    ended = res['converged'], res['accepted_on']
+    if ended not in ((True, 'strict'), (True, 'mass_only')):
+        raise RuntimeError(f'the default solve did not converge: {ended}')
     out = {}
     for k, v in res.items():
         a = np.asarray(np.nan if v is None else v)

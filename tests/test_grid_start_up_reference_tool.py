@@ -185,6 +185,7 @@ def test_the_writer_stores_the_4_structures_with_tables_and_source(tmp_path, mon
     assert [c['tolerance_outer'] for c in seen] == [1e-6] * 4
     assert [c['planet_mass'] for c in seen] == [4.1804e24, 4.177602725330534e24] * 2
     assert [c['use_jax'] for c in seen] == [False, False, True, True]
+    assert [c['wall_timeout'] for c in seen] == [np.inf] * 4  # speed must not end a solve
     assert (
         ref['tables']['PALEOS:iron']['md5'] == hashlib.md5(b'PALEOS:iron table\n').hexdigest()
     )

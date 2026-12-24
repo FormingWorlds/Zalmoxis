@@ -24,6 +24,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
+from tests._converged_solve import solve_converged
 from zalmoxis.constants import G, earth_mass, earth_radius
 from zalmoxis.mixing import LayerMixture
 from zalmoxis.structure_model import solve_structure
@@ -248,8 +249,8 @@ def _cached_analytic_solve(*args):
 def _solve_analytic(mass_earth, cmf, mmf, num_layers, relative_tolerance, absolute_tolerance):
     """Run the full Zalmoxis solver with Analytic EOS.
 
-    The solve runs with ``wall_timeout`` 1e6 s, and a pass stopped on a wall clock
-    fails the call (a retry inside ``main`` resets the clock to 600 s).
+    The solve runs without a wall clock, and a structure that did not end on its
+    convergence test fails the call.
 
     Parameters
     ----------
@@ -274,7 +275,6 @@ def _solve_analytic(mass_earth, cmf, mmf, num_layers, relative_tolerance, absolu
     import os
 
     from zalmoxis.config import load_material_dictionaries
-    from zalmoxis.solver import main
 
     layer_eos = {'core': 'Analytic:iron', 'mantle': 'Analytic:MgSiO3'}
     if mmf > 0:
@@ -304,7 +304,6 @@ def _solve_analytic(mass_earth, cmf, mmf, num_layers, relative_tolerance, absolu
         'target_surface_pressure': 101325,
         'data_output_enabled': False,
         'plotting_enabled': False,
-        'wall_timeout': 1e6,
     }
 
     from zalmoxis import get_zalmoxis_root
@@ -312,29 +311,31 @@ def _solve_analytic(mass_earth, cmf, mmf, num_layers, relative_tolerance, absolu
     input_dir = os.path.join(get_zalmoxis_root(), 'input')
     mat_dicts = load_material_dictionaries()
 
-    results = main(
+    return solve_converged(
         config_params,
         material_dictionaries=mat_dicts,
         melting_curves_functions=None,
         input_dir=input_dir,
     )
-    assert not results['stopped_on_wall_clock'], 'solve stopped on the wall clock'
-    return results
 
 
 @pytest.mark.unit
-def test_the_analytic_solve_refuses_a_wall_clock_stop(monkeypatch):
-    """The helper runs without the solver wall clock and refuses a pass stopped on it."""
+@pytest.mark.parametrize(
+    ('label', 'wall'), [('strict', True), ('max_iter', False), ('retry_skip', False)]
+)
+def test_the_analytic_solve_refuses_an_unfinished_solve(monkeypatch, label, wall):
+    """The helper runs without a wall clock and refuses a structure that the clock, the
+    iteration limit (up to 3 % off in mass) or the retry skip (up to 7 %) ended."""
     seen = {}
 
-    def stopped(config_params, **kwargs):
+    def ended(config_params, **kwargs):
         seen.update(config_params)
-        return {'converged': True, 'stopped_on_wall_clock': True}
+        return {'converged': True, 'accepted_on': label, 'stopped_on_wall_clock': wall}
 
-    monkeypatch.setattr('zalmoxis.solver.main', stopped)
-    with pytest.raises(AssertionError, match='wall clock'):
+    monkeypatch.setattr('zalmoxis.solver.main', ended)
+    with pytest.raises(AssertionError, match='unfinished solve'):
         _solve_analytic(1.0, 0.325, 0, 200, 1e-8, 1e-10)
-    assert seen.get('wall_timeout', 300.0) >= 1e6
+    assert seen['wall_timeout'] == math.inf
 
 
 @pytest.mark.unit
@@ -358,8 +359,8 @@ def test_the_analytic_solve_caches_a_failure(monkeypatch, mass, fail):
 
 @pytest.mark.unit
 def test_the_analytic_solve_returns_a_converged_pass(monkeypatch):
-    """The helper returns a pass that the wall clock did not stop."""
-    passed = {'converged': True, 'stopped_on_wall_clock': False}
+    """The helper returns the result of a solve that ended on its convergence test."""
+    passed = {'converged': True, 'accepted_on': 'strict', 'stopped_on_wall_clock': False}
     monkeypatch.setattr('zalmoxis.solver.main', lambda config_params, **kwargs: passed)
     assert _run_analytic_eos_solver(0.0137) is passed
 
