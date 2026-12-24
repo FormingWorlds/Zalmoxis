@@ -44,7 +44,7 @@ _selected = BRG_ENTROPY_OPTIONS[0]
 def set_brg_entropy(option):
     """Select the bridgmanite entropy of this process: ``'debye893'`` or ``'paleos'``."""
     global _selected
-    if option not in BRG_ENTROPY_OPTIONS:
+    if not (isinstance(option, str) and option in BRG_ENTROPY_OPTIONS):
         raise ValueError(f'brg_entropy must be one of {BRG_ENTROPY_OPTIONS}, not {option!r}')
     _selected = option
 
@@ -166,7 +166,8 @@ def shift_table(table, name):
 
 
 def nabla_ad_factor(cached, name):
-    """Factor on nabla_ad at the nodes of a structure table: cp / (cp + shift), 1 elsewhere.
+    """Factor on nabla_ad at the nodes of a structure table: cp / (cp + shift) in the shifted
+    cells, NaN there without a cp, and 1 elsewhere.
 
     ``cached`` is an entry of :func:`zalmoxis.eos.interpolation.load_paleos_table` or
     :func:`~zalmoxis.eos.interpolation.load_paleos_unified_table`; ``name`` is its name for
@@ -176,4 +177,4 @@ def nabla_ad_factor(cached, name):
     if not (cells.any() and needs_shift(cached['unique_log_p'], log_t, cached['s_grid'], name)):
         return None
     cp, dc = cached['cp_grid'], debye_shift(10**log_t)[1]
-    return np.divide(cp, cp + dc, out=np.ones_like(cp), where=cells & np.isfinite(cp))
+    return np.divide(cp, cp + dc, out=np.ones_like(cp), where=cells)

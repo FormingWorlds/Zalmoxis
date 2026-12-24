@@ -494,29 +494,18 @@ def _fast_bilinear(log_p, log_t, grid, cached):
 def brg_nabla_ad(cached, eos_file):
     """Return the entry of a structure table with nabla_ad for the selected bridgmanite entropy.
 
-    The result is ``cached`` itself for the option ``'paleos'`` and for a table with no node to
-    correct. Otherwise it is a copy with a corrected ``'nabla_ad_grid'`` and the 2 interpolators
-    of that grid, so each reader interpolates the node values of the export tables. ``cached``
-    keeps the copy for the next call.
-
-    Parameters
-    ----------
-    cached : dict
-        Entry of :func:`load_paleos_table` or :func:`load_paleos_unified_table`.
-    eos_file : str
-        File of the entry, for the error message.
-
-    Returns
-    -------
-    dict
-        Table entry with the keys of ``cached``.
+    For either PALEOS layout, return ``cached`` itself for ``'paleos'`` or when no node needs a
+    correction. Otherwise make once, and keep in ``cached``, a copy whose nabla_ad grid is
+    corrected before both of its interpolators are built, as in the export tables. ``eos_file``
+    names the table in the error message.
     """
     if as_in_file():
         return cached
     if 'brg_nabla_ad' not in cached:
         factor = nabla_ad_factor(cached, eos_file)
-        cached['brg_nabla_ad'] = cached if factor is None else _scale_nabla_ad(cached, factor)
-    return cached['brg_nabla_ad']
+        cached['brg_nabla_ad'] = None if factor is None else _scale_nabla_ad(cached, factor)
+    corrected = cached['brg_nabla_ad']
+    return cached if corrected is None else corrected
 
 
 def _scale_nabla_ad(cached, factor):
@@ -526,6 +515,7 @@ def _scale_nabla_ad(cached, factor):
     valid = np.isfinite(cached['density_grid']) & np.isfinite(grid)
     ip, it = np.nonzero(valid)
     return cached | {
+        'brg_nabla_ad': None,  # needs no correction
         'nabla_ad_grid': grid,
         'nabla_ad_interp': RegularGridInterpolator(
             (log_p, log_t), grid, bounds_error=False, fill_value=np.nan
@@ -685,15 +675,15 @@ def _code_identity(fn):
         return _code_text(fn.__code__) + repr((fn.__defaults__, fn.__kwdefaults__))
 
 
-# The identity of the loader that builds a cache entry, taken once at import
-_CACHE_LOADER_CODE = _code_identity(load_paleos_unified_table)
+# The identity of the functions that build a cache entry, taken once at import
+_CACHE_LOADER_CODE = '\n'.join(map(_code_identity, (load_paleos_unified_table, brg_cells)))
 
 
 @functools.cache
 def cache_builder():
     """Return the identity of the code that builds a cache entry: a digest of the identity of
-    ``load_paleos_unified_table`` at import (:func:`_code_identity`) and the numpy and scipy
-    versions."""
+    ``load_paleos_unified_table`` and ``brg_cells`` at import (:func:`_code_identity`) and the
+    numpy and scipy versions."""
     import scipy
 
     text = f'{_CACHE_LOADER_CODE}\nnumpy {np.__version__}\nscipy {scipy.__version__}'
