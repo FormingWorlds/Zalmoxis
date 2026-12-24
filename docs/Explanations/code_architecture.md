@@ -211,7 +211,8 @@ The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without li
 | Lazy PALEOS table loader | `load_paleos_table` and `load_paleos_unified_table` in `eos/interpolation.py`, `eos/paleos_api_cache.py` | First-touch only; SHA-validated cache avoids re-parsing 100 MB+ text tables |
 | In-table PALEOS T-clamping | `_paleos_clamp_temperature` in `eos/interpolation.py` | O(1) per-cell index on the log-uniform grid; replaces `np.interp` in the inner loop |
 | Bilinear kernel | `_fast_bilinear` and `fast_bilinear_batch` in `eos/interpolation.py`, `jax_eos/bilinear.py` | Called millions of times; the JAX port specialises this for JIT |
-| Module-level interpolation cache | `solver.py:_interpolation_cache` | Persists across `main()` calls in the same process (PROTEUS coupling loop) |
+| Shared PALEOS tables | `shared_table` in `eos/interpolation.py` | One copy per process for every reader, read again only when the file changes |
+| Module-level interpolation cache | `solver.py:_interpolation_cache` | Persists across `main()` calls in the same process (PROTEUS coupling loop); its PALEOS tables are references to the shared ones |
 
 ## What is NOT in Zalmoxis
 

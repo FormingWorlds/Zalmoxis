@@ -6,13 +6,16 @@ clamping used by all PALEOS-based EOS lookups.
 
 from __future__ import annotations
 
+import copy
 import functools
 import hashlib
 import inspect
 import logging
 import os
 import pickle
+import threading
 import types
+import uuid
 
 import numpy as np
 from scipy.interpolate import (
@@ -78,6 +81,24 @@ def read_table_columns(eos_file, usecols, dtype=float):
     """
     require_eos_file(eos_file)
     return np.loadtxt(eos_file, usecols=usecols, dtype=dtype, comments='#')
+
+
+def _nearest_fallbacks(coords, density, nabla_ad):
+    """Return the nearest-neighbour interpolators of density and nabla_ad over ``coords``.
+
+    ``coords`` holds pairs of log10(P [Pa]) and log10(T [K]), ``density`` is in kg/m^3 and
+    ``nabla_ad``, d ln T / d ln P at constant entropy, has no unit. Nodes with a non-finite
+    nabla_ad are left out of the second interpolator. Without such a node both search the same
+    nodes, so they share one KD tree.
+    """
+    density_nn = NearestNDInterpolator(coords, density)
+    finite = np.isfinite(nabla_ad)
+    if finite.all():
+        nabla_ad_nn = copy.copy(density_nn)
+        nabla_ad_nn.values = nabla_ad
+    else:
+        nabla_ad_nn = NearestNDInterpolator(coords[finite], nabla_ad[finite])
+    return density_nn, nabla_ad_nn
 
 
 def load_paleos_table(eos_file):
@@ -184,10 +205,8 @@ def load_paleos_table(eos_file):
     ip_valid, it_valid = np.where(valid_cells)
     coords_valid = np.column_stack([unique_log_p[ip_valid], unique_log_t[it_valid]])
 
-    density_nn = NearestNDInterpolator(coords_valid, density_grid[valid_cells])
-    nabla_ad_nn = NearestNDInterpolator(
-        coords_valid[np.isfinite(nabla_ad_grid[valid_cells])],
-        nabla_ad_grid[valid_cells][np.isfinite(nabla_ad_grid[valid_cells])],
+    density_nn, nabla_ad_nn = _nearest_fallbacks(
+        coords_valid, density_grid[valid_cells], nabla_ad_grid[valid_cells]
     )
 
     # Precompute grid spacing for O(1) bilinear interpolation.
@@ -253,24 +272,40 @@ def load_paleos_unified_table(eos_file):
         - ``'logt_valid_min'``, ``'logt_valid_max'``: per-pressure T bounds
         - ``'liquidus_log_p'``: log10(P) array for the extracted liquidus
         - ``'liquidus_log_t'``: log10(T_liquidus) array at each pressure
-        - ``'phase_grid'``: 2D string array of phase identifiers
+        - ``'phase_codes'``: 2D int8 array of positions in ``'phase_labels'``
+        - ``'phase_labels'``: the phase labels of the table; read one node with
+          :func:`phase_label`. The first one, ``''``, marks a node without a row.
+
+    Raises
+    ------
+    StaleTableError
+        If the rows with P > 0 have more than 127 different phase labels, which int8
+        cannot count.
     """
     require_eos_file(eos_file)
     # Single-pass read: parse numeric columns and phase string together.
     # Avoids the 2x penalty of calling genfromtxt twice on 50-140 MB files.
     numeric_rows = []
-    phase_list = []
+    codes = {'': 0}  # phase label -> code
+    row_codes = []
     with open(eos_file) as f:
-        for line in f:
+        for number, line in enumerate(f, 1):
             line = line.strip()
             if not line or line.startswith('#'):
                 continue
             parts = line.split()
             numeric_rows.append([float(x) for x in parts[:9]])
-            phase_list.append(parts[9] if len(parts) > 9 else '')
+            label = parts[9] if len(parts) > 9 else ''
+            # A row without P > 0 is dropped below, so its label takes no code
+            code = codes.setdefault(label, len(codes)) if numeric_rows[-1][0] > 0 else 0
+            if code > np.iinfo(np.int8).max:
+                raise StaleTableError(
+                    f'{eos_file}, line {number}: phase label {label!r} is number {code} of '
+                    'the table, which can have at most 127 different labels'
+                )
+            row_codes.append(code)
 
     data_numeric = np.array(numeric_rows)
-    phase_strings = np.array(phase_list, dtype=str)
 
     pressures = data_numeric[:, 0]
     temps = data_numeric[:, 1]
@@ -283,7 +318,7 @@ def load_paleos_unified_table(eos_file):
     temps = temps[valid]
     densities = densities[valid]
     nabla_ad = nabla_ad[valid]
-    phase_strings = np.char.strip(phase_strings[valid])
+    row_codes = np.array(row_codes, dtype=np.int8)[valid]
 
     # Work in log10 space
     log_p = np.log10(pressures)
@@ -298,7 +333,7 @@ def load_paleos_unified_table(eos_file):
     # Build 2D grids
     density_grid = np.full((n_p, n_t), np.nan)
     nabla_ad_grid = np.full((n_p, n_t), np.nan)
-    phase_grid = np.full((n_p, n_t), '', dtype=object)
+    phase_codes = np.zeros((n_p, n_t), dtype=np.int8)
 
     p_idx_map = {v: i for i, v in enumerate(unique_log_p)}
     t_idx_map = {v: i for i, v in enumerate(unique_log_t)}
@@ -308,7 +343,7 @@ def load_paleos_unified_table(eos_file):
         it = t_idx_map[log_t[k]]
         density_grid[ip, it] = densities[k]
         nabla_ad_grid[ip, it] = nabla_ad[k]
-        phase_grid[ip, it] = phase_strings[k]
+        phase_codes[ip, it] = row_codes[k]
 
     density_interp = RegularGridInterpolator(
         (unique_log_p, unique_log_t),
@@ -338,12 +373,8 @@ def load_paleos_unified_table(eos_file):
     ip_valid, it_valid = np.where(valid_cells)
     coords_valid = np.column_stack([unique_log_p[ip_valid], unique_log_t[it_valid]])
 
-    density_nn = NearestNDInterpolator(coords_valid, density_grid[valid_cells])
-
-    nabla_valid = np.isfinite(nabla_ad_grid[valid_cells])
-    nabla_ad_nn = NearestNDInterpolator(
-        coords_valid[nabla_valid],
-        nabla_ad_grid[valid_cells][nabla_valid],
+    density_nn, nabla_ad_nn = _nearest_fallbacks(
+        coords_valid, density_grid[valid_cells], nabla_ad_grid[valid_cells]
     )
 
     # Extract liquidus boundary from the phase column.
@@ -351,7 +382,7 @@ def load_paleos_unified_table(eos_file):
     liquidus_log_p = []
     liquidus_log_t = []
     for ip in range(n_p):
-        liquid_mask = phase_grid[ip, :] == 'liquid'
+        liquid_mask = phase_codes[ip, :] == codes.get('liquid', -1)
         if liquid_mask.any():
             first_liquid_idx = np.where(liquid_mask)[0][0]
             liquidus_log_p.append(unique_log_p[ip])
@@ -399,7 +430,8 @@ def load_paleos_unified_table(eos_file):
         'logt_valid_max': logt_valid_max,
         'liquidus_log_p': liquidus_log_p,
         'liquidus_log_t': liquidus_log_t,
-        'phase_grid': phase_grid,
+        'phase_codes': phase_codes,
+        'phase_labels': tuple(codes),
         # Fast bilinear interpolation data
         'density_grid': density_grid,
         'nabla_ad_grid': nabla_ad_grid,
@@ -412,6 +444,12 @@ def load_paleos_unified_table(eos_file):
         'n_p': n_p,
         'n_t': n_t,
     }
+
+
+def phase_label(cached, ip, it):
+    """Return the phase label of node (``ip``, ``it``) of a unified table entry, ``''`` where
+    the table has no row."""
+    return cached['phase_labels'][cached['phase_codes'][ip, it]]
 
 
 def _fast_bilinear(log_p, log_t, grid, cached):
@@ -606,7 +644,7 @@ def _paleos_clamp_temperature(log_p, log_t, cached):
 
 
 # Layout of the cached entry; a change to load_paleos_unified_table raises it.
-CACHE_FORMAT = 1
+CACHE_FORMAT = 2
 
 
 def _code_text(code):
@@ -632,14 +670,16 @@ def _code_identity(fn):
 
 
 # The identity of the loader that builds a cache entry, taken once at import
-_CACHE_LOADER_CODE = _code_identity(load_paleos_unified_table)
+_CACHE_LOADER_CODE = _code_identity(load_paleos_unified_table) + _code_identity(
+    _nearest_fallbacks
+)
 
 
 @functools.cache
 def cache_builder():
-    """Return the identity of the code that builds a cache entry: a digest of the identity of
-    ``load_paleos_unified_table`` at import (:func:`_code_identity`) and the numpy and scipy
-    versions."""
+    """Return the identity of the code that builds a cache entry: a digest of the identities of
+    ``load_paleos_unified_table`` and ``_nearest_fallbacks`` at import (:func:`_code_identity`)
+    and the numpy and scipy versions."""
     import scipy
 
     text = f'{_CACHE_LOADER_CODE}\nnumpy {np.__version__}\nscipy {scipy.__version__}'
@@ -647,11 +687,16 @@ def cache_builder():
 
 
 def write_cache_bytes(cache_path, body):
-    """Write ``body`` after a line with its sha256, to a temporary file renamed into place."""
-    tmp = f'{cache_path}.tmp.{os.getpid()}'
+    """Write ``body`` after a line with its sha256, to a temporary file renamed into place.
+
+    The temporary name is random: two nodes that share a data folder can have equal process
+    numbers.
+    """
+    tmp = f'{cache_path}.tmp.{uuid.uuid4().hex}'
     try:
         with open(tmp, 'wb') as f:
-            f.write(hashlib.sha256(body).hexdigest().encode() + b'\n' + body)
+            f.write(hashlib.sha256(body).hexdigest().encode() + b'\n')
+            f.write(body)
         os.replace(tmp, cache_path)
     finally:
         if os.path.exists(tmp):
@@ -660,7 +705,7 @@ def write_cache_bytes(cache_path, body):
 
 def write_cache(cache_path, stored):
     """Write a cache payload with :func:`write_cache_bytes`."""
-    write_cache_bytes(cache_path, pickle.dumps(stored, protocol=4))
+    write_cache_bytes(cache_path, pickle.dumps(stored, protocol=5))
 
 
 def read_cache(cache_path):
@@ -674,8 +719,12 @@ def read_cache(cache_path):
 
 
 def cache_path_for(eos_file):
-    """Return the binary cache path of a unified PALEOS table: ``x.cache.pkl`` for ``x.dat``."""
-    return os.path.splitext(eos_file)[0] + '.cache.pkl'
+    """Return the binary cache path of a unified PALEOS table: ``x.cache-v2.pkl`` for ``x.dat``.
+
+    The name holds the format, so installs with different formats can share a data folder and
+    each keeps its own cache.
+    """
+    return f'{os.path.splitext(eos_file)[0]}.cache-v{CACHE_FORMAT}.pkl'
 
 
 class _StaleCache(Exception):
@@ -691,99 +740,190 @@ def _stat_key(path):
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
-def _ensure_unified_cache(eos_file, interpolation_functions):
-    """Ensure a unified PALEOS table is loaded into the interpolation cache.
+# The tables this process holds, by reader, file name and resolved path
+_TABLES: dict[tuple, dict] = {}
+_TABLES_LOCK = threading.Lock()
 
-    Tries loading from a binary pickle cache first (fast), then falls back
-    to the text table (slow). Saves a pickle cache after the first text load.
-    The cache holds the md5 of its table and the identity of the code that built it
-    (:func:`cache_builder`), and is used only for that table and that code. A readable
-    table must be current (:func:`require_eos_file`); without a readable table, the md5
-    the cache holds must be a pinned one.
+
+def _renew_tables_lock():
+    """Give a forked child a free lock: the thread that can hold the old one is not in it."""
+    global _TABLES_LOCK
+    _TABLES_LOCK = threading.Lock()
+
+
+if hasattr(os, 'register_at_fork'):  # not on Windows
+    os.register_at_fork(after_in_child=_renew_tables_lock)
+
+
+def table_version(eos_file):
+    """Return the resolved path and the :func:`_stat_key` of ``eos_file``, and for a table that
+    cannot be read also that of the binary cache that stands in for it."""
+    cache = None if os.access(eos_file, os.R_OK) else _stat_key(cache_path_for(eos_file))
+    return os.path.realpath(eos_file), _stat_key(eos_file), cache
+
+
+def shared_table(eos_file, read):
+    """Return the entry that ``read(eos_file)`` gives, read once per process and file version.
+
+    Every caller gets the same dict. Its arrays are read-only views, so a write into one stops
+    with an error. The arrays inside the interpolators stay writable, because SciPy evaluates a
+    read-only grid on another path, which can change the last bits: do not write into them.
+
+    Parameters
+    ----------
+    eos_file : str
+        Path to the table. Paths with one file name that resolve to one file share its entry;
+        a link with another name is read by itself, because ``read`` checks the name.
+    read : callable
+        Reader of the table, called with ``eos_file`` for a table that is not held or whose
+        :func:`table_version` changed since it was read.
+
+    Returns
+    -------
+    dict
+        The entry, with ``eos_file`` and the version of the file under ``'file_version'``: None
+        for a file that changed during the read, so that the next lookup reads it again.
+    """
+    with _TABLES_LOCK:
+        version = table_version(eos_file)
+        key = read, os.path.basename(eos_file), version[0]
+        if key not in _TABLES or _TABLES[key]['file_version'] != version:
+            # Free every replaced table before the new one is read
+            for held in [k for k, v in _TABLES.items() if _changed(v, v['eos_file'])]:
+                del _TABLES[held]
+            entry = read(eos_file)
+            for name, value in entry.items():
+                if isinstance(value, np.ndarray):
+                    entry[name] = value.view()
+                    entry[name].flags.writeable = False
+            entry['eos_file'] = eos_file
+            entry['file_version'] = version if table_version(eos_file) == version else None
+            _TABLES[key] = entry
+        return _TABLES[key]
+
+
+def _changed(entry, path):
+    """Return whether ``path`` leads to another file version than the one of ``entry``."""
+    return entry['file_version'] != table_version(path)
+
+
+def drop_changed_tables(interpolation_functions):
+    """Remove the shared tables whose file changed since they were read from a cache that lives
+    longer than one structure solve; the next lookup reads them again.
+
+    Call it between solves: the solves of one process use one cache, and a solve in progress
+    must keep its tables.
+    """
+    for path, entry in list(interpolation_functions.items()):
+        if isinstance(entry, dict) and 'file_version' in entry and _changed(entry, path):
+            interpolation_functions.pop(path, None)
+
+
+def _ensure_unified_cache(eos_file, interpolation_functions):
+    """Return the shared entry of a unified PALEOS table, through an interpolation cache.
 
     Parameters
     ----------
     eos_file : str
         Path to the unified PALEOS table file.
     interpolation_functions : dict
-        Shared interpolation cache.
+        Interpolation cache of the caller. It gets a reference to the entry of
+        :func:`shared_table` on the first lookup, and later lookups do not check the file.
 
     Returns
     -------
     dict
-        The cache entry for this file.
+        The entry for this file.
     """
     if eos_file not in interpolation_functions:
-        source_md5 = before = None
-        if os.path.isfile(eos_file) and os.access(eos_file, os.R_OK):
-            require_eos_file(eos_file)  # can fetch the table again
-            before, source_md5 = _stat_key(eos_file), file_md5(eos_file)
-        cache_path = cache_path_for(eos_file)
-        try:
-            stored = read_cache(cache_path)
-            if (
-                not isinstance(stored, dict)
-                or stored.get('format') != CACHE_FORMAT
-                or stored.get('builder') != cache_builder()
-                or 'entry' not in stored
-            ):
-                raise _StaleCache(cache_path)
-            if source_md5 is None:
-                verify_digest(eos_file, stored.get('source_md5'), label=cache_path)
-            elif stored.get('source_md5') != source_md5:
-                raise _StaleCache(cache_path)
-            interpolation_functions[eos_file] = stored['entry']
-            logger.debug('Loaded PALEOS cache from %s', cache_path)
-        except (
-            _StaleCache,
-            FileNotFoundError,
-            EOFError,
-            pickle.UnpicklingError,
-            ImportError,
-            AttributeError,
-        ) as exc:
-            # No cache yet, a cache of another table, or one an other scipy build
-            # wrote: rebuilding from the text table gives a slow load, not a crash.
-            if isinstance(exc, FileNotFoundError):
-                logger.info('Loading PALEOS table from text: %s', eos_file)
-            elif isinstance(exc, _StaleCache):
-                logger.info(
-                    'PALEOS binary cache %s was not built from %s; rebuilding from text table',
-                    cache_path,
-                    eos_file,
-                )
-            else:
-                # Record why the cache was rejected so a scipy-version mismatch
-                # is distinguishable from a corrupt or partial cache in ops logs.
-                logger.info(
-                    'PALEOS binary cache %s could not be loaded (%s: %s); '
-                    'rebuilding from text table',
-                    cache_path,
-                    type(exc).__name__,
-                    exc,
-                )
-                logger.debug('PALEOS cache load failure traceback', exc_info=True)
-            entry = load_paleos_unified_table(eos_file)
-            if _stat_key(eos_file) != before:
-                logger.warning('%s changed while it was read; reading it again', eos_file)
-                require_eos_file(eos_file)
-                before, source_md5 = _stat_key(eos_file), file_md5(eos_file)
-                entry = load_paleos_unified_table(eos_file)
-                if _stat_key(eos_file) != before:
-                    raise StaleTableError(f'{eos_file} changed while it was read, twice')
-            interpolation_functions[eos_file] = entry
-            try:
-                write_cache(
-                    cache_path,
-                    {
-                        'format': CACHE_FORMAT,
-                        'builder': cache_builder(),
-                        'source_md5': source_md5,
-                        'entry': interpolation_functions[eos_file],
-                    },
-                )
-                logger.info('Saved PALEOS binary cache: %s', cache_path)
-            except OSError:
-                logger.debug('Could not save cache to %s', cache_path)
-
+        interpolation_functions[eos_file] = shared_table(eos_file, _read_unified_table)
     return interpolation_functions[eos_file]
+
+
+def _read_unified_cache(eos_file, source_md5):
+    """Return the entry in the binary cache of ``eos_file``, or None when it cannot be used.
+
+    The cache must hold the layout and the :func:`cache_builder` of this code and the md5 of
+    the table, ``source_md5``. With None, for a table that cannot be read, its md5 must be a
+    pinned one (:class:`StaleTableError` otherwise).
+    """
+    cache_path = cache_path_for(eos_file)
+    try:
+        stored = read_cache(cache_path)
+        if (
+            not isinstance(stored, dict)
+            or stored.get('format') != CACHE_FORMAT
+            or stored.get('builder') != cache_builder()
+            or 'entry' not in stored
+        ):
+            raise _StaleCache(cache_path)
+        if source_md5 is None:
+            verify_digest(eos_file, stored.get('source_md5'), label=cache_path)
+        elif stored.get('source_md5') != source_md5:
+            raise _StaleCache(cache_path)
+        logger.debug('Loaded PALEOS cache from %s', cache_path)
+        return stored['entry']
+    except FileNotFoundError:
+        logger.info('Loading PALEOS table from text: %s', eos_file)
+    except _StaleCache:
+        logger.info(
+            'PALEOS binary cache %s was not built from %s; rebuilding from text table',
+            cache_path,
+            eos_file,
+        )
+    except (OSError, EOFError, pickle.UnpicklingError, ImportError, AttributeError) as exc:
+        # The reason tells a cache of another scipy build from a damaged or closed file.
+        logger.info(
+            'PALEOS binary cache %s could not be loaded (%s: %s); rebuilding from text table',
+            cache_path,
+            type(exc).__name__,
+            exc,
+        )
+        logger.debug('PALEOS cache load failure traceback', exc_info=True)
+    return None
+
+
+def _source_identity(eos_file):
+    """Return the :func:`_stat_key` and the md5 of a table after the check of its release,
+    which can fetch the file again."""
+    require_eos_file(eos_file)
+    return _stat_key(eos_file), file_md5(eos_file)
+
+
+def _read_unified_table(eos_file):
+    """Return the entry of a unified PALEOS table from its binary cache, else from the text.
+
+    A text read saves the binary cache where the folder can be written. A readable table must
+    be current (:func:`require_eos_file`).
+
+    Raises
+    ------
+    StaleTableError
+        If the table is not its pinned release, or changes during two reads in a row.
+    """
+    source_md5 = before = None
+    if os.path.isfile(eos_file) and os.access(eos_file, os.R_OK):
+        before, source_md5 = _source_identity(eos_file)
+    entry = _read_unified_cache(eos_file, source_md5)
+    if entry is not None:
+        return entry
+    entry = load_paleos_unified_table(eos_file)
+    if _stat_key(eos_file) != before:
+        logger.warning('%s changed while it was read; reading it again', eos_file)
+        before, source_md5 = _source_identity(eos_file)
+        entry = load_paleos_unified_table(eos_file)
+        if _stat_key(eos_file) != before:
+            raise StaleTableError(f'{eos_file} changed while it was read, twice')
+    cache_path = cache_path_for(eos_file)
+    stored = {
+        'format': CACHE_FORMAT,
+        'builder': cache_builder(),
+        'source_md5': source_md5,
+        'entry': entry,
+    }
+    try:
+        write_cache(cache_path, stored)
+        logger.info('Saved PALEOS binary cache: %s', cache_path)
+    except OSError:
+        logger.debug('Could not save cache to %s', cache_path)
+    return entry

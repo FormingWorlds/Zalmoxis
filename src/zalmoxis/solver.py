@@ -53,6 +53,7 @@ from .eos import (
     create_pressure_density_files,
 )
 from .eos.core_alloy import IRON_SIDES, is_alloy_mixture
+from .eos.interpolation import drop_changed_tables
 from .eos.seager import _band_debug_seen
 from .eos.temperature import ADIABAT_P_FLOOR, cmb_point_temperature
 from .invariants import StructureInvariantError, check_accepted
@@ -226,9 +227,8 @@ def _refine_pressure_root(root, info, evals, residual, p_target, maxiter):
     return best, best_info
 
 
-# Module-level EOS interpolation cache. Persists across multiple main() calls
-# within the same Python process (e.g., PROTEUS coupling loop), avoiding
-# repeated parsing of large PALEOS text tables (~3s per table per reload).
+# EOS interpolation cache of the main() calls of this process. Its PALEOS tables are references
+# to the shared ones (eos.interpolation.shared_table); each main() drops those that changed.
 _interpolation_cache = {}
 
 
@@ -1079,6 +1079,7 @@ def main(
         not catch it.
     """
     _interpolation_cache.pop('_jax_fell_back', None)  # set by solve_structure's numpy fallback
+    drop_changed_tables(_interpolation_cache)
     _band_debug_seen.clear()
     # Validate outer-solver choice. Default is 'picard' (the damped
     # fixed-point loop inside `_solve()`); 'newton' dispatches to
@@ -2270,7 +2271,7 @@ def _solve(
 
     start_time = time.time()
 
-    # Use module-level cache (persists across coupling steps)
+    # The cache of this process, which persists across coupling steps
     interpolation_cache = _interpolation_cache
 
     # Load solidus and liquidus functions if the caller provided them.
