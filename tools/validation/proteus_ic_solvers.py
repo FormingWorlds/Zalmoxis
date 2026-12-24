@@ -44,7 +44,7 @@ PROTEUS_IC = {
         'tolerance_outer': 3e-3,
         'use_anderson': True,
         'use_jax': True,
-        'wall_timeout': 1e6,
+        'wall_timeout': np.inf,
     },
     'all_options': {
         'cmb_temperature': 6121.257519593061,
@@ -107,11 +107,13 @@ def run_case(case):
 def compare(picard, newton):
     """Largest mantle T difference (K) and CMB pressure difference (Pa) of 2 records.
 
-    Raises ValueError unless both records are converged solves on a computed adiabat at blend
-    and table blend 1."""
+    Raises ValueError unless both records are solves that ended on their own convergence test
+    ('strict', 'mass_only' or 'newton_tol'), on a computed adiabat at blend and table blend 1."""
     want = dict(converged=True, adiabat_computed=True, blend=1.0, table_blend=1.0)
     for name, r in (('picard', picard), ('newton', newton)):
         bad = [k for k, v in want.items() if r.get(k) != v]
+        if r.get('accepted_on') not in ('strict', 'mass_only', 'newton_tol'):
+            bad.append('accepted_on')
         if bad:
             raise ValueError(
                 f'{r.get("case")} {name} record is not a converged solve at the full adiabat: {bad}'
@@ -185,9 +187,10 @@ def main(argv=None):
     os.makedirs(args.outdir, exist_ok=True)
     for case in args.cases:
         recs = run_case(case)
+        diff = compare(recs['picard'], recs['newton'])  # a refused solve is not stored
         with open(os.path.join(args.outdir, f'case_{case}.json'), 'w') as f:
             json.dump(recs, f)
-        print(case, json.dumps(compare(recs['picard'], recs['newton'])))
+        print(case, json.dumps(diff))
 
 
 if __name__ == '__main__':

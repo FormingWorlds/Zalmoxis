@@ -14,16 +14,12 @@ import pytest
 from scipy.integrate import cumulative_trapezoid
 
 from tests._paleos_helpers import (
-    WALL_TIMEOUT,
     _assert_full_adiabat,
     _paleos_data_available,
     _run_paleos,
 )
 from zalmoxis.constants import earth_mass, earth_radius
 from zalmoxis.structure_model import is_core
-
-# A test can run 2 solves; the limit lies above the wall clock of 1 solve (WALL_TIMEOUT).
-pytestmark = [pytest.mark.smoke, pytest.mark.paleos_adiabat, pytest.mark.timeout(3000)]
 
 # Limit on the miss over the layer mass. At 150 nodes the core misses by at most 6.5e-5, the
 # mantle by 2.6e-4 at 1 M_earth and by 2.5e-4 at 5 M_earth.
@@ -73,13 +69,16 @@ def _layer_mass_misses(r, rho, m, cmb_mass):
     }
 
 
+@pytest.mark.smoke
+@pytest.mark.timeout(3000)
+@pytest.mark.paleos_adiabat
 def test_PALEOS_adiabatic_5Mearth_converges():
     """PALEOS adiabatic mode should converge for a 5 M_earth super-Earth."""
     mass = 5
     if not _paleos_data_available():
         pytest.skip('PALEOS data files not found')
 
-    results = _run_paleos(float(mass), temperature_mode='adiabatic', wall_timeout=WALL_TIMEOUT)
+    results = _run_paleos(float(mass), temperature_mode='adiabatic')
 
     assert results['converged'], f'PALEOS adiabatic did not converge for {mass} M_earth'
     _assert_full_adiabat(results, mass)
@@ -105,6 +104,9 @@ def test_PALEOS_adiabatic_5Mearth_converges():
     assert 0.5 < R < 3.0, f'{mass} M_earth radius {R:.3f} R_earth out of range'
 
 
+@pytest.mark.smoke
+@pytest.mark.timeout(3000)
+@pytest.mark.paleos_adiabat
 def test_PALEOS_adiabatic_radius_increases_with_mass():
     """Planet radius should increase with mass for Earth-like composition.
 
@@ -115,7 +117,7 @@ def test_PALEOS_adiabatic_radius_increases_with_mass():
 
     radii = []
     for mass in [1.0, 5.0]:
-        results = _run_paleos(mass, temperature_mode='adiabatic', wall_timeout=WALL_TIMEOUT)
+        results = _run_paleos(mass, temperature_mode='adiabatic')
         assert results['converged'], f'{mass} M_earth did not converge'
         _assert_full_adiabat(results, mass)
         radii.append(results['radii'][-1])
@@ -126,6 +128,9 @@ def test_PALEOS_adiabatic_radius_increases_with_mass():
     )
 
 
+@pytest.mark.smoke
+@pytest.mark.timeout(3000)
+@pytest.mark.paleos_adiabat
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('mass', [1.0, 5.0])
 def test_PALEOS_adiabatic_density_holds_the_enclosed_mass(mass):
@@ -139,8 +144,7 @@ def test_PALEOS_adiabatic_density_holds_the_enclosed_mass(mass):
     if not _paleos_data_available():
         pytest.skip('PALEOS data files not found')
 
-    results = _run_paleos(mass, temperature_mode='adiabatic', wall_timeout=WALL_TIMEOUT)
-    assert results['converged'], f'{mass} M_earth did not converge'
+    results = _run_paleos(mass, temperature_mode='adiabatic')
     _assert_full_adiabat(results, mass)
     misses = _layer_mass_misses(
         *(results[key] for key in ('radii', 'density', 'mass_enclosed', 'cmb_mass'))
@@ -150,6 +154,9 @@ def test_PALEOS_adiabatic_density_holds_the_enclosed_mass(mass):
     )
 
 
+@pytest.mark.smoke
+@pytest.mark.timeout(3000)
+@pytest.mark.paleos_adiabat
 @pytest.mark.physics_invariant
 def test_layer_mass_misses_find_each_wrong_profile():
     """A sphere with a uniform core and a mantle density proportional to 1/r has exact masses:

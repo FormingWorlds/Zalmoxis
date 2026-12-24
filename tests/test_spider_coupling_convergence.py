@@ -33,6 +33,8 @@ import time
 import numpy as np
 import pytest
 
+from tests._converged_solve import solve_converged
+
 
 def _zalmoxis_root() -> str:
     import zalmoxis as _zal
@@ -104,7 +106,6 @@ def _make_config(*, planet_mass_kg: float, num_layers: int = 50):
         'absolute_tolerance': 1.0e-10,
         'newton_tol': 1.0e-3,
         'newton_max_iter': 15,
-        'wall_timeout': 120.0,
     }
 
 
@@ -115,6 +116,7 @@ def _earth_mass_kg() -> float:
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 class TestSpiderCouplingConvergence:
     """Solver must converge for the SPIDER-like and Aragog-like T(r) regimes
     that motivated the robustness-hardening work.
@@ -138,9 +140,7 @@ class TestSpiderCouplingConvergence:
         return load_material_dictionaries()
 
     def _solve(self, materials, config, temperature_function):
-        from zalmoxis.solver import main
-
-        return main(
+        return solve_converged(
             config,
             material_dictionaries=materials,
             melting_curves_functions=None,
@@ -155,7 +155,7 @@ class TestSpiderCouplingConvergence:
         mushy zone and rho jumps ~10% across the solidus-liquidus
         boundary. Plain Picard diverges at iter ~10-15 in this regime.
         With Newton + the density-seeding / structure-fallback fixes,
-        the solver must converge to mass-error < 5e-3 within wall_timeout.
+        the solver must converge to mass-error < 5e-3.
 
         Asserts:
           (1) converged is True (mass + pressure + density)
@@ -247,10 +247,8 @@ class TestSpiderCouplingConvergence:
         radii_cold = np.asarray(result_cold['radii'])
 
         # Second call: seed with the first call's density profile.
-        from zalmoxis.solver import main
-
         t0 = time.perf_counter()
-        result_warm = main(
+        result_warm = solve_converged(
             config,
             material_dictionaries=materials,
             melting_curves_functions=None,
@@ -281,6 +279,7 @@ class TestSpiderCouplingConvergence:
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(3000)
 class TestSpiderCouplingMassSweep:
     """Steep SPIDER-like profile must converge across 1, 5 M_Earth.
 
@@ -308,15 +307,13 @@ class TestSpiderCouplingMassSweep:
             deep-mantle pressures hit the high-P EOS extrapolation
             regime
         """
-        from zalmoxis.solver import main
-
         config = _make_config(planet_mass_kg=M_earth * _earth_mass_kg())
         # R guess scaling: rocky-planet R ~ M^0.27.
         R_guess = 6.4e6 * (M_earth) ** 0.27
         T_factory = _spider_like_profile(T_centre=5000.0, T_surface=1800.0)
         T_func = T_factory(R_planet=R_guess)
 
-        result = main(
+        result = solve_converged(
             config,
             material_dictionaries=materials,
             melting_curves_functions=None,

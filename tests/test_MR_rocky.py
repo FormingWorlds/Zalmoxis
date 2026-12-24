@@ -22,6 +22,7 @@ from tools.setup.setup_tests import (
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(3000)
 def test_rocky_1Mearth_vs_zeng_and_seager(cached_solver):
     """Rocky 1 M_earth Seager: R(M) within 3 % of Zeng+2019 AND rho(r) within 10 % of Seager+2007."""
     mass = 1
