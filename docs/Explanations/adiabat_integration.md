@@ -29,14 +29,14 @@ The error of one substep is proportional to $\delta^3$, so the error of the whol
 For a constant $\nabla_\mathrm{ad}$ the step is exact: $T = T_a (P / P_a)^{\nabla_\mathrm{ad}}$, with $T_a$ and $P_a$ the anchor values.
 
 The real-profile test stores 4 starts of the default configuration at a surface temperature of 2515 K. The 4 inputs scale the target mass by $1 + k \times 10^{-12}$ ($k$ = 0 to 3). The mass tolerance is $10^{-3}$, and the range of the 4 integrated masses is about 0.068 % of their mean.
-On the stored PALEOS v2 structures the pressure is 397.5 to 397.6 GPa at the centre and 139 GPa at the CMB. The 4 adiabats reach 6702 to 6709 K at the centre. Each integration takes 6150 to 6153 substeps and reads $\nabla_\mathrm{ad}$ twice per substep.
+On the stored PALEOS v2 structures the pressure is 397.5 to 397.6 GPa at the centre and 139 GPa at the CMB. The 4 adiabats reach 6682 to 6689 K at the centre with the default entropy, and 6702 to 6709 K with the entropy of the PALEOS files. Each integration takes 6150 to 6153 substeps and reads $\nabla_\mathrm{ad}$ twice per substep.
 
 ## Accuracy on the PALEOS tables
 
 PALEOS gives $\nabla_\mathrm{ad}$ by bilinear interpolation in $(\log_{10} P, \log_{10} T)$.
 This value is continuous, but its slope jumps at every grid line of the table.
 In the default core the adiabat runs close to the melting curve of the PALEOS v2 iron table, where $\nabla_\mathrm{ad}$ changes steeply.
-On each of the 4 stored default profiles, the nearest table node changes between liquid and solid iron 9 times from about 319 to 360 GPa.
+On each of the 4 stored default profiles, the nearest table node changes between liquid and solid iron 9 to 11 times from about 309 to 360 GPa. With the entropy of the PALEOS files the adiabat is hotter, and the label changes 9 times from about 319 to 360 GPa.
 This count uses linear interpolation of temperature between pressure nodes and the nearest neighbour in log pressure and log temperature. It counts changes in the table label, not separate layers in the core.
 A substep that crosses such a kink or a steep step loses part of its second-order accuracy, so on the real tables the error does not fall exactly as $h^2$.
 At the default $h = 0.0025$, the largest error on the 6 stored profiles with PALEOS v2 and the default entropy is 0.0934 K. The 1 K limit applies only to these profiles.

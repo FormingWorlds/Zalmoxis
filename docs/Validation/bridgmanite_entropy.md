@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$, bridgmanite and post-perovskite. The tables of the PALEOS equation of state (EOS) hold an entropy for them that is too low, and Zalmoxis raises it when it reads the tables ([why](../Explanations/bridgmanite_entropy.md)). Validation means that a test reads the real tables with Zalmoxis and compares them with a source that PALEOS did not use: mineral data sets, laboratory calorimetry, or a law of thermodynamics. SPIDER and Aragog follow the entropy of the mantle in time, so a wrong solid entropy changes the heat that freezing releases and the heat flow across 12 GPa, where bridgmanite starts in PALEOS. In the first 4 plots solid lines with marks are the entropy that Zalmoxis uses, and dotted lines are the entropy of the PALEOS file. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
+This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$, bridgmanite and post-perovskite. The tables of the PALEOS equation of state (EOS) hold an entropy for them that is too low, and Zalmoxis raises it when it reads the tables ([why](../Explanations/bridgmanite_entropy.md)). Validation means that a test reads the real tables with Zalmoxis and compares them with a source that PALEOS did not use: mineral data sets, laboratory calorimetry, or a law of thermodynamics. SPIDER and Aragog follow the entropy of the mantle in time, so a wrong solid entropy changes the heat that freezing releases and the heat flow across 12 GPa, where bridgmanite starts in PALEOS. In the first 4 plots solid lines with marks show the values with the entropy that Zalmoxis uses, and dotted lines those with the entropy of the PALEOS file. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
 
 ## Entropy against a mineral data set
 
@@ -54,7 +54,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 
 **What it tests.** The test takes the entropy step $\Delta s$ and the volume step $\Delta v$ from pyroxene (high-pressure clinoenstatite) to bridgmanite at 12 GPa, at 1000, 1500, 2000 and 2500 K. The ratio $\Delta s/\Delta v$ must lie between 0.2 and 1.7 MPa/K.
 
-**How we know the right answer.** The Clausius-Clapeyron relation says that this ratio is the slope $\mathrm{d}P/\mathrm{d}T$ of the boundary between 2 phases in equilibrium. Three mineral data sets, Stixrude & Lithgow-Bertelloni (2011)[^cite-stixrude2011], (2022)[^cite-stixrude2022] and (2024), give 0.46 to 1.64 MPa/K for the same 2 phases at the same points. The limits enclose the 3 sets.
+**How we know the right answer.** The Clausius-Clapeyron relation says that this ratio is the slope $\mathrm{d}P/\mathrm{d}T$ of the boundary between 2 phases in equilibrium. Three mineral data sets, Stixrude & Lithgow-Bertelloni (2011)[^cite-stixrude2011], (2022)[^cite-stixrude2022] and (2024)[^cite-stixrude2024], give 0.46 to 1.64 MPa/K for the same 2 phases at the same points. The limits enclose the 3 sets.
 
 **Why it matters.** SPIDER and Aragog compute heat flow from entropy gradients. An entropy step that is too large acts as a false gradient in every mesh cell near 12 GPa.
 

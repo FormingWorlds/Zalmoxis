@@ -1,6 +1,6 @@
 # Bridgmanite entropy of the PALEOS tables
 
-This module selects the entropy that the PALEOS MgSiO$_3$ files hold or the corrected one, and corrects a table in memory. The files on disk do not change. [Entropy of bridgmanite](../../Explanations/bridgmanite_entropy.md) explains the correction and its limits.
+This module selects the bridgmanite and post-perovskite entropy of the PALEOS MgSiO$_3$ tables: `'debye893'`, the default, is the corrected entropy, and `'paleos'` is that of the files. It corrects a table in memory. The files on disk do not change. [Entropy of bridgmanite](../../Explanations/bridgmanite_entropy.md) explains the correction and its limits.
 
 ::: zalmoxis.eos.paleos_overlay
     options:

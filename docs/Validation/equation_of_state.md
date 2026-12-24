@@ -97,7 +97,7 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 ## Solidus read back from the solid table for 6 planet masses
 
-**Why this check exists.** Aragog and SPIDER do not read the solidus as a temperature. They read an entropy curve $S_\mathrm{sol}(P)$ and take the temperature of the solid table at that entropy. If the curve and the table do not belong together, mantle rock starts to melt, or finishes to freeze, at a temperature that is not the solidus. The solid entropy drops at a phase change of the solid, for example at 12 GPa, where pyroxene changes to bridgmanite. A curve that smooths this drop, or a curve that must not fall with pressure, gives a wrong temperature there: up to 60 K with the [corrected entropy of bridgmanite](../Explanations/bridgmanite_entropy.md), and more than 100 K with the entropy of the PALEOS files, where the drop is larger.
+**Why this check exists.** Aragog and SPIDER do not read the solidus as a temperature. They read an entropy curve $S_\mathrm{sol}(P)$ and take the temperature of the solid table at that entropy. If the curve and the table do not belong together, mantle rock starts to melt, or finishes to freeze, at a temperature that is not the solidus. The solid entropy drops at a phase change of the solid, for example at 12 GPa, where pyroxene changes to bridgmanite. A curve that smooths this drop, or a curve that must not fall with pressure, gives a wrong temperature there: up to 61 K with the [corrected entropy of bridgmanite](../Explanations/bridgmanite_entropy.md), and more than 100 K with the entropy of the PALEOS files, where the drop is larger.
 
 **What it tests.** The test builds the tables and the written solidus as PROTEUS builds them, with 1350 pressures and 280 entropy nodes, for planets of 0.7, 1, 2, 3, 5 and 10 Earth masses, with both options of the bridgmanite entropy. The top pressure of the tables is 200 GPa plus 150 GPa per Earth mass. The solidus temperature $T_\mathrm{sol}$ is 0.8 times the PALEOS liquidus. The test then reads the files as Aragog and SPIDER read them, with linear interpolation, at 40000 pressures from 1 bar to the top of the tables. The temperature $T$ of the solid table at the written solidus must agree with $T_\mathrm{sol}$ within 5 K at every pressure.
 
@@ -121,7 +121,7 @@ The table gives the largest errors with the default entropy. The last column rep
 | 5 | 0.18 | 146.1 | 364 | 15 | 222 |
 | 10 | 0.68 | 145.4 | 787 | 61 | 218 |
 
-The largest errors of the written solidus lie between 2 points of the curve, at kinks of the melting curve (2.55 GPa) and at phase changes of the solid (about 9 and 146 GPa). The smooth fit has its largest errors at the top of the tables, where it is held at its maximum.
+The largest errors of the written solidus lie between 2 points of the curve, at kinks of the melting curve (2.55 GPa) and at phase changes of the solid (about 9 and 146 GPa). With the default entropy the smooth fit has its largest errors at the top of the tables, where it is held at its maximum.
 
 ??? info "Test details"
     - Reference: 0.8 times the PALEOS liquidus, the solidus that the tables are built for, from Attia et al. (2026)[^cite-attia2026].
