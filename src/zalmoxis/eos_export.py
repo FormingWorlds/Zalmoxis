@@ -1257,7 +1257,8 @@ def generate_spider_eos_tables(
         T_sol = np.array([float(solidus_func(P)) for P in P_sol])
         with np.errstate(invalid='ignore', divide='ignore'):
             S_sol = s_solid_interp(np.column_stack([np.log10(P_sol), np.log10(T_sol)]))
-        P_sol, T_sol, S_sol = (a[np.isfinite(S_sol)] for a in (P_sol, T_sol, S_sol))
+        finite = np.isfinite(S_sol)
+        P_sol, T_sol, S_sol = P_sol[finite], T_sol[finite], S_sol[finite]
         c = generate_spider_phase_boundaries(
             *(
                 lambda P, f=f: np.array([float(f(p)) for p in np.atleast_1d(P)])
@@ -1274,10 +1275,8 @@ def generate_spider_eos_tables(
             'solid': _curve_at_columns('solidus', P_out, P_sol, S_sol),
             'melt': _curve_at_columns('liquidus', P_out, c['P_Pa'], c['S_liquidus']),
         }
-        reach = {  # sets the windows
-            'solid': _curve_reach(P_out, S_curve['solid'], P_sol, S_sol),
-            'melt': _curve_reach(P_out, S_curve['melt'], c['P_Pa'], c['S_liquidus']),
-        }
+        solid_limit = _curve_reach(P_out, S_curve['solid'], P_sol, S_sol)[1]
+        melt_reach = _curve_reach(P_out, S_curve['melt'], c['P_Pa'], c['S_liquidus'])
 
     S_global_min_solid = np.min(S_min_solid[valid_solid])
     S_global_max_solid = np.max(S_max_solid[valid_solid])
@@ -1484,7 +1483,7 @@ def generate_spider_eos_tables(
     def _melt_window_lo(P):
         T_liq = liquidus_func(P)
         T_node = _liquidus_node_temperature(
-            P, T_liq, np.interp(P, P_out, reach['melt'][0]), S_melt_grid, s_melt_interp
+            P, T_liq, np.interp(P, P_out, melt_reach[0]), S_melt_grid, s_melt_interp
         )
         return _rising_branch_start(
             P, np.minimum(solidus_func(P), T_node), T_liq, s_melt_interp
@@ -1495,7 +1494,7 @@ def generate_spider_eos_tables(
             P,
             solidus_func(P),
             liquidus_func(P),
-            np.interp(P, P_out, reach['solid'][1]),
+            np.interp(P, P_out, solid_limit),
             S_solid_grid,
             s_solid_interp,
         )
@@ -1546,10 +1545,10 @@ def generate_spider_eos_tables(
             needed = _curve_reach(P_out, S_curve['solid'], P_sol, np.where(found, S_sol, top))
             node = np.searchsorted(S_solid_grid[1:-1], needed[1], side='right') + 1
             short = np.isnan(solid_grids['temperature'][node, columns])
-            short &= reach['solid'][1] < top
+            short &= solid_limit < top
             if not short.any():
                 break
-            reach['solid'][1][short] = top
+            solid_limit[short] = top
             hotter = _fill_solid(solidus_func, _solid_window_hi, 'solid up to the liquidus')
             _merge_gap(solid_grids, solid_nad_finite, *hotter)
         if not found.all():
@@ -1596,15 +1595,10 @@ def generate_spider_eos_tables(
                     )
 
     if twophase:
-        for phase, grid, edge, s_int, read in (
-            (
-                'solid',
-                S_solid_grid,
-                _solid_window_hi,
-                s_solid_interp,
-                _curve_reach(P_out, S_curve['solid'], P_sol, S_sol),
-            ),
-            ('melt', S_melt_grid, _melt_window_lo, s_melt_interp, reach['melt']),
+        solid_reach = _curve_reach(P_out, S_curve['solid'], P_sol, S_sol)
+        for phase, grid, edge, s_int, reach in (
+            ('solid', S_solid_grid, _solid_window_hi, s_solid_interp, solid_reach),
+            ('melt', S_melt_grid, _melt_window_lo, s_melt_interp, melt_reach),
         ):
             _check_curve_cells(
                 phase,
@@ -1615,7 +1609,7 @@ def generate_spider_eos_tables(
                 edge,
                 s_int,
                 held[phase],
-                read,
+                reach,
             )
         # a mush between the curves needs the melt read above the solid read
         T_m, T_s = (

@@ -154,10 +154,10 @@ def shift_table(table, name):
     log_p, log_t = table['unique_log_p'], table['unique_log_t']
     if not (cells.any() and needs_shift(log_p, log_t, table['s'], name)):
         return table
-    ds, dc, du = (np.broadcast_to(d, cells.shape)[cells] for d in debye_shift(10**log_t))
+    ds, dc, du = debye_shift(10**log_t)
     out = table | {k: table[k].copy() for k in ('s', 'cp', 'cv', 'u', 'nabla_ad')}
     for prop, shift in (('s', ds), ('cp', dc), ('cv', dc), ('u', du)):
-        out[prop][cells] += shift
+        np.add(out[prop], shift, out=out[prop], where=cells)
     out['nabla_ad'][cells] *= table['cp'][cells] / out['cp'][cells]
     for value in out.values():
         if isinstance(value, np.ndarray):

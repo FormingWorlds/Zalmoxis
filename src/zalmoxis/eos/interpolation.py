@@ -557,7 +557,7 @@ def _scale_nabla_ad(cached, factor):
     view.flags.writeable = False
     valid = np.isfinite(cached['density_grid']) & np.isfinite(grid)
     ip, it = np.nonzero(valid)
-    return cached | {
+    return cached | {  # s_grid and cp_grid stay those of the file
         'brg_nabla_ad': None,  # needs no correction
         'nabla_ad_grid': view,
         'nabla_ad_interp': RegularGridInterpolator(
