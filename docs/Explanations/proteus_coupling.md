@@ -292,12 +292,13 @@ The Newton path uses a central-difference $\mathrm{d}M/\mathrm{d}R$ estimate com
 
 Newton requires tighter integrator tolerances than Picard: the Picard default `relative_tolerance = 1e-5` produces $\sim 10^{-3}$ noise in $M(R)$ that swamps the central-difference estimate. The wrapper auto-applies `relative_tolerance = 1e-9` and `absolute_tolerance = 1e-10` whenever `outer_solver = "newton"` is selected, and forwards the Newton-specific settings to Zalmoxis only when the Newton path is active, so a Picard run sees an unchanged config dict.
 
-The structure solve runs through Zalmoxis's JAX + diffrax path by default (`use_jax = true`), with an opt-in Anderson Type-II Picard accelerator (`use_anderson = true`). The JAX path has a known subtlety in coupled mode: the JAX RHS is P-indexed for adiabat tabulation, but PROTEUS's `temperature_function(r, P)` ignores $P$ (it interpolates an interior-solver T(r) from r alone), and the P-indexed JAX path collapses on a P-ignoring callable. The wrapper detects two argument styles:
+The structure solve runs through Zalmoxis's JAX + diffrax path by default (`use_jax = true`), with an Anderson Type-II Picard accelerator (`use_anderson = true`, also the default). What a call runs on depends on the temperature that PROTEUS gives:
 
-| Argument style | Caller | JAX behaviour |
+| Temperature input | Caller | Path |
 |---|---|---|
-| `temperature_function: f(r, P) -> T` only | `equilibrate_initial_state` and PROTEUS init | JAX RHS path collapses; wrapper auto-disables `use_jax` and `use_anderson` and falls back to numpy. The one-time cost (~70 s each, 2 to 4 calls) is negligible against a 3 to 4 h full run. |
-| `temperature_arrays: (r_arr, T_arr)` | Main-loop `update_structure_from_interior` | r-indexed JAX RHS path, no collapse. The wrapper sorts `r_arr` strictly ascending before passing it, since `jnp.interp` requires monotonic `xp`. |
+| none; Zalmoxis uses its own `temperature_mode` | first structure solve, `equilibrate_initial_state` | numpy: PROTEUS turns `use_jax` off for the call and keeps `use_anderson` |
+| `temperature_function: f(r, P) -> T` only | solve on the initial adiabat when no earlier structure can be sampled | JAX, with the table on the variable that the function depends on ([JAX path](code_architecture.md#jax-path)) |
+| `temperature_arrays: (r_arr, T_arr)` | main-loop `update_structure_from_interior`, solve on the initial adiabat | JAX, with the table on the radius. PROTEUS sorts `r_arr` in ascending order, since `jnp.interp` requires monotonic `xp` |
 
 With `use_jax = true` and `temperature_arrays` supplied, Zalmoxis takes T from the arrays in every part of the solve: the JAX structure integration, its numpy fallback, the density update at the nodes inside `_solve`, and the output temperature profile. Zalmoxis then ignores `temperature_function`, and the wrapper withholds it on JAX-viable EOS and volatile layouts.
 

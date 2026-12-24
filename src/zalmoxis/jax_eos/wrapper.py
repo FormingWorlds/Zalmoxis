@@ -267,8 +267,7 @@ def solve_structure_via_jax(
 
     Temperature input
     -----------------
-    One (and only one) of ``temperature_arrays`` and
-    ``temperature_function`` should carry the T profile:
+    ``temperature_arrays`` or ``temperature_function`` carries the T profile:
 
     * ``temperature_arrays = (r_arr, T_arr)`` — explicit r-indexed T
       profile. The JAX RHS interpolates T directly on radius
@@ -288,7 +287,7 @@ def solve_structure_via_jax(
     (bench idealisation only; not physically meaningful for real
     structure solves).
 
-    Providing both is rejected to avoid ambiguity.
+    When both are given, the arrays win.
 
     Raises
     ------
@@ -453,15 +452,8 @@ def solve_structure_via_jax(
         _PHASE_TIMES['cache_extract'] += _time.perf_counter() - _p_t0
         _p_t0 = _time.perf_counter()
 
-    # Temperature-profile setup. Two paths (see function docstring for
-    # when to use which):
-    #   1. temperature_arrays=(r_arr, T_arr): r-indexed. Used by PROTEUS.
-    #   2. temperature_function callable: r- or P-indexed.
-    # When both are provided, temperature_arrays wins. Zalmoxis' inner
-    # solver loop always constructs an internal `_temperature_func`
-    # (linear guess / adiabat blend) even when the caller hands in
-    # r-indexed arrays, so rejecting the pair would force every caller
-    # to monkey-patch solver.py; we just let arrays take precedence.
+    # temperature_arrays win over temperature_function: the solver always passes the function
+    # of its own temperature mode, also when the caller gives arrays.
     if temperature_arrays is not None:
         _r_arr, _T_arr = temperature_arrays
         T_axis_grid = np.asarray(_r_arr, dtype=float)

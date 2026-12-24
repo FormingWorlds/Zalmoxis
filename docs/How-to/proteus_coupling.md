@@ -169,15 +169,15 @@ How the melt and solid tables are filled at the liquidus and the solidus is in [
 
 ## JAX structure path
 
-Zalmoxis runs the structure solve through a JAX + diffrax path by default, with an opt-in Anderson Type-II Picard accelerator. The numpy path is selectable for bit-identical reproduction of the legacy trajectory or on systems without a JAX-compatible backend.
+Zalmoxis runs the structure solve through a JAX + diffrax path by default, with an Anderson Type-II Picard accelerator. The numpy path is selectable for bit-identical reproduction of the legacy trajectory or on systems without a JAX-compatible backend.
 
 ```toml
 [interior_struct.zalmoxis]
 use_jax       = true     # default
-use_anderson  = false    # default
+use_anderson  = true     # default
 ```
 
-In coupled mode, the wrapper auto-disables `use_jax` and `use_anderson` for any Zalmoxis call where neither a `temperature_function` nor a `temperature_arrays` argument is supplied (initialisation and equilibration calls), because the JAX RHS path collapses on P-ignoring callables. See the [JAX path explainer](../Explanations/proteus_coupling.md#outer-solver-and-jax-path) for why.
+In coupled mode, PROTEUS turns `use_jax` off for a Zalmoxis call without a `temperature_function` and without `temperature_arrays` (initialisation and equilibration calls). The [JAX path explainer](../Explanations/proteus_coupling.md#outer-solver-and-jax-path) lists the path of each call.
 
 ---
 

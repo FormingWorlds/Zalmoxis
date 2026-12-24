@@ -201,7 +201,12 @@ The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without li
 
 **Parity guarantee.** The JAX kernels match their numpy reference to FP-rounding precision (rtol $\leq 10^{-12}$ on bilinear, rtol $\leq 10^{-6}$ on the full RHS, rtol $\leq 10^{-5}$ on the full solve at solver tolerance). Tests in `tests/test_jax_*_parity.py`.
 
-**SPIDER-coupling specialisation.** `solve_structure_via_jax` in `jax_eos/wrapper.py` accepts both `temperature_function` (callable in $r, P$) and `temperature_arrays = (r_arr, T_arr)` (an explicit r-indexed profile). The latter is preferred when the caller's $T$ is naturally indexed by radius (e.g. SPIDER or Aragog supplying $T(r)$): the P-indexed adiabat tabulation inside the wrapper would collapse to a constant for P-ignoring callables and break convergence.
+**Temperature.** The compiled integration reads the temperature from a table with one axis. `solve_structure_via_jax` in `jax_eos/wrapper.py` fills it from one of 2 inputs:
+
+- `temperature_arrays = (r_arr, T_arr)`, a profile on radii, goes into the table as it is. A caller with a $T(r)$, such as SPIDER or Aragog, should give this one.
+- `temperature_function`, a callable $T(r, P)$, is first sampled at every node and at 9 pressures. If $T$ follows the pressure alone, as on an adiabat, the axis is $\log_{10} P$. If $T$ follows the radius alone, as in the `linear` and `prescribed` modes, the axis is the radius.
+
+Two cases do not fit one axis and run on numpy. In the adiabatic modes, the passes of the [blend ramp](process_flow.md) between the linear first guess and the adiabat mix a $T(r)$ with a $T(P)$; the solver runs these passes on numpy and the others on JAX. For a `temperature_function` of the caller that depends on both variables, `solve_structure` logs a warning and uses numpy for the rest of the `main` call.
 
 ## Performance hotspots
 

@@ -93,6 +93,8 @@ Both density and $\nabla_{\mathrm{ad}}$ follow the same three-regime structure:
 
 The default analytic curves of Monteux et al. (2016)[^cite-monteux2016] are defined for all pressures, eliminating the NaN-at-boundary issue of the legacy tabulated curves.
 
+**Where the curves cross.** The Monteux et al. (2016) solidus and A-chondritic liquidus cross at 492 GPa. The core-mantle boundary of a planet of 3 Earth masses (371 GPa) does not reach this pressure, that of 4 Earth masses (513 GPa) does. At higher pressures the fitted solidus lies above the fitted liquidus, and there is no mushy zone. The density is then that of the solid at or below the solidus and that of the melt above it, on the numpy and on the JAX path, because the solidus is the temperature of the first melt. The melt fraction of a wet mantle follows the same rule. The adiabatic gradient takes the solid table there at every temperature.
+
 **Grid coverage.** The PALEOS-2phase tables have missing cells at domain corners (solid table: 56% filled, liquid table: 30% filled), handled by the same per-cell clamping and nearest-neighbor fallback as the unified tables.
 
 **Mass limit.** Both solid and liquid tables extend to 100 TPa, supporting planets up to ~50 $M_\oplus$.
