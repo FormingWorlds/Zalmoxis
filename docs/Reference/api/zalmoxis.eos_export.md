@@ -8,6 +8,7 @@ Converts PALEOS pressure-temperature tables into the entropy-pressure (P-S) coor
       show_source: true
       members:
         - load_paleos_all_properties
+        - clear_table_cache
         - generate_spider_phase_boundaries
         - generate_spider_eos_tables
         - generate_aragog_pt_tables

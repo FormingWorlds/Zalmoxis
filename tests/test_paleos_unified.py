@@ -113,6 +113,7 @@ class TestLoadUnifiedTable:
             pytest.skip('Unified PALEOS data not found')
 
         from zalmoxis.eos import load_paleos_unified_table
+        from zalmoxis.eos_export import load_paleos_all_properties
 
         root = os.environ['ZALMOXIS_ROOT']
         iron_file = os.path.join(
@@ -125,7 +126,10 @@ class TestLoadUnifiedTable:
         assert 'nabla_ad_interp' in cache
         assert 'liquidus_log_p' in cache
         assert 'liquidus_log_t' in cache
-        assert 'phase_grid' in cache
+        # Every node has the label of the independent 9-column reader, '' where no row is.
+        labels = np.array(cache['phase_labels'])[cache['phase_codes']]
+        np.testing.assert_array_equal(labels, load_paleos_all_properties(iron_file)['phase'])
+        assert {'', 'liquid', 'solid-epsilon-hcp'} <= set(np.unique(labels))
         assert cache['p_min'] > 0
         assert cache['p_max'] > cache['p_min']
 
