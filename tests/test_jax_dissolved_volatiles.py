@@ -49,9 +49,10 @@ def _world(rho_h2=200.0):
     return world
 
 
-def _solve(path, w_liquid, w_solid=None, components=None, ice=False, **profile):
+def _solve(path, w_liquid, w_solid=None, components=None, ice=False, curves=True, **profile):
     """(mass, gravity, pressure) of one integration from a fixed centre through a wet mantle,
-    with ``ice`` under a layer of pure H2O from 2.5e24 kg on."""
+    with ``ice`` under a layer of pure H2O from 2.5e24 kg on, without ``curves`` with no melting
+    curves."""
     world = _world()
     names = [SIL, *(components if components is not None else w_liquid)]
     fractions = [1.0 - 0.01 * (len(names) - 1)] + [0.01] * (len(names) - 1)
@@ -77,8 +78,8 @@ def _solve(path, w_liquid, w_solid=None, components=None, ice=False, **profile):
         material_dictionaries=world['mats'],
         interpolation_cache=world['interp_cache'],
         y0=np.array([0.0, 0.0, 4.0e11]),
-        solidus_func=world['sol_func'],
-        liquidus_func=world['liq_func'],
+        solidus_func=world['sol_func'] if curves else None,
+        liquidus_func=world['liq_func'] if curves else None,
         temperature_function=temperature,
         mushy_zone_factors=world['mushy_zone_factors'],
         volatile_profile=wet,
@@ -107,6 +108,22 @@ def test_the_jax_integration_agrees_with_numpy(w_liquid, w_solid):
         solid = {k: w for k, w in w_solid.items() if k != dropped}
         other = _solve(solve_structure, rest, solid)
         assert abs(other[0][inside][-1] / want[0][inside][-1] - 1.0) > 1e-3
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_a_unified_mantle_without_melting_curves_agrees_with_numpy():
+    """Cross-implementation check to 1e-6 without melting curves: both paths take a melt fraction
+    of 0.5, so 4 wt% H2 in the melt is the planet with 2 wt% in the melt and in the solid."""
+    want = _solve(solve_structure, {H2: 0.04}, curves=False)
+    got = _solve(solve_structure_via_jax, {H2: 0.04}, curves=False)
+    even = _solve(solve_structure, {H2: 0.02}, {H2: 0.02})
+    inside = want[2] > 4.0e9
+    for a, b, c in zip(got, want, even):
+        np.testing.assert_allclose(a[inside][1:], b[inside][1:], rtol=1e-6)
+        np.testing.assert_allclose(c[inside][1:], b[inside][1:], rtol=1e-6)
+    full = _solve(solve_structure, {H2: 0.04}, {H2: 0.04})
+    assert abs(full[0][inside][-1] / want[0][inside][-1] - 1.0) > 1e-3
 
 
 @pytest.mark.physics_invariant
