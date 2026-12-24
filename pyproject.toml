@@ -126,6 +126,7 @@ exclude_lines = [
 
 [tool.pytest.ini_options]
 minversion = "6.0"
+required_plugins = ["pytest-timeout"]
 addopts = "-ra -v -n auto --dist loadfile --strict-markers --strict-config"
 testpaths = ["tests"]
 pythonpath = ["src", "."]
