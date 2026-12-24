@@ -47,7 +47,7 @@ for h in (0.04, 0.02, 0.01, 0.005, 0.0025):
 ```
 
 ```text
-h = 0.04    centre 6670.95 K   largest difference 15.731 K
+h = 0.04    centre 6670.94 K   largest difference 15.732 K
 h = 0.02    centre 6686.77 K   largest difference 0.735 K
 h = 0.01    centre 6688.89 K   largest difference 2.213 K
 h = 0.005   centre 6686.27 K   largest difference 0.406 K
