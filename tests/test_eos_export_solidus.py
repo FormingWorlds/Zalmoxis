@@ -131,3 +131,15 @@ def test_tables_need_2_pressures_and_2_entropies(tmp_path, n_P, n_S):
             solid, _pdep_solidus, _pdep_liquidus, n_P=n_P, n_S=n_S, output_dir=tmp_path / 'ps'
         )
     assert not (tmp_path / 'ps').exists()
+
+
+def test_solidus_takes_the_rising_crossing_nearest_to_the_phase_entropy():
+    """A column that passes 2000 K upwards between entropies 0 and 1, downwards between 1 and 2
+    and upwards again between 2 and 3 has 2 solidus entropies. The PALEOS entropy selects one,
+    and not the lowest; without a rising crossing the PALEOS entropy stays."""
+    T = np.array([1900.0, 2100.0, 1900.0, 2100.0])[:, None] + np.array([0.0, 40.0])
+    args = np.array([1e9, 2e9]), np.arange(4.0), T
+    P, S_eos = np.array([1.0e9, 1.0e9, 1.5e9, 1.0e9]), np.array([0.2, 2.9, 2.9, 1.4])
+    S, found = eos_export._solidus_from_table(P, np.r_[[2000.0] * 3, 2200.0], S_eos, *args)
+    np.testing.assert_allclose(S, [0.5, 2.5, 2.4, 1.4], rtol=1e-12)
+    assert found.tolist() == [True, True, True, False]

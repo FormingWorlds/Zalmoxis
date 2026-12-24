@@ -424,7 +424,7 @@ def generate_spider_phase_boundaries(
     maximum in pressure (``np.maximum.accumulate``), so it is non-decreasing
     and flat above its highest value. This plateau is a solver-stability
     choice, not a property of the tables: for PALEOS MgSiO3 the liquid-table
-    entropy along the liquidus peaks near 164 GPa and then falls, and with
+    entropy along the liquidus peaks near 145 GPa and then falls, and with
     the falling curve the time step of coupled SPIDER and Aragog runs
     collapses at the onset of crystallisation. The size of the plateau in
     entropy, temperature, melt fraction and entropy of fusion for 1 to 10
