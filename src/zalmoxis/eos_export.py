@@ -388,6 +388,15 @@ def _fill_nan_nearest(grid):
 # ── Phase boundary generation ───────────────────────────────────────
 
 
+def _check_pressure_axis(P_range, n_P):
+    """Raise ValueError unless ``n_P`` pressures over ``P_range`` [Pa] hold an interval."""
+    if not (n_P >= 2 and 0 < P_range[0] < P_range[1] < np.inf):  # also for NaN
+        raise ValueError(
+            f'the tables need at least 2 pressures over a rising range above 0 Pa: '
+            f'n_P = {n_P}, P_range = {P_range}'
+        )
+
+
 def generate_spider_phase_boundaries(
     solidus_func,
     liquidus_func,
@@ -433,6 +442,15 @@ def generate_spider_phase_boundaries(
         - ``'solidus_path'``: path to written solidus file (or None)
         - ``'liquidus_path'``: path to written liquidus file (or None)
 
+        With fewer than 2 pressures that have both entropies the arrays are empty, the
+        paths are None, and both files of an earlier build in ``output_dir`` are removed.
+
+    Raises
+    ------
+    ValueError
+        When ``n_P`` is below 2 or ``P_range`` does not rise from above 0 Pa to a finite
+        pressure; no file is touched.
+
     Notes
     -----
     The written curves come from a PCHIP fit through 20 anchors spread over
@@ -451,6 +469,7 @@ def generate_spider_phase_boundaries(
     :func:`generate_spider_eos_tables` writes ``solidus_P-S.dat`` from its own
     temperature table. Call it second when both write to one directory, as PROTEUS does.
     """
+    _check_pressure_axis(P_range, n_P)
     # Load PALEOS table and build entropy interpolators.
     # When 2-phase tables are provided, use phase-specific entropy to
     # avoid interpolation across the melting curve discontinuity.
@@ -506,7 +525,7 @@ def generate_spider_phase_boundaries(
         P_grid[valid][-1] if n_valid > 0 else 0,
     )
 
-    if n_valid == 0:
+    if n_valid < 2:  # a linear read needs an interval
         if output_dir is not None:  # no curve of an earlier build stays
             for curve in ('solidus', 'liquidus'):
                 (Path(output_dir) / f'{curve}_P-S.dat').unlink(missing_ok=True)
@@ -1125,7 +1144,8 @@ def generate_spider_eos_tables(
     solidus; with the two-phase tables it ends higher, at the entropy node above
     the solidus entropy, but never above the liquidus
     (:func:`_solid_window_end`), so the solid cell that holds the solidus entropy
-    has two solid states. With the two-phase tables the melt window starts at the solidus, or
+    has two solid states. A column whose cell at the written solidus is still
+    padded gets the solid up to the liquidus. With the two-phase tables the melt window starts at the solidus, or
     at the entropy node below the liquidus entropy when that is colder
     (:func:`_liquidus_node_temperature`), and higher where the liquid entropy
     drops below the liquidus (:func:`_rising_branch_start`): the liquid table
@@ -1203,7 +1223,8 @@ def generate_spider_eos_tables(
     Raises
     ------
     ValueError
-        When ``n_P`` or ``n_S`` is below 2, when ``solid_lowt_file`` is set without both
+        When ``n_P`` or ``n_S`` is below 2 or ``P_range`` does not rise from above 0 Pa to a
+        finite pressure, when ``solid_lowt_file`` is set without both
         two-phase tables, or when :func:`load_paleos_with_lowt_extension` refuses the
         extension (seam mismatch, grid or row guards); with the two-phase tables,
         when a cell read at the written liquidus
@@ -1214,8 +1235,9 @@ def generate_spider_eos_tables(
     logger.info('Generating SPIDER P-S EOS tables from %s', eos_file)
     if solid_lowt_file is not None and not (solid_eos_file and liquid_eos_file):
         raise ValueError('a low-temperature solid extension needs the two-phase tables')
-    if n_P < 2 or n_S < 2:
-        raise ValueError(f'the tables need at least 2 pressures and 2 entropies: {n_P}, {n_S}')
+    _check_pressure_axis(P_range, n_P)
+    if n_S < 2:
+        raise ValueError(f'the tables need at least 2 entropies: n_S = {n_S}')
     table = load_paleos_all_properties(eos_file)
 
     log_p_grid = table['unique_log_p']
@@ -1649,6 +1671,33 @@ def generate_spider_eos_tables(
             T_lo_global,
         )
 
+    # The linear read between 2 columns can need a hotter solid than the PALEOS entropy at the
+    # solidus showed: those columns get the solid up to the liquidus and the read starts again.
+    if twophase and P_sol.size:
+        S_eos, top, columns = S_sol, S_solid_grid[-1], np.arange(n_P)
+        while True:
+            T_read = solid_grids['temperature'].copy()
+            _fill_nan_nearest(T_read)
+            S_sol, found = _solidus_from_table(P_sol, T_sol, S_eos, P_out, S_solid_grid, T_read)
+            S_curve['solid'] = np.interp(P_out, P_sol, S_sol)
+            needed = _curve_reach(P_out, S_curve['solid'], P_sol, np.where(found, S_sol, top))
+            node = np.searchsorted(S_solid_grid[1:-1], needed[1], side='right') + 1
+            short = np.isnan(solid_grids['temperature'][node, columns])
+            short &= reach['solid'][1] < top
+            if not short.any():
+                break
+            reach['solid'][1][short] = top
+            hotter = _fill_solid(solidus_func, _solid_window_hi, 'solid up to the liquidus')
+            _merge_gap(solid_grids, solid_nad_finite, *hotter)
+        if not found.all():
+            logger.warning(
+                '%d of %d solidus pressures keep the entropy of the PALEOS solid table: the P-S '
+                'table does not pass the solidus temperature there, first at P = %.4g Pa',
+                np.count_nonzero(~found),
+                P_sol.size,
+                P_sol[~found][0],
+            )
+
     # Record the valid cells before the fill below overwrites the gaps.
     phases = {'solid': (solid_grids, solid_nad_finite), 'melt': (melt_grids, melt_nad_finite)}
     held = {ph: np.isfinite(g['temperature']) for ph, (g, _) in phases.items()}
@@ -1683,19 +1732,6 @@ def generate_spider_eos_tables(
                         grid.size,
                     )
 
-    if twophase and P_sol.size:
-        S_sol, found = _solidus_from_table(
-            P_sol, T_sol, S_sol, P_out, S_solid_grid, solid_grids['temperature']
-        )
-        S_curve['solid'] = np.interp(P_out, P_sol, S_sol)
-        if not found.all():
-            logger.warning(
-                '%d of %d solidus pressures keep the entropy of the PALEOS solid table: the P-S '
-                'table does not pass the solidus temperature there, first at P = %.4g Pa',
-                np.count_nonzero(~found),
-                P_sol.size,
-                P_sol[~found][0],
-            )
     if twophase:
         for phase, grid, edge, s_int, read in (
             (

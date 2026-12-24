@@ -79,6 +79,8 @@ The melt table assigns one temperature to each entropy at a given pressure. If t
 
 Why does the solid table hold states above the solidus? Aragog reads the solid table at the written solidus, which lies between the last solid node below the solidus and the node above it. The node above would otherwise be padded with the values of the node below. The second solid pass therefore inverts the PALEOS solid table from the solidus up to the entropy node above the highest solid entropy at $T_\mathrm{sol}$, at the column and its 2 neighbours, and at most up to the liquidus.
 
+The written solidus is read back from this table, and between 2 columns it can lie above the solid entropy at $T_\mathrm{sol}$, because the entropy also changes with pressure. If it then falls in a cell with a padded node, the export fills that column up to its liquidus and reads the solidus again. With the PALEOS tables at the PROTEUS resolution no column needs this step.
+
 **Known limit.** A narrow melting interval gives a short solid window. Where the node above the written solidus is hotter than the liquidus, that node stays padded, and a warning gives the number of such pressure columns. The same warning appears where the solid entropy drops above the solidus. A solidus equal to the liquidus (`mushy_zone_factor = 1.0`) leaves no solid window. The [validation case](../Validation/equation_of_state.md#spider-phase-tables-at-the-phase-boundary-curves) gives the number of warned columns for `mushy_zone_factor` from 0.8 to 1.0, and the temperature error at 1.0.
 
 ## Phase of the solid states above the solidus
