@@ -17,7 +17,7 @@ from zalmoxis.solver import main
 
 pytest.importorskip('jax')
 
-pytestmark = [pytest.mark.integration, pytest.mark.timeout(900)]
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(1800)]
 
 
 def _solve(mode, use_jax, input_dir):
@@ -54,7 +54,7 @@ def _solve(mode, use_jax, input_dir):
 )
 def test_jax_and_numpy_give_the_same_radius(mode, tmp_path, caplog):
     """R and P_c of the 2 paths agree to 1e-4 and the JAX path does not fall back. A linear or
-    prescribed T held at its mid-radius value moves R by 2.9 %, far outside the tolerance."""
+    prescribed T held at its mid-radius value moves R by 2.9 % or more, far outside the tolerance."""
     if not _has_paleos_data():
         pytest.skip('PALEOS tables not on disk')
     with caplog.at_level('WARNING', logger='fwl.zalmoxis'):

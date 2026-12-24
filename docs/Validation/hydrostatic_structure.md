@@ -311,6 +311,34 @@ The dry case divides the absolute differences in $dM/dr$ and $dP/dr$ by the magn
     - Test id: `tests/test_jax_unified_mantle_parity.py::test_unified_mantle_dry_parity`
     - Command: `pytest -o "addopts=" -m reference_pinned tests/test_jax_unified_mantle_parity.py --validation-plots`
 
+## JAX and numpy radius in each temperature mode
+
+**Why this check exists.** The JAX path cannot call the Python temperature function while it integrates, so it first samples that function into a table with one axis, the pressure or the radius. On the wrong axis every shell gets the same temperature: a `linear` profile tabulated on the pressure makes the planet below 2.9 % too large. The check of the right-hand sides above does not see this, because it hands the same temperature to both codes.
+
+**What it tests.** The test solves a planet of 1 Earth mass on both paths, in each of the 5 temperature modes, and compares the outer radius $R$ and the central pressure $P_c$. The core is PALEOS iron and the mantle unified PALEOS MgSiO$_3$. The temperature is 1500 K at the surface, and 6000 K at the centre in the modes `linear` and `prescribed`; the prescribed profile is $T = 6000 - 4500\,(r/R)^3$ K. The mode `adiabatic_from_cmb` starts at 4500 K at the CMB. The JAX solve must not fall back to numpy.
+
+| Temperature mode | Table axis | $R$ on JAX (km) | $R$ on numpy (km) | Relative difference |
+|---|---|---|---|---|
+| `linear` | radius | 6348.791 | 6348.799 | $-1.3 \times 10^{-6}$ |
+| `prescribed` | radius | 6416.159 | 6416.158 | $1.9 \times 10^{-7}$ |
+| `isothermal` | pressure | 6304.729 | 6304.833 | $-1.6 \times 10^{-5}$ |
+| `adiabatic` | radius in the first pass, then pressure | 6326.651 | 6326.665 | $-2.3 \times 10^{-6}$ |
+| `adiabatic_from_cmb` | radius in the first pass, then pressure | 6431.143 | 6431.153 | $-1.6 \times 10^{-6}$ |
+
+The passes of an adiabatic solve that blend the linear first guess with the adiabat have a temperature of both variables and run on numpy.
+
+The unit tests in `tests/test_jax_temperature_axis.py` compare the mass, the gravity and the pressure at every node of one integration on small synthetic tables. They also check that a single solve with a temperature of both variables runs on numpy.
+
+**How we know the right answer.** The numpy path calls the temperature function itself at every step of the integration and builds no table, so it is the reference (a cross-code check).
+
+**Why it matters.** The radius of a planet with a given temperature profile must not depend on which of the 2 codes integrates it.
+
+??? info "Test details"
+    - Reference: the numpy path (cross-code check).
+    - Tolerance: $R$ and $P_c$ agree to a relative $10^{-4}$, on 75 nodes, at `tolerance_outer` $10^{-4}$ and `relative_tolerance` $10^{-7}$. With the default `tolerance_outer` of $10^{-3}$ on the mass, the 2 radii can differ by about $3 \times 10^{-4}$.
+    - Test id: `tests/test_jax_temperature_modes.py::test_jax_and_numpy_give_the_same_radius`
+    - Command: `pytest -o "addopts=" -m reference_pinned tests/test_jax_temperature_modes.py`
+
 ## Surface boundary condition of the pressure solve
 
 **Why this check exists.** Brent's method can return a central pressure for which the integration stops below the surface, and the solve must then refine that root. If the refinement does not run, or keeps the padded root, the profile ends with a pressure of 0 at the outer radius instead of the surface pressure.
