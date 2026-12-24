@@ -27,7 +27,7 @@ tests are split over several jobs by test id.
 | `@pytest.mark.unit` | < 100 ms, no real solver call. EOS helpers, config validators, mixing math, melting-curve evaluation, JAX-vs-numpy parity on a single point, isolated branch coverage with mocked density. |
 | `@pytest.mark.smoke` | One full-solver call at 1 $M_\oplus$ that finishes in seconds. Verifies the whole code path runs end to end at relaxed tolerance. |
 | `@pytest.mark.integration` | Full-solver call against a published-reference comparison (Zeng+2019 mass-radius, Seager+2007 density profile, PALEOS rocky 1 + 5 $M_\oplus$). |
-| `@pytest.mark.slow` | Composition grids, tolerance-convergence studies, anything that takes minutes per test. Manual only. |
+| `@pytest.mark.slow` | Composition grids, tolerance-convergence studies, anything that takes minutes per test. Run by hand, except the tests that a special nightly job selects by their second mark. |
 
 Tests covering more than one tier (e.g. an integration test that also
 exercises a unit-tier helper) carry a single marker matching the dominant
@@ -230,7 +230,8 @@ MARKERS (mandatory; CI-invisible without one):
 - @pytest.mark.integration: full-solver call against a published reference
   (Zeng+2019, Seager+2007, PALEOS rocky 1 + 5 M_E).
 - @pytest.mark.slow: composition grids or tolerance studies that take
-  minutes per test. Manual only.
+  minutes per test. Run by hand, except those with the mark of a
+  special nightly job.
 Pick the strictest marker the test fits. Give a test one tier marker only;
 `wolfbower`, `paleos_adiabat`, `accept_solves`, `accept_solves_long`,
 `accept_solves_newton_setups`, `accept_solves_reference`, `physics_invariant` and

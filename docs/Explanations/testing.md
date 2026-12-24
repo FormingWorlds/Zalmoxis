@@ -43,7 +43,7 @@ without `ZALMOXIS_ROOT` being set.
 | `unit` | ~1.5 min | EOS helpers, config validation, mixing, binodal, melting curves, PALEOS loaders, JAX parity, structure-model branches, mocked-solver branch coverage. No real solver call (a handful of analytic-EOS smoke tests excepted). |
 | `smoke` | ~5 to 10 min | Single 1 $M_\oplus$ full-solver runs that exercise the whole code path under relaxed cost. |
 | `integration` | ~10 to 20 min | PALEOS rocky 1 + 5 $M_\oplus$ against published references. |
-| `slow` | ~30+ min each | Composition grid sweeps and grid/tolerance convergence studies. Manual only. |
+| `slow` | minutes each (2 ice-layer solves: ~150 s and ~250 s), time limit up to 70 min | Composition grid sweeps, grid/tolerance convergence studies and long single solves. Run by hand, except the tests that a special nightly job selects by their second mark ([CI tiers](#ci-tiers)). |
 
 The badges at the top of this page give the number of tests on `main` in the
 [public scheme](#public-2-category-scheme);
