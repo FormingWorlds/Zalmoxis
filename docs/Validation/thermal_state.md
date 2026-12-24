@@ -49,7 +49,7 @@ The largest difference from the reference on each PALEOS v2 profile with the def
 
 | Profile | macOS 26, arm64, Python 3.12 |
 |---|---|
-| default starts 0 to 3 | 0.0806, 0.0935, 0.0352, 0.0314 K |
+| default starts 0 to 3 | 0.0810, 0.0934, 0.0353, 0.0314 K |
 | PROTEUS `all_options` | below 0.0002 K |
 | PROTEUS `dummy` | below 0.0002 K |
 
