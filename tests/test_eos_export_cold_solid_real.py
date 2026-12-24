@@ -56,9 +56,10 @@ def _column(build, i, prop):
 def test_cold_nodes_return_the_solid_eos_and_keep_the_warm_table(builds, validation_plot):
     """From the coldest node of each of the 1350 pressure columns up to 400 K, linear
     interpolation in entropy of the solid table to 350 GPa gives the PALEOS solid temperature
-    within 0.1 K below 11.8 GPa, 1.7 K to 113 GPa and 7.5 K above. The cells that span the
-    clinoenstatite transition (6.6 to 7.2 GPa) are allowed 0.25 K. The coldest node is below
-    105 K at 1 bar and below 165 K everywhere. The table from the states above 297 K alone has
+    within 0.16 K below 11.8 GPa, 2.2 K to 113 GPa and 3 K above. The cells that span the
+    clinoenstatite transition (6.6 to 7.2 GPa) are allowed 0.26 K. These limits are the largest
+    errors of a cell of this entropy step wherever its nodes fall. The coldest node is below
+    105 K at 1 bar and below 140 K everywhere. The table from the states above 297 K alone has
     the same 280 upper nodes and the same values, bit for bit, at every cell from 300 K up, and
     the same melt table and curves; its coldest node misses the 150 K state by over 100 K.
 
@@ -68,7 +69,7 @@ def test_cold_nodes_return_the_solid_eos_and_keep_the_warm_table(builds, validat
     """
     eos, cold, warm = builds
     n_add = cold['S_solid'].size - warm['S_solid'].size
-    assert warm['S_solid'].size == 280 and n_add == 3
+    assert warm['S_solid'].size == 280 and n_add == 5
     np.testing.assert_array_equal(cold['S_solid'][n_add:], warm['S_solid'])
     kept = warm['valid']['solid'] & (warm['solid']['temperature'] >= 300.0)
     assert kept.sum() > 100_000
@@ -93,13 +94,13 @@ def test_cold_nodes_return_the_solid_eos_and_keep_the_warm_table(builds, validat
         coldest[i] = T_node[0]
         inside = S_eos[i] >= S_node[0]
         error[i] = np.abs(np.interp(S_eos[i, inside], S_node, T_node) - T[inside]).max()
-    tol = np.select([(P > 6.6e9) & (P < 7.2e9), P < 11.8e9, P < 113e9], [0.25, 0.1, 1.7], 7.5)
+    tol = np.select([(P > 6.6e9) & (P < 7.2e9), P < 11.8e9, P < 113e9], [0.26, 0.16, 2.2], 3.0)
     assert (error < tol).all(), P[error >= tol]
     # every column starts at the first node of the axis at or above S(P, 100 K)
     first = np.searchsorted(cold['S_solid'], S_eos[:, 0])
     np.testing.assert_array_equal(cold['valid']['solid'].argmax(axis=0), first)
     assert coldest.min() > 100.0
-    assert coldest[0] < 105.0 and coldest.max() < 165.0
+    assert coldest[0] < 105.0 and coldest.max() < 140.0
     assert _column(warm, 0, 'temperature')[1][0] > 250.0
 
     def figure():
@@ -134,7 +135,7 @@ def test_cold_pyroxene_heat_capacity_matches_calorimetry(builds, validation_plot
     """The heat capacity that the solid P-S table gives for MgSiO3 at 1 bar is within 2 % of
     the calorimetry from 150 to 300 K, and the entropy from 110 K up within 0.5 J/mol/K.
     At 110 K the heat capacity is 5 to 8 % high. The table from the states above 297 K alone
-    holds one heat capacity below them, 93 % above the 150 K value.
+    holds one heat capacity below them, 91 % above the 150 K value.
 
     Reference: Krupka et al. (1985), American Mineralogist 70, 249-260, Table 12
     (orthoenstatite; the table holds low-pressure clinoenstatite here).
@@ -157,7 +158,7 @@ def test_cold_pyroxene_heat_capacity_matches_calorimetry(builds, validation_plot
     padded = warm['solid']['cp'][: first + 1, 0]
     assert first > 0 and np.ptp(padded) == 0.0
     excess = padded[0] * _KG_PER_MOL / cp_ref[T_ref == 150.0].item() - 1.0
-    assert excess == pytest.approx(0.934, abs=0.005)
+    assert excess == pytest.approx(0.910, abs=0.005)
 
     def figure():
         import matplotlib.pyplot as plt

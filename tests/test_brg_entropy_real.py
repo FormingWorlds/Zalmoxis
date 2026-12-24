@@ -317,9 +317,9 @@ def _f_debye(theta, T):
 @pytest.mark.reference_pinned
 def test_entropy_heat_capacity_and_energy_shift_follow_one_free_energy(solid, validation_plot):
     """The changes of s, cp, cv and u against the file are the derivatives of one free energy
-    f(T) within 1e-5: s = -df/dT, c = -T d2f/dT2, u = f + T s, with f the difference of the
-    Debye functions at 893 K and 1000 K. Density and expansivity keep every bit, and so does
-    every cell of another phase; nabla_ad = alpha P / (rho cp) follows the new cp.
+    f(T) within 1e-5, from 100 K up: s = -df/dT, c = -T d2f/dT2, u = f + T s, with f the
+    difference of the Debye functions at 893 K and 1000 K. Density and expansivity keep every
+    bit, and so does every cell of another phase; nabla_ad = alpha P / (rho cp) follows cp.
 
     Reference: the Debye free energy, differentiated numerically here.
     See ``docs/Validation/bridgmanite_entropy.md``.
@@ -332,7 +332,8 @@ def test_entropy_heat_capacity_and_energy_shift_follow_one_free_energy(solid, va
         np.testing.assert_array_equal(table[name][~cells], raw[name][~cells])
 
     T = 10.0 ** table['unique_log_t']
-    columns = np.flatnonzero(cells.any(axis=0) & (T > 290.0))[::20]
+    columns = np.flatnonzero(cells.any(axis=0))[::40]
+    assert T[columns[0]] < 101.0
     h = 0.02
     shifts = []
     for j in columns:

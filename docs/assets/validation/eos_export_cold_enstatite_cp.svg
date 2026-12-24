@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_eos_export_cold_solid_real.py::test_cold_pyroxene_heat_capacity_matches_calorimetry; command: pytest tests/test_eos_export_cold_solid_real.py::test_cold_pyroxene_heat_capacity_matches_calorimetry --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[21, 100.0, 300.0, 200.00000000000003, 36.666666666666686, 23.21, 82.39, 56.8547619047619, 10.801809523809528], [200, 104.4342041015625, 300.0, 202.21710205078125, 32.921880214058575, 26.971759338440652, 82.24313399833164, 57.529740047730186, 9.293970534273184]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_eos_export_cold_solid_real.py::test_cold_pyroxene_heat_capacity_matches_calorimetry; command: pytest tests/test_eos_export_cold_solid_real.py::test_cold_pyroxene_heat_capacity_matches_calorimetry --validation-plots=/Users/timlichtenberg/git/PROTEUS-dev-8/output_files/ce8dcbf3/zal2/../nz/plots_local; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[21, 100.0, 300.0, 200.00000000000003, 36.666666666666686, 23.21, 82.39, 56.8547619047619, 10.801809523809528], [200, 100.7415771484375, 300.0, 200.37078857421878, 33.54350334435852, 25.48744945137612, 82.25547151957142, 56.94820456534461, 9.529077965832643]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -991,25 +991,25 @@ z
     </g>
    </g>
    <g id="line2d_24">
-    <path d="M 81.630172 193.64652 
-L 103.43962 177.003376 
-L 123.69125 162.605527 
-L 143.942881 148.919539 
-L 164.194511 135.729401 
-L 184.446142 122.928436 
-L 201.582137 112.374838 
-L 220.275949 101.168156 
-L 237.411944 91.191376 
-L 254.547939 81.525179 
-L 273.241752 71.368729 
-L 290.377747 62.418823 
-L 309.07156 53.081334 
-L 327.765373 44.186754 
-L 346.459185 35.735597 
-L 365.152998 27.722581 
-L 383.846811 20.138226 
-L 391.635899 17.119583 
-L 391.635899 17.119583 
+    <path d="M 75.776717 198.387142 
+L 97.997966 181.043496 
+L 118.631983 166.135975 
+L 137.678768 153.092701 
+L 158.312785 139.520764 
+L 177.35957 127.366099 
+L 196.406355 115.534763 
+L 213.865907 104.972073 
+L 231.32546 94.700024 
+L 248.785013 84.742 
+L 266.244566 75.121735 
+L 283.704119 65.861264 
+L 301.163671 56.974095 
+L 320.210456 47.727465 
+L 337.670009 39.646394 
+L 356.716794 31.280807 
+L 375.763579 23.366659 
+L 391.635899 17.08018 
+L 391.635899 17.08018 
 " clip-path="url(#p75ceb9c4d6)" style="fill: none; stroke: #10151b; stroke-width: 2.2; stroke-linecap: square"/>
    </g>
    <g id="patch_3">
