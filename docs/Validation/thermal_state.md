@@ -62,7 +62,7 @@ The values depend on the platform at the level of round-off, so a plot of them c
 
 ??? info "Test details"
     - Reference: `scipy.integrate.solve_ivp` (DOP853), relative tolerance $10^{-13}$, absolute $10^{-15}$, checked against RK45 at the same tolerances to 0.01 K.
-    - Profiles: `tests/data/adiabat_profiles.npz`, written by `python -m tools.validation.adiabat_profiles write` at the commit in its `meta['_source']['commit']` (a JSON string in the `meta` array). The write checks that the stored call gives the temperature of each solve bit for bit, and stores the result of `forward_euler` (same module) as `T_euler`. The profiles and `T_euler` hold the bridgmanite entropy of the PALEOS file.
+    - Profiles: `tests/data/adiabat_profiles.npz`, written by `python -m tools.validation.adiabat_profiles write <file>` at the commit in its `meta['_source']['commit']` (a JSON string in the `meta` array). The write checks that the stored call gives the temperature of each solve bit for bit, and stores the result of `forward_euler` (same module) as `T_euler`. The profiles and `T_euler` hold the bridgmanite entropy of the PALEOS file.
     - Bridgmanite entropy: the test runs with both options, `'debye893'` and `'paleos'` ([Entropy of bridgmanite](../Explanations/bridgmanite_entropy.md)).
     - Euler line: with `'paleos'` the test compares `forward_euler` with `T_euler`.
     - Tolerance: 1 K at every node that the integration sets; no read of a missing or non-positive gradient; the exact read count of a default call.

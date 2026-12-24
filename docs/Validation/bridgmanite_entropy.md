@@ -29,7 +29,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 
 **Why this check exists.** The first case shares its Debye temperature with the correction. Measured heat capacities test this number without any mineral model.
 
-**What it tests.** The test takes the entropy of bridgmanite at 298.15 K and compares it with the measured entropy at 1 bar. The PALEOS table holds bridgmanite only above 12 GPa. The test therefore adds the entropy that bridgmanite gains when its pressure falls from 12 GPa to 1 bar, the integral of $\alpha/\rho$ over pressure, with $\alpha$ the thermal expansivity and $\rho$ the density. The test fits $\rho/\alpha$ of the table between 12 and 40 GPa and continues the fit to 1 bar. The result must agree with the measured value within 5 J mol$^{-1}$ K$^{-1}$ (50 J kg$^{-1}$ K$^{-1}$).
+**What it tests.** The test takes the entropy of bridgmanite at 298.15 K and compares it with the measured entropy at 1 bar. The PALEOS table holds bridgmanite only above 12 GPa. The test therefore adds the entropy that bridgmanite gains when its pressure falls from 12 GPa to 1 bar, the integral of $\alpha/\rho$ over pressure, with $\alpha$ the thermal expansivity and $\rho$ the density. The test fits the inverse, $\rho/\alpha$, of the table between 12 and 40 GPa, because it is close to a parabola in pressure, continues the fit to 1 bar, and integrates its inverse. The result must agree with the measured value within 5 J mol$^{-1}$ K$^{-1}$ (50 J kg$^{-1}$ K$^{-1}$).
 
 **How we know the right answer.** Akaogi et al. (2008)[^cite-akaogi2008] measured the heat capacity of bridgmanite from 1.9 to 302 K in a calorimeter. The integral of the heat capacity over $\ln T$ is the entropy: $57.9 \pm 0.3$ J mol$^{-1}$ K$^{-1}$ at 298 K (Table 3, p. 292). A second value checks the step from 12 GPa to 1 bar: with the PALEOS file it gives 44.70, and a Debye solid with the PALEOS Debye temperature of 1000 K has 44.71.
 
@@ -54,7 +54,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 
 **What it tests.** The test takes the entropy step $\Delta s$ and the volume step $\Delta v$ from pyroxene (high-pressure clinoenstatite) to bridgmanite at 12 GPa, at 1000, 1500, 2000 and 2500 K. The ratio $\Delta s/\Delta v$ must lie between 0.2 and 1.7 MPa/K.
 
-**How we know the right answer.** The Clausius-Clapeyron relation says that this ratio is the slope $\mathrm{d}P/\mathrm{d}T$ of the boundary between 2 phases in equilibrium. Three mineral data sets, Stixrude & Lithgow-Bertelloni (2011)[^cite-stixrude2011], (2022)[^cite-stixrude2022] and (2024)[^cite-stixrude2024], give 0.46 to 1.64 MPa/K for the same 2 phases at the same points. The limits enclose the 3 sets.
+**How we know the right answer.** The Clausius-Clapeyron relation says that this ratio is the slope $\mathrm{d}P/\mathrm{d}T$ of the boundary between 2 phases in equilibrium. Three mineral data sets, Stixrude & Lithgow-Bertelloni (2011)[^cite-stixrude2011], Stixrude & Lithgow-Bertelloni (2022)[^cite-stixrude2022] and Stixrude & Lithgow-Bertelloni (2024)[^cite-stixrude2024], give 0.46 to 1.64 MPa/K for the same 2 phases at the same points. The limits enclose the 3 sets.
 
 **Why it matters.** SPIDER and Aragog compute heat flow from entropy gradients. An entropy step that is too large acts as a false gradient in every mesh cell near 12 GPa.
 
@@ -111,7 +111,7 @@ This page checks the entropy that Zalmoxis gives to 2 solid phases of MgSiO$_3$,
 
 ??? info "Test details"
     - Reference: the Debye free energy, differentiated numerically with 5 points.
-    - Tolerance: relative $10^{-5}$ on the changes of $s$, $c_p$, $c_v$ and $u$; relative $10^{-12}$ on $\nabla_\mathrm{ad} c_p$; the same bits for density and expansivity and for all other phases.
+    - Tolerance: relative $10^{-5}$ on the changes of $s$, $c_p$, $c_v$ and $u$; relative $10^{-12}$ on $\nabla_\mathrm{ad} c_p$; exact equality with the file for density and expansivity and for all other phases.
     - Test id: `tests/test_brg_entropy_real.py::test_entropy_heat_capacity_and_energy_shift_follow_one_free_energy` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_brg_entropy_real.py`
     - Related unit tests in `tests/test_paleos_overlay.py`: the option, the limits of the Debye functions, and the stop at a table with unknown entropies.

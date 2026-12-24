@@ -125,7 +125,7 @@ The largest errors of the written solidus lie between 2 points of the curve, at 
 
 ??? info "Test details"
     - Reference: 0.8 times the PALEOS liquidus, the solidus that the tables are built for, from Attia et al. (2026)[^cite-attia2026].
-    - Tolerance: $|T - T_\mathrm{sol}| < 5$ K at every pressure, and no read of a padded node. The curve must hold both ends of the pressure range and every column. Between 10 and 14 GPa the smooth fit must miss by more than this limit for each mass, and by more than 120 K with `paleos`; at 10 Earth masses it must miss by more than 500 K. This shows that the test tells the 2 curves apart.
+    - Tolerance: $|T - T_\mathrm{sol}| < 5$ K at every pressure, and no read of a padded node. The curve must hold both ends of the pressure range and every column. Between 10 and 14 GPa the smooth fit must miss by more than this limit for each mass, and by more than 120 K with `paleos`; at the highest pressure of the table for 10 Earth masses it must miss by more than 500 K. This shows that the test tells the 2 curves apart.
     - Test id: `tests/test_eos_export_solidus_real.py::test_solidus_reads_back_the_melting_curve_for_six_planet_masses` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_solidus_real.py`
     - Related unit tests in `tests/test_eos_export_solidus.py`, on synthetic tables with an entropy step: the written solidus reads back the solidus temperature and falls at the step.
