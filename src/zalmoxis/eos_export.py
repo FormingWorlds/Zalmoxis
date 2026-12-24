@@ -28,7 +28,7 @@ import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 
 from zalmoxis.eos.interpolation import ROW_DTYPE, read_table_columns, require_eos_file
-from zalmoxis.eos.paleos_overlay import as_in_file, shift_table
+from zalmoxis.eos.paleos_overlay import as_in_file, brg_cells, shift_table
 from zalmoxis.eos.registry_guard import verify
 
 logger = logging.getLogger('fwl.' + __name__)
@@ -152,7 +152,7 @@ def load_paleos_with_lowt_extension(eos_file, lowt_file):
         log-T grid below it, or if on a row that uses the extension the two files share
         no seam node (the PALEOS row starts above the extension, or the extension ends below
         the row), or the seam node is not finite, or differs from PALEOS by more than 1e-6 relative in any
-        property, or if the used cells of a row (from its lowest node with a finite
+        property, or only one of the 2 labels there is bridgmanite or post-perovskite, or if the used cells of a row (from its lowest node with a finite
         extension s up to the seam) miss a node, hold a value that is not finite, have rho,
         cp or cv <= 0, or do not rise strictly in s with T. alpha and nabla_ad may take
         either sign.
@@ -209,6 +209,12 @@ def load_paleos_with_lowt_extension(eos_file, lowt_file):
                     f'{lowt_file}: seam mismatch in {key} at P = {P_row:.6e} Pa, '
                     f'T = {10.0 ** lt[k0]:.6e} K: extension {e!r}, PALEOS {b!r}'
                 )
+        labels = np.array([ext['phase'][j, seam[0]], out['phase'][i, k0]])
+        if np.ptp(brg_cells(labels).astype(int)):  # only one side gets the corrected entropy
+            raise ValueError(
+                f'{lowt_file}: seam mismatch at P = {P_row:.6e} Pa: phase {str(labels[0])!r} '
+                f'continues the PALEOS phase {str(labels[1])!r}'
+            )
         lo = ext_cols.min()
         use = np.flatnonzero((col >= lo) & (col < k0))
         for key in (*_LOWT_PROPS, 'phase'):
