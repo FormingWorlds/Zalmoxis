@@ -11,7 +11,7 @@ The path is gated by `config_params['use_jax']`; when False (the default) none o
 | `tdep` | `get_tdep_density_jax` for the PALEOS-2phase mantle |
 | `rhs` | `coupled_odes_jax` (jax-traceable structure RHS) |
 | `solver` | `solve_structure_jax` via `diffrax.diffeqsolve(Tsit5)` with event-based pressure-zero termination |
-| `wrapper` | `solve_structure_via_jax` (numpy-signature entry point used by `structure_model.solve_structure`); accepts a `temperature_function(r, P)` that depends on $r$ or on $P$, not on both, and an explicit `temperature_arrays = (r_arr, T_arr)` |
+| `wrapper` | `solve_structure_via_jax` (numpy-signature entry point used by `structure_model.solve_structure`); accepts a `temperature_function(r, P)` that states in its attribute `axis` whether it depends on `'radius'` or `'pressure'`, and an explicit `temperature_arrays = (r_arr, T_arr)` |
 
 ::: zalmoxis.jax_eos
     options:

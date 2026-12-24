@@ -65,7 +65,7 @@ See the [API reference](../Reference/api/index.md) for function-level documentat
 
 #### `config.py`
 
-Loads TOML, validates schema (per-layer and legacy global EOS strings, mass and temperature bounds, EOS-specific maxima like `WOLFBOWER2018_MAX_MASS_EARTH = 1.5 M_E`), builds the per-layer mixture dict, and resolves melting curve callables. The validators are strict: a pressure scale, density scale, or composition fraction outside its physical envelope raises before the solver starts. See [`zalmoxis.config`](../Reference/api/zalmoxis.config.md).
+Loads TOML, validates schema (per-layer and legacy global EOS strings, mass and temperature bounds, EOS-specific maxima like `WOLFBOWER2018_MAX_MASS_EARTH`, 7 $M_\oplus$), builds the per-layer mixture dict, and resolves melting curve callables. The validators are strict: a pressure scale, density scale, or composition fraction outside its physical envelope raises before the solver starts. See [`zalmoxis.config`](../Reference/api/zalmoxis.config.md).
 
 #### `solver.py`
 
@@ -73,7 +73,7 @@ Houses `main()` (the user-facing entry), `_solve()` (damped-Picard outer loop, d
 
 #### `structure_model.py`
 
-Defines the hydrostatic ODE system $[dM/dr,\; dg/dr,\; dP/dr]$, the layer dispatch helper `get_layer_mixture()`, and `solve_structure()`, which integrates the system from surface to centre via `scipy.integrate.solve_ivp` (RK45) with a terminal pressure-zero event. When `use_jax=True` it forwards to `jax_eos.wrapper.solve_structure_via_jax` instead. See [`zalmoxis.structure_model`](../Reference/api/zalmoxis.structure_model.md).
+Defines the hydrostatic ODE system $[dM/dr,\; dg/dr,\; dP/dr]$, the layer dispatch helper `get_layer_mixture()`, and `solve_structure()`, which integrates the system from the centre to the surface via `scipy.integrate.solve_ivp` (RK45) with a terminal pressure-zero event. When `use_jax=True` it forwards to `jax_eos.wrapper.solve_structure_via_jax` instead. See [`zalmoxis.structure_model`](../Reference/api/zalmoxis.structure_model.md).
 
 #### `core_profile.py`
 
@@ -186,7 +186,7 @@ Both anchors integrate with the same midpoint step in $\ln P$; [How the adiabat 
 
 ## JAX path
 
-The `jax_eos/` subpackage is a parallel implementation of the inner kernels in `jax.numpy`, glued together by `diffrax` (Tsit5 integrator) and JIT-compiled into a single XLA kernel. It is **off by default**; enable it by setting `use_jax = true` in your config (or `config_params['use_jax'] = True` programmatically). When off, `structure_model.solve_structure` runs the numpy path unchanged and the JAX modules are not imported.
+The `jax_eos/` subpackage is a parallel implementation of the inner kernels in `jax.numpy`, glued together by `diffrax` (Tsit5 integrator) and JIT-compiled into a single XLA kernel. It is **off by default**; enable it with `config_params['use_jax'] = True` in the dictionary that you pass to `main`. A `use_jax` or `use_anderson` key in a standalone TOML file has no effect, because `load_zalmoxis_config` does not read it; PROTEUS has its own `use_jax` option. When off, `structure_model.solve_structure` runs the numpy path unchanged and the JAX modules are not imported.
 
 What it specialises:
 
@@ -201,12 +201,14 @@ The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without li
 
 **How closely do the two paths agree?** The tests compare JAX with numpy at several levels: one table lookup, one shell, one integration and one planet. Each level has its own tolerance, because errors add up along the solve. In a partly molten shell JAX also reads the melting curves from a table, which adds the error of that table. [JAX and numpy right-hand sides](../Validation/hydrostatic_structure.md#jax-and-numpy-right-hand-sides) lists the quantities, tolerances and tests.
 
-**Temperature.** The compiled integration reads the temperature from a table with one axis. `solve_structure_via_jax` in `jax_eos/wrapper.py` fills it from one of 2 inputs:
+**Temperature.** The compiled integration reads the temperature from a table with one axis. `solve_structure_via_jax` in `jax_eos/wrapper.py` fills it from one of 2 inputs, and a temperature that is not finite and above 0 K never reaches the integration:
 
 - `temperature_arrays = (r_arr, T_arr)`, a profile on radii, goes into the table as it is. A caller with a $T(r)$, such as SPIDER or Aragog, should give this one.
-- `temperature_function`, a callable $T(r, P)$, is first sampled at every node and at 9 pressures. If $T$ follows the pressure alone, as on an adiabat, the axis is $\log_{10} P$. If $T$ follows the radius alone, as in the `linear` and `prescribed` modes, the axis is the radius.
+- `temperature_function`, a callable $T(r, P)$, is sampled on the one variable that it states in its attribute `axis`. The solver states `'radius'` for the `isothermal`, `linear` and `prescribed` modes and for the first guess of an adiabat, and `'pressure'` for the adiabat itself. The table on the radius holds every node of the solve and 9 points between each 2 nodes. The table on $\log_{10} P$ reaches from 1 bar to 100 TPa.
 
-Two cases do not fit one axis and run on numpy. In the adiabatic modes, the passes of the [blend ramp](process_flow.md) between the linear first guess and the adiabat mix a $T(r)$ with a $T(P)$; the solver runs these passes on numpy and the others on JAX. For a `temperature_function` of the caller that depends on both variables, `solve_structure` logs a warning and uses numpy for the rest of the `main` call.
+A function of your own needs this statement too, for example `my_temperature.axis = 'radius'`. The code cannot find the axis by itself: a function that gives the same value at every sampled radius can still change between them.
+
+Two cases have no table and run on numpy. In the adiabatic modes, the passes of the [blend ramp](process_flow.md) between the linear first guess and the adiabat mix a $T(r)$ with a $T(P)$; the solver runs these passes on numpy and the others on JAX. For a `temperature_function` that states no axis, and for a central pressure above the table, `solve_structure` logs one warning and uses numpy for the rest of the `main` call.
 
 ## Performance hotspots
 

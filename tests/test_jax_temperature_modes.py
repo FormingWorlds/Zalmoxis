@@ -18,7 +18,8 @@ pytest.importorskip('jax')
 
 import zalmoxis.jax_eos.wrapper as jw  # noqa: E402
 
-pytestmark = [pytest.mark.integration, pytest.mark.timeout(1800)]
+# 3 times the slowest mode measured, 324 s for adiabatic_from_cmb
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(1000)]
 
 
 def _solve(mode, use_jax, input_dir):

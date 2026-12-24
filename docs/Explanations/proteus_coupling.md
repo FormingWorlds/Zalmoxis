@@ -80,7 +80,7 @@ After a successful re-solve with SPIDER, `blend_mesh_files` (in `interior_energe
 
 ## State exchange (`hf_row` reads and writes)
 
-Zalmoxis reads the current planet state from `hf_row`, runs its structure solve, and writes back the converged structure quantities. Two separate kwarg surfaces feed Zalmoxis: the dict built by `load_zalmoxis_configuration` (TOML-derived inputs) and the runtime-derived T(r) profile. The runtime-derived T(r) is supplied by the main-loop path only.
+Zalmoxis reads the current planet state from `hf_row`, runs its structure solve, and writes back the converged structure quantities. Two separate kwarg surfaces feed Zalmoxis: the dict built by `load_zalmoxis_configuration` (TOML-derived inputs) and the runtime-derived T(r) profile. The main loop and the solve on the initial adiabat supply the runtime-derived T(r).
 
 ### Reads from `hf_row`
 
@@ -211,26 +211,26 @@ Second, $P_\mathrm{surf}$ stuck at a hard ceiling (typically 1 GPa from the fall
 
 ## Dynamic update triggers
 
-Re-solving Zalmoxis costs 5 to 60 seconds depending on mass and EOS, which is non-negligible if the coupling loop runs $10^4$ to $10^5$ iterations. PROTEUS decides whether to re-solve Zalmoxis from a small set of conditions evaluated at every iteration, composed with OR plus a time-floor AND:
+Re-solving Zalmoxis costs 5 to 60 seconds depending on mass and EOS, which is non-negligible if the coupling loop runs $10^4$ to $10^5$ iterations. PROTEUS decides whether to re-solve Zalmoxis from a small set of conditions evaluated at every iteration, composed with OR plus a time-floor AND. `elapsed` is the model time since the last attempt, successful or not:
 
 ```python
 fire_resolve = (
-    (mesh_shift_active AND elapsed >= mesh_convergence_interval)
-    OR (elapsed >= update_interval)
-    OR (Time - last_successful_struct_time >= update_stale_ceiling)
+    (elapsed >= update_interval)
+    OR (structure_stale AND elapsed >= update_stale_ceiling)
     OR (|Phi_global - last_Phi| >= update_dphi_abs)
     OR (|T_magma - last_Tmagma| / last_Tmagma >= update_dtmagma_frac)
     OR (|d w_volatile| / w_volatile >= 0.05)   # H2 / H2O dissolved fractions
 ) AND (elapsed >= update_min_interval)
+fire_resolve = fire_resolve OR (mesh_shift_active AND elapsed >= mesh_convergence_interval)
 ```
 
 | Trigger | Default | Purpose |
 |---|---|---|
 | `update_interval` | $10^9$ yr | Ceiling on time since last call. The default effectively disables the ceiling for paper runs that update only on the dynamical triggers below; production CHILI runs use $10^4$ to $10^5$ yr. Setting `update_interval = 0` disables dynamic updates entirely. |
-| `update_min_interval` | 0 yr | Floor on time since last call. Prevents thrashing when several triggers fire on consecutive iterations. The non-routine triggers (mesh convergence, stale ceiling) bypass this floor. |
+| `update_min_interval` | 0 yr | Floor on time since last call. Prevents thrashing when several triggers fire on consecutive iterations. Only the mesh-convergence trigger bypasses this floor. |
 | `update_dphi_abs` | 0.05 | Phase-change trigger on $\|\Delta\Phi_\mathrm{global}\|$. |
 | `update_dtmagma_frac` | 0.05 | Thermal trigger on $\|\Delta T_\mathrm{magma}\| / T_\mathrm{magma}$. |
-| `update_stale_ceiling` | $2.5 \times 10^4$ yr | Recovery trigger: if the time since the last *successful* re-solve (anchored on `interior_o.last_successful_struct_time`, not on every call) exceeds this, fire regardless of the dynamical state. Without this, a streak of fall-backs can keep `last_struct_time` advancing while the cached structure stretches across an entire `update_interval` window. Set to 0 to disable. |
+| `update_stale_ceiling` | $2.5 \times 10^4$ yr | Recovery trigger: after a failed re-solve (`structure_stale`), solve again once this time has passed since the last attempt, also when nothing else changed. Set to 0 to disable. |
 | `mesh_convergence_interval` | 10 yr | When `mesh_max_shift` clamps the per-update radius shift, the resulting partial blend is itself a non-converged state. The wrapper sets `mesh_shift_active = True`, and on the next iteration this short-elapsed trigger fires (bypassing `update_min_interval`) so the mesh continues to converge. |
 | Composition (H$_2$, H$_2$O) | $\|\Delta w / w\| \ge 0.05$ | Triggers when the dissolved mass fraction of H$_2$ or H$_2$O shifts by 5% of its previous value, since the volatile-profile-extended mantle EOS density depends on $w$. |
 
@@ -301,8 +301,8 @@ The structure solve runs through Zalmoxis's JAX + diffrax path by default (`use_
 | Temperature input | Caller | Path |
 |---|---|---|
 | none; Zalmoxis uses its own `temperature_mode` | first structure solve, `equilibrate_initial_state` | numpy: PROTEUS turns `use_jax` off for the call and keeps `use_anderson` |
-| `temperature_function: f(r, P) -> T` only | solve on the initial adiabat when no earlier structure can be sampled | JAX, with the table on the variable that the function depends on ([JAX path](code_architecture.md#jax-path)) |
-| `temperature_arrays: (r_arr, T_arr)` | main-loop `update_structure_from_interior`, solve on the initial adiabat | JAX, with the table on the radius. PROTEUS sorts `r_arr` in ascending order, since `jnp.interp` requires monotonic `xp` |
+| `temperature_function: f(r, P) -> T` only | solve on the initial adiabat when no earlier structure can be sampled | numpy, with one warning: the function of PROTEUS does not state its axis ([JAX path](code_architecture.md#jax-path)) |
+| `temperature_arrays: (r_arr, T_arr)` | main-loop `update_structure_from_interior`, solve on the initial adiabat | JAX, with the table on the radius, which must increase. The main loop sorts its radii. The initial adiabat uses the nodes of the structure before it, and if their radii do not increase PROTEUS gives the function alone |
 
 With `use_jax = true` and `temperature_arrays` supplied, Zalmoxis takes T from the arrays in every part of the solve: the JAX structure integration, its numpy fallback, the density update at the nodes inside `_solve`, and the output temperature profile. Zalmoxis then ignores `temperature_function`, and the wrapper withholds it on JAX-viable EOS and volatile layouts.
 
