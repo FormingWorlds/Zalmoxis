@@ -289,15 +289,48 @@ def _check_liquidus_curve(liquidus_curve, solid_eos_file, liquid_eos_file):
         )
 
 
-def _check_melt_at_liquidus(P, T_melt, liquidus_func):
-    """Raise ValueError when the melt-table temperature ``T_melt`` [K] at the exact liquidus
-    misses ``liquidus_func(P)`` [K] by over 1 % at a pressure ``P`` [Pa]; NaN has no melt state."""
-    T_liq = np.array([float(liquidus_func(p)) for p in P])
-    miss = np.abs(T_melt - T_liq)
-    if (miss > _LIQUIDUS_RTOL * T_liq).any():
+def _check_exact_liquidus(P, S_solidus, S_liquidus):
+    """Raise ValueError unless ``S_liquidus`` is finite and above ``S_solidus`` [J/(kg K)] at each
+    pressure ``P`` [Pa]: an exact curve has no fit that could bridge a gap."""
+    bad = np.flatnonzero(~(S_liquidus > S_solidus))
+    if bad.size:
         raise ValueError(
-            f'the melt table misses the exact liquidus by up to {np.nanmax(miss):.0f} K '
-            f'at P = {P[np.nanargmax(miss)]:.4g} Pa'
+            'the exact liquidus needs a liquid entropy above the solidus entropy at each '
+            f'pressure: {bad.size} of {P.size} have none, first at P = {P[bad[0]]:.4g} Pa'
+        )
+
+
+def _check_melt_at_liquidus(P, S, P_out, S_grid, T_melt, liquidus_func):
+    """Raise ValueError when the melt table misses the exact liquidus by over 1 %.
+
+    The table is read with bilinear interpolation, as SPIDER and Aragog read it, at the table
+    columns, at the points of the written curve, and halfway between them.
+
+    Parameters
+    ----------
+    P, S : ndarray, shape (n,)
+        Written curve: pressures [Pa] and entropies [J/(kg K)].
+    P_out, S_grid : ndarray, shapes (nP,) and (nS,)
+        Axes of the melt table [Pa] and [J/(kg K)].
+    T_melt : ndarray, shape (nS, nP)
+        Melt temperatures [K]; NaN in a column without a melt state.
+    liquidus_func : callable
+        P [Pa] -> liquidus temperature [K].
+    """
+    P_all = np.union1d(P_out, P).clip(P_out[0], P_out[-1])
+    P_all = np.union1d(P_all, 0.5 * (P_all[1:] + P_all[:-1]))
+    S_all = np.interp(P_all, P, S)
+    # The curve at the lowest pressure can be the lowest node, to rounding.
+    S_all = np.where(np.isclose(S_all, S_grid[0], rtol=1e-9, atol=0.0), S_grid[0], S_all)
+    read = RegularGridInterpolator((S_grid, P_out), T_melt, bounds_error=False)
+    T = read((S_all, P_all))
+    T_liq = np.array([float(liquidus_func(p)) for p in P_all])
+    miss = np.abs(T / T_liq - 1.0)
+    if not (miss <= _LIQUIDUS_RTOL).all():
+        worst = np.argmax(np.where(np.isfinite(miss), miss, np.inf))
+        raise ValueError(
+            f'the melt table reads {T[worst]:.0f} K at the exact liquidus, which is '
+            f'{T_liq[worst]:.0f} K at P = {P_all[worst]:.4g} Pa; the limit is 1 %'
         )
 
 
@@ -367,8 +400,8 @@ def generate_spider_phase_boundaries(
     ------
     ValueError
         When ``n_P`` is below 2, ``P_range`` does not rise from above 0 Pa to a finite
-        pressure, or ``liquidus_curve`` is unknown or ``'exact'`` without both two-phase
-        tables; no file is touched.
+        pressure, ``liquidus_curve`` is unknown or ``'exact'`` without both two-phase tables,
+        or the exact liquidus has a gap (:func:`_check_exact_liquidus`); no file is touched.
 
     Notes
     -----
@@ -390,7 +423,7 @@ def generate_spider_phase_boundaries(
 
     SPIDER and Aragog do not read this fitted solidus: with the two-phase tables,
     :func:`generate_spider_eos_tables` writes ``solidus_P-S.dat`` from its own
-    temperature table. Call it second when both write to one directory, as PROTEUS does.
+    temperature table, and the liquidus again. Call it second when both write to one directory, as PROTEUS does.
     """
     _check_pressure_axis(P_range, n_P)
     _check_liquidus_curve(liquidus_curve, solid_eos_file, liquid_eos_file)
@@ -437,6 +470,9 @@ def generate_spider_phase_boundaries(
         if np.isnan(T_liq[i]) or T_liq[i] <= 0:
             continue
         S_liquidus[i] = float(s_liq_interp((log_P[i], np.log10(T_liq[i]))))
+
+    if liquidus_curve == 'exact':
+        _check_exact_liquidus(P_grid, S_solidus, S_liquidus)
 
     # Filter to valid points
     valid = np.isfinite(S_solidus) & np.isfinite(S_liquidus)
@@ -496,7 +532,9 @@ def generate_spider_phase_boundaries(
         liq_pchip = PchipInterpolator(log_P_anchors, S_liq_anchors)
 
         S_sol_smooth = sol_pchip(np.log10(P_valid))
-        S_liq_smooth = liq_pchip(np.log10(P_valid))
+        S_liq_smooth = S_liq_valid
+        if liquidus_curve == 'flat':
+            S_liq_smooth = liq_pchip(np.log10(P_valid))
 
         # Log improvement
         dliq_raw = np.diff(S_liq_valid)
@@ -519,7 +557,8 @@ def generate_spider_phase_boundaries(
         S_sol_before = S_sol_valid.copy()
         S_liq_before = S_liq_valid.copy()
         S_sol_valid = np.maximum.accumulate(S_sol_valid)
-        S_liq_valid = np.maximum.accumulate(S_liq_valid)
+        if liquidus_curve == 'flat':
+            S_liq_valid = np.maximum.accumulate(S_liq_valid)
         n_sol_clipped = int(np.sum(S_sol_valid > S_sol_before + 1e-6))
         n_liq_clipped = int(np.sum(S_liq_valid > S_liq_before + 1e-6))
         if n_sol_clipped > 0 or n_liq_clipped > 0:
@@ -532,8 +571,6 @@ def generate_spider_phase_boundaries(
                 float(S_sol_valid[-1]),
                 float(S_liq_valid[-1]),
             )
-    if liquidus_curve == 'exact':
-        S_liq_valid = S_liquidus[valid]
 
     # Write files
     solidus_path = None
@@ -1156,8 +1193,9 @@ def generate_spider_eos_tables(
     solid_eos_file, liquid_eos_file : str or Path or None
         Two-phase PALEOS solid and liquid tables, used for every lookup when both are set.
     liquidus_curve : {'flat', 'exact'}
-        Form of the liquidus that the tables are built and checked for; pass the value given
-        to :func:`generate_spider_phase_boundaries`, which writes it.
+        Form of the liquidus that the tables are built and checked for; see the Notes of
+        :func:`generate_spider_phase_boundaries`. With the two-phase tables
+        ``liquidus_P-S.dat`` in ``output_dir`` is written with it.
 
     Returns
     -------
@@ -1181,8 +1219,9 @@ def generate_spider_eos_tables(
         (melt) or solidus (solid) has an invalid node (:func:`_check_curve_cells`; a column
         without any state of the phase warns instead); a NaN solidus at some pressures gives
         no melt window there, so the melt check raises where the column holds melt states.
-        When ``liquidus_curve`` is unknown or ``'exact'`` without both two-phase tables, or
-        when the melt table at the exact liquidus misses the liquidus temperature by over 1 %.
+        When ``liquidus_curve`` is unknown or ``'exact'`` without both two-phase tables, when
+        the exact liquidus has a gap (:func:`_check_exact_liquidus`), or when the melt table
+        at it misses the liquidus temperature by over 1 % (:func:`_check_melt_at_liquidus`).
     """
     logger.info('Generating SPIDER P-S EOS tables from %s', eos_file)
     _check_pressure_axis(P_range, n_P)
@@ -1678,7 +1717,10 @@ def generate_spider_eos_tables(
             )
         )
         if liquidus_curve == 'exact':
-            _check_melt_at_liquidus(P_out, T_m, liquidus_func)
+            T_held = np.where(held['melt'].any(axis=0), melt_grids['temperature'], np.nan)
+            _check_melt_at_liquidus(
+                c['P_Pa'], c['S_liquidus'], P_out, S_melt_grid, T_held, liquidus_func
+            )
         inv = np.flatnonzero(T_m <= T_s)
         if inv.size:
             logger.warning(
@@ -1724,12 +1766,16 @@ def generate_spider_eos_tables(
             logger.info('Wrote %s', fpath)
 
         if twophase:
-            fpath = output_dir / 'solidus_P-S.dat'
-            if P_sol.size:
-                _write_spider_1d(fpath, P_sol, S_sol)
-                logger.info('Wrote %s (%d points)', fpath, P_sol.size)
-            else:
-                fpath.unlink(missing_ok=True)  # of an earlier build
+            for curve, P, S in (
+                ('solidus', P_sol, S_sol),
+                ('liquidus', c['P_Pa'], c['S_liquidus']),
+            ):
+                fpath = output_dir / f'{curve}_P-S.dat'
+                if P.size:
+                    _write_spider_1d(fpath, P, S)
+                    logger.info('Wrote %s (%d points)', fpath, P.size)
+                else:
+                    fpath.unlink(missing_ok=True)  # of an earlier build
 
         for phase_name, mask in valid_masks.items():
             fpath = str(output_dir / f'valid_mask_{phase_name}.dat')

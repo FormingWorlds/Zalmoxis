@@ -3,7 +3,7 @@
 This tutorial builds the pressure-entropy (P-S) tables that Zalmoxis writes for SPIDER and Aragog, and reads the melt table at the liquidus and the solid table at the solidus.
 Aragog reads these 2 places in every partly molten mesh cell, so they set the phase-boundary temperatures that it uses.
 A node is one grid point $(P, S)$ of a table; a table cell is the interval between 2 neighbouring entropy nodes of one pressure column.
-You will see that the table cell at each written phase-boundary curve has 2 nodes of its phase, that at low pressure the melt table also holds liquid nodes between the solidus and the liquidus, how the entropy of bridgmanite sets the solidus, and how far the default liquidus lies above the melting curve at high pressure.
+You will see that the table cell at each written phase-boundary curve has 2 nodes of its phase, that at low pressure the melt table also holds liquid nodes between the solidus and the liquidus, how the entropy of bridgmanite sets the solidus, and how hot the default liquidus is at high pressure.
 [Phase tables for SPIDER and Aragog](../Explanations/ps_tables.md#phase-windows-of-the-p-s-tables) explains the method.
 
 You need a working installation with the PALEOS tables under `data/` (see [First run](firstrun.md), Step 1).
@@ -170,7 +170,8 @@ These 2 rows do not resolve the drop at 12 GPa itself, which the correction make
 ## Step 6: the exact liquidus
 
 By default the written liquidus does not fall with pressure ([the plateau](../Explanations/ps_tables.md#liquidus-entropy-plateau)).
-The block builds the tables with the option `liquidus_curve='exact'` and prints, for both curves, the temperature of the melt table at the written liquidus minus the PALEOS liquidus, in K.
+The block builds the tables with the option `liquidus_curve='exact'`.
+For both curves it then prints the temperature of the melt table at the written liquidus minus the PALEOS liquidus, in K; a positive number means too hot.
 
 ```python
 exact = generate_spider_eos_tables(
@@ -199,5 +200,7 @@ P [GPa]   flat   exact
 ```
 
 The exact liquidus gives the melting curve within 0.1 K at these 4 pressures.
-The flat curve is smoothed, which gives -10 K near 100 GPa, and it stays at its peak above 145 GPa, where the melt table is up to 133 K too hot at the top.
+The fit of the flat curve makes it 10 K too cold near 100 GPa.
+The entropy of the melt falls above about 145 GPa; the flat curve does not fall, and at 350 GPa it is 133 K too hot.
 The error grows with the pressure range, so it matters most for planets above 1 Earth mass ([validation](../Validation/equation_of_state.md#exact-liquidus-read-back-from-the-melt-table-for-6-planet-masses)).
+When you write files, give the same `liquidus_curve` to `generate_spider_phase_boundaries` and `generate_spider_eos_tables` ([the calling order](../Reference/api/zalmoxis.eos_export.md#how-to-write-the-phase-tables)).

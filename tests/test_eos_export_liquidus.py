@@ -238,9 +238,9 @@ def _melt_grid():
         ('rounding', None),
         (
             'between the columns',
-            'reads 2624 K at the exact liquidus .* 2700 K at P = 1.5e.09 Pa',
+            'reads 2624 K at the exact liquidus, which is 2700 K at P = 1.5e.09 Pa',
         ),
-        ('relative', 'reads 2028 K at the exact liquidus .* 2000 K at P = 1e.09 Pa'),
+        ('relative', 'reads 2028 K at the exact liquidus, which is 2000 K at P = 1e.09 Pa'),
         ('no melt', 'reads nan K at the exact liquidus'),
         ('below the axis', 'reads nan K at the exact liquidus'),
     ],
