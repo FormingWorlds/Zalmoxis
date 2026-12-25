@@ -180,21 +180,20 @@ def _parse_paleos_table(eos_file, file_id, in_file, melt_heat):
     result.update(grids)
     melt = melt_grids(unique_log_p, unique_log_t, grids['s'], phase_grid, eos_file)
     if melt:
-        result |= melt | {
-            'phase': np.where(np.isfinite(melt['rho']), 'liquid', '').astype(object)
-        }
+        result.update(melt)
+        result['phase'] = np.where(np.isfinite(melt['rho']), 'liquid', '').astype(object)
     for value in result.values():
         if isinstance(value, np.ndarray):
             value.setflags(write=False)
     return result if in_file else shift_table(result, eos_file)
 
 
-def _load_base_table(eos_file, two_phase):
-    """Load the table that an export reads for each state without a 2-phase table; without
-    ``two_phase`` it is also the table of the melt (:func:`refuse_unified_melt`)."""
+def _load_melt_table(eos_file, other_melt=False):
+    """Load a table whose melt an export uses, and refuse a melt that does not belong to the
+    option (:func:`refuse_unified_melt`); with ``other_melt`` another table gives the melt."""
     table = load_paleos_all_properties(eos_file)
-    if table and not two_phase:
-        refuse_unified_melt(table, eos_file)
+    if table and not other_melt:
+        refuse_unified_melt(table, 'phase', eos_file)
     return table
 
 
@@ -373,7 +372,7 @@ def generate_spider_phase_boundaries(
     # When 2-phase tables are provided, use phase-specific entropy to
     # avoid interpolation across the melting curve discontinuity.
     logger.info('Loading PALEOS table for phase boundary generation: %s', eos_file)
-    table = _load_base_table(eos_file, solid_eos_file and liquid_eos_file)
+    table = _load_melt_table(eos_file, other_melt=solid_eos_file and liquid_eos_file)
     s_interp = _build_interpolator(table['unique_log_p'], table['unique_log_t'], table['s'])
 
     # Phase-specific entropy interpolators (if 2-phase tables provided)
@@ -381,7 +380,7 @@ def generate_spider_phase_boundaries(
     s_liq_interp = s_interp
     if solid_eos_file and liquid_eos_file:
         solid_tab = load_paleos_all_properties(solid_eos_file)
-        liquid_tab = load_paleos_all_properties(liquid_eos_file)
+        liquid_tab = _load_melt_table(liquid_eos_file)
         if solid_tab is not None and liquid_tab is not None:
             s_sol_interp = _build_interpolator(
                 solid_tab['unique_log_p'], solid_tab['unique_log_t'], solid_tab['s']
@@ -1155,7 +1154,7 @@ def generate_spider_eos_tables(
     _check_pressure_axis(P_range, n_P)
     if n_S < 2:
         raise ValueError(f'the tables need at least 2 entropies: n_S = {n_S}')
-    table = _load_base_table(eos_file, solid_eos_file and liquid_eos_file)
+    table = _load_melt_table(eos_file, other_melt=solid_eos_file and liquid_eos_file)
 
     log_p_grid = table['unique_log_p']
     log_t_grid = table['unique_log_t']
@@ -1188,7 +1187,7 @@ def generate_spider_eos_tables(
 
     if solid_eos_file and liquid_eos_file:
         solid_tab = load_paleos_all_properties(solid_eos_file)
-        liquid_tab = load_paleos_all_properties(liquid_eos_file)
+        liquid_tab = _load_melt_table(liquid_eos_file)
         if solid_tab is not None and liquid_tab is not None:
             sol_lp = solid_tab['unique_log_p']
             sol_lt = solid_tab['unique_log_t']
@@ -1760,7 +1759,7 @@ def generate_aragog_pt_tables(
         Keys: ``'output_dir'``, ``'properties'`` list. None if eos_file
         not found.
     """
-    table = _load_base_table(eos_file, two_phase=False)
+    table = _load_melt_table(eos_file)
     if table is None:
         return None
 
@@ -1873,7 +1872,7 @@ def generate_aragog_pt_tables_2phase(
         Keys: ``'output_dir'``, ``'properties'`` list.
     """
     solid_table = load_paleos_all_properties(solid_eos_file)
-    liquid_table = load_paleos_all_properties(liquid_eos_file)
+    liquid_table = _load_melt_table(liquid_eos_file)
     if solid_table is None or liquid_table is None:
         return None
 
@@ -2040,7 +2039,7 @@ def compute_surface_entropy(
         corrupt table.
     """
     curves = solidus_func is not None and liquidus_func is not None
-    table = _load_base_table(eos_file, curves and solid_eos_file and liquid_eos_file)
+    table = _load_melt_table(eos_file, curves and solid_eos_file and liquid_eos_file)
     if table is None:
         raise FileNotFoundError(f'PALEOS table not found: {eos_file}')
 
@@ -2051,7 +2050,7 @@ def compute_surface_entropy(
     s_liquid_interp = None
     if solid_eos_file and liquid_eos_file:
         solid_tab = load_paleos_all_properties(solid_eos_file)
-        liquid_tab = load_paleos_all_properties(liquid_eos_file)
+        liquid_tab = _load_melt_table(liquid_eos_file)
         if solid_tab is not None and liquid_tab is not None:
             s_solid_interp = _build_interpolator(
                 solid_tab['unique_log_p'], solid_tab['unique_log_t'], solid_tab['s']
@@ -2187,7 +2186,7 @@ def compute_entropy_adiabat(
         raise ValueError('n_points must be >= 2')
 
     curves = solidus_func is not None and liquidus_func is not None
-    table = _load_base_table(eos_file, curves and solid_eos_file and liquid_eos_file)
+    table = _load_melt_table(eos_file, curves and solid_eos_file and liquid_eos_file)
     if table is None:
         raise FileNotFoundError(f'PALEOS table not found: {eos_file}')
 
@@ -2201,7 +2200,7 @@ def compute_entropy_adiabat(
     s_liquid_interp = None
     if solid_eos_file and liquid_eos_file:
         solid_tab = load_paleos_all_properties(solid_eos_file)
-        liquid_tab = load_paleos_all_properties(liquid_eos_file)
+        liquid_tab = _load_melt_table(liquid_eos_file)
         if solid_tab is not None and liquid_tab is not None:
             s_solid_interp = _build_interpolator(
                 solid_tab['unique_log_p'], solid_tab['unique_log_t'], solid_tab['s']

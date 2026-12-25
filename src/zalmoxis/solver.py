@@ -62,7 +62,7 @@ from .eos.interpolation import (
 from .eos.melt_overlay import get_melt_heat
 from .eos.seager import _band_debug_seen
 from .eos.temperature import ADIABAT_P_FLOOR, cmb_point_temperature
-from .invariants import _RTOL_LAYER, StructureInvariantError, check_accepted
+from .invariants import StructureInvariantError, _layer, check_accepted
 from .melting_curves import get_melting_curve_function
 from .mixing import (
     _PALEOS_2PHASE_NAMES,
@@ -763,10 +763,9 @@ def _check_melt_nodes(result, config_params, mixes, material_dictionaries, solid
         np.asarray(result[key], float) for key in ('pressure', 'temperature', 'mass_enclosed')
     )
     P = np.where(P > 0, P, config_params['target_surface_pressure'])
-    mantle = m >= result['cmb_mass'] * (1.0 - _RTOL_LAYER)
-    if 'ice_layer' in mixes:
-        mantle &= m < result['core_mantle_mass'] * (1.0 - _RTOL_LAYER)
-    nodes = np.array([i for i in np.flatnonzero(mantle) if T[i] > solidus(P[i])], dtype=int)
+    layers = _layer(m, result['cmb_mass'], result['core_mantle_mass'], 'ice_layer' in mixes)
+    mantle = np.flatnonzero(layers == 'mantle')
+    nodes = np.array([i for i in mantle if T[i] > solidus(P[i])], dtype=int)
     for eos_file in files:
         table = shared_table(eos_file, load_paleos_table)
         out = nodes[outside_table(np.maximum(P[nodes], table['p_min']), T[nodes], table)]

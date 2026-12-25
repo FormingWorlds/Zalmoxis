@@ -142,7 +142,8 @@ def load_paleos_table(eos_file):
         ``1.0D+00``, a byte-order mark, ``1_0``). Every ``#`` line is a
         comment; a header line without ``#`` is such a token.
     StaleTableError
-        If the option ``'twostate'`` is selected and the melt of the table is unknown.
+        If the option ``'twostate'`` is selected and the melt of the table is unknown, or the
+        table holds solid MgSiO3 as well.
     """
     require_eos_file(eos_file)
     rows = read_table_columns(eos_file, range(10), dtype=ROW_DTYPE)
@@ -176,6 +177,7 @@ def load_paleos_table(eos_file):
         cp_grid[ip, it] = rows['c5'][k]
         brg_grid[ip, it] = is_brg[k]
 
+    refuse_unified_melt(rows, 'phase', eos_file)
     melt = melt_grids(unique_log_p, unique_log_t, s_grid, rows['phase'], eos_file)
     if melt:  # writable copies, as SciPy evaluates a read-only grid on another path
         density_grid, nabla_ad_grid, s_grid, cp_grid = (
@@ -922,7 +924,7 @@ def _ensure_unified_cache(eos_file, interpolation_functions):
     """
     if eos_file not in interpolation_functions:
         entry = shared_table(eos_file, _read_unified_table)
-        refuse_unified_melt(entry, eos_file)
+        refuse_unified_melt(entry, 'phase_labels', eos_file)
         interpolation_functions[eos_file] = entry
     return interpolation_functions[eos_file]
 

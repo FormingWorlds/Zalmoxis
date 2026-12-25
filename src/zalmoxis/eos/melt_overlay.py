@@ -130,10 +130,12 @@ def _ions(V, T, p):
         """d/dT of the thermal function (T / T0)^m - 1 of Eq. 9 [1/K]."""
         return p['m'] / _T0 * (t / _T0) ** (p['m'] - 1.0)
 
+    slope_s = slope(T_s)
+
     def entropy(t):
         """S and dS/dV at temperature ``t``, zero on the adiabat (Eqs. 12 and A.6)."""
-        change = (slope(t) - slope(T_s)) / (p['m'] - 1.0)
-        dS_dV = gamma_s * (b_V * slope(T_s) + 1.5 * _KB) / V + db_dV * change
+        change = (slope(t) - slope_s) / (p['m'] - 1.0)
+        dS_dV = gamma_s * (b_V * slope_s + 1.5 * _KB) / V + db_dV * change
         return b_V * change + 1.5 * _KB * np.log(t / T_s), dS_dV
 
     S, dS_dV = entropy(T)
@@ -184,7 +186,8 @@ def _dense_volume(P, T, p):
     """Volume [A^3 per atom] of the dense liquid at each pressure ``P`` [GPa] and one ``T`` [K].
 
     The dense branch goes from the smallest volume to the first minimum of P(V), the end of the
-    liquid. The volume at ``P`` is NaN when this branch does not reach ``P``.
+    liquid. The volume at ``P`` is NaN when this branch does not reach ``P``. The minimum is the
+    one of the volume grid, which lies at most 1e-5 GPa above that of the function.
     """
     ln_V = np.linspace(np.log(0.25), np.log(45.0), 6000)
     P_V = _melt(np.exp(ln_V), T, p)[0]
@@ -198,7 +201,13 @@ def _dense_volume(P, T, p):
     return np.where(found & (_bulk_modulus(V, T, p) > 0.0), V, np.nan)
 
 
-def melt_state(P, T, p=TWOSTATE):
+def _at_anchor(p):
+    """S [eV/K] and E [eV] per atom of the melt with the constants ``p`` at the anchor."""
+    P_a, T_a, *_ = _ANCHOR
+    return _melt(_dense_volume(np.array([P_a / 1e9]), T_a, p), T_a, p)[1:3]
+
+
+def melt_state(P, T, p=TWOSTATE, at_anchor=None):
     """The columns of a PALEOS table for the melt at pressures ``P`` and one temperature.
 
     Parameters
@@ -209,6 +218,8 @@ def melt_state(P, T, p=TWOSTATE):
         Temperature [K].
     p : dict
         Constants of the free energy, with the keys of ``TWOSTATE``.
+    at_anchor : tuple, optional
+        :func:`_at_anchor` of ``p``, to calculate it once for many temperatures.
 
     Returns
     -------
@@ -216,12 +227,12 @@ def melt_state(P, T, p=TWOSTATE):
         ``rho`` [kg/m^3], ``u`` [J/kg], ``s``, ``cp``, ``cv`` [J/(kg K)], ``alpha`` [1/K] and
         ``nabla_ad``, each NaN where the melt has no dense liquid.
     """
-    P_a, T_a, s_a, u_a = _ANCHOR
+    *_, s_a, u_a = _ANCHOR
     with np.errstate(all='ignore'):
+        S_a, E_a = at_anchor or _at_anchor(p)
         V = _dense_volume(P / 1e9, T, p)
         _, S, E, cv, dP_dT = _melt(V, T, p)
         K_T = _bulk_modulus(V, T, p)
-        _, S_a, E_a, *_ = _melt(_dense_volume(np.array([P_a / 1e9]), T_a, p), T_a, p)
         alpha = dP_dT / K_T
         cp = (cv + T * V * alpha**2 * K_T / _GPA) * _PER_KG
         rho = _M_ATOM / (V * 1e-30)
@@ -261,8 +272,10 @@ def twostate_grids(log_p, log_t, cells):
     P, T = 10.0 ** np.frombuffer(log_p), 10.0 ** np.frombuffer(log_t)
     held = np.frombuffer(cells, bool).reshape(P.size, T.size)
     grids = {name: np.full(held.shape, np.nan) for name in _COLUMNS}
+    with np.errstate(all='ignore'):
+        at_anchor = _at_anchor(TWOSTATE)
     for it, column in enumerate(held.T):
-        for name, values in melt_state(P[column], T[it]).items():
+        for name, values in melt_state(P[column], T[it], at_anchor=at_anchor).items():
             grids[name][column, it] = values
     calculated = np.isfinite(grids['rho'])
     bounds = (grids['cp'] > grids['cv']) & (grids['cv'] > 0) & (grids['alpha'] > 0)
@@ -329,10 +342,10 @@ def melt_grids(log_p, log_t, s, labels, name):
     StaleTableError
         When the melt of the table is neither PALEOS v2 nor ``'twostate'``.
     """
-    phases = set(np.unique(labels)) - {'', 'out-of-range'}
-    if _selected == 'paleos' or phases != {'liquid'}:
+    if _selected == 'paleos':
         return None
-    if _is_twostate(log_p, log_t, s, name):
+    phases = set(np.unique(labels)) - {'', 'out-of-range'}
+    if phases != {'liquid'} or _is_twostate(log_p, log_t, s, name):
         return None
     held = np.isfinite(s)
     grids = twostate_grids(log_p.tobytes(), log_t.tobytes(), held.tobytes())
@@ -353,16 +366,13 @@ def melt_grids(log_p, log_t, s, labels, name):
     return grids
 
 
-def refuse_unified_melt(table, name):
-    """Raise StaleTableError when ``table`` holds solid MgSiO3 and its PALEOS melt, as the unified
-    table does, and the option is ``'twostate'``: its melting curve belongs to the PALEOS melt.
-
-    ``table`` is an entry of the structure solve, with ``phase_labels``, or a table of the export
-    reader, with ``phase``; ``name`` is its name for the message.
-    """
+def refuse_unified_melt(table, column, name):
+    """Raise StaleTableError when the phase labels ``table[column]`` of the file ``name`` hold solid
+    MgSiO3 and melt, as those of the unified table do, and the option is ``'twostate'``: the melting
+    curve of such a table belongs to the PALEOS melt."""
     if _selected == 'paleos':
         return
-    phases = set(np.unique(table['phase_labels' if 'phase_labels' in table else 'phase']))
+    phases = set(np.unique(table[column]))
     if 'liquid' in phases and phases & _SOLIDS:
         raise StaleTableError(
             f"{name} holds the PALEOS melt; melt_heat = '{_selected}' needs the 2-phase tables, "
