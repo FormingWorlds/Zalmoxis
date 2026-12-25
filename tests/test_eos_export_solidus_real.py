@@ -7,6 +7,7 @@ import pytest
 from scipy.interpolate import RegularGridInterpolator
 
 from tests._plot_checks import assert_text_clear, legend_below
+from tests.test_eos_export import _read_spider_1d
 from tests.test_eos_export_melt_window_real import _tables
 from tests.test_eos_export_solidus import _reader
 from zalmoxis import eos_export
@@ -147,11 +148,11 @@ def test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_p
         kw = dict(P_range=ends, n_P=1350, output_dir=tmp_path / f'{mass}')
         kw |= dict(solid_eos_file=tables['solid'], liquid_eos_file=tables['liquid'])
         curves = solidus, paleos_liquidus
-        flat, exact = (
+        flat, _ = (
             eos_export.generate_spider_phase_boundaries(
                 *curves, tables['unified'], liquidus_curve=form, **kw
             )
-            for form in eos_export.LIQUIDUS_CURVES
+            for form in eos_export.LIQUIDUS_CURVES  # the exact one last, which stays on disk
         )
         out = eos_export.generate_spider_eos_tables(
             tables['unified'], *curves, n_S=280, liquidus_curve='exact', **kw
@@ -161,14 +162,18 @@ def test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_p
         P = np.unique(P.clip(P_table[0], P_table[-1]))
         axes = out['S_melt'], P_table
         read_melt = RegularGridInterpolator(axes, out['melt']['temperature'])
-        S_flat, S = (np.interp(P, c['P_Pa'], c['S_liquidus']) for c in (flat, exact))
-        S = S.clip(axes[0][0])  # rounding at 1 bar, the lowest node
+        P_liq, S_liq = _read_spider_1d(kw['output_dir'] / 'liquidus_P-S.dat')[:2]
+        np.testing.assert_allclose(P_liq, np.geomspace(*ends, 1350), rtol=1e-9)
+        S, S_flat = np.interp(P, P_liq, S_liq), np.interp(P, flat['P_Pa'], flat['S_liquidus'])
+        assert S.min() > axes[0][0] - 1e-3  # rounding in the file at 1 bar, the lowest node
+        S, S_flat = S.clip(axes[0][0]), S_flat.clip(axes[0][0])
         assert RegularGridInterpolator(axes, ~out['valid']['melt'])((S, P)).max() == 0.0
         T, S_s = read_melt((S, P)), np.interp(P, P_sol, S_sol)
         assert (S > S_s).all() and (T > read_solid((S_s, P))).all()
-        errors = [np.abs(t - paleos_liquidus(P)) for t in (T, read_melt((S_flat, P)))]
-        assert errors[0].max() < _LIMIT_K, f'{mass} Earth masses: {errors[0].max():.2f} K'
-        results[mass] = P, *errors
+        T_liq = paleos_liquidus(P)
+        error, flat_error = np.abs(T - T_liq), np.abs(read_melt((S_flat, P)) - T_liq)
+        assert error.max() < _LIMIT_K, f'{mass} Earth masses: {error.max():.2f} K'
+        results[mass] = P, error, flat_error
     assert results[1.0][2][-1] > 100.0
     assert results[10.0][2][-1] > 1000.0
 
@@ -178,11 +183,12 @@ def test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_p
         fig, ax = plt.subplots(figsize=(6.5, 5))
         ink = plt.rcParams['text.color']
         for i, (mass, (P, exact, flat)) in enumerate(results.items()):
-            edges = np.geomspace(1e8, P[-1], 16)
+            edges = np.geomspace(1e8, P[-1], 13)
             bins = np.digitize(P, edges[1:-1])
+            centres_GPa = np.sqrt(edges[1:] * edges[:-1]) / 1e9
             for err, ls in ((exact, '-'), (flat, ':')):
-                top = [np.max(err[bins == b]) for b in range(15)]
-                ax.plot(np.sqrt(edges[1:] * edges[:-1]) / 1e9, top, ls, color=f'C{i}')
+                top = [np.max(err[bins == b]) for b in range(centres_GPa.size)]
+                ax.plot(centres_GPa, top, ls, color=f'C{i}')
             ax.plot([], [], color=f'C{i}', label=rf'{mass:g} $M_\oplus$')
         ax.plot([], [], color=ink, label='exact')
         ax.plot([], [], ':', color=ink, label='flat')
