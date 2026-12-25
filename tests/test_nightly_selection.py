@@ -158,6 +158,33 @@ def test_every_accept_solves_file_runs_in_a_nightly_job():
     assert _unselected(marked, workflow) == []
 
 
+def _in_no_job(tests_dir, workflow):
+    """Files under ``tests_dir`` with a test that the select of no nightly job takes."""
+    selects = {sel for sel, _ in _jobs(workflow)}
+    return _marked(tests_dir, ' and '.join(f'not ({sel})' for sel in sorted(selects)))
+
+
+@pytest.mark.smoke
+def test_every_collected_test_runs_in_a_nightly_job():
+    """No test of the tree is outside the selects of all nightly jobs, a test without a tier
+    mark included; the file arguments of the accept jobs are checked above."""
+    assert _in_no_job(ROOT / 'tests', WORKFLOW.read_text()) == set()
+
+
+@pytest.mark.unit
+def test_a_test_in_no_nightly_job_is_found(tmp_path):
+    """A test without a mark is in no job; one with only the slow mark is in no job as soon as
+    the workflow drops the slow job."""
+    workflow = WORKFLOW.read_text()
+    (tmp_path / 'test_slow.py').write_text(
+        'import pytest\n\n\n@pytest.mark.slow\ndef test_x():\n    pass\n'
+    )
+    (tmp_path / 'test_plain.py').write_text('def test_y():\n    pass\n')
+    assert _in_no_job(tmp_path, workflow) == {'test_plain.py'}
+    dropped = workflow.replace('select: slow and', 'select: unit and slow and')
+    assert _in_no_job(tmp_path, dropped) == {'test_plain.py', 'test_slow.py'}
+
+
 @pytest.mark.unit
 def test_a_marked_file_outside_the_named_jobs_is_found(tmp_path):
     workflow = WORKFLOW.read_text()
@@ -245,14 +272,12 @@ _MARKS = (
     'default_invariance',
     'accept_solves_reference',
 )
-_SPECIAL = set(_MARKS) - {'unit', 'smoke', 'integration', 'slow'}
 
 
 def _partition_faults(workflow):
     """Marker sets, with each named file and an unnamed one, that no job or more than one job
-    selects. A set counts when it has a special mark, or unit, smoke or integration without
-    slow. In an unnamed file, a set that the per-file accept jobs take runs in no job; the
-    collection tests above cover that case."""
+    selects. Every set with a mark counts. In an unnamed file, a set that the per-file accept
+    jobs take runs in no job; the collection tests above cover that case."""
     from _pytest.mark.expression import Expression
 
     jobs = [(Expression.compile(sel), files) for sel, files in _jobs(workflow)]
@@ -261,10 +286,7 @@ def _partition_faults(workflow):
     faults = []
     for bits in itertools.product((False, True), repeat=len(_MARKS)):
         marks = {m for m, on in zip(_MARKS, bits) if on}
-        if not (
-            marks & _SPECIAL
-            or (marks & {'unit', 'smoke', 'integration'} and 'slow' not in marks)
-        ):
+        if not marks:
             continue
         for f in named + ['other.py']:
             n = sum(
