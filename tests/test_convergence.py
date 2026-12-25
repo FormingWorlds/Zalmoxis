@@ -2,9 +2,24 @@ from __future__ import annotations
 
 import os
 
+import numpy as np
 import pytest
 
-from tools.plots.plot_ternary import run_ternary_grid_for_mass
+from tools.plots.plot_ternary import generate_composition_grid, run_ternary_grid_for_mass
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('step, points', [(0.2, 15), (0.05, 210)])
+def test_each_composition_has_a_core(step, points):
+    """The grid holds every (core, mantle) pair of the step with a core and a sum of at most 1.
+
+    Zalmoxis needs a core mass above 0. With n = 1 / step, n (n + 1) / 2 pairs have a core;
+    the grid with core-free pairs would hold n + 1 more.
+    """
+    core, mantle = np.array(generate_composition_grid(step)).T
+    assert len(core) == points
+    assert core.min() == pytest.approx(step, rel=1e-12)
+    assert mantle.min() == 0 and (core + mantle).max() == pytest.approx(1.0, rel=1e-12)
 
 
 @pytest.mark.slow
