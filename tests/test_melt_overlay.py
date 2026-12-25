@@ -181,16 +181,18 @@ def test_columns_follow_one_free_energy(log_p0, log_t0):
 
 @pytest.mark.physics_invariant
 def test_anchor_at_1_bar_and_the_reference_entropies():
-    """At 1 bar and 1831 K the melt has the entropy and energy that the anchor sets, and at the
-    4 reference states the entropies that the guard knows, to 0.01 J/(kg K). Without the 2-level
-    term the entropy at 1 bar and 3981 K is off by more than 100 J/(kg K)."""
-    found = overlay.melt_state(np.array([1e5]), 1831.0)
-    assert found['s'][0] == pytest.approx(3202.0077, abs=1e-6)
-    assert found['u'][0] == pytest.approx(4.396970e6, abs=1e-3)
+    """At 1 bar and 1831 K the melt has the entropy and energy that the anchor sets, also
+    without the 2-level term, and at the 4 reference states the entropies that the guard knows,
+    to 0.01 J/(kg K). Without the term the entropy at 1 bar and 3981 K is off by more than 100
+    J/(kg K)."""
+    no_term = overlay.TWOSTATE | {'c0': 0.0}
+    for p in (no_term, overlay.TWOSTATE):
+        found = overlay.melt_state(np.array([1e5]), 1831.0, p)
+        assert found['s'][0] == pytest.approx(3202.0077, abs=1e-6)
+        assert found['u'][0] == pytest.approx(4.396970e6, abs=1e-3)
     assert found['rho'][0] == pytest.approx(2537.7, rel=1e-3)
     for P, T, _, s in _REFERENCE:
         assert overlay.melt_state(np.array([P]), T)['s'][0] == pytest.approx(s, abs=0.01)
-    no_term = overlay.TWOSTATE | {'c0': 0.0}
     P, T, _, s = _REFERENCE[1]
     assert abs(overlay.melt_state(np.array([P]), T, no_term)['s'][0] - s) > 100.0
 
