@@ -8,7 +8,7 @@
 
 | Name | Value | Unit | Notes |
 |---|---:|---|---|
-| `earth_radius` | 6.335439e6 | m |  |
+| `earth_radius` | 6.3710e6 | m | Mean radius of GRS 80, Moritz (2000)[^cite-moritz2000] |
 | `earth_cmb_radius` | 3.48e6 | m |  |
 | `earth_surface_pressure` | 101325 | Pa | 1 atm |
 | `earth_cmb_pressure` | 135e9 | Pa |  |
@@ -24,3 +24,5 @@
 | Name | Value | Unit | Notes |
 |---|---:|---|---|
 | `G` | 6.67428e-11 | m³ kg⁻¹ s⁻² | gravitational constant |
+
+[^cite-moritz2000]: H. Moritz, *[Geodetic Reference System 1980](https://doi.org/10.1007/s001900050278)*, Journal of Geodesy, 74, 128-133, 2000. [SciX](https://scixplorer.org/abs/2000JGeod..74..128M/abstract).

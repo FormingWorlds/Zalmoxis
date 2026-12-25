@@ -18,7 +18,7 @@ The results:
 | Central pressure | 391 GPa | 365 GPa | 7% above |
 | Surface gravity | 10.67 m/s$^2$ | 9.81 m/s$^2$ | 9% above |
 
-The test compares the radius with the Earth radius of `zalmoxis.constants`, 6335.4 km: 6114.5 km is 0.965 of that value.
+The test compares the radius with the Earth radius of `zalmoxis.constants`, 6371.0 km: 6114.5 km is 0.960 of that value.
 
 ![Enclosed mass of the 1 Earth-mass solve against radius, with the planet radius and its tolerance](../assets/validation/zalmoxis_earth_benchmark.svg#only-light){ width="80%" }
 ![Enclosed mass of the 1 Earth-mass solve against radius, with the planet radius and its tolerance](../assets/validation/zalmoxis_earth_benchmark_dark.svg#only-dark){ width="80%" }

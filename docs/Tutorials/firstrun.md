@@ -117,7 +117,7 @@ INFO - Pressure at Center: 3.65e+11 Pa
 INFO - Overall Convergence Status: True with Pressure: True, Density: True, Mass: True
 ```
 
-Note that the "Earth radii" comparison uses Zalmoxis's reference value `earth_radius = 6.335439e6` m, set in `src/zalmoxis/constants.py`, not the mean Earth radius of 6.371e6 m.
+The "Earth radii" value uses the mean Earth radius, `earth_radius = 6.3710e6` m in `src/zalmoxis/constants.py`.
 
 If the final line shows `Convergence Status: False`, see [Convergence failures](../How-to/installation.md#convergence-failures) for the standard remedies (looser tolerance, larger pressure bracket, or a different mantle EOS for high-mass configurations).
 
@@ -179,7 +179,7 @@ zeng_mass, zeng_radius = zeng[:, 0], zeng[:, 1]   # M_earth, R_earth
 
 mr = np.loadtxt('output/calculated_planet_mass_radius.txt', skiprows=1)
 m_kg, r_m = mr[-1]                                # last row = this run
-earth_mass, earth_radius = 5.972e24, 6.335439e6
+earth_mass, earth_radius = 5.972e24, 6.3710e6
 m_e, r_e = m_kg / earth_mass, r_m / earth_radius
 
 zeng_at_mass = 10 ** np.interp(np.log10(m_e),

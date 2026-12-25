@@ -18,7 +18,7 @@ The [overview](index.md) lists every case of the Validation tab.
 ## Terms used on this page
 
 - $r$ and $R$: the radius, from 0 at the centre, and the outer radius of the planet.
-- $R_\oplus$: the Earth radius of `zalmoxis.constants`, 6335.4 km (the mean Earth radius is 6371 km); $M_\oplus$: the Earth mass, $5.972 \times 10^{24}$ kg.
+- $R_\oplus$: the mean Earth radius, 6371.0 km (`zalmoxis.constants`); $M_\oplus$: the Earth mass, $5.972 \times 10^{24}$ kg.
 - $M(r)$, $g(r)$, $P(r)$, $\rho(r)$: the mass inside radius $r$ (the enclosed mass, kg), the gravitational acceleration (m/s$^2$), the pressure (Pa) and the density (kg/m$^3$) at radius $r$; $G$ is the gravitational constant.
 - EOS (equation of state): the relation $\rho(P, T)$ between the density, the pressure and the temperature of a material.
 - CMB: the core-mantle boundary. $\rho_c$: the density at the centre.
@@ -135,7 +135,7 @@ $$
 R_\mathrm{cmb} = \left(\frac{3\, f_c\, M_p}{4\pi \rho_\mathrm{core}}\right)^{1/3} = 3291 \text{ km}
 $$
 
-This is close to the Earth's CMB radius of 3480 km, and the planet radius is 6513 km (1.03 $R_\oplus$, or 1.02 times the mean Earth radius of 6371 km). The central pressure of this profile, 380 GPa, comes from integrating the hydrostatic equation over the known density profile. The integration starts 5 % above it, at 399 GPa, so that the pressure stays positive out to the surface. The test compares the enclosed mass with the exact solution and checks Gauss's law ($g = GM/r^2$) in both layers.
+This is close to the Earth's CMB radius of 3480 km, and the planet radius is 6513 km (1.02 $R_\oplus$). The central pressure of this profile, 380 GPa, comes from integrating the hydrostatic equation over the known density profile. The integration starts 5 % above it, at 399 GPa, so that the pressure stays positive out to the surface. The test compares the enclosed mass with the exact solution and checks Gauss's law ($g = GM/r^2$) in both layers.
 
 **How we know the right answer.** With two constant densities, the enclosed mass has an exact piecewise solution:
 
@@ -253,7 +253,7 @@ A wrong factor in $dM/dr$ or $dg/dr$, or the wrong sign of $dP/dr$, also makes t
 **What it tests.** The uniform-density sphere above on several grids and with several tolerances, and the full solver (the Picard outer solver and Brent's method) with the Analytic EOS at $1\,M_\oplus$ on 3 grids.
 
 - **Grid convergence:** the uniform sphere at $N$ from 50 to 400 with `rtol` $= 10^{-10}$. The mass error is $2$ to $3 \times 10^{-15}$ and the pressure error about $4 \times 10^{-16}$ at every $N$. The uniform-sphere solution is a cubic and a parabola in $r$, which the integrator reproduces to round-off on every grid, so this case shows no convergence rate.
-- **Full solver:** the planet radius is the same, $0.96512\,R_\oplus$ (6114.5 km), at $N = 100$, 200 and 400.
+- **Full solver:** the planet radius is the same, $0.95974\,R_\oplus$ (6114.5 km), at $N = 100$, 200 and 400.
 - **Tolerance convergence:** for `rtol` from $10^{-6}$ to $10^{-12}$ at $N = 200$ the mass error stays between $2$ and $4 \times 10^{-15}$, with no trend: the error is at round-off level for every tolerance tested.
 
 **How we know the right answer.** The closed-form solution of the uniform-density sphere gives the error. For the full solver, the radius on the finer grid ($N = 400$) is the reference for the radius at $N = 200$ (self-consistency).
