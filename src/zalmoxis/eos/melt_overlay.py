@@ -198,7 +198,7 @@ def _dense_volume(P, T, p):
 
     The dense branch goes from the smallest volume to the first minimum of P(V), the end of the
     liquid. The volume at ``P`` is NaN when this branch does not reach ``P``. The minimum is the
-    one of the volume grid, less than 3e-4 GPa above that of the function up to 1e5 K.
+    lowest node of the volume grid, whose step is 0.09 % in volume.
     """
     ln_V = np.linspace(np.log(0.25), np.log(45.0), 6000)
     P_V = _melt(np.exp(ln_V), T, p)[0]
@@ -240,6 +240,7 @@ def melt_state(P, T, p=TWOSTATE):
         ``nabla_ad``, in the shape of ``P``, each NaN where the melt has no dense liquid.
     """
     P, T = np.asarray(P, float), np.float64(T)  # a Python float raises at T <= 0
+    p = {name: float(value) for name, value in p.items()}
     *_, s_a, u_a = _ANCHOR
     with np.errstate(all='ignore'):
         S_a, E_a = _at_anchor(tuple(p.items()))

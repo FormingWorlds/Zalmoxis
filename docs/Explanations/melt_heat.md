@@ -2,7 +2,7 @@
 
 How much heat does a silicate melt hold, and why does Zalmoxis offer a second MgSiO$_3$ melt next to that of the PALEOS tables?
 
-Zalmoxis can calculate the melt from its own free energy, with the option `'twostate'`. A mantle at the liquidus has less heat to lose before it is solid when it has this melt. The default, `'paleos'`, reads the melt from the table files.
+Zalmoxis can calculate the melt from its own free energy, with the option `'twostate'`. A mantle at the liquidus has less heat to lose before it is solid when it has this melt, except near 1 bar, where both melts have the same entropy. The default, `'paleos'`, reads the melt from the table files.
 
 The reason is the heat capacity. The melt in the PALEOS tables of Attia et al. (2026)[^cite-attia2026] has $6.5\,R$ per atom at 1 bar and 1831 K. Values from calorimetry are 4.2 to 4.6 (Lange & Navrotsky (1992)[^cite-lange1992], De Koker & Stixrude (2009)[^cite-dekoker2009]). In the lower mantle the entropy of melting with the PALEOS melt is 2.5 to $2.8\,R$ per atom. Simulations of 3 groups give 1.0 to 1.7 (Stixrude & Karki (2005)[^cite-stixrude2005], De Koker & Stixrude (2009), Deng et al. (2023)[^cite-deng2023]). Here $R$ is the gas constant, and $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$. The liquidus is the temperature above which the mantle rock is fully molten.
 
@@ -45,7 +45,7 @@ The free energy has 16 constants. The exponent $m = 0.6$ keeps its published val
 - the energy and the pressure of the 60 simulated states, with errors of 20 meV per atom, and of 0.5 GPa and 1 % of the pressure;
 - the volume of the melt at 1 bar from 1673 to 2100 K, from the density model of Lange (1997)[^cite-lange1997];
 - **the heat capacity at 1 bar and 1831 K, as $4.4 \pm 0.2\,R$ per atom**, between the values from calorimetry;
-- the target that a dense liquid exists at 1 bar up to 5300 K, as in the PALEOS table; the fit ends at 5299 K.
+- the target that a dense liquid exists at 1 bar up to 5300 K, near the 5322 K of the published constants; the fit reaches 5299 K.
 
 The heat capacity at 1 bar is therefore partly an input and not a prediction. The [validation page](../Validation/melt_heat.md) says which cases are independent of the fit.
 
@@ -60,7 +60,7 @@ The entropy and the internal energy need a zero. The entropy of melting at 1 bar
 | 135 | 5944 | 4762 | 4312 | 2292 | 2191 |
 | 1000 | 10004 | 4596 | 4118 | 2319 | 2387 |
 
-Entropy and heat capacity $c_p$ at constant pressure are in J kg$^{-1}$ K$^{-1}$. The density changes by 0.9 % at 1 GPa and by at most 0.6 % between 5 and 1000 GPa. The heat capacity is not lower everywhere: at 1 bar between 4100 and 5200 K it is up to 6 % higher than that of the PALEOS melt.
+Entropy and heat capacity $c_p$ at constant pressure are in J kg$^{-1}$ K$^{-1}$. The density changes by 0.9 % at 1 GPa and by at most 0.6 % between 5 and 1000 GPa. The heat capacity is not lower everywhere: at 1 bar between 4100 and 5160 K it is up to 6 % higher than that of the PALEOS melt.
 
 <figure markdown="span">
   ![Entropy of melting of bridgmanite on the liquidus against pressure](../assets/validation/melt_heat_entropy_of_melting.svg#only-light)
@@ -74,7 +74,7 @@ The heat of melting is the entropy of melting times the melting temperature. The
 
 A melt with less heat capacity warms more when it is compressed. An adiabat that starts at 3000 K at 1 bar reaches 5334 K at 135 GPa in place of 5193 K.
 
-The planet of this example has 1 Earth mass, 3000 K at the surface, a core of 32.5 % of the mass (`PALEOS:iron`), the mantle `PALEOS-2phase:MgSiO3`, the PALEOS liquidus and a solidus at 0.8 times the liquidus. With the calculated melt its centre is 160 K warmer and its radius 10 km larger. These are means of 5 solves with each melt, whose surface temperatures differ only at round-off; single pairs of solves give 157 to 163 K and 8.6 to 11.2 km.
+The planet of this example has 1 Earth mass, 3000 K at the surface, a core of 32.5 % of the mass (`PALEOS:iron`), the mantle `PALEOS-2phase:MgSiO3`, the PALEOS liquidus, a solidus at 0.8 times the liquidus (`mushy_zone_factor = 0.8`), and every other setting of `input/default.toml`. With the calculated melt its centre is 160 K warmer and its radius 10 km larger. These are means of 5 solves with each melt, whose surface temperatures are 3000 K and the next 4 floating-point numbers; single pairs of solves give 157 to 163 K and 8.6 to 11.2 km.
 
 In the pressure-entropy tables for SPIDER and Aragog, the liquidus lies nearer to the solidus. The last step of the tutorial [Build the SPIDER P-S tables](../Tutorials/spider_tables.md#step-6-a-melt-with-less-heat) prints both.
 

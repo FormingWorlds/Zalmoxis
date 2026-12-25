@@ -411,14 +411,15 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
 
 
 # Start of a shock: density [g/cm^3] and energy [J/kg] above the melt at 1 bar and 1816 K. Wolf
-# and Bower (2018), App. E: enstatite and glass; Mosenfelder et al. (2009), Table 3: the others.
+# and Bower (2018), App. E: enstatite and glass; Mosenfelder et al. (2009), Table 3: the others,
+# with the bridgmanite density of Fei et al. (2021), Methods.
 _ENSTATITE = -0.550 * melt._PER_KG
 _START = {
     'glass': (2.735, -0.463 * melt._PER_KG),
     'enstatite': (3.199, _ENSTATITE),
     'porous enstatite': (3.040, _ENSTATITE),
     'oxide mix': (1.565, _ENSTATITE + 2192455.0 - 1952455.0),
-    'bridgmanite': (4.107, _ENSTATITE + 1.10e6),
+    'bridgmanite': (4.103, _ENSTATITE + 1.10e6),
 }
 # (start, P [GPa], density [g/cm^3], its error, T [K] or nan) of the shocked melt
 _MOSENFELDER = (

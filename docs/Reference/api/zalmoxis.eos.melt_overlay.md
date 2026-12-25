@@ -12,6 +12,8 @@ Before Zalmoxis replaces a melt, it reads the entropy of 4 reference states:
 
 The unified table `PALEOS:MgSiO3` holds the melting curve of the PALEOS melt. The option refuses it as the mantle of a structure solve, and as the solid or the liquid table of an export.
 
+With `'twostate'` the readers of the 2-phase tables take every table that holds only the phase `liquid` for a MgSiO$_3$ melt. Read a liquid iron table there with `'paleos'`; the structure solve reads its iron tables with another function, which does not change them.
+
 ::: zalmoxis.eos.melt_overlay
     options:
       inherited_members: false

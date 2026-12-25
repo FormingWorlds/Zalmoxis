@@ -102,7 +102,7 @@ None of these values entered the fit.
 ![Entropy of melting of bridgmanite on the liquidus, for the 2 melts and 3 groups of simulations](../assets/validation/melt_heat_entropy_of_melting.svg#only-light){ width="75%" }
 ![Entropy of melting of bridgmanite on the liquidus, for the 2 melts and 3 groups of simulations](../assets/validation/melt_heat_entropy_of_melting_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the pressure in GPa, the y-axis the entropy of melting in $R$ per atom. The bars on the squares and diamonds are the limit. A pass means that the line of `'twostate'` crosses all 5 bars and the line of `'paleos'` none. The calculated melt lies 0.04, 0.13 and 0.25 above the squares and on the diamonds to 0.01; the PALEOS melt lies 1.0 to 1.3 above them. The circles of Deng et al. (2023) carry their own errors, filled for bridgmanite (brg) and open for post-perovskite (ppv). They stand at the melting temperatures of that study.
+**How to read the plot.** The x-axis is the pressure in GPa, the y-axis the entropy of melting in $R$ per atom. The bars on the squares and diamonds are the limit. A pass means that the line of `'twostate'` crosses all 5 bars and the line of `'paleos'` none. The calculated melt lies 0.04, 0.14 and 0.26 above the squares and on the diamonds to 0.01; the PALEOS melt lies 1.0 to 1.3 above them. The circles of Deng et al. (2023) carry their own errors, filled for bridgmanite (brg) and open for post-perovskite (ppv). They stand at the melting temperatures of that study.
 
 **Known limit.** Two limits remain:
 
@@ -121,14 +121,14 @@ None of these values entered the fit.
 
 **What it tests.** The test calculates the melt behind a shock from the density and the energy of the sample before it. Each misfit of a density is divided by the uncertainty that the paper gives for it. For 5 states of shocked bridgmanite the rms misfit must be less than 1. For 13 states of glass, enstatite and an oxide mix at 34 to 230 GPa the rms misfit must be at most 5 % larger than that of the PALEOS melt. The temperature of the shocked glass must be nearer to the data than with the PALEOS melt.
 
-**How we know the right answer.** The data are 5 states of Fei et al. (2021)[^cite-fei2021], and 13 states that Mosenfelder et al. (2009)[^cite-mosenfelder2009] list in Table 2 from their own and from earlier experiments. The energy behind the shock follows from the Hugoniot relation, which is energy conservation. The energies before the shock are those of Wolf & Bower (2018)[^cite-wolf2018], App. E, and of Mosenfelder et al. (2009), Table 3. None of the shock data entered the fit.
+**How we know the right answer.** The data are 5 states of Fei et al. (2021)[^cite-fei2021], and 13 states that Mosenfelder et al. (2009)[^cite-mosenfelder2009] list in Table 2 from their own and from earlier experiments. The energy behind the shock follows from the Hugoniot relation, which is energy conservation. The densities and energies before the shock are those of Wolf & Bower (2018)[^cite-wolf2018], App. E, of Mosenfelder et al. (2009), Table 3, and for the density of bridgmanite of Fei et al. (2021). None of the shock data entered the fit.
 
 **Why it matters.** Super-Earths have a mantle at these pressures.
 
 ![Density of shocked bridgmanite and glass and temperature of shocked glass against pressure](../assets/validation/melt_heat_shock.svg#only-light){ width="95%" }
 ![Density of shocked bridgmanite and glass and temperature of shocked glass against pressure](../assets/validation/melt_heat_shock_dark.svg#only-dark){ width="95%" }
 
-**How to read the plot.** The x-axis of each panel is the pressure in GPa. The first 2 panels show the density in g cm$^{-3}$, the last one the temperature in K. The marks are the data, with error bars on the densities; dots are bridgmanite and glass, squares are enstatite. In the first panel a pass means that the line of `'twostate'` goes through the bars: its misfit is 0.60 (1.38 with the PALEOS melt). For glass the misfit is 1.83 (2.95). The 13 states of glass, enstatite and oxide mix together have 2.91 (2.94), so they do not choose between the 2 melts.
+**How to read the plot.** The x-axis of each panel is the pressure in GPa. The first 2 panels show the density in g cm$^{-3}$, the last one the temperature in K. The marks are the data, with error bars on the densities; dots are bridgmanite and glass, squares are enstatite. In the first panel a pass means that the line of `'twostate'` goes through the bars: its misfit is 0.57 (1.34 with the PALEOS melt). For glass the misfit is 1.83 (2.95). The 13 states of glass, enstatite and oxide mix together have 2.91 (2.94), so they do not choose between the 2 melts.
 
 **Known limits.** Two limits remain:
 
