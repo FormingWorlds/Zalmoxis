@@ -59,8 +59,9 @@ def _liquidus_error(folder):
 def test_exact_liquidus_is_the_liquid_entropy_at_the_melting_curve(tmp_path):
     """The exact curve holds the entropy of the liquid table at the liquidus and falls above
     1 GPa with it. The flat curve stays at its maximum, so the melt table gives a temperature
-    at 10 GPa that is over 300 K above the liquidus; with the exact curve it is within 3 K at
-    each pressure of the first table column and above."""
+    at 10 GPa that is over 300 K above the liquidus. With the exact curve it is within 2 K from
+    the second table column up, and within 10 K in the column interval that holds the kink of
+    the liquid entropy at 1 GPa, which a linear read cuts off."""
     flat, exact = _build(tmp_path, 'flat'), _build(tmp_path, 'exact', liquidus_curve='exact')
     P, error, P_curve, S = _liquidus_error(tmp_path / 'exact')
     liquid = _melt_entropy(P_curve, _pdep_liquidus(P_curve))
@@ -68,7 +69,9 @@ def test_exact_liquidus_is_the_liquid_entropy_at_the_melting_curve(tmp_path):
     assert S[-1] < S.max() - 100.0
     assert P_curve[S.argmax()] == pytest.approx(_P_PEAK, rel=0.1)
     inside = P > 1.7e8  # the second table column
-    assert np.abs(error[inside]).max() < 3.0
+    kink = np.abs(P / _P_PEAK - 1.0) < 0.2
+    assert np.abs(error[inside & ~kink]).max() < 2.0
+    assert np.abs(error[kink]).max() < 10.0
     assert _liquidus_error(tmp_path / 'flat')[1][-1] > 300.0
     assert np.diff(_read_spider_1d(tmp_path / 'flat' / 'liquidus_P-S.dat')[1]).min() >= 0.0
     np.testing.assert_allclose(exact['S_curve']['melt'], np.interp(exact['P_Pa'], P_curve, S))
