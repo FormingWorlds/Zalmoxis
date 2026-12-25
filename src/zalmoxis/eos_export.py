@@ -580,10 +580,9 @@ def generate_spider_phase_boundaries(
         output_dir.mkdir(parents=True, exist_ok=True)
         solidus_path = str(output_dir / 'solidus_P-S.dat')
         liquidus_path = str(output_dir / 'liquidus_P-S.dat')
-        _write_spider_1d(solidus_path, P_valid, S_sol_valid)
-        _write_spider_1d(liquidus_path, P_valid, S_liq_valid)
-        logger.info('Wrote solidus_P-S.dat  (%d points)', n_valid)
-        logger.info('Wrote liquidus_P-S.dat (%d points)', n_valid)
+        _write_curves(
+            output_dir, solidus=(P_valid, S_sol_valid), liquidus=(P_valid, S_liq_valid)
+        )
 
     return {
         'P_Pa': P_valid,
@@ -632,6 +631,18 @@ def _write_spider_1d(filepath, P_Pa, S_SI, P_scale=_P_SCALE, S_scale=_S_SCALE):
         f.write(f'# {P_scale} {S_scale}\n')
         for p, s in zip(P_nd, S_nd):
             f.write(f'{p:.18e} {s:.18e}\n')
+
+
+def _write_curves(output_dir, **curves):
+    """Write ``<name>_P-S.dat`` for each ``name=(P [Pa], S [J/(kg K)])``; an empty curve removes
+    the file of an earlier build."""
+    for name, (P, S) in curves.items():
+        path = Path(output_dir) / f'{name}_P-S.dat'
+        if P.size:
+            _write_spider_1d(path, P, S)
+            logger.info('Wrote %s (%d points)', path, P.size)
+        else:
+            path.unlink(missing_ok=True)
 
 
 def _write_spider_2d(
@@ -1766,16 +1777,9 @@ def generate_spider_eos_tables(
             logger.info('Wrote %s', fpath)
 
         if twophase:
-            for curve, P, S in (
-                ('solidus', P_sol, S_sol),
-                ('liquidus', c['P_Pa'], c['S_liquidus']),
-            ):
-                fpath = output_dir / f'{curve}_P-S.dat'
-                if P.size:
-                    _write_spider_1d(fpath, P, S)
-                    logger.info('Wrote %s (%d points)', fpath, P.size)
-                else:
-                    fpath.unlink(missing_ok=True)  # of an earlier build
+            _write_curves(
+                output_dir, solidus=(P_sol, S_sol), liquidus=(c['P_Pa'], c['S_liquidus'])
+            )
 
         for phase_name, mask in valid_masks.items():
             fpath = str(output_dir / f'valid_mask_{phase_name}.dat')
