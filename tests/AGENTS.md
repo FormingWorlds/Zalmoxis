@@ -47,7 +47,8 @@ This repository has no `tools/check_test_quality.py`; the marker check is `bash 
   ~1m54s ubuntu / ~2m29s macOS in CI).
 - Nightly tier: `pytest -o "addopts=" -m "(unit or smoke or integration) and not slow" -n auto`
   with coverage; on ubuntu CI it runs as parallel jobs, the `wolfbower` solves, the
-  `paleos_adiabat` solves (5 M_earth with no reachable wall clock), the `accept_solves`
+  `paleos_adiabat` solves (5 M_earth with no reachable wall clock), the `slow` tests
+  without a special mark, the `accept_solves`
   (real solves of the structure invariants, the accept labels and the pressure root, one
   job per test file, `accept_solves_long` for the longest of them,
   `accept_solves_reference` for the solve of the stored grid start-up reference and
@@ -55,7 +56,7 @@ This repository has no `tools/check_test_quality.py`; the marker check is `bash 
   PALEOS Newton solve within the cap by test id), the `core_two_phase` solves of the
   two-layer core (split by the test id `CORE_SPLIT`: `core_two_phase_icb_cross` runs the
   ICB-cross starts and `core_two_phase` the rest, both on 2 workers), the
-  `default_invariance` solve alone and the rest (90 min ceiling each, 170 min for `main`, `wolfbower` and each
+  `default_invariance` solve alone and the rest (90 min ceiling each, 170 min for `main`, `wolfbower`, `slow` and each
   `accept_solves_newton_setups` job, 150 min for `accept_solves_long` and
   `accept_solves_reference`, 170 min for `core_two_phase`, 120 min for the ICB-cross job).
 - The `-o "addopts="` override is needed because `pyproject.toml` defaults to
@@ -78,7 +79,7 @@ This repository has no `tools/check_test_quality.py`; the marker check is `bash 
   points of headroom for small future additions before the gate trips.
 - `fail_under` in `[tool.coverage.report]` sets the 90% floor; in
   `.github/workflows/nightly.yml` the main job repeats it with
-  `--cov-fail-under=90` and the `wolfbower`, `paleos_adiabat`, the `accept_solves`,
+  `--cov-fail-under=90` and the `wolfbower`, `paleos_adiabat`, `slow`, the `accept_solves`,
   2 `core_two_phase` jobs and the `default_invariance` job turn it off with `0`.
 - A pre-flight check in `.github/workflows/CI.yml` rejects PRs that lower
   `fail_under` below the value on `origin/main`, mirroring PROTEUS's

@@ -2,8 +2,8 @@
 
 Mirrors the RTPress100TPa test layout: the default-CI regression check
 runs at 1 M_earth (``integration`` marker), while the heavier high-mass
-sweep at 5 and 7 M_earth is gated behind ``slow`` and runs only with
-``pytest -m slow``. The WolfBower2018 EOS tables natively cover ~1 TPa
+sweep at 5 and 7 M_earth has the ``slow`` mark and runs in the nightly job
+``slow``. The WolfBower2018 EOS tables natively cover ~1 TPa
 (sufficient for ~2 M_earth); above that the Brent surface-pressure solver
 clamps to the table edge so the structure still converges. The 7 M_earth
 case is the validity-edge regime; 5 M_earth is the mid-mass clamping
@@ -117,11 +117,10 @@ def test_TdepEOS_converges_1Mearth(zalmoxis_root):
 def test_TdepEOS_converges_high_mass(mass, zalmoxis_root):
     """High-mass T-dependent EOS convergence (5 and 7 M_earth).
 
-    Gated behind ``slow`` because each parametrized cell adds ~50-65s of
-    solver wall time and the regimes (boundary clamping at 5 M_earth,
-    EOS-validity edge at 7 M_earth) are exercised by default only when
-    the user opts in via ``pytest -m slow``. The 1 M_earth in-table
-    regression check stays in the default ``integration`` suite above.
+    Marked ``slow`` because each parametrized cell adds ~50-65s of
+    solver wall time: boundary clamping at 5 M_earth and the EOS-validity
+    edge at 7 M_earth. The 1 M_earth in-table check is in the
+    ``integration`` tier above.
     """
     custom_log_file = os.path.join(zalmoxis_root, 'output', 'composition_TdepEOS_mass_log.txt')
     if os.path.exists(custom_log_file):

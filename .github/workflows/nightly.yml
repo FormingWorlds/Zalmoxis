@@ -28,9 +28,10 @@ jobs:
   nightly:
     name: Zalmoxis-nightly ${{ matrix.suite }} (ubuntu-latest)
     runs-on: ubuntu-latest
-    # The Wolf & Bower solves, the adiabatic PALEOS solves at 5 M_earth, the real accept solves
-    # (one job per file, 5 whole-tree jobs for the longest), the grid start-up reference, the
-    # two-layer core solves and the default bit-identity solve (alone) run in their own jobs.
+    # The Wolf & Bower solves, the adiabatic PALEOS solves at 5 M_earth, the slow tests without a
+    # special mark, the real accept solves (one job per file, 5 whole-tree jobs for the longest),
+    # the grid start-up reference, the two-layer core solves and the default bit-identity solve
+    # (alone) run in their own jobs.
     strategy:
       fail-fast: false
       matrix:
@@ -42,6 +43,10 @@ jobs:
           - suite: wolfbower
             select: wolfbower
             args: --dist loadgroup --loadscope-reorder --cov-fail-under=0 -v
+            job_timeout: 170
+          - suite: slow
+            select: slow and not wolfbower and not paleos_adiabat and not accept_solves and not accept_solves_long and not accept_solves_newton_setups and not accept_solves_reference and not core_two_phase and not default_invariance
+            args: --dist loadscope --cov-fail-under=0 --durations=0
             job_timeout: 170
           - suite: paleos_adiabat
             select: paleos_adiabat and not wolfbower
@@ -98,7 +103,7 @@ jobs:
           - suite: default_invariance
             select: default_invariance and not wolfbower and not paleos_adiabat and not accept_solves and not accept_solves_long and not accept_solves_newton_setups and not core_two_phase and not accept_solves_reference
             args: --cov-fail-under=0 --durations=0
-    # 90 min per job, 170 min for main, wolfbower and each Newton setup job, 150 min for
+    # 90 min per job, 170 min for main, wolfbower, slow and each Newton setup job, 150 min for
     # accept_solves_long and accept_solves_reference, 170 and 120 min for the 2 core jobs; the Newton
     # setup sweep is split over 4 jobs by test id (-k).
     timeout-minutes: ${{ matrix.job_timeout || 90 }}
