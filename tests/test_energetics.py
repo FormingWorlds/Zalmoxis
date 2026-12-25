@@ -901,3 +901,77 @@ class TestHeatBalance:
             result = initial_thermal_state(model, **kwargs)
             assert result['T_surf_accr'] == pytest.approx(smooth['T_surf_accr'], rel=1e-9)
             assert result['T_cmb'] == pytest.approx(result['T_surf_accr'], rel=1e-12)
+
+
+# ============================================================================
+# Published energies of White & Li (2025)
+# ============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_energies_match_figure_1_of_white_and_li(validation_plot):
+    """The energies of a mixed and a layered planet equal the data behind Fig. 1 of the paper.
+
+    White & Li (2025), Fig. 1a (1 to 10 Earth masses, core mass fraction 0.32) and Fig. 1b (all
+    core mass fractions at 1, 2 and 4 Earth masses), https://doi.org/10.1029/2024JE008550, with
+    the numbers of their data file and their Earth mass, 5.9724e24 kg. The energies scale with
+    G, so they are compared at the G of the paper. A uniform sphere with the radius of the
+    compressed planet, 1.25 Earth radii at 2.23 Earth masses, is off by 9 %.
+    See ``docs/Validation/thermal_state.md``.
+    """
+    from pathlib import Path
+
+    from zalmoxis.constants import G as G_code
+    from zalmoxis.energetics import incompressible_binding_energies
+
+    path = Path(__file__).parent / 'validation' / 'data' / 'white2025_fig1_energies.csv'
+    mass, cmf, mixed, layered = np.loadtxt(path, delimiter=',', skiprows=5, unpack=True)
+    assert len(mass) == 190 and mass.max() == pytest.approx(10.0)
+
+    def energies(m, c):
+        """Mixed and layered energy [J/kg] at ``m`` Earth masses and the G of the paper."""
+        per_kg = 6.6743e-11 / G_code / (m * 5.9724e24)
+        return np.array(incompressible_binding_energies(m * 5.9724e24, c)) * per_kg
+
+    code = np.array([energies(m, c) for m, c in zip(mass, cmf)])
+    np.testing.assert_allclose(code[:, 0], mixed, rtol=1e-6)
+    np.testing.assert_allclose(code[:, 1], layered, rtol=1e-6)
+    compressed = gravitational_binding_energy_uniform(2.23 * 5.9724e24, 1.25 * 6.371e6)
+    assert compressed / (2.23 * 5.9724e24) > 1.08 * energies(2.23, 0.32)[0]
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        from ._plot_checks import assert_text_clear, legend_below
+
+        fig, axes = plt.subplots(1, 2, figsize=(8, 4.4))
+        first = np.arange(len(mass)) <= np.argmax(np.diff(mass) < 0)
+        x = np.linspace(1, 10, 25)
+        line = np.array([energies(m, 0.32) for m in x]) / 1e6
+        for k, (name, data) in enumerate((('mixed', mixed), ('layered', layered))):
+            axes[0].plot(x, line[:, k], color=f'C{k}', label=name)
+            axes[0].plot(
+                mass[first][::3], data[first][::3] / 1e6, 'o', ms=4, mfc='none', color=f'C{k}'
+            )
+        c = np.linspace(0, 1, 25)
+        for k, m in enumerate((1, 2, 4)):
+            sel = ~first & (mass == m)
+            heat = np.array([np.diff(energies(m, v))[0] for v in c]) / 1e6
+            axes[1].plot(c, heat, color=f'C{k + 2}', label=rf'{m} $M_\oplus$')
+            axes[1].plot(
+                cmf[sel][::6],
+                (layered - mixed)[sel][::6] / 1e6,
+                'o',
+                ms=4,
+                mfc='none',
+                color=f'C{k + 2}',
+            )
+        axes[0].plot([], [], 'o', ms=4, mfc='none', color='gray', label='White & Li (2025)')
+        axes[0].set(xlabel=r'Mass [$M_\oplus$]', ylabel='Energy [MJ/kg]')
+        axes[1].set(xlabel='Core mass fraction', ylabel='Difference [MJ/kg]')
+        legend_below(fig, ncol=3)
+        return assert_text_clear(fig)
+
+    validation_plot(figure, 'energetics_white2025_energies')
