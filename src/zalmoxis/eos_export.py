@@ -197,6 +197,17 @@ def _load_melt_table(eos_file, other_melt=False):
     return table
 
 
+def _load_entropy_table(eos_file, solid_eos_file, liquid_eos_file, curves):
+    """Load the table that gives the entropy below the solidus and without a melting curve.
+
+    With the calculated melt, both phase files and ``curves``, it is the solid table, which the
+    structure reads there too: the unified table can hold the PALEOS melt at such a state.
+    """
+    if get_melt_heat() != 'paleos' and curves and solid_eos_file and liquid_eos_file:
+        eos_file = solid_eos_file
+    return _load_melt_table(eos_file)
+
+
 def clear_table_cache():
     """Release the tables that :func:`load_paleos_all_properties` keeps.
 
@@ -2039,7 +2050,7 @@ def compute_surface_entropy(
         corrupt table.
     """
     curves = solidus_func is not None and liquidus_func is not None
-    table = _load_melt_table(eos_file, curves and solid_eos_file and liquid_eos_file)
+    table = _load_entropy_table(eos_file, solid_eos_file, liquid_eos_file, curves)
     if table is None:
         raise FileNotFoundError(f'PALEOS table not found: {eos_file}')
 
@@ -2186,7 +2197,7 @@ def compute_entropy_adiabat(
         raise ValueError('n_points must be >= 2')
 
     curves = solidus_func is not None and liquidus_func is not None
-    table = _load_melt_table(eos_file, curves and solid_eos_file and liquid_eos_file)
+    table = _load_entropy_table(eos_file, solid_eos_file, liquid_eos_file, curves)
     if table is None:
         raise FileNotFoundError(f'PALEOS table not found: {eos_file}')
 

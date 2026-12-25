@@ -744,28 +744,37 @@ def _check_core_table(result, table, used, mantle_T):
     return result
 
 
-def _check_melt_nodes(result, config_params, mixes, material_dictionaries, solidus):
+def _check_melt_nodes(result, config_params, mixes, material_dictionaries, curves):
     """Raise StructureInvariantError when an accepted mantle node reads a melt that the selected
     MgSiO3 melt does not have: its density would be the one of a neighbour state.
 
-    A node reads the liquid table above ``solidus(P)``, a node with P = 0 at the target surface
-    pressure, and a pressure below the table at its lowest pressure. With the melt of the files
+    ``curves`` are the functions of the solidus and the liquidus. A node reads the liquid table
+    above the solidus where both are finite, a node with P = 0 at the target surface pressure,
+    and a pressure below the table at its lowest pressure. With the melt of the files
     (:func:`zalmoxis.eos.melt_overlay.get_melt_heat` is ``'paleos'``) no node is checked.
     """
     if get_melt_heat() == 'paleos':
         return
-    components = mixes['mantle'].components
-    melts = [material_dictionaries.get(c, {}).get('melted_mantle', {}) for c in components]
+    mix = mixes['mantle']
+    used = [c for c, f in zip(mix.components, mix.fractions) if f > 0]
+    melts = [material_dictionaries.get(c, {}).get('melted_mantle', {}) for c in used]
     files = [melt['eos_file'] for melt in melts if melt.get('format') == 'paleos']
-    if not files:  # without a 2-phase mantle there can be no solidus
+    if not files:  # without a 2-phase mantle there can be no curves
         return
     P, T, m = (
         np.asarray(result[key], float) for key in ('pressure', 'temperature', 'mass_enclosed')
     )
     P = np.where(P > 0, P, config_params['target_surface_pressure'])
     layers = _layer(m, result['cmb_mass'], result['core_mantle_mass'], 'ice_layer' in mixes)
-    mantle = np.flatnonzero(layers == 'mantle')
-    nodes = np.array([i for i in mantle if T[i] > solidus(P[i])], dtype=int)
+    solidus, liquidus = curves
+    nodes = np.array(
+        [
+            i
+            for i in np.flatnonzero(layers == 'mantle')
+            if np.isfinite(liquidus(P[i])) and T[i] > solidus(P[i])
+        ],
+        dtype=int,
+    )
     for eos_file in files:
         table = shared_table(eos_file, load_paleos_table)
         out = nodes[outside_table(np.maximum(P[nodes], table['p_min']), T[nodes], table)]
@@ -824,7 +833,7 @@ def _check_accepted(
         )
 
     check_accepted(result, config_params, rtol, atol, density_at, 'ice_layer' in mixes, box_at)
-    _check_melt_nodes(result, config_params, mixes, material_dictionaries, melt[0])
+    _check_melt_nodes(result, config_params, mixes, material_dictionaries, melt)
     if result.get('padded'):
         logger.warning(
             'The accepted profile ends in a surface stop: P = 0 at the outer radius instead '

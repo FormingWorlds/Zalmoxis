@@ -204,7 +204,8 @@ def _dense_volume(P, T, p):
 def _at_anchor(p):
     """S [eV/K] and E [eV] per atom of the melt with the constants ``p`` at the anchor."""
     P_a, T_a, *_ = _ANCHOR
-    return _melt(_dense_volume(np.array([P_a / 1e9]), T_a, p), T_a, p)[1:3]
+    _, S, E, *_ = _melt(_dense_volume(np.array([P_a / 1e9]), T_a, p), T_a, p)
+    return S[0], E[0]
 
 
 def melt_state(P, T, p=TWOSTATE, at_anchor=None):
@@ -212,7 +213,7 @@ def melt_state(P, T, p=TWOSTATE, at_anchor=None):
 
     Parameters
     ----------
-    P : ndarray
+    P : array_like
         Pressures [Pa].
     T : float
         Temperature [K].
@@ -225,8 +226,9 @@ def melt_state(P, T, p=TWOSTATE, at_anchor=None):
     -------
     dict
         ``rho`` [kg/m^3], ``u`` [J/kg], ``s``, ``cp``, ``cv`` [J/(kg K)], ``alpha`` [1/K] and
-        ``nabla_ad``, each NaN where the melt has no dense liquid.
+        ``nabla_ad``, in the shape of ``P``, each NaN where the melt has no dense liquid.
     """
+    P, T = np.asarray(P, float), np.float64(T)  # a Python float raises at T <= 0
     *_, s_a, u_a = _ANCHOR
     with np.errstate(all='ignore'):
         S_a, E_a = at_anchor or _at_anchor(p)

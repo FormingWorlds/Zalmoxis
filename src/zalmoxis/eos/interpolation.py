@@ -591,7 +591,7 @@ def outside_table(P, T, cached):
     """
 
     def outside(p, t):
-        if not cached['p_min'] <= p <= cached['p_max'] or not t > 0:
+        if not cached['p_min'] <= p <= cached['p_max'] or not 0 < t < math.inf:
             return True
         lp, lt = math.log10(p), math.log10(t)
         clamped = _paleos_clamp_temperature(lp, lt, cached)[1]
