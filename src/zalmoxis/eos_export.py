@@ -289,6 +289,18 @@ def _check_liquidus_curve(liquidus_curve, solid_eos_file, liquid_eos_file):
         )
 
 
+def _check_melt_at_liquidus(P, T_melt, liquidus_func):
+    """Raise ValueError when the melt-table temperature ``T_melt`` [K] at the exact liquidus
+    misses ``liquidus_func(P)`` [K] by over 1 % at a pressure ``P`` [Pa]; NaN has no melt state."""
+    T_liq = np.array([float(liquidus_func(p)) for p in P])
+    miss = np.abs(T_melt - T_liq)
+    if (miss > _LIQUIDUS_RTOL * T_liq).any():
+        raise ValueError(
+            f'the melt table misses the exact liquidus by up to {np.nanmax(miss):.0f} K '
+            f'at P = {P[np.nanargmax(miss)]:.4g} Pa'
+        )
+
+
 def _check_pressure_axis(P_range, n_P):
     """Raise ValueError unless ``n_P`` pressures over ``P_range`` [Pa] hold an interval."""
     if not (n_P >= 2 and 0 < P_range[0] < P_range[1] < np.inf):  # also for NaN
@@ -1666,13 +1678,7 @@ def generate_spider_eos_tables(
             )
         )
         if liquidus_curve == 'exact':
-            T_liq = np.array([float(liquidus_func(P)) for P in P_out])
-            miss = np.abs(T_m - T_liq)
-            if (miss > _LIQUIDUS_RTOL * T_liq).any():
-                raise ValueError(
-                    f'the melt table misses the exact liquidus by up to {np.nanmax(miss):.0f} K '
-                    f'at P = {P_out[np.nanargmax(miss)]:.4g} Pa'
-                )
+            _check_melt_at_liquidus(P_out, T_m, liquidus_func)
         inv = np.flatnonzero(T_m <= T_s)
         if inv.size:
             logger.warning(

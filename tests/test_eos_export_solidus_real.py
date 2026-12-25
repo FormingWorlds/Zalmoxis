@@ -122,3 +122,74 @@ def test_solidus_reads_back_the_melting_curve_for_six_planet_masses(
 
     if brg_entropy == 'debye893':
         request.getfixturevalue('validation_plot')(figure, 'eos_export_solidus_masses')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_path, request):
+    """At 40000 pressures from 1 bar to the top of the tables, the bilinear read of the melt P-S
+    table at the exact liquidus gives the PALEOS liquidus within 5 K, for 0.7, 1, 2, 3, 5 and 10
+    Earth masses at the resolution of PROTEUS (1350 x 280). The exact liquidus lies above the
+    written solidus at each of these pressures, in entropy and in the temperature of the tables.
+
+    The flat liquidus, held at its running maximum, misses the melting curve by over 100 K at
+    the top of the 1 Earth-mass table and by over 1000 K at that of 10 Earth masses.
+
+    Reference: the PALEOS liquidus, Belonoshko et al. (2005) below 2.55 GPa and the lower bound
+    of Fei et al. (2021) above, as in Attia et al. (2026, A&A,
+    https://doi.org/10.1051/0004-6361/202660790).
+    See ``docs/Validation/equation_of_state.md``.
+    """
+    tables, results = _tables(), {}
+    solidus = derive_solidus_from_liquidus(paleos_liquidus, 0.8)
+    for mass in _MASSES:
+        ends = 1e5, 150e9 * mass + 200e9
+        kw = dict(P_range=ends, n_P=1350, output_dir=tmp_path / f'{mass}')
+        kw |= dict(solid_eos_file=tables['solid'], liquid_eos_file=tables['liquid'])
+        curves = solidus, paleos_liquidus
+        flat, exact = (
+            eos_export.generate_spider_phase_boundaries(
+                *curves, tables['unified'], liquidus_curve=form, **kw
+            )
+            for form in eos_export.LIQUIDUS_CURVES
+        )
+        out = eos_export.generate_spider_eos_tables(
+            tables['unified'], *curves, n_S=280, liquidus_curve='exact', **kw
+        )
+        P_sol, S_sol, P_table, read_solid = _reader(kw['output_dir'])
+        P = np.r_[np.geomspace(*ends, 20001), np.linspace(*ends, 20001)]
+        P = np.unique(P.clip(P_table[0], P_table[-1]))
+        axes = out['S_melt'], P_table
+        read_melt = RegularGridInterpolator(axes, out['melt']['temperature'])
+        S_flat, S = (np.interp(P, c['P_Pa'], c['S_liquidus']) for c in (flat, exact))
+        S = S.clip(axes[0][0])  # rounding at 1 bar, the lowest node
+        assert RegularGridInterpolator(axes, ~out['valid']['melt'])((S, P)).max() == 0.0
+        T, S_s = read_melt((S, P)), np.interp(P, P_sol, S_sol)
+        assert (S > S_s).all() and (T > read_solid((S_s, P))).all()
+        errors = [np.abs(t - paleos_liquidus(P)) for t in (T, read_melt((S_flat, P)))]
+        assert errors[0].max() < _LIMIT_K, f'{mass} Earth masses: {errors[0].max():.2f} K'
+        results[mass] = P, *errors
+    assert results[1.0][2][-1] > 100.0
+    assert results[10.0][2][-1] > 1000.0
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.5, 5))
+        ink = plt.rcParams['text.color']
+        for i, (mass, (P, exact, flat)) in enumerate(results.items()):
+            edges = np.geomspace(1e8, P[-1], 16)
+            bins = np.digitize(P, edges[1:-1])
+            for err, ls in ((exact, '-'), (flat, ':')):
+                top = [np.max(err[bins == b]) for b in range(15)]
+                ax.plot(np.sqrt(edges[1:] * edges[:-1]) / 1e9, top, ls, color=f'C{i}')
+            ax.plot([], [], color=f'C{i}', label=rf'{mass:g} $M_\oplus$')
+        ax.plot([], [], color=ink, label='exact')
+        ax.plot([], [], ':', color=ink, label='flat')
+        ax.axhline(_LIMIT_K, color=ink, alpha=0.5, lw=0.8, label='limit')
+        ax.set(xscale='log', yscale='log', xlabel='Pressure [GPa]')
+        ax.set_ylabel(r'$|T - T_\mathrm{liq}|$ [K]')
+        legend_below(fig, ncol=3)
+        return assert_text_clear(fig)
+
+    request.getfixturevalue('validation_plot')(figure, 'eos_export_liquidus_masses')
