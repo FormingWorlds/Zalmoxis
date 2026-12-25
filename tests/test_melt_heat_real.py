@@ -308,7 +308,7 @@ def test_density_at_1_bar(melts):
 
 
 # (P [GPa], entropy of melting [R per atom], error or None)
-_STIXRUDE = ((25.0, 1.47), (60.0, 1.50), (135.0, 1.45))
+_STIXRUDE = ((25.0, 1.45), (60.0, 1.48), (135.0, 1.44))
 # (P [GPa], T [K], density of the solid and of the melt [g/cm^3]) on the melting curve
 _DE_KOKER = (
     (50, 3910, 4.43, 4.10),
@@ -352,10 +352,11 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
     Clausius-Clapeyron value, and at 135 GPa 8 %. The Gibbs energies of melt and solid do not
     meet on this liquidus either.
 
-    Reference: Stixrude and Karki 2005, p. 298 and the equations of state of Figs. 2 and 3,
-    https://doi.org/10.1126/science.1116952; De Koker and Stixrude 2009, Table 12, with the
-    Clausius-Clapeyron relation, https://doi.org/10.1111/j.1365-246X.2009.04142.x; Deng et al.
-    2023, Table I, https://doi.org/10.1103/PhysRevB.107.064103.
+    Reference: Stixrude and Karki 2005, the equations of state of Figs. 2 and 3 along the
+    melting curve of Eq. 3, https://doi.org/10.1126/science.1116952; De Koker and Stixrude 2009,
+    Table 12, with the Clausius-Clapeyron relation,
+    https://doi.org/10.1111/j.1365-246X.2009.04142.x; Deng et al. 2023, Table I,
+    https://doi.org/10.1103/PhysRevB.107.064103.
     See ``docs/Validation/melt_heat.md``.
     """
     solid = load_paleos_all_properties(_tables()['solid'])
@@ -470,12 +471,12 @@ def _shock(p, start, P):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_shock_states_of_the_melt(validation_plot):
-    """The melt gives the density of bridgmanite shocked to 715 to 1254 GPa within 1 standard
-    error (rms) and that of 13 lower shock states not more than 5 % worse than the PALEOS melt
-    does (rms); the shock temperature of the glass is nearer to the data.
+    """The melt gives the density of bridgmanite shocked to 715 to 1254 GPa within the quoted
+    uncertainty (rms) and that of 13 lower shock states not more than 5 % worse than the PALEOS
+    melt does (rms); the shock temperature of the glass is nearer to the data.
 
     The sum hides 2 opposite changes: the 7 states of glass fit better than with the PALEOS melt,
-    and the 3 of dense enstatite worse, 5.0 standard errors against 3.3. The shock temperatures
+    and the 3 of dense enstatite worse, 5.0 uncertainties against 3.3. The shock temperatures
     stay below the data by more than 500 K with both melts.
 
     Reference: Fei et al. 2021, https://doi.org/10.1038/s41467-021-21170-y; Mosenfelder et al.

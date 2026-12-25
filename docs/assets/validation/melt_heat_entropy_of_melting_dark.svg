@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_melt_heat_real.py::test_entropy_of_melting_against_3_groups; command: pytest tests/test_melt_heat_real.py::test_entropy_of_melting_against_3_groups --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[17, 14.0, 142.0, 77.99999999999999, 24.0, 2.3207456562211966, 2.7865542322967567, 2.6764127997419873, 0.07002843246677662], [17, 14.0, 142.0, 77.99999999999999, 24.0, 1.4351794434678242, 1.6985118700538022, 1.6204981614608707, 0.04598872064607547], [17, 14.0, 142.0, 77.99999999999999, 24.0, 1.814371755758827, 2.3284241736008116, 2.0825740412328573, -0.09839361167356893], [3, 25.0, 135.0, 73.33333333333333, 36.66666666666667, 1.45, 1.5, 1.4733333333333334, -0.006666666666666654], [2, 62.5, 137.5, 100.0, 37.5, 1.6329057630553387, 1.6960214065172807, 1.6644635847863098, 0.03155782173097097], [6, 20.0, 160.0, 92.5, 34.83333333333334, 0.95, 1.46, 1.238333333333333, 0.01100000000000005], [5, 120.0, 200.0, 160.0, 20.0, 1.33, 1.49, 1.4100000000000001, -0.03999999999999997]], "collections": [[6, 25.0, 135.0, 73.33333333333333, 29.333333333333336, 1.15, 1.8, 1.4733333333333332, 0.05466666666666679], [4, 62.5, 137.5, 100.0, 24.999999999999996, 1.3329057630553387, 1.9960214065172808, 1.6644635847863096, 0.12103854782064725], [12, 20.0, 160.0, 92.5, 31.666666666666664, 0.9099999999999999, 1.5, 1.2383333333333333, 0.013636363636363683], [10, 120.0, 200.0, 160.0, 17.77777777777777, 1.1, 1.76, 1.41, -0.00844444444444449]], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_melt_heat_real.py::test_entropy_of_melting_against_3_groups; command: pytest tests/test_melt_heat_real.py::test_entropy_of_melting_against_3_groups --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[17, 14.0, 142.0, 77.99999999999999, 24.0, 2.3207456562211966, 2.7865542322967567, 2.6764127997419873, 0.07002843246677662], [17, 14.0, 142.0, 77.99999999999999, 24.0, 1.4351794434678242, 1.6985118700538022, 1.6204981614608707, 0.04598872064607547], [17, 14.0, 142.0, 77.99999999999999, 24.0, 1.814371755758827, 2.3284241736008116, 2.0825740412328573, -0.09839361167356893], [3, 25.0, 135.0, 73.33333333333333, 36.66666666666667, 1.44, 1.48, 1.4566666666666666, -0.003333333333333354], [2, 62.5, 137.5, 100.0, 37.5, 1.6329057630553387, 1.6960214065172807, 1.6644635847863098, 0.03155782173097097], [6, 20.0, 160.0, 92.5, 34.83333333333334, 0.95, 1.46, 1.238333333333333, 0.01100000000000005], [5, 120.0, 200.0, 160.0, 20.0, 1.33, 1.49, 1.4100000000000001, -0.03999999999999997]], "collections": [[6, 25.0, 135.0, 73.33333333333333, 29.333333333333336, 1.14, 1.78, 1.4566666666666668, 0.057333333333333375], [4, 62.5, 137.5, 100.0, 24.999999999999996, 1.3329057630553387, 1.9960214065172808, 1.6644635847863096, 0.12103854782064725], [12, 20.0, 160.0, 92.5, 31.666666666666664, 0.9099999999999999, 1.5, 1.2383333333333333, 0.013636363636363683], [10, 120.0, 200.0, 160.0, 17.77777777777777, 1.1, 1.76, 1.41, -0.00844444444444449]], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -957,14 +957,14 @@ L 313.574492 128.946117
 " clip-path="url(#p3a3a1d1481)" style="fill: none; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #e9eef2"/>
    </g>
    <g id="LineCollection_1">
-    <path d="M 100.522565 191.778902 
-L 100.522565 133.272813 
+    <path d="M 100.522565 193.729105 
+L 100.522565 135.223016 
 " clip-path="url(#p3a3a1d1481)" style="fill: none; stroke: #e0a32e; stroke-width: 2.2"/>
-    <path d="M 164.256048 188.853598 
-L 164.256048 130.347509 
+    <path d="M 164.256048 190.803801 
+L 164.256048 132.297712 
 " clip-path="url(#p3a3a1d1481)" style="fill: none; stroke: #e0a32e; stroke-width: 2.2"/>
-    <path d="M 300.827795 193.729105 
-L 300.827795 135.223016 
+    <path d="M 300.827795 194.704207 
+L 300.827795 136.198118 
 " clip-path="url(#p3a3a1d1481)" style="fill: none; stroke: #e0a32e; stroke-width: 2.2"/>
    </g>
    <g id="LineCollection_2">
@@ -1022,9 +1022,9 @@ z
 " style="stroke: #e0a32e; stroke-linejoin: miter"/>
     </defs>
     <g clip-path="url(#p3a3a1d1481)">
-     <use xlink:href="#ma671fabcee" x="100.522565" y="162.525858" style="fill: #e0a32e; stroke: #e0a32e; stroke-linejoin: miter"/>
-     <use xlink:href="#ma671fabcee" x="164.256048" y="159.600553" style="fill: #e0a32e; stroke: #e0a32e; stroke-linejoin: miter"/>
-     <use xlink:href="#ma671fabcee" x="300.827795" y="164.476061" style="fill: #e0a32e; stroke: #e0a32e; stroke-linejoin: miter"/>
+     <use xlink:href="#ma671fabcee" x="100.522565" y="164.476061" style="fill: #e0a32e; stroke: #e0a32e; stroke-linejoin: miter"/>
+     <use xlink:href="#ma671fabcee" x="164.256048" y="161.550756" style="fill: #e0a32e; stroke: #e0a32e; stroke-linejoin: miter"/>
+     <use xlink:href="#ma671fabcee" x="300.827795" y="165.451162" style="fill: #e0a32e; stroke: #e0a32e; stroke-linejoin: miter"/>
     </g>
    </g>
    <g id="line2d_21">

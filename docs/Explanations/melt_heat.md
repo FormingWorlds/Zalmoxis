@@ -2,7 +2,7 @@
 
 How much heat does a silicate melt hold, and why does Zalmoxis offer a second MgSiO$_3$ melt next to that of the PALEOS tables?
 
-Zalmoxis can calculate the melt from its own free energy, with the option `'twostate'`. A mantle with this melt has less heat to lose before it is solid. The default, `'paleos'`, reads the melt from the table files.
+Zalmoxis can calculate the melt from its own free energy, with the option `'twostate'`. A mantle at the liquidus has less heat to lose before it is solid when it has this melt. The default, `'paleos'`, reads the melt from the table files.
 
 The reason is the heat capacity. The melt in the PALEOS tables of Attia et al. (2026)[^cite-attia2026] has $6.5\,R$ per atom at 1 bar and 1831 K. Values from calorimetry are 4.2 to 4.6 (Lange & Navrotsky (1992)[^cite-lange1992], De Koker & Stixrude (2009)[^cite-dekoker2009]). In the lower mantle the entropy of melting with the PALEOS melt is 2.5 to $2.8\,R$ per atom. Simulations of 3 groups give 1.0 to 1.7 (Stixrude & Karki (2005)[^cite-stixrude2005], De Koker & Stixrude (2009), Deng et al. (2023)[^cite-deng2023]). Here $R$ is the gas constant, and $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$. The liquidus is the temperature above which the mantle rock is fully molten.
 
@@ -16,7 +16,7 @@ $$
 c_v = \tfrac{3}{2} k + \frac{m\,b(V)}{T_0} \left(\frac{T}{T_0}\right)^{m-1}
 $$
 
-per atom, with the Boltzmann constant $k$, $T_0 = 3000$ K, an energy $b(V)$ and $m = 0.6$. The second term falls with temperature as $T^{-0.4}$, so a melt with enough heat capacity at 5000 K has too much at 2000 K. The simulated energies do not follow this: on the coldest isotherm, 2200 K, they lie 140 meV per atom above the free energy with the published constants (1 meV per atom is 4.8 kJ kg$^{-1}$).
+per atom, with the Boltzmann constant $k$, $T_0 = 3000$ K, an energy $b(V)$ and $m = 0.6$. The second term falls with temperature as $T^{-0.4}$, so a melt with enough heat capacity at 5000 K has too much at 2000 K. The simulated energies do not follow this: on the coldest isotherm, 2200 K, they lie on average 140 meV per atom above the energies that the published constants give (1 meV per atom is 4.8 kJ kg$^{-1}$).
 
 ## The added 2-level term
 
@@ -26,7 +26,7 @@ $$
 F_2 = -c\,k\,T \ln\left(1 + \mathrm{e}^{-D/T}\right), \qquad c = c_0 \left(\frac{V}{V_0}\right)^{x_c}, \qquad D = D_0 \left(\frac{V}{V_0}\right)^{x_D}.
 $$
 
-Here $V_0$ is the volume per atom at zero pressure and 3000 K, and $x_c$ and $x_D$ are fitted exponents. The term describes $c$ places per atom that are either in a low state or in a state higher by the energy $k D$. The places take up heat only while they change from one state to the other:
+Here $V_0 = 13.72$ Å$^3$ is the reference volume of the part of Wolf & Bower (2018), and $x_c$ and $x_D$ are fitted exponents. The term describes $c$ places per atom that are either in a low state or in a state higher by the energy $k D$. The places take up heat only while they change from one state to the other:
 
 - far below the temperature $D$ all are in the low state, and the heat capacity of the term is 0;
 - near $T = 0.4\,D$ it has its maximum, $0.44\,c\,k$;
@@ -45,7 +45,7 @@ The free energy has 16 constants. The exponent $m = 0.6$ keeps its published val
 - the energy and the pressure of the 60 simulated states, with errors of 20 meV per atom, and of 0.5 GPa and 1 % of the pressure;
 - the volume of the melt at 1 bar from 1673 to 2100 K, from the density model of Lange (1997)[^cite-lange1997];
 - **the heat capacity at 1 bar and 1831 K, as $4.4 \pm 0.2\,R$ per atom**, between the values from calorimetry;
-- the condition that a dense liquid exists at 1 bar up to 5300 K, as in the PALEOS table.
+- the target that a dense liquid exists at 1 bar up to 5300 K, as in the PALEOS table; the fit ends at 5299 K.
 
 The heat capacity at 1 bar is therefore partly an input and not a prediction. The [validation page](../Validation/melt_heat.md) says which cases are independent of the fit.
 
@@ -60,7 +60,7 @@ The entropy and the internal energy need a zero. The entropy of melting at 1 bar
 | 135 | 5944 | 4762 | 4312 | 2292 | 2191 |
 | 1000 | 10004 | 4596 | 4118 | 2319 | 2387 |
 
-Entropy and heat capacity $c_p$ at constant pressure are in J kg$^{-1}$ K$^{-1}$. The density changes by 0.9 % at 1 GPa and by at most 0.6 % above 5 GPa.
+Entropy and heat capacity $c_p$ at constant pressure are in J kg$^{-1}$ K$^{-1}$. The density changes by 0.9 % at 1 GPa and by at most 0.6 % between 5 and 1000 GPa. The heat capacity is not lower everywhere: at 1 bar between 4100 and 5200 K it is up to 6 % higher than that of the PALEOS melt.
 
 <figure markdown="span">
   ![Entropy of melting of bridgmanite on the liquidus against pressure](../assets/validation/melt_heat_entropy_of_melting.svg#only-light)
@@ -90,7 +90,7 @@ set_melt_heat('twostate')   # for every table read after this line
 
 The choice holds for the whole Python process. No key of the Zalmoxis config file selects it, so `python -m zalmoxis` uses `'paleos'`.
 
-The option needs the solid and the liquid table as 2 files, the mantle `PALEOS-2phase:MgSiO3`. The default mantle, the unified table `PALEOS:MgSiO3`, holds the melting curve of the PALEOS melt, so Zalmoxis stops with a `StaleTableError` when a run reads it with `'twostate'`. An export accepts it as the first argument when both 2-phase files are given, because it then takes no entropy from it. The [API page](../Reference/api/zalmoxis.eos.melt_overlay.md) lists the liquid tables that the option accepts.
+The option needs the solid and the liquid table as 2 files, the mantle `PALEOS-2phase:MgSiO3`. The default mantle, the unified table `PALEOS:MgSiO3`, holds the melting curve of the PALEOS melt, so Zalmoxis stops with a `StaleTableError` when a run reads it with `'twostate'`. An export accepts it as the first argument when both 2-phase files are given, because it then takes no entropy from it; `compute_surface_entropy` and `compute_entropy_adiabat` need the 2 melting curves too. It is never accepted in the place of the solid or the liquid file. The [API page](../Reference/api/zalmoxis.eos.melt_overlay.md) lists the liquid tables that the option accepts.
 
 Zalmoxis calculates the melt on the nodes of the liquid table when it reads the table, which takes about 3 s once per process. The files on disk do not change.
 
@@ -101,7 +101,7 @@ A liquid that is hot and at low pressure expands until it is no longer a dense l
 - 54 of the 182398 states of the PALEOS table have no dense liquid, all at 5329 K and below 0.031 GPa. They have no value, and Zalmoxis logs their number.
 - A structure solve stops with a `StructureInvariantError` when a melt node of the accepted mantle lies outside the table. With `'paleos'` it uses the nearest state.
 - An export fills such a node from its neighbour and writes 0 for it in the file `valid_mask_melt.dat`, as for every other missing state.
-- The export looks for the hottest state of each pressure at 50 temperatures between limits that its first argument sets, so a table can end below the melt. At 1 bar the melt has values up to 5248 K, and the tables of the [tutorial](../Tutorials/spider_tables.md) end near 4870 K.
+- The export looks for the hottest state of each pressure at 50 temperatures between the liquidus and the highest temperature of its first argument, so a table can end below the hottest melt. At 1 bar the melt has values up to 5248 K, and the tables of the [tutorial](../Tutorials/spider_tables.md) end near 4870 K.
 
 ## Limits
 

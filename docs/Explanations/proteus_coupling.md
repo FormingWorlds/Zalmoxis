@@ -265,7 +265,7 @@ The mesh-convergence trigger (above) ensures the unfinished blend gets refined o
 
 Zalmoxis writes the equation-of-state (EOS) tables for SPIDER and Aragog as part of the structure solve. [Phase tables for SPIDER and Aragog](ps_tables.md) explains how the tables are built, which states fill each phase table at the solidus and the liquidus, and how the phase-boundary curves are smoothed. [Solid states below 300 K](ps_tables.md#solid-states-below-300-k) explains how cold a surface the solid table can represent.
 
-The tidal rheology of PROTEUS (`rheology_paleos.py`) reads the density and the adiabatic bulk modulus of the melt from the liquid file itself. With the option for a [calculated melt](melt_heat.md) they stay those of the file. On the liquidus above 2 GPa they differ from the calculated melt by at most 0.8 % and 2.8 %.
+The tidal rheology of PROTEUS (`rheology_paleos.py`) reads the density and the adiabatic bulk modulus of the melt from the liquid file itself. With the option for a [calculated melt](melt_heat.md) they stay those of the file. On the liquidus between 2 and 1000 GPa they differ from the calculated melt by at most 0.8 % and 2.8 %.
 
 ## Volatile-profile coupling
 

@@ -8,7 +8,7 @@ You will see:
 - that the table cell at each written phase-boundary curve has 2 nodes of its phase;
 - that at low pressure the melt table also holds liquid nodes between the solidus and the liquidus;
 - how the entropy of bridgmanite sets the solidus;
-- how a melt with a lower heat capacity moves the liquidus.
+- how the calculated melt moves the liquidus.
 
 [Phase tables for SPIDER and Aragog](../Explanations/ps_tables.md#phase-windows-of-the-p-s-tables) explains the method.
 
@@ -175,7 +175,7 @@ These 2 rows do not resolve the drop at 12 GPa itself, which the correction make
 
 ## Step 6: a melt with less heat
 
-Zalmoxis can replace the melt of the PALEOS files by one that it calculates from a free energy with a lower heat capacity ([why](../Explanations/melt_heat.md)).
+Zalmoxis can replace the melt of the PALEOS files by one that it calculates from a free energy ([why](../Explanations/melt_heat.md)).
 The block builds the tables with this melt and compares the written liquidus and its distance to the solidus, in J/(kg K).
 `set_melt_heat` holds for the whole Python process as well, so the block sets the default again at its end.
 
