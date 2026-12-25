@@ -17,7 +17,6 @@ from zalmoxis.eos import consistency, interpolation, seager, tdep
 from zalmoxis.eos import melt_overlay as overlay
 from zalmoxis.eos.registry_guard import StaleTableError
 from zalmoxis.invariants import StructureInvariantError
-from zalmoxis.mixing import parse_all_layer_mixtures
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
 
@@ -41,8 +40,9 @@ def _hot(lp, lt):
 
 def _table(tmp_path, name='liquid.dat', change=None, column=2, skip=_hot, label='liquid'):
     """Write a made liquid table with the reference entropies of column ``column`` of
-    ``_REFERENCE``. ``change`` maps a reference state number to a change of its entropy, and
-    ``skip(log_p, log_t)`` names the states that the table does not hold."""
+    ``_REFERENCE``. ``change`` maps a reference state number to a change of its entropy,
+    ``skip(log_p, log_t)`` names the states that the table does not hold, and ``label`` is the
+    phase or a function of the temperature that gives it."""
     known = {
         (round(np.log10(r[0]), 6), round(np.log10(r[1]), 6)): r[column] for r in _REFERENCE
     }
@@ -56,7 +56,8 @@ def _table(tmp_path, name='liquid.dat', change=None, column=2, skip=_hot, label=
             P, T = 10.0**lp, 10.0**lt
             s = known.get((round(lp, 6), round(lt, 6)), 3000.0 + 1700.0 * np.log(T / 2000.0))
             values = [P, T, 2600.0 + 1e-8 * P, 1500.0 * T, s, 1700.0, 1500.0, 3e-5, 0.21]
-            lines.append(' '.join(f'{v:.12e}' for v in values) + f' {label}')
+            phase = label(T) if callable(label) else label
+            lines.append(' '.join(f'{v:.12e}' for v in values) + f' {phase}')
     path = tmp_path / name
     path.write_text('\n'.join(lines) + '\n')
     return str(path)
@@ -64,13 +65,9 @@ def _table(tmp_path, name='liquid.dat', change=None, column=2, skip=_hot, label=
 
 def _unified(tmp_path, labels=('solid-en', 'liquid')):
     """Write a table that holds solid states below 2500 K and melt above, and return its path."""
-    path = tmp_path / 'unified.dat'
-    rows = Path(_table(tmp_path, 'source.dat')).read_text().splitlines()
-    out = rows[:1] + [
-        r.rsplit(' ', 1)[0] + ' ' + labels[float(r.split()[1]) > 2500.0] for r in rows[1:]
-    ]
-    path.write_text('\n'.join(out) + '\n')
-    return str(path)
+    return _table(
+        tmp_path, 'unified.dat', label=lambda T: labels[1] if T > 2500.0 else labels[0]
+    )
 
 
 def _entry(path):
@@ -120,6 +117,7 @@ def test_an_unknown_option_is_refused_and_changes_nothing(option, before):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_limits_of_the_2_level_term():
     """The heat capacity of the 2-level term goes to 0 for T to 0 and for T to infinity, and its
     entropy to c ln 2 at high T, with c = c0 x^xc k: the number of states that the term adds.
@@ -253,7 +251,8 @@ def test_missing_states_of_a_table_are_empty_in_both_readers_and_counted(tmp_pat
 
 def test_the_file_option_changes_no_value(tmp_path):
     """With 'paleos', the default, each column of the export table and each grid of the structure
-    table has every bit of the text file, before and after a read with 'twostate'."""
+    table has every bit of the text file, before and after a read with 'twostate', and no value
+    where the file holds no state."""
     path = _table(tmp_path)
     raw = np.loadtxt(path, usecols=range(9))
     ip = np.searchsorted(_LOG_P - 0.05, np.log10(raw[:, 0])) - 1
@@ -264,12 +263,14 @@ def test_the_file_option_changes_no_value(tmp_path):
             overlay.set_melt_heat(option)
         tables.append(eos_export.load_paleos_all_properties(path))
         entries.append(_entry(path))
+    file = np.full((_LOG_P.size, _LOG_T.size, 9), np.nan)
+    file[ip, it] = raw
+    assert np.isnan(file[..., 2]).any()
     for n in (0, 2):
         for j, name in enumerate(_COLUMNS, start=2):
-            np.testing.assert_array_equal(tables[n][name][ip, it], raw[:, j], err_msg=name)
-            assert np.isfinite(tables[n][name]).sum() == len(raw)
+            np.testing.assert_array_equal(tables[n][name], file[..., j], err_msg=name)
         for name, j in _GRIDS.items():
-            np.testing.assert_array_equal(entries[n][name][ip, it], raw[:, j], err_msg=name)
+            np.testing.assert_array_equal(entries[n][name], file[..., j], err_msg=name)
     assert np.nanmin(abs(tables[1]['cp'] / tables[0]['cp'] - 1.0)) > 1e-6
     assert entries[1]['density_grid'][0, 0] != entries[0]['density_grid'][0, 0]
 
@@ -353,20 +354,25 @@ def test_a_new_option_replaces_the_tables_of_earlier_solves(tmp_path):
 
 def test_solid_and_iron_tables_are_read_as_they_are(tmp_path):
     """'twostate' changes only the MgSiO3 melt: a table without liquid states has the values of
-    the file, and so has a unified table of iron, whose liquid is not MgSiO3."""
+    the file, and so have a unified table of iron and the liquid side table of an iron core,
+    whose liquid is not MgSiO3."""
     solid = _table(tmp_path, 'solid.dat', change={0: 500.0}, label='solid-lpcen')
-    iron = _unified(tmp_path, ('solid-epsilon-hcp', 'liquid'))
+    irons = (
+        _unified(tmp_path, ('solid-epsilon-hcp', 'liquid')),
+        _table(tmp_path, 'iron-liquid.dat', change={0: 500.0}),
+    )
     before = eos_export.load_paleos_all_properties(solid), _entry(solid)
-    unified = interpolation._ensure_unified_cache(iron, {})
+    unified = [interpolation._ensure_unified_cache(iron, {}) for iron in irons]
     overlay.set_melt_heat('twostate')
     after = eos_export.load_paleos_all_properties(solid), _entry(solid)
     for name in _COLUMNS:
         np.testing.assert_array_equal(after[0][name], before[0][name], err_msg=name)
     for name in _GRIDS:
         np.testing.assert_array_equal(after[1][name], before[1][name], err_msg=name)
-        np.testing.assert_array_equal(
-            interpolation._ensure_unified_cache(iron, {})[name], unified[name], err_msg=name
-        )
+        for iron, entry in zip(irons, unified):
+            np.testing.assert_array_equal(
+                interpolation._ensure_unified_cache(iron, {})[name], entry[name], err_msg=name
+            )
 
 
 # The guard
@@ -436,7 +442,7 @@ def test_reference_state_that_is_no_node_is_refused(log_p, log_t):
 def test_unified_silicate_table_is_refused_in_the_structure(tmp_path):
     """The unified MgSiO3 table holds the melting curve of the PALEOS melt, so a structure solve
     with 'twostate' stops on it, from the text and from the binary cache, also when an
-    earlier solve holds the table."""
+    earlier solve holds the table or when it takes the place of the liquid table."""
     path, cache = _unified(tmp_path), {}
     interpolation._ensure_unified_cache(path, cache)
     overlay.set_melt_heat('twostate')
@@ -448,8 +454,11 @@ def test_unified_silicate_table_is_refused_in_the_structure(tmp_path):
     interpolation._TABLES.clear()
     with pytest.raises(StaleTableError, match='unified.dat.*PALEOS-2phase:MgSiO3'):
         interpolation._ensure_unified_cache(path, {})
+    with pytest.raises(StaleTableError, match='unified.dat.*PALEOS-2phase:MgSiO3'):
+        _entry(path)
     overlay.set_melt_heat('paleos')
     assert interpolation._ensure_unified_cache(path, {})['type'] == 'paleos_unified'
+    assert _entry(path)['type'] == 'paleos'
 
 
 def _solidus(P):
@@ -478,20 +487,39 @@ _EXPORTS = {
 }
 
 
+# (P [Pa], T [K], entropy) of melt states that each export gives
+_MELT_STATES = {
+    'phase boundaries': lambda r: (r['P_Pa'], np.full(30, 2400.0), r['S_liquidus']),
+    'P-S tables': lambda r: (r['P_Pa'], np.full(5, 2400.0), r['S_curve']['melt']),
+    'surface entropy': lambda r: ([1e9], [2500.0], [r['S_target']]),
+    'adiabat': lambda r: (r['P'], r['T'], r['S_profile']),
+}
+
+
 @pytest.mark.parametrize('name', _EXPORTS)
 def test_export_reads_the_melt_from_the_2_phase_tables_only(tmp_path, name):
     """With 'twostate' an export from the unified table alone stops, and with the 2 phase tables
-    beside it the same call runs. With 'paleos' both run."""
+    beside it the same call gives the entropy of the calculated melt. The unified table in the
+    place of the liquid table stops it as well. With 'paleos' all 3 calls run."""
     path = _unified(tmp_path)
-    pair = {
-        'solid_eos_file': _table(tmp_path, 'solid.dat', label='solid-lpcen'),
-        'liquid_eos_file': _table(tmp_path),
-    }
-    _EXPORTS[name](path)
+    solid = _table(tmp_path, 'solid.dat', label='solid-lpcen')
+    pair = {'solid_eos_file': solid, 'liquid_eos_file': _table(tmp_path)}
+    wrong = {'solid_eos_file': solid, 'liquid_eos_file': path}
+    old = _EXPORTS[name](path, **pair)
+    for files in ({}, wrong):
+        assert _EXPORTS[name](path, **files).keys() == old.keys()
     overlay.set_melt_heat('twostate')
-    with pytest.raises(StaleTableError, match='unified.dat.*2-phase'):
-        _EXPORTS[name](path)
-    assert _EXPORTS[name](path, **pair)
+    for files in ({}, wrong):
+        with pytest.raises(StaleTableError, match='unified.dat.*2-phase'):
+            _EXPORTS[name](path, **files)
+    table = eos_export.load_paleos_all_properties(pair['liquid_eos_file'])
+    entropy = RegularGridInterpolator((_LOG_P, _LOG_T), np.array(table['s']))
+    P, T, s = (np.array(x) for x in _MELT_STATES[name](_EXPORTS[name](path, **pair)))
+    melt = T > 2300.0
+    # an export holds a curve at its running maximum in pressure, and the adiabat is level
+    want = np.maximum.accumulate(entropy(np.log10(np.column_stack([P, T])[melt])))
+    np.testing.assert_allclose(s[melt], want, rtol=2e-3)
+    assert abs(_MELT_STATES[name](old)[2] / want - 1.0).max() > 0.02
 
 
 def test_entropy_exports_without_melting_curves_refuse_the_unified_table(tmp_path):
@@ -517,9 +545,10 @@ def test_entropy_exports_without_melting_curves_refuse_the_unified_table(tmp_pat
 
 
 def _check_nodes(liquid, T, P=(1e11, 1e10, 1e5), mantle='PALEOS-2phase:MgSiO3', ice=False):
-    """Run the check of the accepted mantle nodes on a profile with one core node at 6000 K and
-    3 nodes above it, of which the last is in an ice layer with ``ice``."""
+    """Run the checks of an accepted result on a profile with one core node at 6000 K and 3
+    nodes above it, of which the last is in an ice layer with ``ice``."""
     result = {
+        'converged': True,
         'pressure': np.array([3e11, *P]),
         'temperature': np.array([6000.0, *T]),
         'mass_enclosed': np.array([0.0, 1.0, 2.0, 3.0]),
@@ -532,18 +561,19 @@ def _check_nodes(liquid, T, P=(1e11, 1e10, 1e5), mantle='PALEOS-2phase:MgSiO3', 
     material = {
         'PALEOS-2phase:MgSiO3': {'melted_mantle': {'eos_file': liquid, 'format': 'paleos'}}
     }
-    config = {'target_surface_pressure': 1e5}
-    curve = _solidus if mantle == 'PALEOS-2phase:MgSiO3' else None
-    solver._check_melt_nodes(result, config, parse_all_layer_mixtures(layers), material, curve)
+    config = {'target_surface_pressure': 1e5, 'planet_mass': 6e24, 'layer_eos_config': layers}
+    curves = (_solidus, _liquidus) if mantle == 'PALEOS-2phase:MgSiO3' else None
+    solver._check_accepted(result, {}, config, material, curves, None, None)
 
 
 @pytest.mark.physics_invariant
-def test_accepted_mantle_node_without_a_melt_stops_the_solve(tmp_path):
+def test_accepted_mantle_node_without_a_melt_stops_the_solve(tmp_path, monkeypatch):
     """With 'twostate' an accepted structure with a melt node outside the valid states of the
     liquid table, here 10000 K at 1 bar, breaks an invariant, because its density is the one of a
     neighbour. A padded node is read at the surface pressure, and a pressure below the table at
     its lowest one. Nodes in the solid, in the core and in the ice layer read other tables, and
-    'paleos' has no such check."""
+    'paleos' has no such check. The other invariants, which need a solved planet, are off."""
+    monkeypatch.setattr(solver, 'check_accepted', lambda *args: None)
     path = _table(tmp_path)
     hot = (5000.0, 3000.0, 10000.0)
     _check_nodes(path, hot)
@@ -568,8 +598,8 @@ def test_calculated_state_that_breaks_a_bound_stops_the_reader(monkeypatch, colu
     raises an error with the state, which the readers pass on; no table is made."""
     exact = overlay.melt_state
 
-    def broken(P, T):
-        state = exact(P, T)
+    def broken(P, T, **kwargs):
+        state = exact(P, T, **kwargs)
         state[column][1] = value
         return state
 

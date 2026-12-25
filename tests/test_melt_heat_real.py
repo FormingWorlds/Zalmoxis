@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import io
 import urllib.request
 import zipfile
@@ -20,7 +21,7 @@ from tests.test_brg_entropy_real import _read
 from tests.test_eos_export_melt_window_real import _tables
 from zalmoxis.eos import consistency
 from zalmoxis.eos import melt_overlay as melt
-from zalmoxis.eos.interpolation import read_table_columns
+from zalmoxis.eos.interpolation import load_paleos_table, read_table_columns
 from zalmoxis.eos_export import generate_spider_eos_tables, load_paleos_all_properties
 from zalmoxis.melting_curves import derive_solidus_from_liquidus, paleos_liquidus
 
@@ -29,7 +30,6 @@ pytestmark = [pytest.mark.slow, pytest.mark.timeout(1200)]
 _M = 0.100387  # molar mass of MgSiO3 in PALEOS [kg/mol]
 _R_ATOM = 5.0 * R / _M  # R per atom [J/(kg K)]
 _COLUMNS = ('rho', 'u', 's', 'cp', 'cv', 'alpha', 'nabla_ad')
-_NAMES = {'twostate': "'twostate'", 'paleos': "'paleos'"}
 _SAMPLE = Path(__file__).parent / 'validation/data/mgsio3_melt_second_script.npz'
 
 # Table 1 of Luo and Deng (2025), units of melt.TWOSTATE, without a 2-level term.
@@ -86,7 +86,7 @@ def simulated():
     try:
         with urllib.request.urlopen(_FIGSHARE, timeout=60) as reply:
             data = reply.read()
-    except OSError as err:
+    except (OSError, http.client.HTTPException) as err:
         pytest.skip(f'the simulated states of Luo and Deng (2025) did not download: {err}')
     if not data.startswith(b'PK'):
         pytest.skip('the simulated states of Luo and Deng (2025): Figshare sent no xlsx file')
@@ -152,7 +152,7 @@ def test_energy_and_pressure_of_the_60_simulated_states(simulated, melts, valida
 
         fig, axes = plt.subplots(1, 2, figsize=(7.5, 4.8), sharey=True)
         ink = plt.rcParams['text.color']
-        for ax, option in zip(axes, ('paleos', 'twostate')):
+        for ax, option in zip(axes, melt.MELT_HEAT_OPTIONS):
             for i, t in enumerate(isotherms):
                 order = np.argsort(V[T == t])
                 new = option == 'twostate'
@@ -274,9 +274,9 @@ def test_heat_capacity_at_1_bar_against_calorimetry(melts, validation_plot):
         T = np.linspace(1700.0, 4300.0, 80)
         fig, ax = plt.subplots(figsize=(6.5, 4.8))
         ink = plt.rcParams['text.color']
-        for i, option in enumerate(('paleos', 'twostate')):
+        for i, option in enumerate(melt.MELT_HEAT_OPTIONS):
             y = _at(melts[option], 'cp', 1e5, T) / _R_ATOM
-            ax.plot(T, y, color=f'C{i}', label=f'option {_NAMES[option]}')
+            ax.plot(T, y, color=f'C{i}', label=f'option {option!r}')
         ax.errorbar(
             1773.0, 4.61, 0.15, fmt='s', color=ink, ms=5, label='Stebbins et al. (1984)'
         )
@@ -391,9 +391,9 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
         P = np.arange(14.0, 150.0, 8.0)
         fig, ax = plt.subplots(figsize=(6.5, 5.0))
         ink = plt.rcParams['text.color']
-        for i, option in enumerate(('paleos', 'twostate')):
+        for i, option in enumerate(melt.MELT_HEAT_OPTIONS):
             y = [of_melting(option, x) for x in P]
-            ax.plot(P, y, color=f'C{i}', label=f'option {_NAMES[option]}')
+            ax.plot(P, y, color=f'C{i}', label=f'option {option!r}')
         y = [on_the_liquidus(x)[0] for x in P]
         ax.plot(P, y, '--', color=ink, lw=1, label='liquidus slope')
         ax.errorbar(*np.transpose(_STIXRUDE), 0.3, fmt='s', color='C2', label='Stixrude 2005')
@@ -509,11 +509,11 @@ def test_shock_states_of_the_melt(validation_plot):
         axes[2].plot(x, t, 'o', ms=4, color=ink)
         axes[2].set_title('glass')
         axes[2].set_ylabel('Temperature [K]')
-        for i, option in enumerate(('paleos', 'twostate')):
+        for i, option in enumerate(melt.MELT_HEAT_OPTIONS):
             for ax, (_, start, low, high) in zip(axes, panels):
                 P = np.linspace(low, high, 7)
                 curve = np.array([_shock(_CONSTANTS[option], start, q) for q in P])
-                label = f'option {_NAMES[option]}' if ax is axes[0] else None
+                label = f'option {option!r}' if ax is axes[0] else None
                 ax.plot(P, curve[:, 0], color=f'C{i}', label=label)
             axes[2].plot(P, curve[:, 1], color=f'C{i}')
         for ax in axes:
@@ -640,7 +640,8 @@ def test_table_of_the_independent_script(melts, validation_plot):
 
 def test_the_file_option_reads_the_real_files_as_they_are(melts):
     """With the option ``'paleos'`` every value of the liquid table equals that of the file bit
-    by bit, and the option ``'twostate'`` leaves the solid table alone."""
+    by bit, in the export and in the structure reader, with no value where the file has none;
+    and the option ``'twostate'`` leaves the solid table alone."""
     paths = _tables()
     rows = read_table_columns(paths['liquid'], range(9))
     table = melts['paleos']
@@ -649,6 +650,9 @@ def test_the_file_option_reads_the_real_files_as_they_are(melts):
     for k, name in enumerate(_COLUMNS, 2):
         np.testing.assert_array_equal(table[name][ip, it], rows[:, k], err_msg=name)
         assert np.isfinite(table[name]).sum() == np.isfinite(rows[:, k]).sum()
+    entry = load_paleos_table(paths['liquid'])
+    for grid, name in (('density_grid', 'rho'), ('nabla_ad_grid', 'nabla_ad')):
+        np.testing.assert_array_equal(entry[grid], table[name], err_msg=grid)
     solid = load_paleos_all_properties(paths['solid'])
     melt.set_melt_heat('twostate')
     again = load_paleos_all_properties(paths['solid'])
@@ -669,8 +673,8 @@ def test_ps_tables_read_back(tmp_path, melts, validation_plot):
     """The P-S tables of the calculated melt give the P-T table back at every valid cell: the
     entropy at (P, T(P, S)) within 0.01 J/(kg K), density and heat capacity within 0.01 %.
 
-    The written temperatures differ from those of the PALEOS melt by more than 100 K, so a
-    reader that ignores the option fails.
+    At the written states the PALEOS melt has another entropy, by more than 100 J/(kg K) in the
+    median, so an export that ignores the option fails.
 
     Reference: the inversion S(P, T(P, S)) = S. See ``docs/Validation/melt_heat.md``.
     """
