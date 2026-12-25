@@ -56,6 +56,7 @@ mantle_mass_fraction       = 0          # 0 = mantle fills the remainder (2-laye
 temperature_mode           = "adiabatic"
 surface_temperature        = 3000       # K
 center_temperature         = 6000       # K, initial guess for the adiabat
+temperature_profile_file   = ""         # read only with temperature_mode = "prescribed"
 
 [EOS]
 core                       = "PALEOS:iron"
@@ -110,11 +111,11 @@ On a successful run you should see lines along the lines of:
 ```console
 INFO - Exoplanet Internal Structure Model Results:
 INFO - Calculated Planet Mass: 5.97e+24 kg or 1.00 Earth masses
-INFO - Calculated Planet Radius: 6.34e+06 m or 1.00 Earth radii
-INFO - Core Radius: 3.48e+06 m
-INFO - Pressure at Core-Mantle Boundary (CMB): 1.35e+11 Pa
-INFO - Pressure at Center: 3.65e+11 Pa
-INFO - Overall Convergence Status: True with Pressure: True, Density: True, Mass: True
+INFO - Calculated Planet Radius: 6.54e+06 m or 1.03 Earth radii
+INFO - Core Radius: 3.43e+06 m
+INFO - Pressure at Core-Mantle Boundary (CMB): 1.32e+11 Pa
+INFO - Pressure at Center: 3.84e+11 Pa
+INFO - Overall Convergence Status: True with Pressure: True, Density: True, Mass: True, Bands: None (largest excess 0 K)
 ```
 
 The "Earth radii" value uses the mean Earth radius, `earth_radius = 6.3710e6` m in `src/zalmoxis/constants.py`.
@@ -160,7 +161,7 @@ fig.savefig('firstrun_profile.pdf')
 plt.show()
 ```
 
-You should see a sharp density jump near $r \approx 3500$ km (the core-mantle boundary), an inner core density of order 13000 kg m$^{-3}$, and a central pressure near 365 GPa.
+You should see a sharp density jump near $r \approx 3400$ km (the core-mantle boundary), a density of about 13500 kg m$^{-3}$ at the centre, and a central pressure near 384 GPa.
 
 ## Step 5: verify the result
 
@@ -191,7 +192,7 @@ print(f'M = {m_e:.3f} M_earth, R = {r_e:.3f} R_earth, '
 ```
 
 The smoke test asserts `rtol = 0.03` (3 %).
-Your run should be well inside that envelope.
+The run above gives 2.8 %.
 
 **Density profile after Seager et al. (2007)[^cite-seager2007].**
 The file `data/radial_profiles/radiusdensitySeagerEarthbymass.txt` carries tabulated Earth-mass density profiles from the same paper.
