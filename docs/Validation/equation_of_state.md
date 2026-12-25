@@ -185,7 +185,7 @@ The table gives the largest error of the exact liquidus, the pressure where it o
 | 1 | 350 | 0.79 | 2.55 | 133 |
 | 2 | 500 | 0.80 | 2.55 | 242 |
 | 3 | 650 | 0.78 | 2.55 | 418 |
-| 5 | 950 | 0.20 | 837 | 696 |
+| 5 | 950 | 0.19 | 837 | 696 |
 | 10 | 1700 | 0.59 | 0.489 | 1320 |
 
 **Known limits.** The liquidus formula is the same in the tables and in the reference, so this case does not check the formula. The case does not run a planet: with a liquidus entropy that falls with pressure, the time steps of a coupled run can become short when the mantle starts to freeze, which the flat curve prevents.
