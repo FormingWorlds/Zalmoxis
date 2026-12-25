@@ -492,12 +492,9 @@ def test_shock_states_of_the_melt(validation_plot):
     assert _rms(misfit['twostate'][:n]) < 1.0
     assert _rms(misfit['twostate'][n:]) < 1.05 * _rms(misfit['paleos'][n:])
     start = np.array([row[0] for row in _FEI + _MOSENFELDER])
-    by_start = {
-        name: [_rms(misfit[option][start == name]) for option in ('twostate', 'paleos')]
-        for name in ('glass', 'enstatite')
-    }
-    np.testing.assert_allclose(by_start['glass'], [1.83, 2.95], atol=0.02)
-    np.testing.assert_allclose(by_start['enstatite'], [4.97, 3.33], atol=0.02)
+    for name, expected in (('glass', [1.83, 2.95]), ('enstatite', [4.97, 3.33])):
+        rms = [_rms(misfit[option][start == name]) for option in ('twostate', 'paleos')]
+        np.testing.assert_allclose(rms, expected, atol=0.02)
     measured = np.isfinite(T)
     too_cold = {o: np.mean(T[measured] - x[measured, 1]) for o, x in found.items()}
     assert 500.0 < too_cold['twostate'] < too_cold['paleos']
@@ -525,7 +522,8 @@ def test_shock_states_of_the_melt(validation_plot):
                 ax.plot(P, curve[:, 0], color=f'C{i}', label=label)
                 if name == 'glass':
                     axes[2].plot(P, curve[:, 1], color=f'C{i}')
-        axes[2].plot(x, t, 'o', ms=4, color=ink)
+            if name == 'glass':
+                axes[2].plot(x, t, 'o', ms=4, color=ink)
         axes[0].set_ylabel(r'Density [g cm$^{-3}$]')
         axes[2].set_ylabel('Temperature [K]')
         axes[1].set_xlabel('Pressure [GPa]')
@@ -661,7 +659,8 @@ def test_the_file_option_reads_the_real_files_as_they_are(melts):
         np.testing.assert_array_equal(table[name][ip, it], rows[:, k], err_msg=name)
         assert np.isfinite(table[name]).sum() == np.isfinite(rows[:, k]).sum()
     entry = load_paleos_table(paths['liquid'])
-    for grid, name in (('density_grid', 'rho'), ('nabla_ad_grid', 'nabla_ad')):
+    grids = {'density_grid': 'rho', 'nabla_ad_grid': 'nabla_ad', 's_grid': 's', 'cp_grid': 'cp'}
+    for grid, name in grids.items():
         np.testing.assert_array_equal(entry[grid], table[name], err_msg=grid)
     solid = load_paleos_all_properties(paths['solid'])
     melt.set_melt_heat('twostate')
