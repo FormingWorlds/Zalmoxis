@@ -53,10 +53,16 @@ from .eos import (
     create_pressure_density_files,
 )
 from .eos.core_alloy import IRON_SIDES, is_alloy_mixture
-from .eos.interpolation import drop_changed_tables
+from .eos.interpolation import (
+    drop_changed_tables,
+    load_paleos_table,
+    outside_table,
+    shared_table,
+)
+from .eos.melt_overlay import get_melt_heat
 from .eos.seager import _band_debug_seen
 from .eos.temperature import ADIABAT_P_FLOOR, cmb_point_temperature
-from .invariants import StructureInvariantError, check_accepted
+from .invariants import _RTOL_LAYER, StructureInvariantError, check_accepted
 from .melting_curves import get_melting_curve_function
 from .mixing import (
     _PALEOS_2PHASE_NAMES,
@@ -738,6 +744,41 @@ def _check_core_table(result, table, used, mantle_T):
     return result
 
 
+def _check_melt_nodes(result, config_params, mixes, material_dictionaries, solidus):
+    """Raise StructureInvariantError when an accepted mantle node reads a melt that the selected
+    MgSiO3 melt does not have: its density would be the one of a neighbour state.
+
+    A node reads the liquid table above ``solidus(P)``, a node with P = 0 at the target surface
+    pressure, and a pressure below the table at its lowest pressure. With the melt of the files
+    (:func:`zalmoxis.eos.melt_overlay.get_melt_heat` is ``'paleos'``) no node is checked.
+    """
+    melts = [
+        material_dictionaries.get(c, {}).get('melted_mantle', {})
+        for c in mixes['mantle'].components
+    ]
+    files = [melt['eos_file'] for melt in melts if melt.get('format') == 'paleos']
+    if get_melt_heat() == 'paleos' or not files:
+        return
+    P, T, m = (
+        np.asarray(result[key], float) for key in ('pressure', 'temperature', 'mass_enclosed')
+    )
+    P = np.where(P > 0, P, config_params['target_surface_pressure'])
+    mantle = m >= result['cmb_mass'] * (1.0 - _RTOL_LAYER)
+    if 'ice_layer' in mixes:
+        mantle &= m < result['core_mantle_mass'] * (1.0 - _RTOL_LAYER)
+    nodes = np.array([i for i in np.flatnonzero(mantle) if T[i] > solidus(P[i])], dtype=int)
+    for eos_file in files:
+        table = shared_table(eos_file, load_paleos_table)
+        out = nodes[outside_table(np.maximum(P[nodes], table['p_min']), T[nodes], table)]
+        if out.size:
+            i = out[0]
+            raise StructureInvariantError(
+                f'Accepted structure has {out.size} mantle nodes outside the melt table '
+                f'{eos_file}, the first at node {i}, {P[i]:.4g} Pa and {T[i]:.0f} K: the '
+                f"'{get_melt_heat()}' melt has no value there."
+            )
+
+
 def _check_accepted(
     result,
     run_params,
@@ -784,6 +825,7 @@ def _check_accepted(
         )
 
     check_accepted(result, config_params, rtol, atol, density_at, 'ice_layer' in mixes, box_at)
+    _check_melt_nodes(result, config_params, mixes, material_dictionaries, melt[0])
     if result.get('padded'):
         logger.warning(
             'The accepted profile ends in a surface stop: P = 0 at the outer radius instead '

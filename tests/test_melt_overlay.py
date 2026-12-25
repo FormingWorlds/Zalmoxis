@@ -17,6 +17,7 @@ from zalmoxis.eos import consistency, interpolation, seager, tdep
 from zalmoxis.eos import melt_overlay as overlay
 from zalmoxis.eos.registry_guard import StaleTableError
 from zalmoxis.invariants import StructureInvariantError
+from zalmoxis.mixing import parse_all_layer_mixtures
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
 
@@ -504,40 +505,69 @@ def test_entropy_exports_without_melting_curves_refuse_the_unified_table(tmp_pat
 # The accepted structure
 
 
-def _accepted(path, solid, T_top, P_top=1e5):
-    """Run the check of the mantle nodes on a profile of 3 nodes whose top node is at ``T_top``."""
-    from zalmoxis.mixing import parse_all_layer_mixtures
-
+def _check_nodes(liquid, T, P=(1e11, 1e10, 1e5), mantle='PALEOS-2phase:MgSiO3', ice=False):
+    """Run the check of the accepted mantle nodes on a profile with one core node at 6000 K and
+    3 nodes above it, of which the last is in an ice layer with ``ice``."""
     result = {
-        'pressure': np.array([1e11, 1e10, P_top]),
-        'temperature': np.array([5000.0, 3000.0, T_top]),
-        'mass_enclosed': np.array([1.0, 2.0, 3.0]),
+        'pressure': np.array([3e11, *P]),
+        'temperature': np.array([6000.0, *T]),
+        'mass_enclosed': np.array([0.0, 1.0, 2.0, 3.0]),
         'cmb_mass': 1.0,
         'core_mantle_mass': 3.0,
     }
-    name = 'PALEOS-2phase:MgSiO3'
-    mixes = parse_all_layer_mixtures({'core': 'PALEOS:iron', 'mantle': name})
+    layers = {'core': 'PALEOS:iron', 'mantle': mantle} | (
+        {'ice_layer': 'PALEOS:H2O'} if ice else {}
+    )
     material = {
-        name: {
-            'melted_mantle': {'eos_file': path, 'format': 'paleos'},
-            'solid_mantle': {'eos_file': solid, 'format': 'paleos'},
-        }
+        'PALEOS-2phase:MgSiO3': {'melted_mantle': {'eos_file': liquid, 'format': 'paleos'}}
     }
-    solver._check_melt_nodes(result, mixes, material, _solidus, 1e5)
+    config = {'target_surface_pressure': 1e5}
+    curve = _solidus if mantle == 'PALEOS-2phase:MgSiO3' else None
+    solver._check_melt_nodes(result, config, parse_all_layer_mixtures(layers), material, curve)
 
 
 @pytest.mark.physics_invariant
 def test_accepted_mantle_node_without_a_melt_stops_the_solve(tmp_path):
     """With 'twostate' an accepted structure with a melt node outside the valid states of the
     liquid table, here 10000 K at 1 bar, breaks an invariant, because its density is the one of a
-    neighbour. A node below the solidus reads the solid table and a valid melt node passes; so
-    does a padded node, which is read at the surface pressure. 'paleos' has no such check."""
+    neighbour. A padded node is read at the surface pressure, and a pressure below the table at
+    its lowest one. Nodes in the solid, in the core and in the ice layer read other tables, and
+    'paleos' has no such check."""
     path = _table(tmp_path)
-    solid = _table(tmp_path, 'solid.dat', label='solid-lpcen')
-    _accepted(path, solid, 10000.0)
+    hot = (5000.0, 3000.0, 10000.0)
+    _check_nodes(path, hot)
     overlay.set_melt_heat('twostate')
-    for T_top, P_top in ((2500.0, 1e5), (2500.0, 0.0), (300.0, 1e5)):
-        _accepted(path, solid, T_top, P_top)
+    _check_nodes(path, (5000.0, 3000.0, 2500.0))
+    _check_nodes(path, (5000.0, 3000.0, 2500.0), P=(1e11, 1e10, 0.0))
+    _check_nodes(path, (5000.0, 3000.0, 2500.0), P=(1e11, 1e10, 1e3))
+    _check_nodes(path, (300.0, 300.0, 300.0))
+    _check_nodes(path, hot, ice=True)
+    _check_nodes(path, hot, mantle='Seager2007:MgSiO3')
     for P_top in (1e5, 0.0):
-        with pytest.raises(StructureInvariantError, match='node 2.*10000 K.*melt'):
-            _accepted(path, solid, 10000.0, P_top)
+        with pytest.raises(
+            StructureInvariantError, match='has 1 mantle.*node 3, 1e.05 Pa and 10000 K'
+        ):
+            _check_nodes(path, hot, P=(1e11, 1e10, P_top))
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('column, value', [('cp', 1.0), ('cv', -1.0), ('alpha', -1e-9)])
+def test_calculated_state_that_breaks_a_bound_stops_the_reader(monkeypatch, column, value):
+    """A heat capacity cp below cv, a negative cv or a negative expansivity of 1 calculated state
+    raises an error with the state, which the readers pass on; no table is made."""
+    exact = overlay.melt_state
+
+    def broken(P, T):
+        state = exact(P, T)
+        state[column][1] = value
+        return state
+
+    axes = np.array([10.0, 10.1]), np.array([3.4])
+    grid = [axis.tobytes() for axis in (*axes, np.ones((2, 1), bool))]
+    assert overlay.twostate_grids(*grid)['cp'].shape == (2, 1)
+    overlay.twostate_grids.cache_clear()
+    monkeypatch.setattr(overlay, 'melt_state', broken)
+    with pytest.raises(overlay.MeltStateError, match='1 states.*1.259e.10 Pa and 2512 K'):
+        overlay.twostate_grids(*grid)
+    assert issubclass(overlay.MeltStateError, StaleTableError)
+    assert overlay.twostate_grids.cache_info().currsize == 0

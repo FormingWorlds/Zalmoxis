@@ -11,6 +11,7 @@ import functools
 import hashlib
 import inspect
 import logging
+import math
 import os
 import pickle
 import threading
@@ -23,6 +24,7 @@ from scipy.interpolate import (
     RegularGridInterpolator,
 )
 
+from .melt_overlay import get_melt_heat, melt_grids, refuse_unified_melt
 from .paleos_overlay import as_in_file, brg_cells, nabla_ad_factor
 from .registry_guard import StaleTableError, file_md5, verify, verify_digest
 
@@ -113,7 +115,8 @@ def load_paleos_table(eos_file):
     P, T, rho, u, s, cp, cv, alpha, nabla_ad, phase_id(string).
     The grid is log-uniform in both P and T with 150 points per decade.
     Some grid cells are missing (unconverged corners), filled with NaN.
-    A P=0 row may exist and is excluded for log interpolation.
+    A P=0 row may exist and is excluded for log interpolation. A table of MgSiO3 melt gets the
+    melt of the option in :mod:`zalmoxis.eos.melt_overlay`.
 
     Parameters
     ----------
@@ -138,6 +141,8 @@ def load_paleos_table(eos_file):
         If a data line holds a token that is not a number (``N/A``, ``---``,
         ``1.0D+00``, a byte-order mark, ``1_0``). Every ``#`` line is a
         comment; a header line without ``#`` is such a token.
+    StaleTableError
+        If the option ``'twostate'`` is selected and the melt of the table is unknown.
     """
     require_eos_file(eos_file)
     rows = read_table_columns(eos_file, range(10), dtype=ROW_DTYPE)
@@ -170,6 +175,12 @@ def load_paleos_table(eos_file):
         s_grid[ip, it] = rows['c4'][k]
         cp_grid[ip, it] = rows['c5'][k]
         brg_grid[ip, it] = is_brg[k]
+
+    melt = melt_grids(unique_log_p, unique_log_t, s_grid, rows['phase'], eos_file)
+    if melt:  # writable copies, as SciPy evaluates a read-only grid on another path
+        density_grid, nabla_ad_grid, s_grid, cp_grid = (
+            melt[name].copy() for name in ('rho', 'nabla_ad', 's', 'cp')
+        )
 
     density_interp = RegularGridInterpolator(
         (unique_log_p, unique_log_t),
@@ -569,6 +580,25 @@ def _scale_nabla_ad(cached, factor):
     }
 
 
+def outside_table(P, T, cached):
+    """Boolean array of the states (``P`` [Pa], ``T`` [K]) that a table entry clamps or cannot read.
+
+    A state is outside where its pressure is outside the table, its temperature outside the
+    valid band of its pressure row (where a read clamps it) or the bilinear density there is
+    not finite (where a read takes the nearest neighbour).
+    """
+
+    def outside(p, t):
+        if not cached['p_min'] <= p <= cached['p_max'] or not t > 0:
+            return True
+        lp, lt = math.log10(p), math.log10(t)
+        clamped = _paleos_clamp_temperature(lp, lt, cached)[1]
+        density = _fast_bilinear(lp, lt, cached['density_grid'], cached)
+        return clamped or not math.isfinite(density)
+
+    return np.array([outside(p, t) for p, t in zip(P, T)], dtype=bool)
+
+
 def fast_bilinear_batch(log_p_arr, log_t_arr, grid, cached):
     """Vectorized O(1) bilinear interpolation on a log-uniform grid.
 
@@ -805,10 +835,11 @@ if hasattr(os, 'register_at_fork'):  # not on Windows
 
 
 def table_version(eos_file):
-    """Return the resolved path and the :func:`_stat_key` of ``eos_file``, and for a table that
-    cannot be read also that of the binary cache that stands in for it."""
+    """Return the resolved path and the :func:`_stat_key` of ``eos_file``, for a table that
+    cannot be read also that of the binary cache that stands in for it, and the selected melt,
+    so a table that was read with another melt counts as changed."""
     cache = None if os.access(eos_file, os.R_OK) else _stat_key(cache_path_for(eos_file))
-    return os.path.realpath(eos_file), _stat_key(eos_file), cache
+    return os.path.realpath(eos_file), _stat_key(eos_file), cache, get_melt_heat()
 
 
 def shared_table(eos_file, read):
@@ -883,9 +914,16 @@ def _ensure_unified_cache(eos_file, interpolation_functions):
     -------
     dict
         The entry for this file.
+
+    Raises
+    ------
+    StaleTableError
+        If the table holds the PALEOS melt of MgSiO3 and another melt is selected.
     """
     if eos_file not in interpolation_functions:
-        interpolation_functions[eos_file] = shared_table(eos_file, _read_unified_table)
+        entry = shared_table(eos_file, _read_unified_table)
+        refuse_unified_melt(entry, eos_file)
+        interpolation_functions[eos_file] = entry
     return interpolation_functions[eos_file]
 
 

@@ -43,6 +43,14 @@ def _default_brg_entropy(monkeypatch):
     monkeypatch.setattr(paleos_overlay, '_selected', paleos_overlay._selected)
 
 
+@pytest.fixture(autouse=True)
+def _default_melt_heat(monkeypatch):
+    """After each test the MgSiO3 melt is the one that was selected before it."""
+    from zalmoxis.eos import melt_overlay
+
+    monkeypatch.setattr(melt_overlay, '_selected', melt_overlay._selected)
+
+
 @pytest.fixture(scope='session')
 def zalmoxis_root():
     """Root directory of the Zalmoxis repository.

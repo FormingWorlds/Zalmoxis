@@ -28,6 +28,7 @@ import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 
 from zalmoxis.eos.interpolation import ROW_DTYPE, read_table_columns, require_eos_file
+from zalmoxis.eos.melt_overlay import get_melt_heat, melt_grids, refuse_unified_melt
 from zalmoxis.eos.paleos_overlay import as_in_file, shift_table
 from zalmoxis.eos.registry_guard import verify
 
@@ -89,13 +90,15 @@ def load_paleos_all_properties(eos_file):
         characters or longer. Every ``#`` line is a comment; a header line
         without ``#`` is such a token. Also if the table holds no data row with P > 0.
     StaleTableError
-        If the table is not the release its registry pins, or if its bridgmanite entropy is
-        neither that of PALEOS v2 nor the higher one.
+        If the table is not the release its registry pins, if its bridgmanite entropy is
+        neither that of PALEOS v2 nor the higher one, or if its melt is unknown to
+        :mod:`zalmoxis.eos.melt_overlay` with the option ``'twostate'``.
 
     Notes
     -----
     s, cp, cv, u and nabla_ad of bridgmanite and post-perovskite follow the option of
-    :mod:`zalmoxis.eos.paleos_overlay`.
+    :mod:`zalmoxis.eos.paleos_overlay`, and all columns of a liquid table that of
+    :mod:`zalmoxis.eos.melt_overlay`.
     """
     path = os.path.realpath(str(eos_file))
     msg = f'PALEOS table {str(eos_file)!r} is not a file'
@@ -111,14 +114,15 @@ def load_paleos_all_properties(eos_file):
     verify(eos_file)
     st = os.stat(path)  # a fetch in verify may have replaced the file
     file_id = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-    cached = _parse_paleos_table(path, file_id, as_in_file())
+    cached = _parse_paleos_table(path, file_id, as_in_file(), get_melt_heat())
     return {k: v.view() if isinstance(v, np.ndarray) else v for k, v in cached.items()}
 
 
 @lru_cache(maxsize=_TABLE_CACHE_SIZE)
-def _parse_paleos_table(eos_file, file_id, in_file):
+def _parse_paleos_table(eos_file, file_id, in_file, melt_heat):
     """Parse one table file, with its own bridgmanite entropy when ``in_file`` and else with
-    the higher one; ``file_id`` only keys the cache."""
+    the higher one, and a liquid table with the selected melt; ``file_id`` and ``melt_heat``
+    only key the cache."""
     rows = np.atleast_1d(read_table_columns(eos_file, range(10), dtype=ROW_DTYPE))
     if np.char.str_len(rows['phase']).max(initial=0) >= 32:
         raise ValueError(f'{eos_file}: a phase label is 32 characters or longer')
@@ -174,10 +178,24 @@ def _parse_paleos_table(eos_file, file_id, in_file):
         't_max': 10.0 ** unique_log_t[-1],
     }
     result.update(grids)
+    melt = melt_grids(unique_log_p, unique_log_t, grids['s'], phase_grid, eos_file)
+    if melt:
+        result |= melt | {
+            'phase': np.where(np.isfinite(melt['rho']), 'liquid', '').astype(object)
+        }
     for value in result.values():
         if isinstance(value, np.ndarray):
             value.setflags(write=False)
     return result if in_file else shift_table(result, eos_file)
+
+
+def _load_base_table(eos_file, two_phase):
+    """Load the table that an export reads for each state without a 2-phase table; without
+    ``two_phase`` it is also the table of the melt (:func:`refuse_unified_melt`)."""
+    table = load_paleos_all_properties(eos_file)
+    if table and not two_phase:
+        refuse_unified_melt(table, eos_file)
+    return table
 
 
 def clear_table_cache():
@@ -355,7 +373,7 @@ def generate_spider_phase_boundaries(
     # When 2-phase tables are provided, use phase-specific entropy to
     # avoid interpolation across the melting curve discontinuity.
     logger.info('Loading PALEOS table for phase boundary generation: %s', eos_file)
-    table = load_paleos_all_properties(eos_file)
+    table = _load_base_table(eos_file, solid_eos_file and liquid_eos_file)
     s_interp = _build_interpolator(table['unique_log_p'], table['unique_log_t'], table['s'])
 
     # Phase-specific entropy interpolators (if 2-phase tables provided)
@@ -1137,7 +1155,7 @@ def generate_spider_eos_tables(
     _check_pressure_axis(P_range, n_P)
     if n_S < 2:
         raise ValueError(f'the tables need at least 2 entropies: n_S = {n_S}')
-    table = load_paleos_all_properties(eos_file)
+    table = _load_base_table(eos_file, solid_eos_file and liquid_eos_file)
 
     log_p_grid = table['unique_log_p']
     log_t_grid = table['unique_log_t']
@@ -1742,7 +1760,7 @@ def generate_aragog_pt_tables(
         Keys: ``'output_dir'``, ``'properties'`` list. None if eos_file
         not found.
     """
-    table = load_paleos_all_properties(eos_file)
+    table = _load_base_table(eos_file, two_phase=False)
     if table is None:
         return None
 
@@ -2021,7 +2039,8 @@ def compute_surface_entropy(
         call (rare at surface conditions) and indicates a config mismatch or a
         corrupt table.
     """
-    table = load_paleos_all_properties(eos_file)
+    curves = solidus_func is not None and liquidus_func is not None
+    table = _load_base_table(eos_file, curves and solid_eos_file and liquid_eos_file)
     if table is None:
         raise FileNotFoundError(f'PALEOS table not found: {eos_file}')
 
@@ -2167,7 +2186,8 @@ def compute_entropy_adiabat(
     if n_points < 2:
         raise ValueError('n_points must be >= 2')
 
-    table = load_paleos_all_properties(eos_file)
+    curves = solidus_func is not None and liquidus_func is not None
+    table = _load_base_table(eos_file, curves and solid_eos_file and liquid_eos_file)
     if table is None:
         raise FileNotFoundError(f'PALEOS table not found: {eos_file}')
 
