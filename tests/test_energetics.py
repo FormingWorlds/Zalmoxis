@@ -484,8 +484,8 @@ class TestIntegrateAdiabatPaths:
 
         # Pressure grid surface -> CMB (increasing P).
         P_grid = np.linspace(1e7, 1.4e11, 80)
-        T_top = _integrate_adiabat(P_grid, 1500.0, _toy_nabla_ad)
-        T_top_grun = _integrate_adiabat(P_grid, 1500.0, None)
+        T_top = _integrate_adiabat(P_grid, 1500.0, _toy_nabla_ad)[-1]
+        T_top_grun = _integrate_adiabat(P_grid, 1500.0, None)[-1]
         # Both branches must warm; the Gruneisen branch is bounded by the
         # log-stepping branch when nabla_ad < gamma/Kprime ~ 0.325, so the
         # Gruneisen step is hotter than the nabla_ad step at default settings.
@@ -509,8 +509,8 @@ class TestIntegrateAdiabatPaths:
             return 0.6
 
         P_grid = np.linspace(1e7, 1.4e11, 80)
-        T_top_capped = _integrate_adiabat(P_grid, 1500.0, divergent_nabla_ad)
-        T_top_grun = _integrate_adiabat(P_grid, 1500.0, None)
+        T_top_capped = _integrate_adiabat(P_grid, 1500.0, divergent_nabla_ad)[-1]
+        T_top_grun = _integrate_adiabat(P_grid, 1500.0, None)[-1]
         # Capping pulls T_top within 5% of the Gruneisen result.
         np.testing.assert_allclose(T_top_capped, T_top_grun, rtol=5e-2)
 
@@ -520,7 +520,7 @@ class TestIntegrateAdiabatPaths:
 
         # Single-step path with P=0 at one end.
         P_grid = np.array([0.0, 1e9])
-        T_top = _integrate_adiabat(P_grid, 1500.0, None)
+        T_top = _integrate_adiabat(P_grid, 1500.0, None)[-1]
         assert np.isfinite(T_top)
         assert T_top > 1500.0  # warming inward
 
@@ -529,7 +529,7 @@ class TestIntegrateAdiabatPaths:
         from zalmoxis.energetics import _integrate_adiabat
 
         P_grid = np.array([1e9])
-        T_top = _integrate_adiabat(P_grid, 1234.0, _toy_nabla_ad)
+        T_top = _integrate_adiabat(P_grid, 1234.0, _toy_nabla_ad)[-1]
         assert T_top == pytest.approx(1234.0)
 
 

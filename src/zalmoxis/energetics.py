@@ -10,9 +10,11 @@ where Delta_T_G = f_a * U_u / (M * C) is the bulk heating from
 accretion, Delta_T_D = f_d * (U_d - U_u) / (M * C) is the bulk
 heating from core-mantle differentiation, and Delta_T_ad is the
 adiabatic temperature increase from the surface to the CMB depth.
-U_u = 3 G M^2 / (5 R) is the gravitational binding energy of the
-undifferentiated planet, U_d is the binding energy of the
-differentiated planet, and f_a, f_d are heat retention efficiencies.
+U_u and U_d are the gravitational binding energies of the mixed and
+of the layered planet, both of incompressible iron and silicate
+(White & Li, section 2.1), so the energy of compression is no heat of
+differentiation. f_a, f_d are heat retention efficiencies, and C is
+the mean heat capacity at the final temperature profile.
 
 The gravitational heating terms give the average temperature rise of
 the whole planet. The adiabatic term corrects from the average to the
@@ -43,10 +45,19 @@ import logging
 import warnings
 
 import numpy as np
+from scipy.optimize import brentq
 
 from .constants import G
 
 logger = logging.getLogger('fwl.' + __name__)
+
+# Densities [kg/m^3] of iron and MgSiO3 at zero pressure behind Fig. 1 of White & Li (2025).
+# The paper gives no value; these 2 reproduce its data file for M_earth = 5.9724e24 kg.
+RHO_IRON_WL25 = 7758.75
+RHO_SILICATE_WL25 = 4164.59
+
+# Largest accepted relative miss between the heat capacity of the heat balance and the tables
+HEAT_CAPACITY_RTOL = 0.01
 
 
 def gravitational_binding_energy(radii, mass_enclosed):
@@ -117,6 +128,54 @@ def gravitational_binding_energy_uniform(total_mass, total_radius):
     return 3.0 * G * total_mass**2 / (5.0 * total_radius)
 
 
+def incompressible_binding_energies(
+    total_mass, core_mass_fraction, rho_iron=RHO_IRON_WL25, rho_silicate=RHO_SILICATE_WL25
+):
+    """Binding energies of a mixed and of a layered planet of incompressible iron and silicate.
+
+    Both follow from U = integral G m / r dm (White & Li 2025, Eq. 1). The mixed planet is a
+    uniform sphere with the summed volume of the 2 materials. In the layered planet the mantle
+    encloses m(r) = b + a r^3, with a = 4 pi rho_silicate / 3 and
+    b = 4 pi (rho_iron - rho_silicate) R_core^3 / 3.
+
+    Parameters
+    ----------
+    total_mass : float
+        Total mass [kg].
+    core_mass_fraction : float
+        Mass fraction of iron [1], 0 to 1.
+    rho_iron, rho_silicate : float
+        Densities of the 2 materials [kg/m^3].
+
+    Returns
+    -------
+    tuple of float
+        Binding energy of the mixed and of the layered planet [J], both positive.
+
+    Raises
+    ------
+    ValueError
+        If ``core_mass_fraction`` is not in 0 to 1.
+    """
+    if not 0.0 <= core_mass_fraction <= 1.0:
+        raise ValueError(f'core_mass_fraction must be in 0 to 1, got {core_mass_fraction}')
+    a_iron, a_silicate = 4.0 / 3.0 * np.pi * rho_iron, 4.0 / 3.0 * np.pi * rho_silicate
+    r3_core = core_mass_fraction * total_mass / a_iron
+    r3_top = r3_core + (1.0 - core_mass_fraction) * total_mass / a_silicate
+    r_core, r_top = np.cbrt(r3_core), np.cbrt(r3_top)
+
+    mixed = gravitational_binding_energy_uniform(total_mass, r_top)
+    b = (a_iron - a_silicate) * r3_core
+    core = 0.6 * G * a_iron**2 * r_core**5
+    mantle = (
+        3.0
+        * G
+        * a_silicate
+        * (b * (r_top**2 - r_core**2) / 2.0 + a_silicate * (r_top**5 - r_core**5) / 5.0)
+    )
+    return float(mixed), float(core + mantle)
+
+
 def differentiation_energy(U_differentiated, U_undifferentiated):
     """Energy released by differentiation (core formation).
 
@@ -127,9 +186,9 @@ def differentiation_energy(U_differentiated, U_undifferentiated):
     Parameters
     ----------
     U_differentiated : float
-        Binding energy of the differentiated (actual) body [J].
+        Binding energy of the layered body [J].
     U_undifferentiated : float
-        Binding energy of the uniform-density body [J].
+        Binding energy of the mixed body [J].
 
     Returns
     -------
@@ -145,8 +204,9 @@ def _gruneisen_adiabat_step(P_curr, P_next, T, gamma=1.3, K0=250e9, Kprime=4.0):
     For linear K(P) = K0 + P * K', the exact solution is:
         T_next = T * (K(P_next) / K(P_curr))^(gamma / K')
 
-    This is the formulation used by White & Li (2025) Eq. 6-7.
-    It gives ~2-5 K/GPa for silicate mantle conditions.
+    The 2 equations are Eq. 6-7 of White & Li (2025). The main text of the paper gives no
+    values for the mantle; gamma = 1.3, K0 = 250 GPa and K' = 4 are choices of this code. They
+    give ~2-5 K/GPa for silicate mantle conditions.
 
     Default K0 = 250 GPa is a bulk lower-mantle average (perovskite
     K0=261 GPa from Boujibar et al. (2020) Table 1, post-perovskite K0=324 GPa from
@@ -183,9 +243,9 @@ def _integrate_adiabat(pressure_profile, T_anchor, nabla_ad_func):
     log-stepping formula T_new = T * (P_new/P_old)^nabla_ad.
 
     When nabla_ad_func is None, uses the Gruneisen parameter
-    formulation dT/dP = gamma * T / K(P) with default silicate
-    parameters (gamma=1.3, K0=250 GPa, K'=4), following White & Li
-    (2025) Eq. 6-7. This gives ~2-5 K/GPa, unlike constant
+    formulation dT/dP = gamma * T / K(P) of White & Li (2025) Eq. 6-7
+    with the silicate parameters of this code (gamma=1.3, K0=250 GPa,
+    K'=4). This gives ~2-5 K/GPa, unlike constant
     nabla_ad = 0.3 which diverges over large pressure ranges.
 
     Parameters
@@ -201,11 +261,12 @@ def _integrate_adiabat(pressure_profile, T_anchor, nabla_ad_func):
 
     Returns
     -------
-    float
-        Temperature [K] at the far end of the profile.
+    ndarray
+        Temperature [K] at each pressure of the profile; the first is ``T_anchor``.
     """
     P = np.asarray(pressure_profile, dtype=float)
     T = T_anchor
+    profile = [T]
 
     if nabla_ad_func is not None:
         # PALEOS or user-provided nabla_ad: log-stepping with Gruneisen cap.
@@ -223,12 +284,66 @@ def _integrate_adiabat(pressure_profile, T_anchor, nabla_ad_func):
                 T = T_grun
             else:
                 T = T_nabla
+            profile.append(T)
     else:
         # Gruneisen parameter fallback (White+Li 2025 Eq. 6-7)
         for i in range(len(P) - 1):
             T = _gruneisen_adiabat_step(float(P[i]), float(P[i + 1]), T)
+            profile.append(T)
 
-    return T
+    return np.array(profile)
+
+
+def _balance_heat(T_start, heat, mean_heat_capacity):
+    """Temperature at which a planet has taken up a heat, for a heat capacity that depends on it.
+
+    Solves (T - T_start) * C(T) = heat with a bracketed root. The repeated evaluation
+    T = T_start + heat / C(T) does not settle where C rises steeply, as it does on melting.
+
+    Parameters
+    ----------
+    T_start : float
+        Temperature before the heating [K].
+    heat : float
+        Retained heat per unit mass [J/kg].
+    mean_heat_capacity : callable
+        f(T [K]) -> mean heat capacity of the planet [J kg^-1 K^-1] with the surface at T.
+
+    Returns
+    -------
+    tuple of float
+        Temperature [K] and the heat capacity heat / (T - T_start) [J kg^-1 K^-1].
+
+    Raises
+    ------
+    RuntimeError
+        If no temperature balances the heat: C falls so fast that no bracket exists, or it jumps
+        at the balance by more than ``HEAT_CAPACITY_RTOL``.
+    """
+    if heat == 0.0:
+        return T_start, mean_heat_capacity(T_start)
+
+    def missing(T):
+        return heat - (T - T_start) * mean_heat_capacity(T)
+
+    warming = heat / mean_heat_capacity(T_start)
+    for _ in range(20):
+        if missing(T_start + warming) <= 0.0:
+            break
+        warming *= 2.0
+    else:
+        raise RuntimeError(
+            f'No temperature up to {T_start + warming:.3g} K takes up {heat:.3g} J/kg: the mean '
+            'heat capacity falls too fast with temperature.'
+        )
+    T = brentq(missing, T_start, T_start + warming, xtol=1e-9)
+    balance, table = heat / (T - T_start), mean_heat_capacity(T)
+    if not abs(balance / table - 1.0) <= HEAT_CAPACITY_RTOL:
+        raise RuntimeError(
+            f'The mean heat capacity jumps at {T:.1f} K: {table:.1f} J/kg/K from its tables, '
+            f'{balance:.1f} J/kg/K needed to take up {heat:.3g} J/kg.'
+        )
+    return T, balance
 
 
 def initial_thermal_state(
@@ -252,13 +367,18 @@ def initial_thermal_state(
 
     where Delta_T_G and Delta_T_D are the average bulk heating from
     accretion and differentiation, and Delta_T_ad is the adiabatic
-    temperature increase from the surface to the CMB depth.
+    temperature increase from the surface to the CMB depth. The 2
+    energies are those of incompressible materials
+    (``incompressible_binding_energies``); the structure gives only the
+    mass, the pressures and the depth of the CMB. The mean heat capacity
+    C is taken at the returned profile, so the retained heat per unit
+    mass is C * (Delta_T_G + Delta_T_D).
 
     Also computes the full adiabatic T(r) profile for initializing
     interior evolution solvers (SPIDER, Aragog). The profile is:
     - Core (r < R_CMB): adiabat inward from T_CMB using iron nabla_ad
       (or isothermal if nabla_ad_iron_func is None)
-    - Mantle (r > R_CMB): adiabat outward from T_CMB using silicate
+    - Mantle (r > R_CMB): adiabat inward from T_surf_accr using silicate
       nabla_ad (PALEOS or Gruneisen fallback)
     T_surf_accr = T_profile[-1] is the post-accretion surface
     temperature (top of the mantle adiabat), used as the initial
@@ -273,7 +393,7 @@ def initial_thermal_state(
         Core mass fraction (0 to 1).
     T_radiative_eq : float
         Radiative equilibrium temperature [K] (starting point before
-        gravitational heating). Default 255 K.
+        gravitational heating), finite and above 0. Default 255 K.
     f_accretion : float
         Fraction of accretional gravitational energy retained as heat.
         Default 0.04 (White & Li 2025).
@@ -300,11 +420,12 @@ def initial_thermal_state(
         If None, the core is set to isothermal at T_CMB.
     cp_iron_func : callable or None
         Function f(P [Pa], T [K]) -> C_p [J kg^-1 K^-1] for iron.
-        If provided, C_p is integrated over the core shells to compute
-        a mass-weighted average instead of using the constant ``C_iron``.
+        If provided, the mass-weighted average over the core shells
+        replaces the constant ``C_iron``.
     cp_silicate_func : callable or None
         Function f(P [Pa], T [K]) -> C_p [J kg^-1 K^-1] for silicate.
-        If provided, C_p is integrated over the mantle shells.
+        If provided, the mass-weighted average over the mantle shells
+        replaces the constant ``C_silicate``.
 
     Returns
     -------
@@ -318,16 +439,30 @@ def initial_thermal_state(
         - 'T_profile' : ndarray, T(r) at each Zalmoxis grid point [K]
         - 'radii' : ndarray, radial grid [m] (from model_results)
         - 'pressure' : ndarray, pressure profile [Pa]
-        - 'U_differentiated' : float, binding energy of real planet [J]
-        - 'U_undifferentiated' : float, binding energy of uniform planet [J]
+        - 'U_differentiated' : float, binding energy of the layered
+          incompressible planet [J]
+        - 'U_undifferentiated' : float, binding energy of the mixed
+          incompressible planet [J]
         - 'Delta_T_accretion' : float, temperature rise from accretion [K]
         - 'Delta_T_differentiation' : float, temperature rise from differentiation [K]
         - 'Delta_T_adiabat' : float, adiabatic T increase surface->CMB [K]
-        - 'C_avg' : float, mass-weighted average specific heat [J kg^-1 K^-1]
+        - 'C_avg' : float, mean specific heat of the planet, CMF * C_iron_avg
+          + (1 - CMF) * C_silicate_avg (White & Li Eq. 4) [J kg^-1 K^-1]
         - 'C_iron_avg' : float, average iron C_p [J kg^-1 K^-1]
         - 'C_silicate_avg' : float, average silicate C_p [J kg^-1 K^-1]
         - 'core_state' : str, 'liquid', 'solid', 'partial', or 'none'
+
+    Raises
+    ------
+    ValueError
+        If ``T_radiative_eq`` is not finite and positive, ``core_mass_fraction`` is not in
+        0 to 1, or the retained heat is not finite or is negative.
+    RuntimeError
+        If no temperature balances the retained heat (``_balance_heat``).
     """
+    if not (np.isfinite(T_radiative_eq) and T_radiative_eq > 0.0):
+        raise ValueError(f'T_radiative_eq must be finite and above 0 K, got {T_radiative_eq}')
+
     # Import default iron melting curve if none provided
     if iron_melting_func is None:
         from zalmoxis.melting_curves import iron_melting_anzellini13
@@ -348,166 +483,71 @@ def initial_thermal_state(
     pressure = np.asarray(model_results['pressure'], dtype=float)
 
     total_mass = float(mass_enclosed[-1])
-    total_radius = float(radii[-1])
 
-    # Gravitational binding energies
-    U_d = gravitational_binding_energy(radii, mass_enclosed)
-    U_u = gravitational_binding_energy_uniform(total_mass, total_radius)
+    U_u, U_d = incompressible_binding_energies(total_mass, core_mass_fraction)
+    # Heat per unit mass; rounding can leave the difference of equal energies below 0
+    heat_G = f_accretion * U_u / total_mass
+    heat_D = f_differentiation * max(differentiation_energy(U_d, U_u), 0.0) / total_mass
+    if not (0.0 <= heat_G < np.inf and 0.0 <= heat_D < np.inf):
+        raise ValueError(
+            f'The retained heat must be finite and not negative, got {heat_G:.3g} J/kg of '
+            f'accretion and {heat_D:.3g} J/kg of differentiation'
+        )
 
     # Find CMB index (closest mass_enclosed to cmb_mass)
     cmb_mass = float(model_results['cmb_mass'])
     cmb_index = int(np.argmin(np.abs(mass_enclosed - cmb_mass)))
 
-    # Mass-weighted average specific heat.
-    # When cp_iron_func / cp_silicate_func are provided, integrate C_p(P, T)
-    # over the radial shells weighted by shell mass. This accounts for the
-    # pressure and temperature dependence of C_p from the EOS tables.
-    # The temperature estimate uses a rough adiabat from a first-pass T_CMB.
-    if cp_iron_func is not None or cp_silicate_func is not None:
-        # First-pass T_CMB estimate using constant C_p
-        C_avg_const = core_mass_fraction * C_iron + (1.0 - core_mass_fraction) * C_silicate
-        _dT_G_est = f_accretion * U_u / (total_mass * C_avg_const)
-        _dT_D_est = (
-            f_differentiation * differentiation_energy(U_d, U_u) / (total_mass * C_avg_const)
-        )
-        # Include rough adiabatic correction for first-pass estimate
-        P_mantle_est = pressure[cmb_index:]
-        _dT_ad_est = _integrate_adiabat(
-            P_mantle_est[::-1], T_radiative_eq + _dT_G_est + _dT_D_est, nabla_ad_func
-        ) - (T_radiative_eq + _dT_G_est + _dT_D_est)
-        T_cmb_est = T_radiative_eq + _dT_G_est + _dT_D_est + max(_dT_ad_est, 0.0)
-
-        # Rough temperature profile for C_p evaluation:
-        # Core: isothermal at T_cmb_est
-        # Mantle: adiabatic from T_cmb_est to surface
-        P_cmb_val = float(pressure[cmb_index])
-        T_profile = np.full_like(radii, T_cmb_est)
-        if P_cmb_val > 0:
-            for i in range(cmb_index + 1, len(radii)):
-                if nabla_ad_func is not None:
-                    P_prev = max(float(pressure[i - 1]), 1e3)
-                    P_i = max(float(pressure[i]), 1e3)
-                    nad = nabla_ad_func(P_prev, T_profile[i - 1])
-                    T_profile[i] = T_profile[i - 1] * (P_i / P_prev) ** nad
-                else:
-                    T_profile[i] = _gruneisen_adiabat_step(
-                        float(pressure[i - 1]), float(pressure[i]), T_profile[i - 1]
-                    )
-
-        # Shell masses (dm = M[i+1] - M[i])
-        dm = np.diff(mass_enclosed)
-
-        # Integrate C_p * dm for core and mantle separately
-        C_iron_sum, M_core_sum = 0.0, 0.0
-        C_sil_sum, M_mantle_sum = 0.0, 0.0
-
-        for i in range(len(dm)):
-            P_i = max(float(pressure[i]), 1e3)
-            T_i = float(T_profile[i])
-            dm_i = float(dm[i])
-            if dm_i <= 0:
-                continue
-
-            if i < cmb_index:
-                # Core shell
-                cp_i = cp_iron_func(P_i, T_i) if cp_iron_func is not None else C_iron
-                C_iron_sum += cp_i * dm_i
-                M_core_sum += dm_i
-            else:
-                # Mantle shell
-                cp_i = (
-                    cp_silicate_func(P_i, T_i) if cp_silicate_func is not None else C_silicate
-                )
-                C_sil_sum += cp_i * dm_i
-                M_mantle_sum += dm_i
-
-        C_iron_avg = C_iron_sum / M_core_sum if M_core_sum > 0 else C_iron
-        C_sil_avg = C_sil_sum / M_mantle_sum if M_mantle_sum > 0 else C_silicate
-        C_avg = (C_iron_sum + C_sil_sum) / (M_core_sum + M_mantle_sum)
-
-        logger.info(
-            'Mass-weighted C_p: C_Fe_avg=%.0f, C_sil_avg=%.0f, C_avg=%.0f J/kg/K '
-            '(T_cmb_est=%.0f K for T profile)',
-            C_iron_avg,
-            C_sil_avg,
-            C_avg,
-            T_cmb_est,
-        )
-    else:
-        # Constant C_p (White+Li 2025 Dulong-Petit defaults)
-        C_avg = core_mass_fraction * C_iron + (1.0 - core_mass_fraction) * C_silicate
-        C_iron_avg = C_iron
-        C_sil_avg = C_silicate
-
-    # Temperature increments (White+Li 2025 Eq. 3, 5):
-    # These represent the AVERAGE bulk heating of the entire planet.
-    # Accretion heats the UNDIFFERENTIATED body (energy = U_u).
-    # Differentiation releases ADDITIONAL energy (U_d - U_u) from core formation.
-    Delta_T_G = f_accretion * U_u / (total_mass * C_avg)
-    Delta_T_D = f_differentiation * differentiation_energy(U_d, U_u) / (total_mass * C_avg)
-
-    # Surface temperature after accretion: the temperature at the top
-    # of the convecting mantle adiabat, before atmospheric equilibration.
-    # Equals T_eq + DT_G + DT_D (bulk gravitational heating).
-    # PROTEUS uses this as the initial condition; the atmosphere module
-    # then equilibrates the surface with the interior.
-    T_surf_accr = T_radiative_eq + Delta_T_G + Delta_T_D
-
-    # ── Compute T_CMB via adiabatic integration ──────────────────────
-    # Integrate the mantle adiabat inward from T_surf_accr to get T_CMB.
-    P_mantle = pressure[cmb_index:]  # CMB to surface (decreasing P)
-    P_surface_to_cmb = P_mantle[::-1]  # surface to CMB (increasing P)
-
-    T_at_cmb = _integrate_adiabat(P_surface_to_cmb, T_surf_accr, nabla_ad_func)
-    Delta_T_ad = T_at_cmb - T_surf_accr
-
-    if Delta_T_ad < 0:
-        logger.warning(
-            'Delta_T_ad = %.0f K (negative): adiabat integration produced '
-            'unphysical result. Setting Delta_T_ad = 0.',
-            Delta_T_ad,
-        )
-        Delta_T_ad = 0.0
-
-    T_cmb = T_surf_accr + Delta_T_ad
-
-    # ── Build full T(r) profile ──────────────────────────────────────
-    # Mantle: integrate adiabat OUTWARD from T_CMB to surface.
-    # Core: integrate adiabat INWARD from T_CMB to center (or isothermal).
-    T_profile = np.full_like(radii, T_cmb)
-
-    # Mantle adiabat: CMB -> surface (decreasing P, decreasing T)
-    if cmb_index < len(radii) - 1:
-        T = T_cmb
-        for i in range(cmb_index, len(radii) - 1):
-            P_curr = max(float(pressure[i]), 1e3)
-            P_next = max(float(pressure[i + 1]), 1e3)
-            if nabla_ad_func is not None:
-                nad = nabla_ad_func(P_curr, T)
-                T_nabla = T * (P_next / P_curr) ** nad
-                T_grun = _gruneisen_adiabat_step(P_curr, P_next, T)
-                if abs(T_nabla - T) > 1.5 * abs(T_grun - T) + 1.0:
-                    T = T_grun
-                else:
-                    T = T_nabla
-            else:
-                T = _gruneisen_adiabat_step(P_curr, P_next, T)
-            T_profile[i + 1] = T
-
-    # Core adiabat: CMB -> center (increasing P inward, increasing T)
-    if cmb_index > 0:
+    def temperature_profile(T_surf):
+        """T(r) [K] of the mantle adiabat from ``T_surf`` inward and of the core below it."""
+        T = np.empty_like(pressure)
+        T[cmb_index:] = _integrate_adiabat(pressure[cmb_index:][::-1], T_surf, nabla_ad_func)[
+            ::-1
+        ]
+        # An unphysical pressure that falls inward would cool the mantle with depth
+        T[cmb_index:] = np.maximum(T[cmb_index:], T_surf)
+        T[:cmb_index] = T[cmb_index]
         if nabla_ad_iron_func is not None:
-            T = T_cmb
             for i in range(cmb_index, 0, -1):
                 P_curr = max(float(pressure[i]), 1e3)
                 P_next = max(float(pressure[i - 1]), 1e3)
-                nad = nabla_ad_iron_func(P_curr, T)
-                T = T * (P_next / P_curr) ** nad
-                T_profile[i - 1] = T
-        # else: core stays isothermal at T_CMB (already set)
+                T[i - 1] = T[i] * (P_next / P_curr) ** nabla_ad_iron_func(P_curr, T[i])
+        return T
 
-    # T at the top of the adiabat = T_surf_accr by construction:
-    # the outward adiabat from T_CMB is the inverse of the inward integration.
+    shell_mass = np.diff(mass_enclosed)
+
+    def layer_heat_capacity(T, shells, cp_func, constant):
+        """Mean heat capacity [J/kg/K] over the mass of ``shells`` with the profile ``T``."""
+        mass = shell_mass[shells]
+        if cp_func is None or mass.sum() <= 0.0:
+            return constant
+        cp = [
+            cp_func(max(float(P_i), 1e3), float(T_i))
+            for P_i, T_i in zip(pressure[:-1][shells], T[:-1][shells])
+        ]
+        return float(np.dot(cp, mass) / mass.sum())
+
+    def heat_capacities(T_surf):
+        """Mean heat capacities [J/kg/K] of iron and of silicate with the surface at ``T_surf``."""
+        T = temperature_profile(T_surf)
+        return (
+            layer_heat_capacity(T, slice(None, cmb_index), cp_iron_func, C_iron),
+            layer_heat_capacity(T, slice(cmb_index, None), cp_silicate_func, C_silicate),
+        )
+
+    def mean_heat_capacity(T_surf):
+        iron, silicate = heat_capacities(T_surf)
+        return core_mass_fraction * iron + (1.0 - core_mass_fraction) * silicate
+
+    # Surface temperature after accretion, at the top of the mantle adiabat: the bulk heating
+    # warms the planet from T_eq (White & Li Eq. 3, 5). The atmosphere module of PROTEUS then
+    # equilibrates the surface with the interior.
+    T_surf_accr, C_avg = _balance_heat(T_radiative_eq, heat_G + heat_D, mean_heat_capacity)
+    C_iron_avg, C_sil_avg = heat_capacities(T_surf_accr)
+    Delta_T_G, Delta_T_D = heat_G / C_avg, heat_D / C_avg
+    T_profile = temperature_profile(T_surf_accr)
+    T_cmb = float(T_profile[cmb_index])
+    Delta_T_ad = T_cmb - T_surf_accr
 
     # ── Core state detection ─────────────────────────────────────────
     if core_mass_fraction <= 0:
@@ -526,7 +566,8 @@ def initial_thermal_state(
     logger.info(
         f'Initial thermal state: T_CMB={T_cmb:.0f} K (DT_G={Delta_T_G:.0f}, '
         f'DT_D={Delta_T_D:.0f}, DT_ad={Delta_T_ad:.0f}), '
-        f'T_surf_accr={T_surf_accr:.0f} K, '
+        f'T_surf_accr={T_surf_accr:.0f} K, C_Fe={C_iron_avg:.0f}, C_sil={C_sil_avg:.0f}, '
+        f'C_avg={C_avg:.0f} J/kg/K, '
         f'core_state={core_state}, U_d={U_d:.3e} J, U_u={U_u:.3e} J'
     )
 
