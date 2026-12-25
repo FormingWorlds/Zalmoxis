@@ -927,7 +927,7 @@ def test_the_export_reader_keys_its_parse_by_the_fetched_file(tmp_path, pinned, 
     monkeypatch.setattr(
         eos_export,
         '_parse_paleos_table',
-        lambda p, fid, own: seen.append(fid) or real(p, fid, own),
+        lambda p, fid, *options: seen.append(fid) or real(p, fid, *options),
     )
     eos_export.load_paleos_all_properties(str(path))
     st = os.stat(path)
