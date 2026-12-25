@@ -6,6 +6,9 @@ MgSiO3 does near 145 GPa.
 
 from __future__ import annotations
 
+import logging
+from contextlib import nullcontext
+
 import numpy as np
 import pytest
 from scipy.interpolate import RegularGridInterpolator
@@ -31,20 +34,21 @@ def _melt_entropy(P, T):
     return _s_liq(T) - 200.0 * np.maximum(np.log10(P / _P_PEAK), 0.0)
 
 
-def _build(tmp_path, folder, solid=_s, liquid=_melt_entropy, first=None, **option):
-    """Write both curves and the tables into ``tmp_path / folder`` in the order PROTEUS uses.
+def _build(tmp_path, folder, solid_fn=_s, liquid_fn=_melt_entropy, first=None, **option):
+    """Write both curves, then the tables; ``first`` is the liquidus of only the first call.
 
-    ``solid`` and ``liquid`` give the entropies, ``first`` the liquidus of the first call when
-    it is not that of the second.
-    """
-    solid = _write(tmp_path / 'solid.dat', solid, 'solid')
-    liquid = _write(tmp_path / 'liquid.dat', liquid, 'liquid')
+    Returns the tables and, as ``first_liquidus``, the file of the first call."""
+    solid = _write(tmp_path / 'solid.dat', solid_fn, 'solid')
+    liquid = _write(tmp_path / 'liquid.dat', liquid_fn, 'liquid')
     kw = dict(P_range=(1e6, 1e10), n_P=60, output_dir=tmp_path / folder)
     kw |= dict(solid_eos_file=solid, liquid_eos_file=liquid)
     curves = _pdep_solidus, _pdep_liquidus
     before = {'liquidus_curve': first} if first else option
     eos_export.generate_spider_phase_boundaries(*curves, solid, **kw, **before)
-    return eos_export.generate_spider_eos_tables(solid, *curves, n_S=80, **kw, **option)
+    written = tmp_path / folder / 'liquidus_P-S.dat'
+    first_liquidus = written.read_text() if written.exists() else None
+    out = eos_export.generate_spider_eos_tables(solid, *curves, n_S=80, **kw, **option)
+    return out | {'first_liquidus': first_liquidus}
 
 
 def _liquidus_error(folder):
@@ -82,6 +86,8 @@ def test_exact_liquidus_is_the_liquid_entropy_at_the_melting_curve(tmp_path):
     assert np.diff(S_flat).min() >= 0.0
     np.testing.assert_allclose(exact['S_curve']['melt'], np.interp(exact['P_Pa'], P_curve, S))
     np.testing.assert_array_equal(exact['S_solidus'], flat['S_solidus'])
+    for folder, out in (('exact', exact), ('flat', flat)):
+        assert out['first_liquidus'] == (tmp_path / folder / 'liquidus_P-S.dat').read_text()
 
 
 @pytest.mark.physics_invariant
@@ -153,12 +159,24 @@ def test_a_liquidus_option_that_cannot_be_met_is_refused(tmp_path, option, match
 @pytest.mark.parametrize('first, second', [('flat', 'exact'), ('exact', 'flat')])
 def test_the_tables_come_with_the_liquidus_that_they_are_built_for(tmp_path, first, second):
     """The second call writes its own liquidus over that of a first call with the other form."""
-    _build(tmp_path, 'mixed', first=first, liquidus_curve=second)
+    out = _build(tmp_path, 'mixed', first=first, liquidus_curve=second)
     _build(tmp_path, 'same', liquidus_curve=second)
     mixed, same = (
         {p.name: p.read_bytes() for p in (tmp_path / f).iterdir()} for f in ('mixed', 'same')
     )
     assert mixed == same
+    assert out['first_liquidus'] != mixed['liquidus_P-S.dat'].decode()
+
+
+def test_only_the_flat_liquidus_is_smoothed(tmp_path, caplog):
+    """The log names the smoothed liquidus of the flat form and none for the exact form."""
+    caplog.set_level(logging.INFO, logger=eos_export.__name__)
+    _build(tmp_path, 'flat')
+    assert 'liquidus dS/dP sign changes' in caplog.text
+    caplog.clear()
+    _build(tmp_path, 'exact', liquidus_curve='exact')
+    assert 'phase boundaries' in caplog.text
+    assert 'liquidus dS/dP sign changes' not in caplog.text
 
 
 def _without(entropy, gap):
@@ -170,32 +188,71 @@ def _without(entropy, gap):
 @pytest.mark.parametrize(
     'entropies, first_P',
     [
-        ({'liquid': _without(_melt_entropy, lambda P: P > 8e9)}, r'[6-9]\.\d+e\+09'),
-        ({'liquid': _without(_melt_entropy, lambda P: 9e7 < P < 1.1e8)}, r'[5-9]\.\d+e\+07'),
-        ({'solid': _without(_s, lambda P: P < 1.1e6)}, r'1e\+06'),
+        ({'liquid_fn': _without(_melt_entropy, lambda P: P > 8e9)}, r'[6-9]\.\d+e\+09'),
+        ({'liquid_fn': _without(_melt_entropy, lambda P: 9e7 < P < 1.1e8)}, r'[5-9]\.\d+e\+07'),
+        ({'solid_fn': _without(_s, lambda P: P < 1.1e6)}, r'1e\+06'),
         (
             {
-                'liquid': lambda P, T: (
+                'liquid_fn': lambda P, T: (
                     _melt_entropy(P, T) - 200.0 * max(np.log10(P / _P_PEAK), 0.0)
                 )
             },
             r'\d\.\d+e\+09',
         ),
+        # A step of the solid entropy that only the curve read from the solid table keeps.
+        ({'solid_fn': lambda P, T: _s(P, T) + 190.0 * (8.8e9 < P < 9e9)}, r'8\.\d+e\+09'),
     ],
     ids=[
         'no_liquid_at_the_top',
         'no_liquid_inside',
         'no_solid_at_the_start',
         'below_the_solidus',
+        'below_the_written_solidus',
     ],
 )
 def test_an_exact_liquidus_with_a_gap_or_below_the_solidus_stops(tmp_path, entropies, first_P):
-    """The exact liquidus needs an entropy above that of the solidus at each pressure; the first
-    pressure without one is named and no file is written. The flat form accepts these tables."""
+    """The exact liquidus needs an entropy above that of the solidus at each pressure. Each of
+    the 2 calls names the first pressure without one and writes nothing. The flat form accepts
+    these tables."""
     match = 'exact liquidus .* above the solidus entropy .* at P = ' + first_P
     with pytest.raises(ValueError, match=match):
         _build(tmp_path, 'exact', liquidus_curve='exact', **entropies)
-    assert not (tmp_path / 'exact').exists()
+    with pytest.raises(ValueError, match=match):
+        _build(tmp_path, 'second', first='flat', liquidus_curve='exact', **entropies)
+    for folder in ('exact', 'second'):
+        assert not (tmp_path / folder / 'temperature_melt.dat').exists()
+    assert _build(tmp_path, 'flat', **entropies)['S_curve']['melt'].size == 60
+
+
+@pytest.mark.parametrize(
+    'solidus, liquidus',
+    [(1.0, 1.0), (1.0, 0.5), (1.0, np.nan), (1.0, np.inf), (np.nan, 2.0), (-np.inf, 2.0)],
+)
+def test_the_exact_liquidus_is_finite_and_above_the_solidus(solidus, liquidus):
+    """One pressure with an equal, lower or not finite entropy is enough to stop."""
+    P, S_sol, S_liq = np.array([1.0, 2.0, 3.0]), np.ones(3), np.full(3, 2.0)
+    eos_export._check_exact_liquidus(P, S_sol, S_liq)
+    S_sol[1:], S_liq[1:] = solidus, liquidus
+    with pytest.raises(ValueError, match='2 of 3 have none, first at P = 2 Pa'):
+        eos_export._check_exact_liquidus(P, S_sol, S_liq)
+
+
+def test_tables_without_any_melt_stop_only_the_exact_form(tmp_path):
+    """Without a liquid entropy the flat form returns no tables and the exact form stops."""
+    nothing = {'liquid_fn': _without(_melt_entropy, lambda P: True)}
+    assert _build(tmp_path, 'flat', **nothing) == {'first_liquidus': None}
+    with pytest.raises(ValueError, match='Cannot determine entropy ranges'):
+        _build(tmp_path, 'exact', first='flat', liquidus_curve='exact', **nothing)
+
+
+def test_a_table_column_without_melt_stops_the_exact_form(tmp_path):
+    """The liquid table has no value near 5.1 GPa, where no point of the written curve lies: the
+    column there is named, and only the flat form fills it from its neighbours."""
+    gap = {'liquid_fn': _without(_melt_entropy, lambda P: 5.0e9 < P < 5.2e9)}
+    with pytest.raises(ValueError, match=r'melt table has no melt state at P = 5\.\d+e\+09 Pa'):
+        _build(tmp_path, 'exact', liquidus_curve='exact', **gap)
+    assert not (tmp_path / 'exact' / 'temperature_melt.dat').exists()
+    assert _build(tmp_path, 'flat', **gap)['valid']['melt'].any(axis=0).sum() < 60
 
 
 @pytest.mark.physics_invariant
@@ -215,62 +272,64 @@ def test_an_exact_liquidus_that_misses_the_melting_curve_stops_the_build(
         return curve | {'S_liquidus': curve['S_liquidus'] + shift * (curve['P_Pa'] > 5e9)}
 
     monkeypatch.setattr(eos_export, 'generate_spider_phase_boundaries', shifted)
-    if stops:
-        with pytest.raises(ValueError, match=r'melt table reads \d+ K at the exact liquidus'):
-            _build(tmp_path, 'exact', liquidus_curve='exact')
-    else:
+    match = r'melt table reads \d+ K at the exact liquidus'
+    with pytest.raises(ValueError, match=match) if stops else nullcontext():
         _build(tmp_path, 'exact', liquidus_curve='exact')
     assert (tmp_path / 'exact' / 'temperature_melt.dat').exists() is not stops
     _build(tmp_path, 'flat')
 
 
-def _melt_grid():
-    """(P [Pa], S [J/(kg K)], melt T [K] on (S, P)) with T = S at each pressure, so the liquidus
-    entropy equals its temperature."""
-    P, S = np.linspace(1e9, 5e9, 5), np.linspace(2000.0, 4000.0, 21)
-    return P, S, np.tile(S[:, None], (1, P.size))
-
-
 @pytest.mark.parametrize(
-    'case, message',
+    'point, dS, wrong_P, message',
     [
-        ('exact', None),
-        ('rounding', None),
-        (
-            'between the columns',
-            'reads 2624 K at the exact liquidus, which is 2700 K at P = 1.5e.09 Pa',
-        ),
-        ('relative', 'reads 2028 K at the exact liquidus, which is 2000 K at P = 1e.09 Pa'),
-        ('no melt', 'reads nan K at the exact liquidus'),
-        ('below the axis', 'reads nan K at the exact liquidus'),
+        (0, 0.0, None, None),
+        (0, -1e-10, None, None),  # rounding below the axis
+        (0, 20.0, None, None),  # 1 %
+        (0, 20.5, None, 'reads 2020 K .* which is 2000 K at P = 1e.09 Pa'),
+        (4, -43.0, None, None),
+        (4, -45.0, None, 'reads 4355 K .* which is 4400 K at P = 5e.09 Pa'),
+        (0, -10.0, None, 'reads nan K .* which is 2000 K at P = 1e.09 Pa'),
+        (0, 0.0, 2.0e9, 'reads 2600 K .* which is 2678 K at P = 2e.09 Pa'),
+        (0, 0.0, 1.6e9, 'reads 2360 K .* which is 2431 K at P = 1.6e.09 Pa'),
+        (0, 0.0, 2.7e9, 'reads 3020 K .* which is 3111 K at P = 2.7e.09 Pa'),
+        (4, -43.0, 1.6e9, 'reads 2360 K .* which is 2431 K at P = 1.6e.09 Pa'),
+    ],
+    ids=[
+        'equal',
+        'rounding',
+        'at_the_limit',
+        'over_the_limit',
+        'below_the_limit',
+        'too_cold',
+        'below_the_axis',
+        'only_at_a_column',
+        'only_at_a_curve_point',
+        'only_halfway',
+        'largest_of_2',
     ],
 )
-def test_the_melt_table_is_read_at_the_whole_exact_liquidus(case, message):
-    """The check reads the melt table on the written curve at the columns and between them, as
-    SPIDER and Aragog do. It names the largest relative error, and it stops at a column without
-    melt states and at an entropy below the table axis by more than rounding."""
-    P, S, T = _melt_grid()
-    P_curve, S_curve = P, np.array([2000.0, 2500.0, 3000.0, 3500.0, 4000.0])
+def test_the_melt_table_is_read_at_the_whole_exact_liquidus(point, dS, wrong_P, message):
+    """The check reads T [K] = S + 100 (P / GPa - 1), which a bilinear read gives exactly, at the
+    columns, at the points of the curve and halfway between them. It compares with a liquidus
+    that is the same line, or 3 % above it at only ``wrong_P``, and names the largest error."""
+    P, S = np.linspace(1e9, 5e9, 5), np.linspace(2000.0, 4000.0, 101)
+    T = S[:, None] + 100.0 * (P / 1e9 - 1.0)
+    P_curve = np.array([1.0, 1.6, 2.4, 3.6, 5.0]) * 1e9
+    S_curve = 2000.0 + 500.0 * (P_curve / 1e9 - 1.0)
+    S_curve[point] += dS
 
     def liquidus(p):
-        return float(np.interp(p, P, [2000.0, 2500.0, 3000.0, 3500.0, 4000.0]))
+        return (2000.0 + 600.0 * (p / 1e9 - 1.0)) * (1.03 if p == wrong_P else 1.0)
 
-    if case == 'rounding':
-        S_curve[0] -= 1e-10
-    elif case == 'between the columns':
-        P_curve, S_curve = np.insert(P, 1, 1.5e9), np.insert(S_curve, 1, 2624.0)
+    with pytest.raises(ValueError, match=message) if message else nullcontext():
+        eos_export._check_melt_at_liquidus(P_curve, S_curve, P, S, T, liquidus)
 
-        def liquidus(p, inner=liquidus):
-            return 2700.0 if p == 1.5e9 else float(np.interp(p, P_curve, S_curve))
-    elif case == 'relative':
-        S_curve += [28.0, 0.0, 0.0, 0.0, -39.0]  # 1.4 % and, larger in K, 0.98 %
-    elif case == 'no melt':
-        T[:, 2] = np.nan
-    elif case == 'below the axis':
-        S_curve[0] = 1990.0
-    check = eos_export._check_melt_at_liquidus
-    if message is None:
-        check(P_curve, S_curve, P, S, T, liquidus)
-    else:
-        with pytest.raises(ValueError, match=message):
-            check(P_curve, S_curve, P, S, T, liquidus)
+
+def test_a_column_without_melt_is_named():
+    """The pressure of the empty column is named and not that of the column before it."""
+    P, S = np.linspace(1e9, 5e9, 5), np.linspace(2000.0, 4000.0, 21)
+    T = np.tile(S[:, None], (1, P.size))
+    T[:, 2] = np.nan
+    T[:5, 3] = np.nan
+    with pytest.raises(ValueError, match='no melt state at P = 3e.09 Pa'):
+        eos_export._check_melt_at_liquidus(P, np.linspace(2000.0, 4000.0, 5), P, S, T, float)
