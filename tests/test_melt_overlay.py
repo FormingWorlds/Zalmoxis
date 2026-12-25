@@ -38,11 +38,13 @@ def _hot(lp, lt):
     return lt > 3.75 and lp < 8.0
 
 
-def _table(tmp_path, name='liquid.dat', change=None, column=2, skip=_hot, label='liquid'):
+def _table(
+    tmp_path, name='liquid.dat', change=None, column=2, skip=_hot, label='liquid', shift=0.0
+):
     """Write a made liquid table with the reference entropies of column ``column`` of
     ``_REFERENCE``. ``change`` maps a reference state number to a change of its entropy,
-    ``skip(log_p, log_t)`` names the states that the table does not hold, and ``label`` is the
-    phase or a function of the temperature that gives it."""
+    ``skip(log_p, log_t)`` names the states that the table does not hold, ``label`` is the phase
+    or a function of the temperature that gives it, and ``shift`` is added to every entropy."""
     known = {
         (round(np.log10(r[0]), 6), round(np.log10(r[1]), 6)): r[column] for r in _REFERENCE
     }
@@ -55,7 +57,17 @@ def _table(tmp_path, name='liquid.dat', change=None, column=2, skip=_hot, label=
                 continue
             P, T = 10.0**lp, 10.0**lt
             s = known.get((round(lp, 6), round(lt, 6)), 3000.0 + 1700.0 * np.log(T / 2000.0))
-            values = [P, T, 2600.0 + 1e-8 * P, 1500.0 * T, s, 1700.0, 1500.0, 3e-5, 0.21]
+            values = [
+                P,
+                T,
+                2600.0 + 1e-8 * P,
+                1500.0 * T,
+                s + shift,
+                1700.0,
+                1500.0,
+                3e-5,
+                0.21,
+            ]
             phase = label(T) if callable(label) else label
             lines.append(' '.join(f'{v:.12e}' for v in values) + f' {phase}')
     path = tmp_path / name
@@ -121,8 +133,8 @@ def test_an_unknown_option_is_refused_and_changes_nothing(option, before):
 def test_limits_of_the_2_level_term():
     """The heat capacity of the 2-level term goes to 0 for T to 0 and for T to infinity, and its
     entropy to c ln 2 at high T, with c = c0 x^xc k: the number of states that the term adds.
-    The Schottky maximum of the heat capacity c x^2 n (1 - n), with x = D / T and the occupation
-    n = 1 / (exp(x) + 1), is where x tanh(x / 2) = 2: 0.4392 c at x = 2.399."""
+    With y = D / T and the occupation n = 1 / (exp(y) + 1), the heat capacity c y^2 n (1 - n)
+    has its maximum, 0.4392 c, where y tanh(y / 2) = 2: y = 2.399."""
     p, V = overlay.TWOSTATE, np.array([4.0, 9.0, 16.0])
     c = p['c0'] * (V / p['V0']) ** p['xc'] * k / e
     gap = p['D0'] * (V / p['V0']) ** p['xd']
@@ -185,7 +197,7 @@ def test_anchor_at_1_bar_and_the_reference_entropies():
     without the 2-level term, and at the 4 reference states the entropies that the guard knows,
     to 0.01 J/(kg K). Without the term the entropy at 1 bar and 3981 K is off by more than 100
     J/(kg K)."""
-    no_term = overlay.TWOSTATE | {'c0': 0.0}
+    no_term = overlay.TWOSTATE | {'c0': np.array(0.0)}
     for p in (no_term, overlay.TWOSTATE):
         found = overlay.melt_state(np.array([1e5]), 1831.0, p)
         assert found['s'][0] == pytest.approx(3202.0077, abs=1e-6)
@@ -230,14 +242,13 @@ def test_melt_state_takes_every_number(P, T):
     pressure, a list and an array give the same values."""
     in_tables = 1e5 <= P <= 1e14 and 900.0 <= T <= 1e5
     one = overlay.melt_state(P, T)
-    for pressures in ([P], np.array([[P], [P]])):
+    for pressures in (P, [P], np.array([[P], [P]])):
         state = overlay.melt_state(pressures, T)
         for name in _COLUMNS:
-            assert np.shape(one[name]) == ()
             assert np.shape(state[name]) == np.shape(pressures)
+            assert 0.0 < T < np.inf or np.isnan(state[name]).all()
             if in_tables:
                 np.testing.assert_allclose(state[name], one[name], rtol=1e-6)
-    assert 0.0 < T < np.inf or all(np.isnan(one[name]) for name in _COLUMNS)
 
 
 @pytest.mark.physics_invariant
@@ -495,6 +506,12 @@ def _liquidus(P):
     return np.full_like(np.asarray(P, float), 2400.0)
 
 
+def _entropy(path):
+    """The entropy of a table as the exports read it, over log10 P and log10 T."""
+    table = eos_export.load_paleos_all_properties(path)
+    return RegularGridInterpolator((_LOG_P, _LOG_T), np.array(table['s']))
+
+
 _CURVES = _solidus, _liquidus
 _EXPORTS = {
     'phase boundaries': lambda f, **kw: eos_export.generate_spider_phase_boundaries(
@@ -515,7 +532,11 @@ _EXPORTS = {
 # (P [Pa], T [K], entropy) of melt states that each export gives
 _MELT_STATES = {
     'phase boundaries': lambda r: (r['P_Pa'], np.full(30, 2400.0), r['S_liquidus']),
-    'P-S tables': lambda r: (r['P_Pa'], r['melt']['temperature'][6], [r['S_melt'][6]] * 5),
+    'P-S tables': lambda r: (
+        r['P_Pa'],
+        r['melt']['temperature'][6],
+        np.full_like(r['P_Pa'], r['S_melt'][6]),
+    ),
     'surface entropy': lambda r: ([1e9], [2500.0], [r['S_target']]),
     'adiabat': lambda r: (r['P'], r['T'], r['S_profile']),
 }
@@ -523,47 +544,54 @@ _MELT_STATES = {
 
 @pytest.mark.parametrize('name', _EXPORTS)
 def test_export_reads_the_melt_from_the_2_phase_tables_only(tmp_path, name):
-    """With 'twostate' an export from the unified table alone stops, and with the 2 phase tables
-    beside it the same call gives the entropy of the calculated melt. The unified table in the
-    place of a phase table stops it as well. With 'paleos' all 4 calls give the entropy of the
-    file."""
+    """With 'twostate' an export from the unified table alone or from the unified table in the
+    place of a phase table stops, and from the 2 phase tables it gives the entropy of the
+    calculated melt. With 'paleos' all 4 calls give the melt of the file. The solid table has
+    other entropies, so no export takes the melt from it."""
     path = _unified(tmp_path)
-    solid = _table(tmp_path, 'solid.dat', label='solid-lpcen')
+    solid = _table(tmp_path, 'solid.dat', label='solid-lpcen', shift=-400.0)
     pair = {'solid_eos_file': solid, 'liquid_eos_file': _table(tmp_path)}
     refused = ({}, pair | {'liquid_eos_file': path}, pair | {'solid_eos_file': path})
 
-    def melt_states(files):
-        table = eos_export.load_paleos_all_properties(pair['liquid_eos_file'])
-        entropy = RegularGridInterpolator((_LOG_P, _LOG_T), np.array(table['s']))
+    def check(files, entropy):
         P, T, s = map(np.asarray, _MELT_STATES[name](_EXPORTS[name](path, **files)))
         melt = T > 2300.0
         states = np.log10(np.column_stack([P, T])[melt])
         # an export holds a curve at its running maximum in pressure, and the adiabat is level
         np.testing.assert_allclose(s[melt], np.maximum.accumulate(entropy(states)), rtol=2e-3)
-        return entropy, states
+        return states
 
-    file, _ = [melt_states(files) for files in (pair, *refused)][0]
+    file = _entropy(pair['liquid_eos_file'])
+    for files in (pair, *refused):
+        check(files, file)
     overlay.set_melt_heat('twostate')
     for files in refused:
         with pytest.raises(StaleTableError, match='unified.dat.*2-phase'):
             _EXPORTS[name](path, **files)
-    calculated, states = melt_states(pair)
+    calculated = _entropy(pair['liquid_eos_file'])
+    states = check(pair, calculated)
     assert abs(file(states) / calculated(states) - 1.0).max() > 0.02
 
 
 def test_other_exports_refuse_the_unified_table(tmp_path):
     """Without the 2 melting curves the entropy functions read the unified table at every state,
     also when the 2 phase tables are given, so 'twostate' stops them. It also stops the P-T tables
-    of the unified file, and those of 2 files when the unified table is one of them."""
+    of the unified file, and those of 2 files when the unified table is one of them. The P-T
+    tables of 2 phase files hold the entropy of each phase."""
     path = _unified(tmp_path)
     pair = {
-        'solid_eos_file': _table(tmp_path, 'solid.dat', label='solid-lpcen'),
+        'solid_eos_file': _table(tmp_path, 'solid.dat', label='solid-lpcen', shift=-400.0),
         'liquid_eos_file': _table(tmp_path),
     }
-    grid = {'P_range': (1e9, 1e11), 'n_P': 4, 'n_T': 4}
+    grid = {'P_range': (5e10, 1e11), 'n_P': 4, 'n_T': 4}
     two_files = eos_export.generate_aragog_pt_tables_2phase
     overlay.set_melt_heat('twostate')
-    assert two_files(**pair, **grid)['properties']
+    two_files(**pair, **grid, output_dir=tmp_path)
+    for name, eos_file in zip(('solid', 'melt'), pair.values()):
+        P, T, s = np.loadtxt(tmp_path / f'entropy_{name}.dat', skiprows=1).T
+        log_t = np.clip(np.log10(T), _LOG_T[0], _LOG_T[-1])  # the ends are off at round-off
+        want = _entropy(eos_file)(np.column_stack([np.log10(P), log_t]))
+        np.testing.assert_allclose(s, want, rtol=1e-6, err_msg=name)
     for call in (
         lambda: eos_export.compute_surface_entropy(path, 2500.0, 1e9, **pair),
         lambda: eos_export.compute_entropy_adiabat(path, 2500.0, 1e9, 1e11, 5, **pair),
@@ -650,11 +678,10 @@ def _check_nodes(
 def test_accepted_mantle_node_without_a_melt_stops_the_solve(tmp_path, monkeypatch):
     """With 'twostate' an accepted structure with a melt node outside the valid states of the
     liquid table, here 10000 K at 1 bar, breaks an invariant, because its density is the one of a
-    neighbour, also when the node is partly molten. A padded node is read at the surface pressure
-    of the config, and a pressure below the table at its lowest one. Nodes at or below the
-    solidus, without a melting curve, in the core, in the ice layer and in a mantle with no part
-    of this EOS read no liquid table, and 'paleos' has no such check. The other invariants, which
-    need a solved planet, are off."""
+    neighbour. Only mantle nodes of this EOS above the solidus, also partly molten ones, with a
+    finite liquidus read the liquid table: a padded node at the surface pressure of the config,
+    and a pressure below the table at its lowest one. 'paleos' has no such check. The other
+    invariants, which need a solved planet, are off."""
     monkeypatch.setattr(solver, 'check_accepted', lambda *args: None)
     path = _table(tmp_path)
     hot = (5000.0, 3000.0, 10000.0)
