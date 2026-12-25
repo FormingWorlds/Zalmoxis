@@ -229,7 +229,7 @@ def melt_state(P, T, p=TWOSTATE):
     P : array_like
         Pressures [Pa].
     T : float
-        Temperature [K].
+        Temperature [K], up to 1e5 K, the end of the tables.
     p : dict
         Constants of the free energy, with the keys of ``TWOSTATE``.
 
