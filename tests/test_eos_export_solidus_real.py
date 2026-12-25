@@ -195,6 +195,7 @@ def test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_p
         ax.axhline(_LIMIT_K, color=ink, alpha=0.5, lw=0.8, label='limit')
         ax.set(xscale='log', yscale='log', xlabel='Pressure [GPa]')
         ax.set_ylabel(r'$|T - T_\mathrm{liq}|$ [K]')
+        ax.yaxis.set_minor_locator(plt.NullLocator())  # fewer objects in the file
         legend_below(fig, ncol=3)
         return assert_text_clear(fig)
 

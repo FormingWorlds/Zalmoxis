@@ -177,6 +177,17 @@ The case holds for the 1350 columns of PROTEUS and a `mushy_zone_factor` of 0.8.
 
 **How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $|T - T_\mathrm{liq}|$ in K, the largest value in each of 12 pressure intervals, on a logarithmic scale. Each colour is one planet mass. Solid lines are the exact liquidus; the test asserts that they stay below the grey line, the limit of 5 K. Dotted lines are the default, flat liquidus, for comparison: at high pressure they rise, because the flat curve does not fall with the entropy of the melt.
 
+The table gives the largest error of the exact liquidus, the pressure where it occurs, and the error of the flat liquidus at the highest pressure.
+
+| Planet mass \[Earth masses\] | Table top \[GPa\] | Exact liquidus \[K\] | At \[GPa\] | Flat liquidus, at the top \[K\] |
+|---:|---:|---:|---:|---:|
+| 0.7 | 305 | 0.53 | 2.55 | 93 |
+| 1 | 350 | 0.79 | 2.55 | 133 |
+| 2 | 500 | 0.80 | 2.55 | 242 |
+| 3 | 650 | 0.78 | 2.55 | 418 |
+| 5 | 950 | 0.20 | 837 | 696 |
+| 10 | 1700 | 0.59 | 0.489 | 1320 |
+
 **Known limits.** The liquidus formula is the same in the tables and in the reference, so this case does not check the formula. The case does not run a planet: with a liquidus entropy that falls with pressure, the time steps of a coupled run can become short when the mantle starts to freeze, which the flat curve prevents.
 
 ??? info "Test details"
