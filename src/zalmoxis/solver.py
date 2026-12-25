@@ -752,12 +752,12 @@ def _check_melt_nodes(result, config_params, mixes, material_dictionaries, solid
     pressure, and a pressure below the table at its lowest pressure. With the melt of the files
     (:func:`zalmoxis.eos.melt_overlay.get_melt_heat` is ``'paleos'``) no node is checked.
     """
-    melts = [
-        material_dictionaries.get(c, {}).get('melted_mantle', {})
-        for c in mixes['mantle'].components
-    ]
+    if get_melt_heat() == 'paleos':
+        return
+    components = mixes['mantle'].components
+    melts = [material_dictionaries.get(c, {}).get('melted_mantle', {}) for c in components]
     files = [melt['eos_file'] for melt in melts if melt.get('format') == 'paleos']
-    if get_melt_heat() == 'paleos' or not files:
+    if not files:  # without a 2-phase mantle there can be no solidus
         return
     P, T, m = (
         np.asarray(result[key], float) for key in ('pressure', 'temperature', 'mass_enclosed')
