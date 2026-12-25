@@ -732,3 +732,172 @@ class TestNegativeDeltaTAdiabatClamp:
         # Delta_T_ad must be clamped to >= 0 even with inverted pressure.
         assert result['Delta_T_adiabat'] >= 0.0
         assert np.isfinite(result['T_cmb'])
+
+
+# ============================================================================
+# Energies of an incompressible planet and the heat balance
+# ============================================================================
+
+
+def _shell_energy(total_mass, cmf, rho_iron, rho_silicate, n=200001):
+    """Binding energy [J] of iron under silicate from thin shells, without the closed form."""
+    r_core = np.cbrt(3 * cmf * total_mass / (4 * np.pi * rho_iron))
+    r_top = np.cbrt(r_core**3 + 3 * (1 - cmf) * total_mass / (4 * np.pi * rho_silicate))
+    r = np.union1d(np.linspace(0, r_top, n), [r_core])
+    rho = np.where(0.5 * (r[1:] + r[:-1]) < r_core, rho_iron, rho_silicate)
+    mass = np.r_[0, np.cumsum(4 / 3 * np.pi * rho * np.diff(r**3))]
+    return gravitational_binding_energy(r, mass)
+
+
+@pytest.mark.unit
+class TestIncompressibleEnergies:
+    """Energies of a mixed and a layered planet of 2 incompressible materials."""
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('cmf', [0.1, 0.32, 0.7])
+    def test_layered_energy_is_the_integral_over_shells(self, cmf):
+        """The closed form equals the sum of G m dm / r over thin shells of the 2 layers."""
+        from zalmoxis.energetics import incompressible_binding_energies
+
+        mixed, layered = incompressible_binding_energies(6e24, cmf, 8000.0, 4000.0)
+        assert layered == pytest.approx(_shell_energy(6e24, cmf, 8000.0, 4000.0), rel=1e-8)
+        assert layered > 1.01 * mixed
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('cmf', [0.0, 1.0])
+    def test_one_material_releases_no_heat_of_differentiation(self, cmf):
+        """A planet of 1 material has nothing to separate: both energies are 3 G M^2 / (5 R)."""
+        from zalmoxis.constants import G as G_code
+        from zalmoxis.energetics import incompressible_binding_energies
+
+        rho = 8000.0 if cmf else 4000.0
+        mixed, layered = incompressible_binding_energies(6e24, cmf, 8000.0, 4000.0)
+        uniform = 0.6 * G_code * 6e24**2 / np.cbrt(3 * 6e24 / (4 * np.pi * rho))
+        assert mixed == pytest.approx(uniform, rel=1e-13)
+        assert layered == pytest.approx(uniform, rel=1e-13)
+
+    @pytest.mark.parametrize('cmf', [-0.01, 1.01, float('nan')])
+    def test_core_fraction_outside_0_to_1_is_refused(self, cmf):
+        """A core mass fraction outside 0 to 1 has no layered planet; the message names it."""
+        from zalmoxis.energetics import incompressible_binding_energies
+
+        with pytest.raises(ValueError, match='core_mass_fraction') as err:
+            incompressible_binding_energies(6e24, cmf)
+        assert str(cmf) in str(err.value)
+
+
+@pytest.mark.unit
+class TestHeatBalance:
+    """The heat of accretion and differentiation warms the planet from T_eq to T_surf_accr."""
+
+    @pytest.mark.physics_invariant
+    def test_compression_is_no_heat_of_differentiation(self):
+        """A compressed planet without a core gets no heat of differentiation.
+
+        Its density rises inward by compression alone, so its binding energy is above that of a
+        uniform sphere of its radius although nothing has separated.
+        """
+        r = np.linspace(0, 6.371e6, 400)
+        rho = 6000.0 - 2500.0 * (r / r[-1]) ** 2
+        mass = np.r_[0, np.cumsum(4 / 3 * np.pi * 0.5 * (rho[1:] + rho[:-1]) * np.diff(r**3))]
+        model = {'radii': r, 'mass_enclosed': mass, 'cmb_mass': 0.0}
+        model['pressure'] = np.linspace(3.5e11, 1e5, 400)
+        own = gravitational_binding_energy(r, mass)
+        assert own > 1.02 * gravitational_binding_energy_uniform(mass[-1], r[-1])
+
+        result = initial_thermal_state(model, core_mass_fraction=0.0, T_radiative_eq=278.0)
+        assert result['Delta_T_differentiation'] == pytest.approx(0.0, abs=1e-6)
+        assert result['Delta_T_accretion'] > 500.0
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('slope', [0.0, 0.3, -0.05], ids=['constant', 'rising', 'falling'])
+    def test_heat_capacity_belongs_to_the_final_profile(self, slope):
+        """C_avg is the heat capacity at the returned profile, so the retained heat is C_avg dT.
+
+        With a heat capacity that changes with temperature, a value read at a first guess of the
+        profile misses the retained heat.
+        """
+
+        def cp_iron(P, T):
+            return 450.0 + 0.3 * slope * T
+
+        def cp_silicate(P, T):
+            return 1250.0 + slope * T
+
+        model = _make_synthetic_model_results(n_points=200, cmf=0.32)
+        res = initial_thermal_state(
+            model,
+            core_mass_fraction=0.32,
+            T_radiative_eq=278.0,
+            cp_iron_func=cp_iron,
+            cp_silicate_func=cp_silicate,
+        )
+        dm = np.diff(model['mass_enclosed'])
+        T = res['T_profile'][:-1]
+        core = np.arange(len(dm)) < np.argmin(abs(model['mass_enclosed'] - model['cmb_mass']))
+        c_iron = np.sum((cp_iron(0, T) * dm)[core]) / dm[core].sum()
+        c_silicate = np.sum((cp_silicate(0, T) * dm)[~core]) / dm[~core].sum()
+        assert res['C_avg'] == pytest.approx(0.32 * c_iron + 0.68 * c_silicate, rel=1e-6)
+        heat = 0.04 * res['U_undifferentiated'] + 0.5 * (
+            res['U_differentiated'] - res['U_undifferentiated']
+        )
+        warming = res['T_surf_accr'] - 278.0
+        assert res['C_avg'] * warming * model['mass_enclosed'][-1] == pytest.approx(
+            heat, rel=1e-9
+        )
+
+    @pytest.mark.physics_invariant
+    def test_the_profile_starts_at_the_surface_temperature(self):
+        """T_eq plus both heat terms is the surface temperature and the top of the profile."""
+        model = _make_synthetic_model_results(n_points=200, cmf=0.32)
+        res = initial_thermal_state(
+            model, 0.32, T_radiative_eq=278.0, nabla_ad_func=_toy_nabla_ad
+        )
+        parts = 278.0 + res['Delta_T_accretion'] + res['Delta_T_differentiation']
+        assert res['T_surf_accr'] == pytest.approx(parts, rel=1e-12)
+        assert res['T_profile'][-1] == pytest.approx(res['T_surf_accr'], rel=1e-12)
+        assert res['T_profile'][0] == pytest.approx(res['T_cmb'], rel=1e-12)
+
+    def test_no_retained_heat_leaves_the_temperature_from_star_light(self):
+        """With both retained fractions at 0 the surface keeps the radiative temperature."""
+        model = _make_synthetic_model_results(n_points=200, cmf=0.32)
+        res = initial_thermal_state(
+            model, 0.32, 278.0, 0.0, 0.0, cp_silicate_func=_toy_cp_silicate
+        )
+        assert res['T_surf_accr'] == pytest.approx(278.0, rel=1e-12)
+        assert res['Delta_T_accretion'] == pytest.approx(0.0, abs=1e-12)
+        assert res['T_cmb'] > 278.0
+
+    @pytest.mark.parametrize('T_eq', [0.0, -5.0, float('nan'), float('inf')])
+    def test_unphysical_radiative_temperature_is_refused(self, T_eq):
+        """A radiative temperature that is not finite and positive stops with its value."""
+        model = _make_synthetic_model_results(n_points=50, cmf=0.32)
+        with pytest.raises(ValueError, match='T_radiative_eq') as err:
+            initial_thermal_state(model, 0.32, T_radiative_eq=T_eq)
+        assert str(T_eq) in str(err.value)
+
+    @pytest.mark.parametrize('jump', [1.0, 2.0], ids=['continuous', 'jump'])
+    def test_a_jump_in_the_heat_capacity_at_the_balance_is_refused(self, jump):
+        """No temperature balances the heat when the heat capacity doubles there: it stops.
+
+        With an adiabatic gradient of 0 the planet has 1 temperature, so all of it jumps at once.
+        The same planet without the jump is accepted.
+        """
+        model = _make_synthetic_model_results(n_points=100, cmf=0.32)
+        kwargs = dict(
+            core_mass_fraction=0.32, T_radiative_eq=278.0, nabla_ad_func=lambda P, T: 0.0
+        )
+        smooth = initial_thermal_state(model, **kwargs)
+        T_jump = 278.0 + 0.8 * (smooth['T_surf_accr'] - 278.0)
+
+        def with_jump(value):
+            return lambda P, T: value * (jump if T > T_jump else 1.0)
+
+        kwargs.update(cp_iron_func=with_jump(450.0), cp_silicate_func=with_jump(1250.0))
+        if jump > 1.0:
+            with pytest.raises(RuntimeError, match='heat capacity'):
+                initial_thermal_state(model, **kwargs)
+        else:
+            result = initial_thermal_state(model, **kwargs)
+            assert result['T_surf_accr'] == pytest.approx(smooth['T_surf_accr'], rel=1e-9)
+            assert result['T_cmb'] == pytest.approx(result['T_surf_accr'], rel=1e-12)
