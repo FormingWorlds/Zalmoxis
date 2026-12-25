@@ -46,7 +46,7 @@ The tables have 13 columns in SI units: pressure $P$, temperature $T$, density $
 
 The grid is log-uniform with 150 points per decade in $P$ and in $T$. $P$ goes from 1 bar (iron and MgSiO$_3$) or 0.1 Pa (H$_2$O) to 100 TPa, and $T$ from 100 to 100,000 K. The solid and liquid MgSiO$_3$ files cover only the temperatures of their phase, as the table above gives them.
 
-The files hold the entropy of PALEOS. The correction of [bridgmanite and post-perovskite](../Explanations/bridgmanite_entropy.md) acts in memory when Zalmoxis reads a table.
+The files hold the entropy of PALEOS. The correction of [bridgmanite and post-perovskite](../Explanations/bridgmanite_entropy.md) acts in memory when Zalmoxis reads a table, and so does the option for a [calculated melt](../Explanations/melt_heat.md).
 
 ### Melting curves
 

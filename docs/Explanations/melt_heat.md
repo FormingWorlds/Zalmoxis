@@ -1,0 +1,127 @@
+# Heat of the MgSiO$_3$ melt
+
+How much heat does a silicate melt hold, and why does Zalmoxis offer a second MgSiO$_3$ melt next to that of the PALEOS tables?
+
+The melt in the PALEOS tables of Attia et al. (2026)[^cite-attia2026] has a heat capacity of $6.5\,R$ per atom at 1 bar and 1831 K, where calorimeters measure 4.2 to 4.6. In the lower mantle its entropy of melting is 2.3 to $2.8\,R$ per atom, where simulations of 3 groups give 1.0 to 1.7. Here $R$ is the gas constant, and $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
+
+With the option `'twostate'` Zalmoxis calculates the melt from a free energy that fits both the simulations and the measured heat capacity. A mantle with this melt has less heat to lose before it is solid. The default is `'paleos'`, the melt of the files.
+
+## Where the difference comes from
+
+PALEOS takes the melt from Luo & Deng (2025)[^cite-luo2025]. They simulated 60 states of the melt between 2200 and 14000 K with ab initio molecular dynamics, which computes the forces between the atoms from quantum mechanics, and fitted a free energy of Wolf & Bower (2018)[^cite-wolf2018] to them.
+
+This free energy fixes how the heat capacity changes with temperature. At constant volume $V$ it is
+
+$$
+c_v = \tfrac{3}{2} k + \frac{m\,b(V)}{T_0} \left(\frac{T}{T_0}\right)^{m-1}
+$$
+
+per atom, with the Boltzmann constant $k$, the temperature $T$, $T_0 = 3000$ K, an energy $b(V)$ and $m = 0.6$. The second term falls with temperature as $T^{-0.4}$, so a melt with enough heat capacity at 5000 K has more of it at 2000 K. The simulated energies do not follow this: on the coldest isotherm, 2200 K, they lie 140 meV per atom above the free energy with the published constants (1 meV per atom is 4.8 kJ kg$^{-1}$).
+
+## The form of the free energy
+
+Zalmoxis adds one term to the free energy $F$ of Wolf & Bower (2018):
+
+$$
+F_2 = -c\,k\,T \ln\left(1 + \mathrm{e}^{-D/T}\right), \qquad c = c_0 \left(\frac{V}{V_0}\right)^{x_c}, \qquad D = D_0 \left(\frac{V}{V_0}\right)^{x_D}.
+$$
+
+It describes $c$ places per atom that are either in a low state or in a state higher by the energy $k D$. The places take up heat only while they change from one state to the other:
+
+- far below the temperature $D$ all are in the low state, and the heat capacity of the term is 0;
+- near $T = 0.4\,D$ it has its maximum, $0.44\,c\,k$;
+- far above $D$ both states are equally full, the heat capacity goes back to 0, and the entropy of the term ends at $c\,k \ln 2$.
+
+The heat capacity can therefore rise and then fall. The fit gives $c_0 = 4.04$ and $D_0 = 13888$ K, and the gap $D$ grows when the melt is compressed.
+
+**This term is our choice, and we know of no paper that uses it for this melt.** It is a convenient form with a bounded heat capacity. The fit does not show that the melt has 2 states.
+
+Every column of the table is a derivative of the one free energy: pressure $P = -\partial F/\partial V$, entropy $s = -\partial F/\partial T$, internal energy $u = F + T s$, and from these the density, the thermal expansivity, both heat capacities and the adiabatic gradient. The columns therefore obey the laws of thermodynamics together.
+
+## How the constants were made
+
+The free energy has 16 constants. The exponent $m = 0.6$ keeps its published value. A least-squares fit gives the other 15 from:
+
+- the energy and the pressure of the 60 simulated states, with errors of 20 meV per atom, and of 0.5 GPa and 1 % of the pressure;
+- the volume of the melt at 1 bar from 1673 to 2100 K, from the density model of Lange (1997)[^cite-lange1997];
+- **the heat capacity at 1 bar and 1831 K, as $4.4 \pm 0.2\,R$ per atom**, between the 2 measured values;
+- the condition that a dense liquid exists at 1 bar up to 5300 K, as in the PALEOS table.
+
+The heat capacity at 1 bar is therefore partly an input and not a prediction. The [validation page](../Validation/melt_heat.md) says for each case whether it is independent of the fit.
+
+The entropy and the internal energy need a zero. The entropy of melting at 1 bar and 1831 K is that of PALEOS, 41.99 J mol$^{-1}$ K$^{-1}$, so both melts have the entropy 3202 J kg$^{-1}$ K$^{-1}$ there. The internal energy gives melt and PALEOS solid the same Gibbs energy at this point.
+
+## What changes on the liquidus
+
+| Pressure \[GPa\] | Liquidus \[K\] | Entropy, `'paleos'` | Entropy, `'twostate'` | $c_p$, `'paleos'` | $c_p$, `'twostate'` |
+|---|---|---|---|---|---|
+| 0.0001 | 1831 | 3202 | 3202 | 2698 | 1725 |
+| 25 | 3834 | 4533 | 4122 | 2395 | 1993 |
+| 135 | 5944 | 4762 | 4312 | 2292 | 2191 |
+| 1000 | 10004 | 4596 | 4118 | 2319 | 2387 |
+
+Entropy and heat capacity $c_p$ at constant pressure are in J kg$^{-1}$ K$^{-1}$. The density changes by 0.9 % at 1 GPa and by at most 0.6 % above 5 GPa.
+
+<figure markdown="span">
+  ![Entropy of melting of bridgmanite on the liquidus against pressure](../assets/validation/melt_heat_entropy_of_melting.svg#only-light)
+  ![Entropy of melting of bridgmanite on the liquidus against pressure](../assets/validation/melt_heat_entropy_of_melting_dark.svg#only-dark)
+  <figcaption>Entropy of melting on the PALEOS liquidus with both melts, and the values of 3 groups of simulations. The dashed line is what the slope of the liquidus asks for (see Limits).</figcaption>
+</figure>
+
+The heat of melting is the entropy of melting times the melting temperature. With the [entropy of bridgmanite](bridgmanite_entropy.md) that Zalmoxis uses by default, it falls from 3.95 to 2.37 MJ kg$^{-1}$ at 25 GPa, and from 6.85 to 4.18 at 135 GPa.
+
+## What changes in a planet
+
+A melt with less heat capacity warms more when it is compressed. An adiabat that starts at 3000 K at 1 bar reaches 5334 K at 135 GPa in place of 5193 K.
+
+In a structure solve of 1 Earth mass with 3000 K at the surface, the 2-phase MgSiO$_3$ mantle and an iron core, the centre is 161 K warmer and the radius is 11 km larger. This is one planet, solved once with each melt.
+
+In the pressure-entropy tables for SPIDER and Aragog, the liquidus lies nearer to the solidus. The last step of the tutorial [Build the SPIDER P-S tables](../Tutorials/spider_tables.md#step-6-a-melt-with-less-heat) prints both.
+
+## How to select the melt
+
+The choice holds for the whole Python process and for every table that is read after it ([API](../Reference/api/zalmoxis.eos.melt_overlay.md)):
+
+```python
+from zalmoxis.eos.melt_overlay import set_melt_heat
+
+set_melt_heat('twostate')   # for every table read after this line
+```
+
+Zalmoxis calculates the melt on the nodes of the liquid table when it reads the table. The files on disk do not change. The calculation takes about 3 s, once per process.
+
+The option needs the solid and the liquid table as 2 files, the mantle `PALEOS-2phase:MgSiO3`. The unified table `PALEOS:MgSiO3` holds the melting curve of the PALEOS melt, so Zalmoxis stops with a `StaleTableError` when a run reads it with `'twostate'`. An export accepts it as the first argument when both 2-phase files are given, because it then takes only the range of temperatures from it.
+
+Before Zalmoxis replaces a melt, it reads the entropy of 4 reference states:
+
+- all 4 have the PALEOS v2 entropy: it calculates the melt;
+- all 4 have the entropy of the calculated melt: it uses the table as it is;
+- anything else, also a table without these nodes: it stops with a `StaleTableError`. The tables of PALEOS v1 are such a case.
+
+## Where the melt has no value
+
+A liquid that is hot and at low pressure expands until it is no longer a dense liquid. At 1 bar this happens at about 5300 K. Above this temperature the free energy has a dense liquid only above a pressure that rises with temperature.
+
+- 54 of the 182398 states of the PALEOS table have no dense liquid, all at 5329 K and below 0.031 GPa. They have no value, and Zalmoxis logs their number.
+- A structure solve stops with a `StructureInvariantError` when a melt node of the accepted mantle lies outside the table. With `'paleos'` it uses the nearest state.
+- An export fills such a node from its neighbour and writes 0 for it in the file `valid_mask_melt.dat`, as for every other missing state.
+- The export searches the hottest state of each pressure in 50 steps, so its tables end at 4967 K at 1 bar, although the melt has values up to 5248 K.
+
+## Limits
+
+- **The melt does not fit the slope of the liquidus below about 80 GPa.** The Clausius-Clapeyron relation gives the entropy of melting from the 2 densities and the slope of the melting curve. For the liquidus of Fei et al. (2021)[^cite-fei2021] that PALEOS uses, the calculated melt is 36 % below this value at 25 GPa, 26 % at 60 GPa and 8 % at 135 GPa. The PALEOS melt is 3 %, 17 % and 52 % above it. The simulations have melting curves of their own, and the calculated melt agrees with the entropies of melting that go with them.
+- **No measurement tests the heat capacity at 1 bar between 2500 and 4000 K.** It rises there from 4.3 to $5.6\,R$ per atom.
+- **The 2 measured heat capacities disagree.** The fit follows the simulations with 4.25 and misses the cold ones with 4.61 ([validation](../Validation/melt_heat.md#cold-states-predicted-from-calorimetry)). If the larger value is right, the entropy of the melt is too low.
+- **The entropy of melting can still be too high.** The values of Deng et al. (2023)[^cite-deng2023] are lower by 0.1 to $0.5\,R$ per atom.
+- **Shocked glass is too cold.** The calculated melt is on average 860 K below the measured temperatures, the PALEOS melt 1370 K.
+- **The Gibbs energies of melt and solid meet at 1 bar only.** On the liquidus at 25 GPa the melt lies 1.83 MJ kg$^{-1}$ above the solid (1.31 with the PALEOS melt). Take a heat of melting from the entropies, not from the internal energies.
+- **A reader outside Zalmoxis keeps the melt of the file.** The tidal rheology of PROTEUS (`rheology_paleos.py`) reads density and bulk modulus from the liquid file itself; on the liquidus above 2 GPa they differ by at most 0.8 % and 2.7 %.
+
+**Where this is checked.** [Heat of the MgSiO$_3$ melt](../Validation/melt_heat.md) compares the melt with simulations, calorimetry, shock data and a second script.
+
+[^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).
+[^cite-luo2025]: H. Luo, J. Deng, *[Thermophysical States of MgSiO$_3$ Liquid up to Terapascal Pressures: Implications for Magma Oceans in Super-Earths and Sub-Neptunes](https://doi.org/10.1029/2024JE008678)*, Journal of Geophysical Research: Planets, 130, e2024JE008678, 2025.
+[^cite-wolf2018]: A. S. Wolf, D. J. Bower, *[An equation of state for high pressure-temperature liquids (RTpress) with application to MgSiO$_3$ melt](https://doi.org/10.1016/j.pepi.2018.02.004)*, Physics of the Earth and Planetary Interiors, 278, 59-74, 2018. [SciX](https://scixplorer.org/abs/2018PEPI..278...59W/abstract).
+[^cite-lange1997]: R. A. Lange, *[A revised model for the density and thermal expansivity of K$_2$O-Na$_2$O-CaO-MgO-Al$_2$O$_3$-SiO$_2$ liquids from 700 to 1900 K: extension to crustal magmatic temperatures](https://doi.org/10.1007/s004100050345)*, Contributions to Mineralogy and Petrology, 130, 1-11, 1997. [SciX](https://scixplorer.org/abs/1997CoMP..130....1L/abstract).
+[^cite-fei2021]: Y. Fei, C. T. Seagle, J. P. Townsend, C. A. McCoy, A. Boujibar, P. Driscoll, L. Shulenburger, M. D. Furnish, *[Melting and density of MgSiO$_3$ determined by shock compression of bridgmanite to 1254 GPa](https://doi.org/10.1038/s41467-021-21170-y)*, Nature Communications, 12, 876, 2021. [SciX](https://scixplorer.org/abs/2021NatCo..12..876F/abstract).
+[^cite-deng2023]: J. Deng, H. Niu, J. Hu, M. Chen, L. Stixrude, *[Melting of MgSiO$_3$ determined by machine learning potentials](https://doi.org/10.1103/PhysRevB.107.064103)*, Physical Review B, 107, 064103, 2023. [SciX](https://scixplorer.org/abs/2023PhRvB.107f4103D/abstract).

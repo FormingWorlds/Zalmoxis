@@ -12,6 +12,7 @@ The PALEOS tables (`PALEOS:iron`, `PALEOS:MgSiO3`, `PALEOS:H2O`) are the standar
 Each material is contained in a single file with all thermodynamically stable phases: iron has 5 phases (alpha-bcc, delta-bcc, gamma-fcc, epsilon-hcp, liquid), MgSiO$_3$ has 6 phases (3 pyroxene polymorphs, bridgmanite, post-perovskite, liquid), and H$_2$O has 7 EOS (ice Ih through X, liquid, vapor, superionic). [Reference data](../Reference/data.md#columns-and-grid-of-the-paleos-tables) lists the columns, the units and the grid.
 
 For bridgmanite and post-perovskite the default correction [raises the entropy](bridgmanite_entropy.md) of the files and changes the heat capacity. Its Debye temperature comes from a mineral data set; laboratory calorimetry is the check.
+An option [calculates the melt](melt_heat.md).
 
 **Single-table architecture.** The density at any $(P, T)$ is obtained by a single interpolation on the table, which already provides the stable-phase value.
 No external solidus/liquidus curves or separate solid/liquid files are needed.

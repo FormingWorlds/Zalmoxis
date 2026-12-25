@@ -3,11 +3,11 @@
 This tutorial builds the pressure-entropy (P-S) tables that Zalmoxis writes for SPIDER and Aragog, and reads the melt table at the liquidus and the solid table at the solidus.
 Aragog reads these 2 places in every partly molten mesh cell, so they set the phase-boundary temperatures that it uses.
 A node is one grid point $(P, S)$ of a table; a table cell is the interval between 2 neighbouring entropy nodes of one pressure column.
-You will see that the table cell at each written phase-boundary curve has 2 nodes of its phase, that at low pressure the melt table also holds liquid nodes between the solidus and the liquidus, and how the entropy of bridgmanite sets the solidus.
+You will see that the table cell at each written phase-boundary curve has 2 nodes of its phase, that at low pressure the melt table also holds liquid nodes between the solidus and the liquidus, how the entropy of bridgmanite sets the solidus, and how a melt with less heat moves the liquidus.
 [Phase tables for SPIDER and Aragog](../Explanations/ps_tables.md#phase-windows-of-the-p-s-tables) explains the method.
 
 You need a working installation with the PALEOS tables under `data/` (see [First run](firstrun.md), Step 1).
-Run every block from the repository root, in one Python session, in the order of the steps; all 5 steps together take about 30 seconds.
+Run every block from the repository root, in one Python session, in the order of the steps; all 6 steps together take about 50 seconds.
 
 ## Step 1: build the tables
 
@@ -166,3 +166,40 @@ At 11.42 GPa the solid is pyroxene, and both curves agree to 0.1 J/(kg K); the d
 In the other 3 rows the solid is bridgmanite, and the corrected curve lies 140 J/(kg K) higher.
 With the entropy of the files, the solidus drops by 131 J/(kg K) between the first 2 rows; with the correction it rises.
 These 2 rows do not resolve the drop at 12 GPa itself, which the correction makes smaller but does not remove ([the written solidus](../Explanations/ps_tables.md#the-written-solidus)).
+
+## Step 6: a melt with less heat
+
+Zalmoxis can replace the melt of the PALEOS files by one that it calculates from a free energy with a lower heat capacity ([why](../Explanations/melt_heat.md)).
+The block builds the tables with this melt and compares the written liquidus and its distance to the solidus, in J/(kg K).
+`set_melt_heat` holds for the whole Python process as well, so the block sets the default again at its end.
+
+```python
+from zalmoxis.eos.melt_overlay import set_melt_heat
+
+set_melt_heat('twostate')
+try:
+    calculated = generate_spider_eos_tables(unified, solidus, paleos_liquidus, n_S=280, **kw)
+finally:
+    set_melt_heat('paleos')  # the default
+
+print('             S_liq                S_liq - S_sol')
+print('P [GPa]   paleos   twostate      paleos   twostate')
+new_liq, new_sol = calculated['S_curve']['melt'], calculated['S_curve']['solid']
+for target in (1.0, 25.0, 135.0):
+    i = np.argmin(np.abs(P - target * 1e9))
+    old, new = S_liq[i] - S_sol[i], new_liq[i] - new_sol[i]
+    print(f'{P[i] / 1e9:7.1f}   {S_liq[i]:6.0f}   {new_liq[i]:8.0f}      {old:6.0f}   {new:8.0f}')
+```
+
+```text
+             S_liq                S_liq - S_sol
+P [GPa]   paleos   twostate      paleos   twostate
+    1.0     3335       3288         793        746
+   24.9     4534       4122        1362        951
+  134.9     4760       4309        1452       1001
+```
+
+At 24.9 and 134.9 GPa the liquidus of the calculated melt lies 412 and 451 J/(kg K) lower, and the distance to the solidus is 30 and 31 % smaller.
+A mantle that cools from the liquidus to the solidus therefore loses less heat.
+At low pressure the 2 melts are close, because both have the same entropy on the liquidus at 1 bar.
+The distance between the 2 written curves is not the entropy of melting: the solidus lies at a lower temperature than the liquidus.

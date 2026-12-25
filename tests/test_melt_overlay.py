@@ -389,6 +389,17 @@ def test_each_reference_state_stops_an_unknown_table(tmp_path, state, column, ch
     assert eos_export.load_paleos_all_properties(path)['rho'].size
 
 
+def test_table_of_another_fit_is_refused(tmp_path):
+    """A melt of the same free energy with other constants differs from the 'twostate' melt by 3,
+    16, 3 and 4 J/(kg K) at the 4 reference states: 1 state outside the tolerance is enough."""
+    path = _table(tmp_path, change={0: -2.9, 1: 15.9, 2: -2.6, 3: -4.2}, column=3)
+    overlay.set_melt_heat('twostate')
+    with pytest.raises(StaleTableError, match='neither'):
+        eos_export.load_paleos_all_properties(path)
+    path = _table(tmp_path, change={0: -2.9, 2: -2.6, 3: -4.2}, column=3)
+    assert eos_export.load_paleos_all_properties(path)['s'].size
+
+
 def test_table_that_holds_the_new_melt_is_read_as_it_is(tmp_path):
     """A table with the 4 entropies of the 'twostate' melt keeps the values of the file."""
     path = _table(tmp_path, column=3)

@@ -133,7 +133,8 @@ Far above its peak the plateau raises $S_\mathrm{liq}$ and leaves $S_\mathrm{sol
 
 ## See also
 
-- [Entropy of bridgmanite](bridgmanite_entropy.md): the correction of the solid entropy above 12 GPa.
+- [Entropy of bridgmanite](bridgmanite_entropy.md): the solid entropy above 12 GPa.
+- [Heat of the MgSiO$_3$ melt](melt_heat.md).
 - [Coupling to PROTEUS](proteus_coupling.md): where these tables enter the PROTEUS run.
 - [EOS export](../Reference/api/zalmoxis.eos_export.md): the pressure grid, the pressure-temperature tables of Aragog and the functions.
 
