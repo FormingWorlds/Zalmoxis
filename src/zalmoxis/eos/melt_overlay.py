@@ -198,7 +198,7 @@ def _dense_volume(P, T, p):
 
     The dense branch goes from the smallest volume to the first minimum of P(V), the end of the
     liquid. The volume at ``P`` is NaN when this branch does not reach ``P``. The minimum is the
-    one of the volume grid, which lies at most 1e-5 GPa above that of the function.
+    one of the volume grid, less than 3e-4 GPa above that of the function up to 1e5 K.
     """
     ln_V = np.linspace(np.log(0.25), np.log(45.0), 6000)
     P_V = _melt(np.exp(ln_V), T, p)[0]
@@ -212,14 +212,16 @@ def _dense_volume(P, T, p):
     return np.where(found & (_bulk_modulus(V, T, p) > 0.0), V, np.nan)
 
 
-def _at_anchor(p):
-    """S [eV/K] and E [eV] per atom of the melt with the constants ``p`` at the anchor."""
+@lru_cache(maxsize=8)
+def _at_anchor(constants):
+    """S [eV/K] and E [eV] per atom of the melt at the anchor, for the items of ``p``."""
+    p = dict(constants)
     P_a, T_a, *_ = _ANCHOR
     _, S, E, *_ = _melt(_dense_volume(np.array([P_a / 1e9]), T_a, p), T_a, p)
     return S[0], E[0]
 
 
-def melt_state(P, T, p=TWOSTATE, at_anchor=None):
+def melt_state(P, T, p=TWOSTATE):
     """The columns of a PALEOS table for the melt at pressures ``P`` and one temperature.
 
     Parameters
@@ -230,8 +232,6 @@ def melt_state(P, T, p=TWOSTATE, at_anchor=None):
         Temperature [K].
     p : dict
         Constants of the free energy, with the keys of ``TWOSTATE``.
-    at_anchor : tuple, optional
-        :func:`_at_anchor` of ``p``, to calculate it once for many temperatures.
 
     Returns
     -------
@@ -242,22 +242,22 @@ def melt_state(P, T, p=TWOSTATE, at_anchor=None):
     P, T = np.asarray(P, float), np.float64(T)  # a Python float raises at T <= 0
     *_, s_a, u_a = _ANCHOR
     with np.errstate(all='ignore'):
-        S_a, E_a = at_anchor or _at_anchor(p)
+        S_a, E_a = _at_anchor(tuple(p.items()))
         V = _dense_volume(P / 1e9, T, p)
         _, S, E, cv, dP_dT = _melt(V, T, p)
         K_T = _bulk_modulus(V, T, p)
         alpha = dP_dT / K_T
         cp = (cv + T * V * alpha**2 * K_T / _GPA) * _PER_KG
         rho = _M_ATOM / (V * 1e-30)
-    return {
-        'rho': rho,
-        'u': u_a + (E - E_a) * _PER_KG,
-        's': s_a + (S - S_a) * _PER_KG,
-        'cp': cp,
-        'cv': cv * _PER_KG,
-        'alpha': alpha,
-        'nabla_ad': alpha * P / (rho * cp),
-    }
+        return {
+            'rho': rho,
+            'u': u_a + (E - E_a) * _PER_KG,
+            's': s_a + (S - S_a) * _PER_KG,
+            'cp': cp,
+            'cv': cv * _PER_KG,
+            'alpha': alpha,
+            'nabla_ad': alpha * P / (rho * cp),
+        }
 
 
 @lru_cache(maxsize=2)
@@ -285,10 +285,8 @@ def twostate_grids(log_p, log_t, cells):
     P, T = 10.0 ** np.frombuffer(log_p), 10.0 ** np.frombuffer(log_t)
     held = np.frombuffer(cells, bool).reshape(P.size, T.size)
     grids = {name: np.full(held.shape, np.nan) for name in _COLUMNS}
-    with np.errstate(all='ignore'):
-        at_anchor = _at_anchor(TWOSTATE)
     for it, column in enumerate(held.T):
-        for name, values in melt_state(P[column], T[it], at_anchor=at_anchor).items():
+        for name, values in melt_state(P[column], T[it]).items():
             grids[name][column, it] = values
     calculated = np.isfinite(grids['rho'])
     bounds = (grids['cp'] > grids['cv']) & (grids['cv'] > 0) & (grids['alpha'] > 0)
@@ -380,10 +378,8 @@ def melt_grids(log_p, log_t, s, labels, name):
 
 
 def refuse_unified_melt(table, column, name):
-    """Stop when a table with its own melting curve is to give the calculated melt.
-
-    The melting curve of a table that holds solid MgSiO3 and melt, as the unified table does,
-    belongs to the PALEOS melt. With ``'paleos'`` every table passes.
+    """Refuse the unified MgSiO3 table with ``'twostate'``: its melting curve belongs to the
+    PALEOS melt. With ``'paleos'`` every table passes.
 
     Parameters
     ----------

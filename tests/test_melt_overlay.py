@@ -682,8 +682,8 @@ def test_calculated_state_that_breaks_a_bound_stops_the_reader(monkeypatch, colu
     raises an error with the state, which the readers pass on; no table is made."""
     exact = overlay.melt_state
 
-    def broken(P, T, **kwargs):
-        state = exact(P, T, **kwargs)
+    def broken(P, T):
+        state = exact(P, T)
         state[column][1] = value
         return state
 

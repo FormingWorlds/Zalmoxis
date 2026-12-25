@@ -775,6 +775,8 @@ def _check_melt_nodes(result, config_params, mixes, material_dictionaries, curve
         ],
         dtype=int,
     )
+    if not nodes.size:
+        return
     for eos_file in files:
         table = shared_table(eos_file, load_paleos_table)
         out = nodes[outside_table(np.maximum(P[nodes], table['p_min']), T[nodes], table)]
