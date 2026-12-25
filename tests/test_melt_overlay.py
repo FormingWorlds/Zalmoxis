@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from scipy.constants import e, k
 from scipy.interpolate import RegularGridInterpolator
@@ -214,6 +214,23 @@ def test_state_without_a_dense_liquid_is_empty():
     empty = overlay.melt_state(1e9 * limit * np.array([0.999, 1.001]), 3000.0, made)
     assert np.isfinite(empty['rho'][0])
     assert all(np.isnan(empty[name][1]) for name in _COLUMNS)
+
+
+@given(P=st.floats(), T=st.floats())
+@example(P=1e5, T=0.0)
+@example(P=1e5, T=-100.0)
+@example(P=1e5, T=np.inf)
+def test_melt_state_takes_every_number(P, T):
+    """Each pressure and temperature gives the 7 columns in the shape of the pressure, for one
+    pressure, a list and an array, and no value at a temperature that is not above 0."""
+    one = overlay.melt_state(P, T)
+    for pressures in ([P], np.array([[P], [P]])):
+        state = overlay.melt_state(pressures, T)
+        for name in _COLUMNS:
+            assert np.shape(one[name]) == ()
+            assert np.shape(state[name]) == np.shape(pressures)
+            np.testing.assert_array_equal(np.isnan(state[name]), np.isnan(one[name]))
+    assert np.isnan(one['rho']) or T > 0.0
 
 
 @pytest.mark.physics_invariant
@@ -541,10 +558,50 @@ def test_entropy_exports_without_melting_curves_refuse_the_unified_table(tmp_pat
             call()
 
 
+@pytest.mark.parametrize('curves', [(5000.0, 6000.0), (np.nan, np.nan)])
+def test_state_that_is_no_melt_reads_the_solid_table(tmp_path, curves):
+    """Below the solidus, or without a melting curve, 'twostate' takes the entropy of the solid
+    table, as the structure does, also where the unified table holds melt. With 'paleos' that
+    entropy is the one of the unified table."""
+    path = _unified(tmp_path)
+    solid = _table(tmp_path, 'solid.dat', {2: -400.0}, label='solid-lpcen')
+    pair = {'solid_eos_file': solid, 'liquid_eos_file': _table(tmp_path)}
+    P, T, s, _ = _REFERENCE[2]
+    solidus, liquidus = (lambda P, T=T: T for T in curves)
+    for option, want in (('paleos', s), ('twostate', s - 400.0)):
+        overlay.set_melt_heat(option)
+        surface = eos_export.compute_surface_entropy(path, T, P, solidus, liquidus, **pair)
+        adiabat = eos_export.compute_entropy_adiabat(
+            path, T, P, 1.2 * P, 2, solidus, liquidus, **pair
+        )
+        assert surface['S_target'] == pytest.approx(want, abs=1e-3)
+        assert adiabat['S_target'] == pytest.approx(want, abs=1e-3)
+
+
 # The accepted structure
 
 
-def _check_nodes(liquid, T, P=(1e11, 1e10, 1e5), mantle='PALEOS-2phase:MgSiO3', ice=False):
+@pytest.mark.parametrize('T', [0.0, -1.0, np.nan, np.inf])
+def test_temperature_that_is_no_number_above_0_is_outside_a_table(tmp_path, T):
+    """A temperature that no table can hold is outside, also at a pressure without a valid
+    band, and a state of the table is inside."""
+    entry = _entry(_table(tmp_path))
+    no_band = entry | {
+        key: np.full_like(entry[key], np.nan) for key in ('logt_valid_min', 'logt_valid_max')
+    }
+    assert not interpolation.outside_table([1e10], [3000.0], entry).any()
+    assert interpolation.outside_table([1e10], [T], entry).all()
+    assert interpolation.outside_table([1e10], [T], no_band).all()
+
+
+def _check_nodes(
+    liquid,
+    T,
+    P=(1e11, 1e10, 1e5),
+    mantle='PALEOS-2phase:MgSiO3',
+    ice=False,
+    curves=(_solidus, _liquidus),
+):
     """Run the checks of an accepted result on a profile with one core node at 6000 K and 3
     nodes above it, of which the last is in an ice layer with ``ice``."""
     result = {
@@ -562,7 +619,6 @@ def _check_nodes(liquid, T, P=(1e11, 1e10, 1e5), mantle='PALEOS-2phase:MgSiO3', 
         'PALEOS-2phase:MgSiO3': {'melted_mantle': {'eos_file': liquid, 'format': 'paleos'}}
     }
     config = {'target_surface_pressure': 1e5, 'planet_mass': 6e24, 'layer_eos_config': layers}
-    curves = (_solidus, _liquidus) if mantle == 'PALEOS-2phase:MgSiO3' else None
     solver._check_accepted(result, {}, config, material, curves, None, None)
 
 
@@ -571,8 +627,8 @@ def test_accepted_mantle_node_without_a_melt_stops_the_solve(tmp_path, monkeypat
     """With 'twostate' an accepted structure with a melt node outside the valid states of the
     liquid table, here 10000 K at 1 bar, breaks an invariant, because its density is the one of a
     neighbour. A padded node is read at the surface pressure, and a pressure below the table at
-    its lowest one. Nodes in the solid, in the core and in the ice layer read other tables, and
-    'paleos' has no such check. The other invariants, which need a solved planet, are off."""
+    its lowest one. Nodes in the solid, without a melting curve, in the core, in the ice layer
+    and in a mantle with no part of this EOS read other tables, and 'paleos' has no such check. The other invariants, which need a solved planet, are off."""
     monkeypatch.setattr(solver, 'check_accepted', lambda *args: None)
     path = _table(tmp_path)
     hot = (5000.0, 3000.0, 10000.0)
@@ -583,7 +639,10 @@ def test_accepted_mantle_node_without_a_melt_stops_the_solve(tmp_path, monkeypat
     _check_nodes(path, (5000.0, 3000.0, 2500.0), P=(1e11, 1e10, 1e3))
     _check_nodes(path, (300.0, 300.0, 300.0))
     _check_nodes(path, hot, ice=True)
-    _check_nodes(path, hot, mantle='Seager2007:MgSiO3')
+    _check_nodes(path, hot, curves=(_solidus, lambda P: np.nan))
+    _check_nodes(path, hot, mantle='Seager2007:MgSiO3', curves=None)
+    mix = 'Seager2007:MgSiO3:1.0+PALEOS-2phase:MgSiO3:0.0'
+    _check_nodes(path, hot, mantle=mix, curves=None)
     for P_top in (1e5, 0.0):
         with pytest.raises(
             StructureInvariantError, match='has 1 mantle.*node 3, 1e.05 Pa and 10000 K'
