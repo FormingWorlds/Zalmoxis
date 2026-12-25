@@ -175,12 +175,13 @@ Interpolate it at your computed mass and compare:
 ```python
 import numpy as np
 
+from zalmoxis.constants import earth_mass, earth_radius
+
 zeng = np.loadtxt('data/mass_radius_curves/massradiusEarthlikeRocky.txt', skiprows=1)
 zeng_mass, zeng_radius = zeng[:, 0], zeng[:, 1]   # M_earth, R_earth
 
 mr = np.loadtxt('output/calculated_planet_mass_radius.txt', skiprows=1)
 m_kg, r_m = mr[-1]                                # last row = this run
-earth_mass, earth_radius = 5.972e24, 6.3710e6
 m_e, r_e = m_kg / earth_mass, r_m / earth_radius
 
 zeng_at_mass = 10 ** np.interp(np.log10(m_e),
