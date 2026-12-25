@@ -6,13 +6,16 @@ Zalmoxis converts the PALEOS pressure-temperature (P-T) tables to pressure-entro
 
 Use the same `output_dir`, `P_range`, `n_P` and `liquidus_curve` in both calls. Set `n_P`, because the defaults differ.
 
-1. Call `generate_spider_phase_boundaries`. It writes the liquidus and a first solidus from the PALEOS entropy at the 2 melting curves. When fewer than 2 pressures have both entropies, it writes no curve and removes both curve files of an earlier build.
+1. Call `generate_spider_phase_boundaries`. It writes the liquidus and a first solidus from the PALEOS entropy at the 2 melting curves. When fewer than 2 pressures have both entropies, the flat form writes no curve and removes both curve files of an earlier build; the exact form stops and leaves them.
 2. Call `generate_spider_eos_tables`. With the two-phase tables it replaces the file `solidus_P-S.dat` of the first call with the solidus that it reads back from its own solid temperature table ([the written solidus](../../Explanations/ps_tables.md#the-written-solidus)). It also writes `liquidus_P-S.dat` again, with the liquidus that its melt table is built for.
 
-`liquidus_curve` is `'flat'` (the default) or `'exact'` ([liquidus entropy plateau](../../Explanations/ps_tables.md#liquidus-entropy-plateau)). With `'exact'` both functions need the two-phase tables, and a `ValueError` stops them before they write a file in 2 cases:
+`liquidus_curve` is `'flat'` (the default) or `'exact'` ([liquidus entropy plateau](../../Explanations/ps_tables.md#liquidus-entropy-plateau)). With `'exact'` both functions need the two-phase tables, and a `ValueError` stops them before they write a file in these cases:
 
-- a pressure of the curve has no liquid entropy above the solidus entropy;
-- the melt table, read at the curve with linear interpolation at the pressure columns, at the points of the curve and halfway between them, misses the liquidus temperature by more than 1 % (second function only, so the 2 curves of the first call stay).
+- at a pressure of a curve, the liquid entropy is missing or not above the solidus entropy. The first function checks its fitted solidus too, and the second function the solidus that it writes;
+- a column of the melt table has no melt state, or no column has one (second function only);
+- the melt table, read at the curve with linear interpolation at the pressure columns, at the points of the curve and halfway between them, misses the liquidus temperature by more than 1 % (second function only).
+
+When the second function stops, the 2 curves of the first call stay in the folder.
 
 The validity masks `valid_mask_solid.dat` and `valid_mask_melt.dat` ([padded nodes](../../Explanations/ps_tables.md#padded-nodes-and-validity-masks)) are plain-text 0/1 grids for `np.loadtxt`, with one row per entropy node and one column per pressure node.
 

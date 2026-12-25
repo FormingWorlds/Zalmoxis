@@ -34,13 +34,15 @@ def _melt_entropy(P, T):
     return _s_liq(T) - 200.0 * np.maximum(np.log10(P / _P_PEAK), 0.0)
 
 
-def _build(tmp_path, folder, solid_fn=_s, liquid_fn=_melt_entropy, first=None, **option):
+def _build(
+    tmp_path, folder, solid_fn=_s, liquid_fn=_melt_entropy, first=None, n_P=60, **option
+):
     """Write both curves, then the tables; ``first`` is the liquidus of only the first call.
 
     Returns the tables and, as ``first_liquidus``, the file of the first call."""
     solid = _write(tmp_path / 'solid.dat', solid_fn, 'solid')
     liquid = _write(tmp_path / 'liquid.dat', liquid_fn, 'liquid')
-    kw = dict(P_range=(1e6, 1e10), n_P=60, output_dir=tmp_path / folder)
+    kw = dict(P_range=(1e6, 1e10), n_P=n_P, output_dir=tmp_path / folder)
     kw |= dict(solid_eos_file=solid, liquid_eos_file=liquid)
     curves = _pdep_solidus, _pdep_liquidus
     before = {'liquidus_curve': first} if first else option
@@ -170,12 +172,12 @@ def test_the_tables_come_with_the_liquidus_that_they_are_built_for(tmp_path, fir
 
 def test_only_the_flat_liquidus_is_smoothed(tmp_path, caplog):
     """The log names the smoothed liquidus of the flat form and none for the exact form."""
-    caplog.set_level(logging.INFO, logger=eos_export.__name__)
+    caplog.set_level(logging.INFO, logger=eos_export.logger.name)
     _build(tmp_path, 'flat')
     assert 'liquidus dS/dP sign changes' in caplog.text
     caplog.clear()
     _build(tmp_path, 'exact', liquidus_curve='exact')
-    assert 'phase boundaries' in caplog.text
+    assert 'Phase boundary conversion' in caplog.text
     assert 'liquidus dS/dP sign changes' not in caplog.text
 
 
@@ -246,13 +248,13 @@ def test_tables_without_any_melt_stop_only_the_exact_form(tmp_path):
 
 
 def test_a_table_column_without_melt_stops_the_exact_form(tmp_path):
-    """The liquid table has no value near 5.1 GPa, where no point of the written curve lies: the
+    """The liquid table has no value from 5.7 to 7 GPa, where no point of the written curve lies: the
     column there is named, and only the flat form fills it from its neighbours."""
-    gap = {'liquid_fn': _without(_melt_entropy, lambda P: 5.0e9 < P < 5.2e9)}
+    gap = {'liquid_fn': _without(_melt_entropy, lambda P: 6.2e9 < P < 6.4e9), 'n_P': 30}
     with pytest.raises(ValueError, match=r'melt table has no melt state at P = 5\.\d+e\+09 Pa'):
         _build(tmp_path, 'exact', liquidus_curve='exact', **gap)
     assert not (tmp_path / 'exact' / 'temperature_melt.dat').exists()
-    assert _build(tmp_path, 'flat', **gap)['valid']['melt'].any(axis=0).sum() < 60
+    assert _build(tmp_path, 'flat', **gap)['valid']['melt'].any(axis=0).sum() < 30
 
 
 @pytest.mark.physics_invariant

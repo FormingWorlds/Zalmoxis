@@ -7,12 +7,16 @@ import pytest
 from scipy.interpolate import RegularGridInterpolator
 
 from tests._plot_checks import assert_text_clear, legend_below
-from tests.test_eos_export import _read_spider_1d
+from tests.test_eos_export import _read_spider_1d, _read_spider_2d
 from tests.test_eos_export_melt_window_real import _tables
 from tests.test_eos_export_solidus import _reader
 from zalmoxis import eos_export
 from zalmoxis.eos.paleos_overlay import set_brg_entropy
-from zalmoxis.melting_curves import derive_solidus_from_liquidus, paleos_liquidus
+from zalmoxis.melting_curves import (
+    _PALEOS_P0_GPA,
+    derive_solidus_from_liquidus,
+    paleos_liquidus,
+)
 
 pytestmark = [pytest.mark.slow, pytest.mark.timeout(3600)]
 
@@ -128,8 +132,8 @@ def test_solidus_reads_back_the_melting_curve_for_six_planet_masses(
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_path, request):
-    """At 40000 pressures from 1 bar to the top of the tables, the bilinear read of the melt P-S
-    table at the exact liquidus gives the PALEOS liquidus within 5 K, for 0.7, 1, 2, 3, 5 and 10
+    """At 40000 pressures from 1 bar to the top of the tables, the bilinear read of the written
+    melt P-S table at the exact liquidus gives the PALEOS liquidus within 5 K, for 0.7, 1, 2, 3, 5 and 10
     Earth masses at the resolution of PROTEUS (1350 x 280). The exact liquidus lies above the
     written solidus at each of these pressures, in entropy and in the temperature of the tables.
 
@@ -158,10 +162,14 @@ def test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_p
             tables['unified'], *curves, n_S=280, liquidus_curve='exact', **kw
         )
         P_sol, S_sol, P_table, read_solid = _reader(kw['output_dir'])
-        P = np.r_[np.geomspace(*ends, 20001), np.linspace(*ends, 20001)]
+        kink = _PALEOS_P0_GPA * 1e9  # the slope of the liquidus changes here
+        P = np.r_[np.geomspace(*ends, 20001), np.linspace(*ends, 20001), kink]
         P = np.unique(P.clip(P_table[0], P_table[-1]))
-        axes = out['S_melt'], P_table
-        read_melt = RegularGridInterpolator(axes, out['melt']['temperature'])
+        rows, _, S_scale, T_scale, _ = _read_spider_2d(
+            kw['output_dir'] / 'temperature_melt.dat'
+        )
+        axes = rows[::1350, 1] * S_scale, P_table
+        read_melt = RegularGridInterpolator(axes, rows[:, 2].reshape(280, 1350) * T_scale)
         P_liq, S_liq = _read_spider_1d(kw['output_dir'] / 'liquidus_P-S.dat')[:2]
         np.testing.assert_allclose(P_liq, np.geomspace(*ends, 1350), rtol=1e-9)
         S, S_flat = np.interp(P, P_liq, S_liq), np.interp(P, flat['P_Pa'], flat['S_liquidus'])

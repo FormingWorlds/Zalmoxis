@@ -200,7 +200,7 @@ P [GPa]   flat   exact
 ```
 
 The exact liquidus gives the melting curve within 0.1 K at these 4 pressures.
-The fit of the flat curve makes it 10 K too cold near 100 GPa.
-The entropy of the melt falls above about 145 GPa; the flat curve does not fall, and at 350 GPa it is 133 K too hot.
+The fit of the flat curve gives a temperature that is 10 K too low near 100 GPa.
+The entropy of the melt falls above about 145 GPa and the flat curve does not, so at 350 GPa the temperature at the flat curve is 133 K too high.
 The error grows with the pressure range, so it matters most for planets above 1 Earth mass ([validation](../Validation/equation_of_state.md#exact-liquidus-read-back-from-the-melt-table-for-6-planet-masses)).
 When you write files, give the same `liquidus_curve` to `generate_spider_phase_boundaries` and `generate_spider_eos_tables` ([the calling order](../Reference/api/zalmoxis.eos_export.md#how-to-write-the-phase-tables)).

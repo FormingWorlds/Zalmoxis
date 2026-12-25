@@ -117,7 +117,7 @@ By default the written liquidus is held at its running maximum ([the plateau](..
 | Quantity | At 350 GPa | At the table top |
 |---|---|---|
 | Liquidus plateau above the smoothed curve | 25 to 40 J kg$^{-1}$ K$^{-1}$ | 39 (1 Earth mass) to 250 J kg$^{-1}$ K$^{-1}$ (10 Earth masses) |
-| Temperature on the liquid table at the written liquidus, above the PALEOS liquidus | 100 to 135 K | 133 K (1 Earth mass) to 1319 K (10 Earth masses) |
+| Temperature on the liquid table at the written liquidus, above the PALEOS liquidus | 100 to 135 K | 133 K (1 Earth mass) to 1320 K (10 Earth masses) |
 | Lever-rule melt fraction of material on the PALEOS liquidus | 0.97 to 0.98 | 0.97 (1), 0.90 (5), 0.84 (10 Earth masses) |
 | Written entropy of fusion above that of the PALEOS liquid and the corrected solid | 2.1 to 2.8 % | 2.7 % (1), 11 % (5), 19 % (10 Earth masses) |
 
@@ -164,9 +164,9 @@ The case holds for the 1350 columns of PROTEUS and a `mushy_zone_factor` of 0.8.
 
 ## Exact liquidus read back from the melt table for 6 planet masses
 
-**Why this check exists.** Aragog and SPIDER do not read the liquidus as a temperature. They read an entropy curve $S_\mathrm{liq}(P)$ and take the temperature of the melt table at that entropy. The default curve does not fall with pressure ([the plateau](../Explanations/ps_tables.md#liquidus-entropy-plateau)), but the entropy of the melt along the liquidus falls above about 145 GPa. Deep in a large planet this temperature is then far above the liquidus. The option `liquidus_curve='exact'` writes the falling curve. This check shows that the option removes the error.
+**Why this check exists.** Aragog and SPIDER do not read the liquidus as a temperature. They read an entropy curve $S_\mathrm{liq}(P)$ and take the temperature of the melt table at that entropy. The default curve does not fall with pressure ([the plateau](../Explanations/ps_tables.md#liquidus-entropy-plateau)), but the entropy of the melt along the liquidus falls above about 145 GPa. Deep in a large planet this temperature is then far above the liquidus. The option `liquidus_curve='exact'` writes the falling curve. This check shows how close the exact curve comes to the liquidus.
 
-**What it tests.** The test builds the tables as PROTEUS builds them, with 1350 pressures and 280 entropy nodes, for planets of 0.7, 1, 2, 3, 5 and 10 Earth masses. The top pressure of the tables is 200 GPa plus 150 GPa per Earth mass. The test then reads the melt table at the written liquidus with linear interpolation, as Aragog and SPIDER do, at 40000 pressures from 1 bar to the top of the tables. The temperature $T$ must agree with the PALEOS liquidus $T_\mathrm{liq}$ within 5 K at every pressure, and no read can use a node without a melt state. The exact liquidus must lie above the written solidus at every pressure, in entropy and in the temperature of the tables.
+**What it tests.** The test builds the tables as PROTEUS builds them, with 1350 pressures and 280 entropy nodes, for planets of 0.7, 1, 2, 3, 5 and 10 Earth masses. The top pressure of the tables is 200 GPa plus 150 GPa per Earth mass. The test then reads the written melt table at the written liquidus with linear interpolation, as Aragog and SPIDER do, at 40000 pressures from 1 bar to the top of the tables and at 2.55 GPa, where the slope of the liquidus formula changes. It reads the same melt table at the flat curve too. The temperature $T$ must agree with the PALEOS liquidus $T_\mathrm{liq}$ within 5 K at every pressure, and no read can use a node without a melt state. The exact liquidus must lie above the written solidus at every pressure, in entropy and in the temperature of the tables.
 
 **How we know the right answer.** $T_\mathrm{liq}$ is the input of the table generator, a formula in pressure: Belonoshko et al. (2005)[^cite-belonoshko2005] below 2.55 GPa and the lower bound of Fei et al. (2021)[^cite-fei2021] above, as in Attia et al. (2026)[^cite-attia2026]. The test compares the tables with this formula.
 
@@ -175,11 +175,11 @@ The case holds for the 1350 columns of PROTEUS and a `mushy_zone_factor` of 0.8.
 ![Difference between the temperature read at the written liquidus and the liquidus, for 6 planet masses and both curves](../assets/validation/eos_export_liquidus_masses.svg#only-light){ width="80%" }
 ![Difference between the temperature read at the written liquidus and the liquidus, for 6 planet masses and both curves](../assets/validation/eos_export_liquidus_masses_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $|T - T_\mathrm{liq}|$ in K, the largest value in each of 12 pressure intervals, on a logarithmic scale. Each colour is one planet mass. Solid lines are the exact liquidus; the test asserts that they stay below the grey line, the limit of 5 K. Dotted lines are the default, flat liquidus, for comparison: at high pressure they rise, because the flat curve does not fall with the entropy of the melt.
+**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $|T - T_\mathrm{liq}|$ in K, the largest value in each of 12 pressure intervals, at the middle of the interval. Both scales are logarithmic. Each colour is one planet mass. Solid lines are the exact liquidus; the test asserts that they stay below the grey line, the limit of 5 K. Dotted lines are the default, flat liquidus, for comparison: at high pressure they rise, because the flat curve does not fall with the entropy of the melt.
 
 The table gives the largest error of the exact liquidus, the pressure where it occurs, and the error of the flat liquidus at the highest pressure.
 
-| Planet mass \[Earth masses\] | Table top \[GPa\] | Exact liquidus \[K\] | At \[GPa\] | Flat liquidus, at the top \[K\] |
+| Planet mass \[Earth masses\] | Table top \[GPa\] | Largest error, exact \[K\] | At \[GPa\] | Error at the top, flat \[K\] |
 |---:|---:|---:|---:|---:|
 | 0.7 | 305 | 0.53 | 2.55 | 93 |
 | 1 | 350 | 0.79 | 2.55 | 133 |
@@ -193,10 +193,10 @@ The table gives the largest error of the exact liquidus, the pressure where it o
 ??? info "Test details"
     - Reference: the PALEOS liquidus, the curve that the tables are built for.
     - Tolerance: $|T - T_\mathrm{liq}| < 5$ K at every pressure, and no read of a padded node. At the highest pressure the flat liquidus must miss by more than 100 K for 1 Earth mass and by more than 1000 K for 10, which shows that the test tells the 2 curves apart.
-    - The generator itself stops with an error when the melt table misses the exact liquidus by more than 1 %.
+    - The generator itself stops with an error when the melt table misses the exact liquidus by more than 1 % at one of [the pressures that it checks](../Reference/api/zalmoxis.eos_export.md#how-to-write-the-phase-tables).
     - Test id: `tests/test_eos_export_solidus_real.py::test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_solidus_real.py`
-    - Related unit tests in `tests/test_eos_export_liquidus.py`, on synthetic tables with an entropy peak: the exact liquidus is the entropy of the melt at the liquidus temperature, the default writes the flat curve, the solidus is the same for both, and options that the tables do not allow are refused, and a gap in the liquid entropy or a liquidus below the solidus stops the build.
+    - Related unit tests in `tests/test_eos_export_liquidus.py`, on synthetic tables with an entropy peak: the exact liquidus is the entropy of the melt at the liquidus temperature, the default writes the flat curve, the solidus is the same for both, and options that the tables do not allow are refused, and a gap in the liquid entropy, a liquidus below the solidus or a column without melt stops the build.
 
 ## Solid phase table below 300 K
 
