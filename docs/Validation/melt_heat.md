@@ -2,9 +2,9 @@
 
 ## What this page checks
 
-This page checks the MgSiO$_3$ melt that Zalmoxis calculates with the option `'twostate'` ([why](../Explanations/melt_heat.md)). By default Zalmoxis uses the melt of the PALEOS tables of Attia et al. (2026)[^cite-attia2026], which comes from Luo & Deng (2025)[^cite-luo2025]; the plots show it as the option `'paleos'`. Validation means that a test runs the real code and compares the melt with simulations, with measurements, with a law of thermodynamics or with a second script. SPIDER and Aragog follow the entropy of the mantle in time, so a wrong melt changes the heat that a magma ocean must lose before it is solid.
+This page checks the MgSiO$_3$ melt that Zalmoxis calculates with the option `'twostate'` ([why](../Explanations/melt_heat.md)). No key of the config file selects the option. By default Zalmoxis uses the melt of the PALEOS tables of Attia et al. (2026)[^cite-attia2026], which comes from Luo & Deng (2025)[^cite-luo2025]; the plots show it as the option `'paleos'`. Validation means that a test runs the real code and compares the melt with simulations, with measurements, with a law of thermodynamics or with a second script. SPIDER and Aragog follow the entropy of the mantle in time, so a wrong melt changes the heat that a magma ocean must lose before it is solid.
 
-**The cases are not all independent.** The constants of the melt come from a fit to the 60 states of the first case, to the density at 1 bar and to a heat capacity of $4.4 \pm 0.2\,R$ per atom at 1 bar. The entropy of melting and the shock states did not enter the fit. Each case says which kind it is.
+**The cases are not all independent.** The constants of the melt come from a fit to the 60 states of the first case, to the density at 1 bar, to a heat capacity of $4.4 \pm 0.2\,R$ per atom at 1 bar, and to a dense liquid at 1 bar up to 5300 K. The second case fits them again without the states that it predicts. The entropy of melting and the shock states did not enter the fit. The identities, the second script, the P-S tables and the melt of the files check the code, not the choice of the constants.
 
 $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
 
@@ -12,7 +12,13 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 **Why this check exists.** A wrong sign, a missing term or a wrong constant in the free energy would change the energy of the melt everywhere. The test also shows how well this form of the free energy can follow the simulations.
 
-**What it tests.** The test calculates the energy of the melt at the volume and the temperature of each simulated state, and its density at the pressure and the temperature of the state. The root mean square (rms) of the energy misfit must stay below 20 meV per atom in total and below 30 on each of the 7 isotherms, that of the density below 1 % at the 58 states above 1 GPa. 1 meV per atom is 4.8 kJ kg$^{-1}$.
+**What it tests.** The test calculates the energy of the melt at the volume and the temperature of each simulated state, and its density at the pressure and the temperature of the state. An isotherm is the set of states at one temperature. The root mean square (rms) of the misfit must stay below:
+
+- 20 meV per atom for the energy of all states;
+- 30 meV per atom for the energy on each of the 7 isotherms;
+- 1 % for the density of the 58 states above 1 GPa.
+
+1 meV per atom is 4.8 kJ kg$^{-1}$.
 
 **How we know the right answer.** Luo & Deng (2025) simulated these states with ab initio molecular dynamics and published the values[^cite-luo2025data]. The test reads them from Figshare when it runs.
 
@@ -21,13 +27,13 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 ![Energy misfit of the 2 melts against volume, one line for each isotherm](../assets/validation/melt_heat_simulated_energy.svg#only-light){ width="85%" }
 ![Energy misfit of the 2 melts against volume, one line for each isotherm](../assets/validation/melt_heat_simulated_energy_dark.svg#only-dark){ width="85%" }
 
-**How to read the plot.** The x-axes are the volume per atom, so compression goes to the left. The y-axis is the energy of the melt minus that of the simulation in meV per atom. Each colour is one temperature. The left panel shows the published constants, which the PALEOS table holds, the right panel the calculated melt. A pass means that the lines in the right panel stay near 0: 15.0 rms in total, 11 to 23 on the isotherms. On the left the rms is 62.6 in total and 142 on the coldest isotherm, 2200 K. The plot leaves out the densities, with an rms of 0.77 % (0.96 % with the published constants).
+**How to read the plot.** The x-axes are the volume per atom, so compression goes to the left. The y-axis is the energy of the melt minus that of the simulation in meV per atom, with one colour for each temperature. The left panel has the constants of Luo & Deng (2025), which the PALEOS table holds, the right panel those of the calculated melt. A pass means that the lines on the right stay near 0: the rms is 15.0 in total and 11 to 23 on the isotherms. On the left it is 62.6 in total and 142 at 2200 K.
 
 **Known limit.** This case is not independent, because the constants are a fit to the same states. When Figshare does not answer, the test is skipped and names the reason.
 
 ??? info "Test details"
     - Reference: Luo & Deng (2025), Fig. 1, 60 states; data file `Data_summary.xlsx` with a fixed checksum.
-    - Tolerance: energy 20 meV per atom rms in total and 30 on each isotherm; density 1 % rms above 1 GPa. Without the 2-level term the energy misfit must be above 100 meV per atom. One isotherm of the PALEOS table must have the density of the published constants within $10^{-5}$.
+    - Tolerance: energy 20 meV per atom rms in total and 30 on each isotherm; density 1 % rms above 1 GPa. The density rms, which the plot leaves out, is 0.77 % (0.96 % with the constants of Luo & Deng). Without the 2-level term the energy misfit must be above 100 meV per atom. One isotherm of the PALEOS table must have the density of the published constants within $10^{-5}$.
     - Test id: `tests/test_melt_heat_real.py::test_energy_and_pressure_of_the_60_simulated_states` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_melt_heat_real.py`
 
@@ -46,7 +52,7 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 **How to read the plot.** The axes are those of the first plot. Dashed lines are the 2 isotherms that the fit did not see. A pass means that the mean of each dashed line lies between -20 and 20: it is -12 at 2200 K and -3 at 3000 K. Single states miss by up to 46.
 
-**Known limit.** The other measured heat capacity, 4.61 $R$ per atom, gives means of -54 and -26, and the test asserts that both fail the limit. So the simulations agree with one of the 2 measurements only.
+**Known limit.** With $4.61\,R$ per atom, the value that De Koker & Stixrude (2009)[^cite-dekoker2009] quote, the means are -54 and -26, and the test asserts that both fail the limit. So the simulations agree with the lower value only.
 
 ??? info "Test details"
     - Reference: Lange & Navrotsky (1992) and Luo & Deng (2025).
@@ -58,16 +64,16 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 **Why this check exists.** At 1 bar the melt can be measured in the laboratory. A wrong mass unit, or a volume per formula unit in place of one per atom, shows here directly.
 
-**What it tests.** The heat capacity at constant pressure $c_p$ at 1831 K must lie between 4.0 and $4.9\,R$ per atom. The density at 1773 K must differ from the measured one, 2582 kg m$^{-3}$, by less than 2 %.
+**What it tests.** The heat capacity at constant pressure $c_p$ at 1831 K must lie between 4.0 and $4.9\,R$ per atom. The density at 1773 K must differ from that of Lange (1997)[^cite-lange1997], 2582 kg m$^{-3}$, by less than 2 %.
 
-**How we know the right answer.** Stebbins et al. (1984)[^cite-stebbins1984] measured $c_p$ of silicate liquids; for MgSiO$_3$ it is $4.61 \pm 0.15\,R$ per atom, as De Koker & Stixrude (2009)[^cite-dekoker2009] give it in Table 5. The oxide values in Table 4 of Lange & Navrotsky (1992) give 4.25. The density follows from the volume of Lange (1997)[^cite-lange1997], also from Table 5 of De Koker & Stixrude (2009).
+**How we know the right answer.** De Koker & Stixrude (2009) give $4.61 \pm 0.15\,R$ per atom at 1773 K in Table 5, after Stebbins et al. (1984)[^cite-stebbins1984], who measured silicate liquids. Lange & Navrotsky (1992) fitted one heat capacity for each oxide to calorimetry (Table 4); the values of SiO$_2$ and MgO add to 4.25 for MgSiO$_3$. The oxide values of Stebbins et al. (1984) in the same table add to 4.32. The density follows from the volume model of Lange (1997), as Table 5 of De Koker & Stixrude (2009) gives it.
 
 **Why it matters.** The surface layer of a magma ocean is at low pressure, and its heat capacity sets how fast the surface cools.
 
 ![Heat capacity of the 2 melts at 1 bar against temperature, with 2 measurements](../assets/validation/melt_heat_capacity_1_bar.svg#only-light){ width="75%" }
 ![Heat capacity of the 2 melts at 1 bar against temperature, with 2 measurements](../assets/validation/melt_heat_capacity_1_bar_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the temperature in K, the y-axis $c_p$ in $R$ per atom. The marks are the 2 measurements, the lines the 2 melts. A pass means that the line of `'twostate'` is near the marks at 1831 K: it has 4.17 there, and the PALEOS melt 6.51, which must be above 6. The density at 1773 K is 2548 kg m$^{-3}$, 1.3 % below the measurement.
+**How to read the plot.** The x-axis is the temperature in K, the y-axis $c_p$ at 1 bar in $R$ per atom. The square at 1773 K is $4.61 \pm 0.15$ after Stebbins et al. (1984), the diamond at 1895 K the 4.25 of Lange & Navrotsky (1992). The lines are the 2 melts. The test reads them at 1831 K: `'twostate'` has 4.17, inside 4.0 to 4.9, and `'paleos'` 6.51, which must be above 6. The plot leaves out the density: at 1773 K it is 2548 kg m$^{-3}$, 1.3 % below that of Lange (1997).
 
 **Known limit.** The fit used $4.4 \pm 0.2$ and the density at 1 bar, so both are partly inputs. No measurement tests the rise from 4.3 to 5.6 between 2500 and 4000 K.
 
@@ -83,10 +89,10 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 **What it tests.** The entropy of melting is the entropy of the melt minus that of bridgmanite, both as Zalmoxis reads them, on the PALEOS liquidus. It must differ by less than $0.3\,R$ per atom from 5 values of 2 groups.
 
-**How we know the right answer.** Three groups simulated melt and solid and computed the entropy of melting:
+**How we know the right answer.** 3 groups simulated melt and solid:
 
-- Stixrude & Karki (2005)[^cite-stixrude2005]: 1.47, 1.50 and 1.45 $R$ per atom at 25, 60 and 135 GPa;
-- De Koker & Stixrude (2009): 1.63 and 1.70 at 62.5 and 137.5 GPa, from the melting curve and the densities of Table 12 with the Clausius-Clapeyron relation;
+- Stixrude & Karki (2005)[^cite-stixrude2005]: 1.47, 1.50 and 1.45 $R$ per atom at 25, 60 and 135 GPa. The paper prints a value near 1.5; the 3 values follow from its equations of state in Figs. 2 and 3.
+- De Koker & Stixrude (2009): 1.63 and 1.70 at 62.5 and 137.5 GPa. The test calculates them from the melting temperatures and densities of Table 12 with the Clausius-Clapeyron relation.
 - Deng et al. (2023)[^cite-deng2023]: Table I. The plot shows them, and the test sets no limit.
 
 None of these values entered the fit.
@@ -100,8 +106,8 @@ None of these values entered the fit.
 
 **Known limit.** Two limits remain:
 
-- The values of Deng et al. (2023) are lower. At their own pressures and temperatures the calculated melt is 0.12 to $0.51\,R$ per atom above them.
-- The dashed line is the entropy of melting that the slope of the PALEOS liquidus and the densities ask for (Clausius-Clapeyron relation). The calculated melt is 36 % below it at 25 GPa and 8 % at 135 GPa, and the test pins both. The melt of `'paleos'` is 3 % and 52 % above it. So the calculated melt and this liquidus do not belong together below about 80 GPa.
+- The values of Deng et al. (2023) are lower. At their own pressures and temperatures the calculated melt is 0.12 to $0.51\,R$ per atom above them, at the 8 of 11 points where the PALEOS solid is the phase of that study.
+- The dashed line is the entropy of melting that the slope of the PALEOS liquidus and the densities need (Clausius-Clapeyron relation). The calculated melt is 36 % below it at 25 GPa and 8 % at 135 GPa, and the test pins both. The melt of `'paleos'` is 3 % and 52 % above it. So the calculated melt and this liquidus do not belong together below about 80 GPa.
 
 ??? info "Test details"
     - Reference: Stixrude & Karki (2005), p. 298 and the equations of state of Figs. 2 and 3; De Koker & Stixrude (2009), Table 12; Deng et al. (2023), Table I.
@@ -111,41 +117,45 @@ None of these values entered the fit.
 
 ## Shocked melt
 
-**Why this check exists.** A shock compresses and heats a sample to a state that follows from energy conservation. It tests density and energy of the melt together, up to 1254 GPa, where no other measurement exists.
+**Why this check exists.** A shock compresses and heats a sample to a state that follows from energy conservation. It tests density and energy of the melt together, up to 1254 GPa.
 
 **What it tests.** The test calculates the melt behind a shock from the density and the energy of the sample before it. For 5 states of shocked bridgmanite the rms misfit of the density must be less than 1 standard error. For 13 states of glass, enstatite and an oxide mix at 34 to 230 GPa the rms misfit must be at most 5 % larger than that of the PALEOS melt. The temperature of the shocked glass must be nearer to the data than with the PALEOS melt.
 
-**How we know the right answer.** The data are the measurements of Fei et al. (2021)[^cite-fei2021] and of Mosenfelder et al. (2009)[^cite-mosenfelder2009]. The energy behind the shock follows from the Hugoniot relation, which is energy conservation. The energies before the shock are those of Wolf & Bower (2018)[^cite-wolf2018], App. E, and of Mosenfelder et al. (2009), Table 3. None of the shock data entered the fit.
+**How we know the right answer.** The data are 5 states of Fei et al. (2021)[^cite-fei2021], and 13 states that Mosenfelder et al. (2009)[^cite-mosenfelder2009] list in Table 2 from their own and from earlier experiments. The energy behind the shock follows from the Hugoniot relation, which is energy conservation. The energies before the shock are those of Wolf & Bower (2018)[^cite-wolf2018], App. E, and of Mosenfelder et al. (2009), Table 3. None of the shock data entered the fit.
 
 **Why it matters.** Super-Earths have a mantle at these pressures.
 
 ![Density of shocked bridgmanite and glass and temperature of shocked glass against pressure](../assets/validation/melt_heat_shock.svg#only-light){ width="95%" }
 ![Density of shocked bridgmanite and glass and temperature of shocked glass against pressure](../assets/validation/melt_heat_shock_dark.svg#only-dark){ width="95%" }
 
-**How to read the plot.** The x-axes are the pressure in GPa. The first 2 panels show the density in g cm$^{-3}$, the last one the temperature in K. Marks with bars are the data. In the first panel a pass means that the line of `'twostate'` goes through the bars: its misfit is 0.60 standard errors (1.38 with the PALEOS melt). The plot shows the glass of the 13 other states. Their misfit is 2.91 standard errors, and 2.94 with the PALEOS melt, so these data do not choose between the 2 melts.
+**How to read the plot.** The x-axis of each panel is the pressure in GPa. The first 2 panels show the density in g cm$^{-3}$, the last one the temperature in K. The marks are the data, with error bars on the densities; dots are bridgmanite and glass, squares are enstatite. In the first panel a pass means that the line of `'twostate'` goes through the bars: its misfit is 0.60 standard errors (1.38 with the PALEOS melt). For glass the misfit is 1.83 (2.95). The 13 states of glass, enstatite and oxide mix together have 2.91 (2.94), so they do not choose between the 2 melts.
 
-**Known limit.** Both melts are too cold. The mean difference to the 3 measured temperatures is -864 K with the calculated melt and -1371 K with the PALEOS melt. The test asserts that it stays larger than 500 K, so a change of this limit does not pass unseen.
+**Known limits.** Two limits remain:
+
+- Both melts are too light for shocked enstatite. The misfit of its 3 states is 4.97 standard errors with the calculated melt, more than the 3.33 with the PALEOS melt.
+- Both melts are too cold. The 3 measured temperatures of glass lie on average 864 K above the calculated melt and 1371 K above the PALEOS melt. The test asserts that the calculated melt is more than 500 K too cold, and nearer to the data than the PALEOS melt.
 
 ??? info "Test details"
     - Reference: Fei et al. (2021); Mosenfelder et al. (2009), Tables 2 and 3.
+    - Misfits that the test pins: glass 1.83 and enstatite 4.97 standard errors rms, 2.95 and 3.33 with the PALEOS melt.
     - Tolerance: bridgmanite density 1 standard error rms; other densities at most 1.05 times the rms misfit of the PALEOS melt; glass temperature nearer to the data than with the PALEOS melt.
     - Test id: `tests/test_melt_heat_real.py::test_shock_states_of_the_melt` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_melt_heat_real.py`
 
 ## One free energy behind all columns
 
-**Why this check exists.** The table has 7 columns, and the code has a formula for each. If one formula is wrong, the table breaks the laws of thermodynamics, and energy appears or disappears when a cell heats or cools.
+**Why this check exists.** The table has 7 columns, and the code calculates each one separately. If one is wrong, the table breaks the laws of thermodynamics, and energy appears or disappears when a cell heats or cools.
 
 **What it tests.** The test takes the real table and checks 6 identities at each cell that has the neighbours for it, between 171536 and 182344 cells. The identities are the Maxwell relation between entropy and density, the definitions of the thermal expansivity, of $c_p$ and of the adiabatic gradient, the change of the internal energy with temperature, and the difference between the 2 heat capacities. No cell may fail. The test also asserts $c_p > c_v > 0$ and a positive expansivity in every state.
 
-**How we know the right answer.** The identities follow from the laws of thermodynamics alone. The test takes the derivatives from the differences between neighbouring nodes, and the code from closed formulas.
+**How we know the right answer.** The identities follow from the laws of thermodynamics alone. The test takes the derivatives from the differences between neighbouring nodes of the table. The code takes them at each node, from formulas and, for the bulk modulus, from a central difference with a step of 0.01 % in volume.
 
 **Why it matters.** SPIDER and Aragog take the temperature, the heat capacity and the adiabatic gradient from different tables and rely on their consistency.
 
 ![Largest relative residual of the 6 identities over pressure and temperature](../assets/validation/melt_heat_identities.avif#only-light){ width="80%" }
 ![Largest relative residual of the 6 identities over pressure and temperature](../assets/validation/melt_heat_identities_dark.avif#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the logarithm of the pressure in GPa, the y-axis the temperature in K. The colour is the logarithm of the largest residual of the 6 identities at each node, relative to the size of the terms. Dark is small. Most of the table is near $10^{-7}$. The residual rises to $10^{-3}$ near 5000 K at low pressure, where the melt is close to the end of the dense liquid and its properties change fast between 2 nodes. The tolerance of a cell grows with this change, and all cells pass.
+**How to read the plot.** The x-axis is the logarithm of the pressure in GPa, the y-axis the temperature in K. The colour is the logarithm of the largest residual of the 6 identities at each node, relative to the size of the terms. Dark is small, and the blank areas hold no state. Most of the table is near $10^{-7}$. The residual rises to $10^{-3}$ near 5000 K at low pressure, where the melt is close to the end of the dense liquid and its properties change fast between 2 nodes. The tolerance of a cell grows with this change, and all cells pass.
 
 ??? info "Test details"
     - Reference: the 6 identities of `zalmoxis.eos.consistency`, with central differences.
@@ -160,14 +170,14 @@ None of these values entered the fit.
 
 **What it tests.** The test compares the 7 columns with the table of a second script at 1880 states, every 97th of the table. The largest relative difference must be below $10^{-6}$. It also checks which states have no value: 54 of the 182398 states of the PALEOS table, all at 5329 K and below 0.031 GPa.
 
-**How we know the right answer.** The second script has its own code for the same equations and finds the volume by bracketing, and Zalmoxis by Newton steps. The end of the dense melt is the lowest pressure that the free energy reaches on an isotherm; the test computes it from the pressures alone.
+**How we know the right answer.** The second script has its own code for the same equations and finds the volume by bracketing, and Zalmoxis by Newton steps. The repository holds its output and not the script. The end of the dense melt is the lowest pressure that the free energy reaches on an isotherm; the test computes it from the pressures alone.
 
 **Why it matters.** A state without a dense liquid must have no value. A value from a neighbour would give a planet a melt that does not exist.
 
 ![Lowest pressure of the dense melt against temperature, with the edge of the PALEOS table](../assets/validation/melt_heat_end_of_the_melt.svg#only-light){ width="75%" }
 ![Lowest pressure of the dense melt against temperature, with the edge of the PALEOS table](../assets/validation/melt_heat_end_of_the_melt_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the temperature in K, the y-axis the pressure in GPa on a log scale. The line is the end of the dense melt: below it there is no dense liquid. The dots are the lowest pressure of the PALEOS table at each temperature. They lie above the line except at 5329 K, where the thick bar shows the 54 states without a value. The comparison with the second script has differences too small to draw.
+**How to read the plot.** The x-axis is the temperature in K, the y-axis the pressure in GPa on a log scale. The line is the end of the dense melt, which starts near 5300 K: below it there is no dense liquid. At lower temperatures the melt has values down to 1 bar. The dots are the lowest pressure of the PALEOS table at each temperature. From 5400 K they lie above the line. At 5329 K the thick bar shows the 54 states without a value. The comparison with the second script has differences too small to draw.
 
 ??? info "Test details"
     - Reference: `tests/validation/data/mgsio3_melt_second_script.npz`.
@@ -216,13 +226,13 @@ This case has no plot, because it asks for equal numbers.
     - Related unit test: `tests/test_melt_overlay.py::test_the_file_option_changes_no_value`, for the reader of the structure solve.
 
 [^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).
-[^cite-luo2025]: H. Luo, J. Deng, *[Thermophysical States of MgSiO$_3$ Liquid up to Terapascal Pressures: Implications for Magma Oceans in Super-Earths and Sub-Neptunes](https://doi.org/10.1029/2024JE008678)*, Journal of Geophysical Research: Planets, 130, e2024JE008678, 2025.
+[^cite-luo2025]: H. Luo, J. Deng, *[Thermophysical States of MgSiO$_3$ Liquid up to Terapascal Pressures: Implications for Magma Oceans in Super-Earths and Sub-Neptunes](https://doi.org/10.1029/2024JE008678)*, Journal of Geophysical Research: Planets, 130, e2024JE008678, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008678L/abstract).
 [^cite-luo2025data]: H. Luo, J. Deng, *[Structure, thermodynamics, and viscosity of MgSiO$_3$ liquid in super-Earths and sub-Neptunes](https://doi.org/10.6084/m9.figshare.26543653.v3)* (data set), Figshare, version 3, 2025.
-[^cite-lange1992]: R. A. Lange, A. Navrotsky, *[Heat capacities of Fe$_2$O$_3$-bearing silicate liquids](https://doi.org/10.1007/BF00310746)*, Contributions to Mineralogy and Petrology, 110, 311-320, 1992.
-[^cite-stebbins1984]: J. F. Stebbins, I. S. E. Carmichael, L. K. Moret, *[Heat capacities and entropies of silicate liquids and glasses](https://doi.org/10.1007/BF00381840)*, Contributions to Mineralogy and Petrology, 86, 131-148, 1984.
-[^cite-dekoker2009]: N. de Koker, L. Stixrude, *[Self-consistent thermodynamic description of silicate liquids, with application to shock melting of MgO periclase and MgSiO$_3$ perovskite](https://doi.org/10.1111/j.1365-246X.2009.04142.x)*, Geophysical Journal International, 178, 162-179, 2009.
+[^cite-lange1992]: R. A. Lange, A. Navrotsky, *[Heat capacities of Fe$_2$O$_3$-bearing silicate liquids](https://doi.org/10.1007/BF00310746)*, Contributions to Mineralogy and Petrology, 110, 311-320, 1992. [SciX](https://scixplorer.org/abs/1992CoMP..110..311L/abstract).
+[^cite-dekoker2009]: N. de Koker, L. Stixrude, *[Self-consistent thermodynamic description of silicate liquids, with application to shock melting of MgO periclase and MgSiO$_3$ perovskite](https://doi.org/10.1111/j.1365-246X.2009.04142.x)*, Geophysical Journal International, 178, 162-179, 2009. [SciX](https://scixplorer.org/abs/2009GeoJI.178..162D/abstract).
 [^cite-lange1997]: R. A. Lange, *[A revised model for the density and thermal expansivity of K$_2$O-Na$_2$O-CaO-MgO-Al$_2$O$_3$-SiO$_2$ liquids from 700 to 1900 K: extension to crustal magmatic temperatures](https://doi.org/10.1007/s004100050345)*, Contributions to Mineralogy and Petrology, 130, 1-11, 1997. [SciX](https://scixplorer.org/abs/1997CoMP..130....1L/abstract).
-[^cite-stixrude2005]: L. Stixrude, B. Karki, *[Structure and Freezing of MgSiO$_3$ Liquid in Earth's Lower Mantle](https://doi.org/10.1126/science.1116952)*, Science, 310, 297-299, 2005.
+[^cite-stebbins1984]: J. F. Stebbins, I. S. E. Carmichael, L. K. Moret, *[Heat capacities and entropies of silicate liquids and glasses](https://doi.org/10.1007/BF00381840)*, Contributions to Mineralogy and Petrology, 86, 131-148, 1984. [SciX](https://scixplorer.org/abs/1984CoMP...86..131S/abstract).
+[^cite-stixrude2005]: L. Stixrude, B. Karki, *[Structure and Freezing of MgSiO$_3$ Liquid in Earth's Lower Mantle](https://doi.org/10.1126/science.1116952)*, Science, 310, 297-299, 2005. [SciX](https://scixplorer.org/abs/2005Sci...310..297S/abstract).
 [^cite-deng2023]: J. Deng, H. Niu, J. Hu, M. Chen, L. Stixrude, *[Melting of MgSiO$_3$ determined by machine learning potentials](https://doi.org/10.1103/PhysRevB.107.064103)*, Physical Review B, 107, 064103, 2023. [SciX](https://scixplorer.org/abs/2023PhRvB.107f4103D/abstract).
 [^cite-fei2021]: Y. Fei, C. T. Seagle, J. P. Townsend, C. A. McCoy, A. Boujibar, P. Driscoll, L. Shulenburger, M. D. Furnish, *[Melting and density of MgSiO$_3$ determined by shock compression of bridgmanite to 1254 GPa](https://doi.org/10.1038/s41467-021-21170-y)*, Nature Communications, 12, 876, 2021. [SciX](https://scixplorer.org/abs/2021NatCo..12..876F/abstract).
 [^cite-mosenfelder2009]: J. L. Mosenfelder, P. D. Asimow, D. J. Frost, D. C. Rubie, T. J. Ahrens, *[The MgSiO$_3$ system at high pressure: Thermodynamic properties of perovskite, postperovskite, and melt from global inversion of shock and static compression data](https://doi.org/10.1029/2008JB005900)*, Journal of Geophysical Research: Solid Earth, 114, B01203, 2009. [SciX](https://scixplorer.org/abs/2009JGRB..114.1203M/abstract).

@@ -85,7 +85,18 @@ class MeltStateError(StaleTableError):
 
 
 def set_melt_heat(option):
-    """Select the MgSiO3 melt of this process: ``'paleos'`` or ``'twostate'``."""
+    """Select the MgSiO3 melt of this process, for each table that is read after the call.
+
+    Parameters
+    ----------
+    option : str
+        ``'paleos'``, the melt of the files, or ``'twostate'``, the calculated melt.
+
+    Raises
+    ------
+    ValueError
+        For any other value; the selected melt stays as it was.
+    """
     global _selected
     if not (isinstance(option, str) and option in MELT_HEAT_OPTIONS):
         raise ValueError(f'melt_heat must be one of {MELT_HEAT_OPTIONS}, not {option!r}')
@@ -369,9 +380,25 @@ def melt_grids(log_p, log_t, s, labels, name):
 
 
 def refuse_unified_melt(table, column, name):
-    """Raise StaleTableError when the phase labels ``table[column]`` of the file ``name`` hold solid
-    MgSiO3 and melt, as those of the unified table do, and the option is ``'twostate'``: the melting
-    curve of such a table belongs to the PALEOS melt."""
+    """Stop when a table with its own melting curve is to give the calculated melt.
+
+    The melting curve of a table that holds solid MgSiO3 and melt, as the unified table does,
+    belongs to the PALEOS melt. With ``'paleos'`` every table passes.
+
+    Parameters
+    ----------
+    table : dict or ndarray
+        The table; ``table[column]`` are its phase labels.
+    column : str
+        Name of the phase labels in ``table``.
+    name : str
+        Path of the file, for the message.
+
+    Raises
+    ------
+    StaleTableError
+        When the option is ``'twostate'`` and the labels hold solid MgSiO3 and melt.
+    """
     if _selected == 'paleos':
         return
     phases = set(np.unique(table[column]))

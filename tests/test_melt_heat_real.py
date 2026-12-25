@@ -474,7 +474,9 @@ def test_shock_states_of_the_melt(validation_plot):
     error (rms) and that of 13 lower shock states not more than 5 % worse than the PALEOS melt
     does (rms); the shock temperature of the glass is nearer to the data.
 
-    The shock temperatures stay below the data by more than 500 K with both melts.
+    The sum hides 2 opposite changes: the 7 states of glass fit better than with the PALEOS melt,
+    and the 3 of dense enstatite worse, 5.0 standard errors against 3.3. The shock temperatures
+    stay below the data by more than 500 K with both melts.
 
     Reference: Fei et al. 2021, https://doi.org/10.1038/s41467-021-21170-y; Mosenfelder et al.
     2009, Tables 2 and 3, https://doi.org/10.1029/2008JB005900.
@@ -489,6 +491,13 @@ def test_shock_states_of_the_melt(validation_plot):
     n = len(_FEI)
     assert _rms(misfit['twostate'][:n]) < 1.0
     assert _rms(misfit['twostate'][n:]) < 1.05 * _rms(misfit['paleos'][n:])
+    start = np.array([row[0] for row in _FEI + _MOSENFELDER])
+    by_start = {
+        name: [_rms(misfit[option][start == name]) for option in ('twostate', 'paleos')]
+        for name in ('glass', 'enstatite')
+    }
+    np.testing.assert_allclose(by_start['glass'], [1.83, 2.95], atol=0.02)
+    np.testing.assert_allclose(by_start['enstatite'], [4.97, 3.33], atol=0.02)
     measured = np.isfinite(T)
     too_cold = {o: np.mean(T[measured] - x[measured, 1]) for o, x in found.items()}
     assert 500.0 < too_cold['twostate'] < too_cold['paleos']
@@ -498,28 +507,29 @@ def test_shock_states_of_the_melt(validation_plot):
 
         fig, axes = plt.subplots(1, 3, figsize=(9.5, 4.6))
         ink = plt.rcParams['text.color']
-        panels = ((_FEI, 'bridgmanite', 700, 1270), (_MOSENFELDER, 'glass', 95, 165))
-        for ax, (data, start, *_) in zip(axes, panels):
-            _, x, y, e, t = zip(*(r for r in data if r[0] == start))
-            ax.errorbar(
-                x, y, e, fmt='o', ms=4, color=ink, label='shock data' if ax is axes[0] else None
-            )
-            ax.set_title(start)
-        axes[0].set_ylabel(r'Density [g cm$^{-3}$]')
-        axes[2].plot(x, t, 'o', ms=4, color=ink)
-        axes[2].set_title('glass')
-        axes[2].set_ylabel('Temperature [K]')
-        for i, option in enumerate(melt.MELT_HEAT_OPTIONS):
-            for ax, (_, start, low, high) in zip(axes, panels):
-                P = np.linspace(low, high, 7)
-                curve = np.array([_shock(_CONSTANTS[option], start, q) for q in P])
+        for ax, title in zip(axes, ('bridgmanite', 'glass, enstatite', 'glass')):
+            ax.set_title(title, fontweight='normal')
+            ax.locator_params(nbins=3)
+        data = (
+            (axes[0], _FEI, 'bridgmanite', 'o', 'shock data', 700, 1270),
+            (axes[1], _MOSENFELDER, 'enstatite', 's', 'enstatite data', 170, 208),
+            (axes[1], _MOSENFELDER, 'glass', 'o', None, 95, 165),
+        )
+        for ax, states, name, mark, label, low, high in data:
+            _, x, y, e, t = zip(*(r for r in states if r[0] == name))
+            ax.errorbar(x, y, e, fmt=mark, ms=4, color=ink, label=label)
+            P = np.linspace(low, high, 5)
+            for i, option in enumerate(melt.MELT_HEAT_OPTIONS):
+                curve = np.array([_shock(_CONSTANTS[option], name, q) for q in P])
                 label = f'option {option!r}' if ax is axes[0] else None
                 ax.plot(P, curve[:, 0], color=f'C{i}', label=label)
-            axes[2].plot(P, curve[:, 1], color=f'C{i}')
-        for ax in axes:
-            ax.locator_params(nbins=3)
+                if name == 'glass':
+                    axes[2].plot(P, curve[:, 1], color=f'C{i}')
+        axes[2].plot(x, t, 'o', ms=4, color=ink)
+        axes[0].set_ylabel(r'Density [g cm$^{-3}$]')
+        axes[2].set_ylabel('Temperature [K]')
         axes[1].set_xlabel('Pressure [GPa]')
-        legend_below(fig, ncol=3)
+        legend_below(fig, ncol=4)
         return assert_text_clear(fig)
 
     validation_plot(figure, 'melt_heat_shock')

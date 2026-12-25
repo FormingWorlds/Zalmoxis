@@ -3,7 +3,13 @@
 This tutorial builds the pressure-entropy (P-S) tables that Zalmoxis writes for SPIDER and Aragog, and reads the melt table at the liquidus and the solid table at the solidus.
 Aragog reads these 2 places in every partly molten mesh cell, so they set the phase-boundary temperatures that it uses.
 A node is one grid point $(P, S)$ of a table; a table cell is the interval between 2 neighbouring entropy nodes of one pressure column.
-You will see that the table cell at each written phase-boundary curve has 2 nodes of its phase, that at low pressure the melt table also holds liquid nodes between the solidus and the liquidus, how the entropy of bridgmanite sets the solidus, and how a melt with less heat moves the liquidus.
+You will see:
+
+- that the table cell at each written phase-boundary curve has 2 nodes of its phase;
+- that at low pressure the melt table also holds liquid nodes between the solidus and the liquidus;
+- how the entropy of bridgmanite sets the solidus;
+- how a melt with a lower heat capacity moves the liquidus.
+
 [Phase tables for SPIDER and Aragog](../Explanations/ps_tables.md#phase-windows-of-the-p-s-tables) explains the method.
 
 You need a working installation with the PALEOS tables under `data/` (see [First run](firstrun.md), Step 1).
