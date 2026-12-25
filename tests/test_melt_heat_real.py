@@ -347,7 +347,10 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
     file differs by more at each point.
 
     The values of Deng et al. (2023), a third group, are lower by 0.1 to 0.5 R at their own
-    pressures and temperatures; the plot shows them and the test sets no limit.
+    pressures and temperatures; the plot shows them and the test sets no limit. The slope of the
+    PALEOS liquidus asks for more: at 25 GPa the calculated melt is 36 % below its
+    Clausius-Clapeyron value, and at 135 GPa 8 %. The Gibbs energies of melt and solid do not
+    meet on this liquidus either.
 
     Reference: Stixrude and Karki 2005, p. 298 and the equations of state of Figs. 2 and 3,
     https://doi.org/10.1126/science.1116952; De Koker and Stixrude 2009, Table 12, with the
@@ -362,11 +365,25 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
         s_solid = _read(solid, solid['s'], 'brg', P * 1e9, T)
         return (float(_at(melts[option], 's', P * 1e9, T)) - s_solid) / _R_ATOM
 
+    def on_the_liquidus(P):
+        """Entropy of melting [R per atom] by the Clausius-Clapeyron relation on the PALEOS
+        liquidus, and Gibbs energy of the calculated melt above that of the solid [J/kg]."""
+        P, T = P * 1e9, float(paleos_liquidus(P * 1e9))
+        slope = (paleos_liquidus(1.001 * P) - paleos_liquidus(0.999 * P)) / (0.002 * P)
+        u, s, v = (float(_at(melts['twostate'], k, P, T)) for k in ('u', 's', 'rho'))
+        u_s, s_s, v_s = (_read(solid, solid[k], 'brg', P, T) for k in ('u', 's', 'rho'))
+        v, v_s = 1.0 / v, 1.0 / v_s
+        return (v - v_s) / slope / _R_ATOM, u - u_s - T * (s - s_s) + P * (v - v_s)
+
     de_koker = [_clapeyron(*_DE_KOKER[:2]), _clapeyron(*_DE_KOKER[2:])]
     np.testing.assert_allclose([x[1] for x in de_koker], [1.63, 1.70], atol=0.005)
     for P, reference in (*_STIXRUDE, *de_koker):
         assert abs(of_melting('twostate', P) - reference) < 0.3, P
         assert of_melting('paleos', P) - reference > 0.3, P
+    for P, missing in ((25.0, 0.36), (135.0, 0.08)):
+        below = 1.0 - of_melting('twostate', P) / on_the_liquidus(P)[0]
+        assert below == pytest.approx(missing, abs=0.02), P
+    assert on_the_liquidus(25.0)[1] == pytest.approx(1.83e6, abs=0.02e6)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -377,6 +394,8 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
         for i, option in enumerate(('paleos', 'twostate')):
             y = [of_melting(option, x) for x in P]
             ax.plot(P, y, color=f'C{i}', label=f'option {_NAMES[option]}')
+        y = [on_the_liquidus(x)[0] for x in P]
+        ax.plot(P, y, '--', color=ink, lw=1, label='liquidus slope')
         ax.errorbar(*np.transpose(_STIXRUDE), 0.3, fmt='s', color='C2', label='Stixrude 2005')
         ax.errorbar(*np.transpose(de_koker), 0.3, fmt='D', color='C3', label='De Koker 2009')
         for phase, fill in (('brg', ink), ('ppv', 'none')):
