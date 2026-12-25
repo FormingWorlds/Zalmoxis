@@ -1088,7 +1088,7 @@ def test_a_max_iter_stop_in_the_blend_ramp_returns_a_pass_on_the_adiabat(caplog,
     the cap stops the solve in the blend ramp. The returned pass is on the newest blend the
     solver logged, not the linear pass with the smallest mass error, and it is not accepted.
     The ramp has 4 steps of 0.25, so the cap stops inside it when the mass converges in any
-    of passes 3 to 5; it does in pass 4 on macOS, which gives a newest blend of 0.5."""
+    of passes 3 to 5; it does in pass 4 on macOS and Linux (newest blend 0.5)."""
     from tests.test_spider_coupling_convergence import _has_paleos_data
 
     caplog.set_level(logging.DEBUG, logger='fwl.zalmoxis.solver')
