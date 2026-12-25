@@ -70,7 +70,7 @@ Over 1 to 10 $M_\oplus$ the fit gives 0.284. The exponent grows as the mass rang
 
 At fixed mass ($1\, M_\oplus$), increasing the core mass fraction (replacing less dense silicate with denser iron) must monotonically decrease the radius. This is a basic physical constraint: iron ($\rho_0 = 8300$ kg/m$^3$) is roughly twice as dense as MgSiO$_3$ ($\rho_0 = 4100$ kg/m$^3$), so more iron means a more compact planet.
 
-Zalmoxis produces a strictly decreasing curve from $R \approx 1.02\, R_\oplus$ at $f_c = 0.05$ (nearly pure silicate) to $R \approx 0.81\, R_\oplus$ at $f_c = 0.95$ (nearly pure iron), in units of the 6335.4 km Earth radius of `zalmoxis.constants`. The plot shows the solves of the test.
+Zalmoxis produces a strictly decreasing curve from $R \approx 1.01\, R_\oplus$ at $f_c = 0.05$ (nearly pure silicate) to $R \approx 0.81\, R_\oplus$ at $f_c = 0.95$ (nearly pure iron). The plot shows the solves of the test.
 
 ![Radius of a 1 Earth-mass planet against core mass fraction](../assets/validation/zalmoxis_cmf_sweep.svg#only-light){ width="80%" }
 ![Radius of a 1 Earth-mass planet against core mass fraction](../assets/validation/zalmoxis_cmf_sweep_dark.svg#only-dark){ width="80%" }
@@ -80,9 +80,9 @@ Zalmoxis produces a strictly decreasing curve from $R \approx 1.02\, R_\oplus$ a
 ![Radius of a 1 Earth-mass pure iron planet with the reference value of the test](../assets/validation/zalmoxis_pure_iron.svg#only-light){ width="80%" }
 ![Radius of a 1 Earth-mass pure iron planet with the reference value of the test](../assets/validation/zalmoxis_pure_iron_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The pure-iron test asserts the code radius of a pure iron planet (circle) against $0.77\,R_\oplus$ (square, with its error bar of 0.05; the test sets this reference value and labels it "Seager et al. (2007)" in the plot). A pass means that the circle lies inside the error bar; it lies at $0.80\,R_\oplus$.
+**How to read the plot.** The pure-iron test asserts the code radius of a pure iron planet (circle) against $0.77\,R_\oplus$ (square, with its error bar of 0.05; the test sets this reference value and labels it "Seager et al. (2007)" in the plot). A pass means that the circle lies inside the error bar; it lies at $0.79\,R_\oplus$.
 
-A pure iron planet ($f_c = 1$) has $0.80\, R_\oplus$, against the reference value of the test, $0.77\, R_\oplus$, for a 1 $M_\oplus$ iron planet; the test accepts `abs=0.05`. The radius falls faster with CMF at high CMF: by 0.043 $R_\oplus$ from $f_c = 0.3$ to 0.5 and by 0.047 $R_\oplus$ from 0.5 to 0.7.
+A pure iron planet ($f_c = 1$) has $0.79\, R_\oplus$, against the reference value of the test, $0.77\, R_\oplus$, for a 1 $M_\oplus$ iron planet; the test accepts `abs=0.05`. The radius falls faster with CMF at high CMF: by 0.042 $R_\oplus$ from $f_c = 0.3$ to 0.5 and by 0.046 $R_\oplus$ from 0.5 to 0.7.
 
 ### Conservation checks on full solver output
 

@@ -253,7 +253,7 @@ A wrong factor in $dM/dr$ or $dg/dr$, or the wrong sign of $dP/dr$, also makes t
 **What it tests.** The uniform-density sphere above on several grids and with several tolerances, and the full solver (the Picard outer solver and Brent's method) with the Analytic EOS at $1\,M_\oplus$ on 3 grids.
 
 - **Grid convergence:** the uniform sphere at $N$ from 50 to 400 with `rtol` $= 10^{-10}$. The mass error is $2$ to $3 \times 10^{-15}$ and the pressure error about $4 \times 10^{-16}$ at every $N$. The uniform-sphere solution is a cubic and a parabola in $r$, which the integrator reproduces to round-off on every grid, so this case shows no convergence rate.
-- **Full solver:** the planet radius is the same, $0.95974\,R_\oplus$ (6114.5 km), at $N = 100$, 200 and 400.
+- **Full solver:** the planet radius is the same, $0.95973\,R_\oplus$ (6114.5 km), at $N = 100$, 200 and 400.
 - **Tolerance convergence:** for `rtol` from $10^{-6}$ to $10^{-12}$ at $N = 200$ the mass error stays between $2$ and $4 \times 10^{-15}$, with no trend: the error is at round-off level for every tolerance tested.
 
 **How we know the right answer.** The closed-form solution of the uniform-density sphere gives the error. For the full solver, the radius on the finer grid ($N = 400$) is the reference for the radius at $N = 200$ (self-consistency).
