@@ -89,13 +89,13 @@ def run_zalmoxis_for_ternary(args):
 def generate_composition_grid(step=0.05):
     """
     Generates a list of valid (core_frac, mantle_frac) combinations where:
-    core_frac + mantle_frac <= 1
+    core_frac > 0 (a planet needs a core) and core_frac + mantle_frac <= 1
     Parameters:
         step (float): Step size for generating fractions, controls the resolution of the grid.
     """
     grid = []
     fractions = np.arange(0.0, 1.01, step)
-    for core, mantle in itertools.product(fractions, repeat=2):
+    for core, mantle in itertools.product(fractions[1:], fractions):
         if core + mantle <= 1.0:
             grid.append((core, mantle))
     return grid
