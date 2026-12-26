@@ -126,18 +126,24 @@ def test_the_grid_of_a_mass_solves_each_composition_once(monkeypatch, tmp_path):
     one but the planet of pure iron, which does not converge here."""
     (tmp_path / 'output').mkdir()
     asked = []
+
+    def radius(core, mantle, water):
+        return (1 + mantle + 2 * water) * 1e6
+
     monkeypatch.setattr(plot_ternary, 'ProcessPoolExecutor', ThreadPoolExecutor)
     monkeypatch.setattr(plot_ternary, 'get_zalmoxis_root', lambda: str(tmp_path))
     monkeypatch.setattr(
         plot_ternary,
         'solve_ternary',
-        lambda *args: asked.append(args) or _result(converged=args[1] < 1),
+        lambda *args: (
+            asked.append(args) or _result(converged=args[1] < 1, radii=[0.0, radius(*args[1:])])
+        ),
     )
     results = plot_ternary.run_ternary_grid_for_mass(5, step=0.25)
     grid = [(c / 4, m / 4, (4 - c - m) / 4) for c in range(1, 5) for m in range(5 - c)]
     assert sorted(asked) == [(5, *fractions) for fractions in grid]
     assert sorted(results) == [(*fractions, fractions[0] < 1) for fractions in grid]
-    logged = [(*fractions, 6.0e6, 1.0) for fractions in grid[:-1]]
+    logged = [(*fractions, radius(*fractions), 1.0) for fractions in grid[:-1]]
     assert sorted(plot_ternary.read_results(5)) == logged
 
 

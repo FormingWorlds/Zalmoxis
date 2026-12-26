@@ -210,11 +210,11 @@ def _assert_endpoints_agree(config_params, base, accelerated):
     Notes
     -----
     Each solve stops within ``tolerance_outer`` of the planet mass, so the 2 masses can be
-    twice as far apart. Compression keeps the growth of R with mass below M^(1/3), the law
-    at uniform density, so 2/3 of this tolerance bounds the radius difference. The core has the
-    same mass in both solves. Its radius follows only the pressure, dR/R = -dP/(3 K) with the
-    bulk modulus K > P, and dP/P is at most 4/3 of the tolerance (P ~ M^2/R^4), so the same limit
-    is a bound with room for the error of the grid.
+    twice as far apart. Both cores have the same mass, so the difference is mantle rock. On top of
+    the planet it raises R by dR/R = dM/M rho_mean/(3 rho_surface), about 0.45 dM/M, less the
+    compression: ``tolerance_outer`` bounds the radius difference. The core only follows the
+    pressure, dR/R = -dP/(3 K) with the bulk modulus K, about -0.05 dM/M at 1 Earth mass, so a
+    quarter of the tolerance leaves room for the error of the grid.
     """
     target = config_params['planet_mass']
     tolerance = config_params.get(
@@ -234,8 +234,8 @@ def _assert_endpoints_agree(config_params, base, accelerated):
 
     for M_error in M_errors:
         assert M_error <= tolerance, f'M_planet {M_error:.3e} off target > {tolerance}'
-    assert R_drift <= 2 / 3 * tolerance, f'R_planet drift {R_drift:.3e} > 2/3 {tolerance}'
-    assert cmb_drift <= 2 / 3 * tolerance, f'R_core drift {cmb_drift:.3e} > 2/3 {tolerance}'
+    assert R_drift <= tolerance, f'R_planet drift {R_drift:.3e} > {tolerance}'
+    assert cmb_drift <= tolerance / 4, f'R_core drift {cmb_drift:.3e} > {tolerance} / 4'
 
 
 def _run_main_once(use_anderson):
@@ -290,7 +290,7 @@ def _endpoints(mass=1.0, radius=1.0, core=1.0):
             0.34 * planet_mass,
             planet_mass * mass,
         ],
-        'density': [density, density, 5e3, 3e3],
+        'density': [1.3 * density, density, 5e3, 3e3],
         'cmb_mass': 0.325 * planet_mass,
     }
 
@@ -306,7 +306,7 @@ class TestEndpointComparison:
     def test_masses_on_opposite_sides_of_the_target_agree(self):
         """Each solve stops within 0.1 % of the planet mass, so the pair can be 0.18 % apart."""
         _assert_endpoints_agree(
-            _bench_config(), _endpoints(mass=1.0009, radius=1.0006), _endpoints(mass=0.9991)
+            _bench_config(), _endpoints(mass=1.0009, radius=1.0008), _endpoints(mass=0.9991)
         )
 
     @pytest.mark.parametrize(
@@ -319,10 +319,10 @@ class TestEndpointComparison:
             ({}, {'mass': 0.9985}, 'M_planet'),
             ({}, {'mass': float('nan')}, 'M_planet'),
             ({}, {'radius': 1.005}, 'R_planet'),
-            ({'radius': 1.0008}, {}, 'R_planet'),
+            ({'radius': 1.0011}, {}, 'R_planet'),
             ({}, {'radius': float('nan')}, 'R_planet'),
-            ({}, {'core': 1.001}, 'R_core'),
-            ({'core': 1.001}, {}, 'R_core'),
+            ({}, {'core': 1.0003}, 'R_core'),
+            ({'core': 1.0003}, {}, 'R_core'),
             ({}, {'core': float('nan')}, 'R_core'),
         ],
     )
@@ -338,7 +338,7 @@ class TestEndpointComparison:
         [
             ({'mass': 1.0009}, 'M_planet'),
             ({'radius': 1.0005}, 'R_planet'),
-            ({'core': 1.0005}, 'R_core'),
+            ({'core': 1.0002}, 'R_core'),
         ],
     )
     def test_the_limits_follow_the_config(self, change, named):

@@ -394,7 +394,7 @@ _RUN_STEP = r"""
 """
 # Each entry starts with its suite, and each other line is a comment or one key with its value.
 _MATRIX_LINE = re.compile(
-    r' {10}- suite: \w+| *#.*| {12}(?:select|args|job_timeout|test_timeout|threads|split): .*'
+    r' {10}- suite: \w+| *#.*| {12}(?:(?:select|args|split): .*|(?:\w+_timeout|threads): \d+)'
 )
 
 
@@ -410,7 +410,7 @@ def _argument_faults(workflow):
     code = re.sub(r'^ *#.*\n', '', workflow, flags=re.M)
     keys = re.findall(r'^ {2,4}([^ \n].*?):', code.split('\njobs:\n')[1], re.M)
     faults += [keys] * (keys != _JOB_KEYS)
-    faults += ['step that runs pytest'] * (f'{_RUN_STEP}\n      - name:' not in code)
+    faults += ['step that runs pytest'] * (f'{_RUN_STEP}\n      - ' not in code)
     faults += re.findall(r'.*PYTEST_ADDOPTS.*', code)
     counts = Counter(re.findall(r'- suite: (\w+)', matrix))
     faults += sorted(name for name, count in counts.items() if count > 1)
