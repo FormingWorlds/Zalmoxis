@@ -56,7 +56,7 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 ??? info "Test details"
     - Reference: Lange & Navrotsky (1992), Stebbins et al. (1984) and Luo & Deng (2025).
-    - Tolerance: 20 meV per atom in the mean of each cold isotherm. The fit with 4.61 must miss both by more, and the fit with 4.32 must give -20.4 and -7.6 within 0.2. These fits give the heat capacity an error of 0.02 and take it at the volume of Lange (1997); at exactly 1 bar the means change by 0.3. A fit to all states must give back each constant of the code to 0.1 %.
+    - Tolerance: 20 meV per atom in the mean of each cold isotherm. The fit with 4.61 must miss both by more, and the fit with 4.32 must give -20.4 and -7.6 within 0.2. These fits give the heat capacity an error of 0.02 and take it at the volume of Lange (1997); at exactly 1 bar the means are lower by 0.1 to 0.3. A fit to all states must give back each constant of the code to 0.1 %.
     - Test id: `tests/test_melt_heat_real.py::test_calorimetry_predicts_the_cold_isotherms` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_melt_heat_real.py`
 
