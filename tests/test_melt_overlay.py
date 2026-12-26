@@ -12,11 +12,12 @@ from hypothesis import strategies as st
 from scipy.constants import e, k
 from scipy.interpolate import RegularGridInterpolator
 
-from zalmoxis import eos_export, solver
+from zalmoxis import core_profile, eos_export, solver
 from zalmoxis.eos import consistency, interpolation, seager, tdep
 from zalmoxis.eos import melt_overlay as overlay
 from zalmoxis.eos.registry_guard import StaleTableError
 from zalmoxis.invariants import StructureInvariantError
+from zalmoxis.mixing import LayerMixture
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
 
@@ -213,19 +214,23 @@ def test_anchor_at_1_bar_and_the_reference_entropies():
 
 
 @pytest.mark.physics_invariant
-def test_state_without_a_dense_liquid_is_empty():
+@pytest.mark.parametrize('V0', [13.0, 13.003, 13.006, 13.009, 30.0])
+def test_state_without_a_dense_liquid_is_empty(V0):
     """A made melt without a thermal pressure follows the Vinet curve, whose tension limit is
     known: d/dy [y^-2 (1 - y) exp(eta (1 - y))] = 0 at y = [eta - 1 + sqrt((eta - 1)^2 + 8 eta)]
     / (2 eta). Just above this pressure the search gives the volume on the dense side of the
-    limit, and just below it every column is empty."""
+    limit, and just below it every column is empty. No volume is beyond the limit, wherever the
+    limit is between 2 nodes of the search."""
     made = dict.fromkeys(overlay.TWOSTATE, 0.0)
-    made |= {'V0': 13.0, 'K0': 20.0, 'Kp': 6.0, 'm': 0.6, 'D0': 1e4}
+    made |= {'V0': V0, 'K0': 20.0, 'Kp': 6.0, 'm': 0.6, 'D0': 1e4}
     eta = 1.5 * (made['Kp'] - 1.0)
     y = (eta - 1.0 + np.sqrt((eta - 1.0) ** 2 + 8.0 * eta)) / (2.0 * eta)
     limit = 3.0 * made['K0'] * y**-2 * (1.0 - y) * np.exp(eta * (1.0 - y))
     V = overlay._dense_volume(limit * np.array([0.5, 0.999, 1.001, 2.0]), 3000.0, made)
     assert np.isfinite(V).tolist() == [True, True, False, False]
-    assert V[0] < V[1] < made['V0'] * y**3
+    assert V[0] < V[1] < V0 * y**3
+    near = overlay._dense_volume(limit * (1.0 - 10.0 ** np.arange(-11.0, -3.0)), 3000.0, made)
+    assert np.isfinite(near).any() and np.nanmax(near) < V0 * y**3 * (1.0 + 1e-6)
     empty = overlay.melt_state(1e9 * limit * np.array([0.999, 1.001]), 3000.0, made)
     assert np.isfinite(empty['rho'][0])
     assert all(np.isnan(empty[name][1]) for name in _COLUMNS)
@@ -256,7 +261,8 @@ def test_missing_states_of_a_table_are_empty_in_both_readers_and_counted(tmp_pat
     """A table that holds hot states at low pressure, where the melt has no dense liquid, gets no
     value there: every column of the export table and every grid of the structure table is NaN,
     the phase label is empty, and one log line gives the number and the place. States that the
-    file does not hold stay empty too."""
+    file does not hold stay empty too. The structure interpolates on writable arrays, as it does
+    for the file: SciPy evaluates a read-only array on another path."""
     path = _table(tmp_path, skip=lambda lp, lt: lt > 4.05 and lp < 8.0)
     overlay.set_melt_heat('twostate')
     with caplog.at_level(logging.INFO, logger='fwl.zalmoxis.eos.melt_overlay'):
@@ -273,8 +279,10 @@ def test_missing_states_of_a_table_are_empty_in_both_readers_and_counted(tmp_pat
     np.testing.assert_array_equal(table['phase'] == 'liquid', ~hole)
     assert set(table['phase'][hole]) == {''}
     entry = _entry(path)
-    for name in _GRIDS:
-        np.testing.assert_array_equal(np.isnan(entry[name]), hole, err_msg=name)
+    for grid, j in _GRIDS.items():
+        name = _COLUMNS[j - 2]
+        np.testing.assert_array_equal(entry[grid], table[name], err_msg=name)
+    assert all(entry[f'{c}_interp'].values.flags.writeable for c in ('density', 'nabla_ad'))
     lines = [r.getMessage() for r in caplog.records]
     assert len(lines) == 1
     assert f'{lost.sum()} of {in_file.sum()} states' in lines[0]
@@ -465,8 +473,9 @@ def test_reference_state_that_is_no_node_is_refused(log_p, log_t):
     for P, T, s_file, _ in _REFERENCE:
         s[np.argmin(abs(_LOG_P - np.log10(P))), np.argmin(abs(_LOG_T - np.log10(T)))] = s_file
     overlay.set_melt_heat('twostate')
-    grids = overlay.melt_grids(_LOG_P, _LOG_T, s, ['liquid'], 'x')
+    grids = overlay.melt_grids(_LOG_P, _LOG_T, s, ['', 'liquid', 'out-of-range'], 'x')
     assert np.isfinite(grids['rho'][:, 0]).all()
+    assert not any(grid.flags.writeable for grid in grids.values())
     with pytest.raises(StaleTableError, match='x: .*nan'):
         overlay.melt_grids(_LOG_P + log_p, _LOG_T + log_t, s, ['liquid'], 'x')
 
@@ -544,14 +553,15 @@ _MELT_STATES = {
 
 @pytest.mark.parametrize('name', _EXPORTS)
 def test_export_reads_the_melt_from_the_2_phase_tables_only(tmp_path, name):
-    """With 'twostate' an export from the unified table alone or from the unified table in the
-    place of a phase table stops, and from the 2 phase tables it gives the entropy of the
-    calculated melt. With 'paleos' all 4 calls give the melt of the file. The solid table has
-    other entropies, so no export takes the melt from it."""
+    """With 'twostate' an export from the unified table alone, with 1 phase table or in the place
+    of a phase table stops, and from the 2 phase tables it gives the entropy of the calculated
+    melt. With 'paleos' all 6 calls give the melt of the file. The solid table has other
+    entropies, so no export takes the melt from it."""
     path = _unified(tmp_path)
     solid = _table(tmp_path, 'solid.dat', label='solid-lpcen', shift=-400.0)
     pair = {'solid_eos_file': solid, 'liquid_eos_file': _table(tmp_path)}
-    refused = ({}, pair | {'liquid_eos_file': path}, pair | {'solid_eos_file': path})
+    alone = ({key: file} for key, file in pair.items())
+    refused = ({}, *alone, pair | {'liquid_eos_file': path}, pair | {'solid_eos_file': path})
 
     def check(files, entropy):
         P, T, s = map(np.asarray, _MELT_STATES[name](_EXPORTS[name](path, **files)))
@@ -574,10 +584,11 @@ def test_export_reads_the_melt_from_the_2_phase_tables_only(tmp_path, name):
 
 
 def test_other_exports_refuse_the_unified_table(tmp_path):
-    """Without the 2 melting curves the entropy functions read the unified table at every state,
-    also when the 2 phase tables are given, so 'twostate' stops them. It also stops the P-T tables
-    of the unified file, and those of 2 files when the unified table is one of them. The P-T
-    tables of 2 phase files hold the entropy of each phase."""
+    """Without both melting curves the entropy functions read the unified table at every state,
+    also when the 2 phase tables are given, so 'twostate' stops them, and it stops a unified table
+    in the place of a phase table that no state reads. It also stops the P-T tables of the unified
+    file, and those of 2 files when the unified table is one of them. The P-T tables of 2 phase
+    files hold the entropy of each phase."""
     path = _unified(tmp_path)
     pair = {
         'solid_eos_file': _table(tmp_path, 'solid.dat', label='solid-lpcen', shift=-400.0),
@@ -592,9 +603,19 @@ def test_other_exports_refuse_the_unified_table(tmp_path):
         log_t = np.clip(np.log10(T), _LOG_T[0], _LOG_T[-1])  # the ends are off at round-off
         want = _entropy(eos_file)(np.column_stack([np.log10(P), log_t]))
         np.testing.assert_allclose(s, want, rtol=1e-6, err_msg=name)
+    solid, liquid = pair.values()
+    swapped = [pair | {key: path} for key in pair]
     for call in (
         lambda: eos_export.compute_surface_entropy(path, 2500.0, 1e9, **pair),
+        lambda: eos_export.compute_surface_entropy(path, 2500.0, 1e9, _solidus, **pair),
+        lambda: eos_export.compute_surface_entropy(solid, 2000.0, 1e9, **swapped[0]),
+        lambda: eos_export.compute_surface_entropy(solid, 2000.0, 1e9, **swapped[1]),
         lambda: eos_export.compute_entropy_adiabat(path, 2500.0, 1e9, 1e11, 5, **pair),
+        lambda: eos_export.compute_entropy_adiabat(
+            path, 2500.0, 1e9, 1e11, 5, liquidus_func=_liquidus, **pair
+        ),
+        lambda: eos_export.compute_entropy_adiabat(solid, 2000.0, 1e9, 1e11, 5, **swapped[0]),
+        lambda: eos_export.compute_entropy_adiabat(solid, 2000.0, 1e9, 1e11, 5, **swapped[1]),
         lambda: eos_export.generate_aragog_pt_tables(path, **grid),
         lambda: two_files(pair['solid_eos_file'], path, **grid),
         lambda: two_files(path, pair['liquid_eos_file'], **grid),
@@ -612,17 +633,21 @@ def test_state_that_is_no_melt_reads_the_solid_table(tmp_path, curves):
     solid = _table(tmp_path, 'solid.dat', {2: -400.0}, label='solid-lpcen')
     pair = {'solid_eos_file': solid, 'liquid_eos_file': _table(tmp_path)}
     P, T, s, _ = _REFERENCE[2]
-    solidus, liquidus = (lambda P, T=T: T for T in curves)
+    functions = [lambda P, T=T: T for T in curves]
     for option, want in (('paleos', s), ('twostate', s - 400.0)):
         overlay.set_melt_heat(option)
-        surface = eos_export.compute_surface_entropy(path, T, P, solidus, liquidus, **pair)
-        adiabat = eos_export.compute_entropy_adiabat(
-            path, T, P, 1.2 * P, 2, solidus, liquidus, **pair
-        )
+        surface = eos_export.compute_surface_entropy(path, T, P, *functions, **pair)
+        adiabat = eos_export.compute_entropy_adiabat(path, T, P, 1.2 * P, 2, *functions, **pair)
         assert surface['S_target'] == pytest.approx(want, abs=1e-3)
         assert adiabat['S_target'] == pytest.approx(want, abs=1e-3)
-    with pytest.raises(ValueError, match='NaN.*unified.dat.*solid.dat.*liquid.dat'):
-        eos_export.compute_surface_entropy(path, 8000.0, 1e5, solidus, liquidus, **pair)
+    for call in (
+        lambda: eos_export.compute_surface_entropy(path, 8000.0, 1e5, *functions, **pair),
+        lambda: eos_export.compute_entropy_adiabat(
+            path, 900.0, P, 2 * P, 2, *functions, **pair
+        ),
+    ):
+        with pytest.raises(ValueError, match='NaN.*unified.dat.*solid.dat.*liquid.dat'):
+            call()
 
 
 # The accepted structure
@@ -639,6 +664,30 @@ def test_temperature_that_is_no_number_above_0_is_outside_a_table(tmp_path, T):
     assert not interpolation.outside_table([1e10], [3000.0], entry).any()
     assert interpolation.outside_table([1e10], [T], entry).all()
     assert interpolation.outside_table([1e10], [T], no_band).all()
+
+
+def test_state_beside_the_temperatures_or_in_a_hole_is_outside_a_table(tmp_path):
+    """A temperature beyond the first or last node of a full table is outside, although the read
+    at the last node gives a density, and so is a state beside an empty node between 2 states."""
+    entry = _entry(_table(tmp_path, 'full.dat', skip=lambda lp, lt: False))
+    T = 10.0 ** (_LOG_T[[0, 0, -1, -1]] + [-0.01, 0.01, -0.01, 0.01])
+    outside = interpolation.outside_table(np.full(4, 1e10), T, entry)
+    assert outside.tolist() == [True, False, False, True]
+    hole = _table(tmp_path, 'hole.dat', skip=lambda lp, lt: (lp, lt) == (10.0, 3.6))
+    T = 10.0 ** np.array([3.45, 3.55, 3.65, 3.75])
+    outside = interpolation.outside_table(np.full(4, 1e10), T, _entry(hole))
+    assert outside.tolist() == [False, True, True, False]
+
+
+def test_iron_node_outside_its_side_table_is_found(tmp_path):
+    """Of the materials in a core mixture only the iron side table is checked, and a node at
+    10000 K and 1 bar, which that table does not hold, is outside."""
+    side, unified = core_profile.IRON_SIDES[-1], 'PALEOS:iron'
+    files = {side: {'eos_file': _table(tmp_path)}, unified: {'eos_file': 'no file'}}
+    for names, want in (((side, unified), [False, True]), ((unified,), [False, False])):
+        mixture = LayerMixture(list(names), [1.0 / len(names)] * len(names))
+        found = core_profile.outside_side_tables([1e10, 1e5], [3e3, 1e4], mixture, files, {})
+        assert found.tolist() == want
 
 
 def _check_nodes(
@@ -704,6 +753,8 @@ def test_accepted_mantle_node_without_a_melt_stops_the_solve(tmp_path, monkeypat
             StructureInvariantError, match='has 1 mantle.*node 3, 1e.05 Pa and 10000 K'
         ):
             _check_nodes(path, hot, P=(1e11, 1e10, P_top), curves=curves)
+    with pytest.raises(StructureInvariantError, match='has 2 mantle.*node 2, 1e.06 Pa'):
+        _check_nodes(path, (5000.0, 1e4, 1e4), P=(1e11, 1e6, 1e5))
 
 
 @pytest.mark.physics_invariant
