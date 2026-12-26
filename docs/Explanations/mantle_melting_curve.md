@@ -8,7 +8,7 @@ The default, `'paleos'`, is a published curve: Belonoshko et al. (2005)[^cite-be
 
 There are 2 reasons for a second curve:
 
-- **The published curve is hotter than the samples that melted in the laboratory.** It misses 14 measured melting points from 1 bar to 16.5 GPa by 473 K and 20 points from 25 to 62.5 GPa by 655 K (root mean square).
+- **The published curve is hotter than the samples that melted in the laboratory.** It misses 17 measured melting points from 1 bar to 16.5 GPa by 447 K and 19 points from 26 to 62.3 GPa by 613 K (root mean square).
 - **Its slope does not fit the heat of melting in the tables.** Melt and solid have one Gibbs energy on a true melting curve. The slope of the curve then follows from the volume and the entropy of melting. With the [calculated melt](melt_heat.md) (`melt_heat = 'twostate'`) the tables hold 36 % less heat of melting at 25 GPa than the slope of the published curve needs.
 
 ## What is the new curve?
@@ -41,7 +41,7 @@ The polynomial in the table above is a fit to these temperatures. It is within 0
 
 Below 21.64 GPa the same rule would give a wrong answer. The solid table changes from pyroxene to bridgmanite at 12 GPa. In nature other minerals lie between them, for example a garnet (Kato & Kumazawa (1985)[^cite-kato1985]), and the tables do not have them.
 
-The curve is therefore a fit to 13 melting points of Boyd et al. (1964)[^cite-boyd1964], Presnall & Gasparik (1990)[^cite-presnall1990] and Shen & Lazor (1995)[^cite-shen1995] between 0.54 and 16.5 GPa. The form is the law of Simon and Glatzel, with 1831 K at 1 bar. We read these points in the database of Dong et al. (2025)[^cite-dong2025], not in the 3 papers.
+The curve is therefore a fit to 13 melting points of Boyd et al. (1964)[^cite-boyd1964], Presnall & Gasparik (1990)[^cite-presnall1990] and Shen & Lazor (1995)[^cite-shen1995] between 0.54 and 16.5 GPa. The form is the law of Simon and Glatzel, with 1831 K at 1 bar. The fit takes the values from the database of Dong et al. (2025)[^cite-dong2025]. The tables of the 3 papers hold 16 points in this range, and some of their values differ from the database by up to 50 K. A fit to these 16 points is hotter than the curve by at most 15 K, at 21.64 GPa. This is half of the error of 30 K that Presnall & Gasparik (1990) give for their points, so the curve keeps its constants.
 
 21.64 GPa is the pressure at which the 2 parts cross.
 

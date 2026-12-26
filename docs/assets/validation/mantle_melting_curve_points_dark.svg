@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_mantle_melting_curve.py::test_melting_points_of_the_lower_mantle; command: pytest tests/test_mantle_melting_curve.py::test_melting_points_of_the_lower_mantle --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[51, 20.0, 145.0, 81.3066531059549, 22.02796595945976, 2715.144552875191, 6051.8931306503955, 4832.3810297558875, 550.133612761892], [51, 20.0, 145.0, 81.3066531059549, 22.02796595945976, 3617.6434401559964, 6054.99294819325, 5081.545421722712, 406.09202388934597], [6, 20.0, 25.0, 22.5, 1.1666666666666679, 2398.0, 2838.0, 2669.666666666667, 111.00000000000021], [18, 22.49, 62.29, 36.33222222222223, 4.273529411764704, 2560.0, 4916.0, 3531.8888888888887, 209.96732026143786], [10, 36.4, 137.2, 78.75, 21.46777777777777, 3462.0, 5167.0, 4412.1, 358.4999999999997], [8, 34.0, 72.81, 50.401250000000005, 8.769107142857143, 3460.0, 4490.0, 3987.5, 177.49999999999972]], "collections": [[12, 20.0, 25.0, 22.5, 1.060606060606061, 2223.0, 2873.0, 2669.666666666667, 108.48484848484858], [36, 22.49, 62.29, 36.332222222222214, 4.1514285714285695, 2460.0, 5016.0, 3531.8888888888887, 206.94444444444434], [20, 36.4, 137.2, 78.75, 20.3378947368421, 3362.0, 5267.0, 4412.1, 344.894736842105]], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_mantle_melting_curve.py::test_melting_points_of_the_lower_mantle; command: pytest tests/test_mantle_melting_curve.py::test_melting_points_of_the_lower_mantle --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[51, 20.0, 145.0, 81.3066531059549, 22.02796595945976, 2715.144552875191, 6051.8931306503955, 4832.3810297558875, 550.133612761892], [51, 20.0, 145.0, 81.3066531059549, 22.02796595945976, 3617.6434401559964, 6054.99294819325, 5081.545421722712, 406.09202388934597], [6, 20.0, 25.0, 22.5, 1.1666666666666679, 2398.0, 2838.0, 2669.666666666667, 111.00000000000021], [18, 22.49, 62.29, 36.026666666666664, 4.542941176470588, 2560.0, 4916.0, 3563.833333333333, 186.87908496732013], [10, 36.4, 137.2, 78.75, 21.46777777777777, 3462.0, 5167.0, 4412.1, 358.4999999999997], [8, 34.0, 72.81, 50.401250000000005, 8.769107142857143, 3460.0, 4490.0, 3987.5, 177.49999999999972]], "collections": [[12, 20.0, 25.0, 22.5, 1.060606060606061, 2223.0, 2873.0, 2669.666666666667, 108.48484848484858], [36, 22.49, 62.29, 36.026666666666664, 4.413142857142856, 2460.0, 5016.0, 3563.8333333333326, 185.42857142857136], [20, 36.4, 137.2, 78.75, 20.3378947368421, 3362.0, 5267.0, 4412.1, 344.894736842105]], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1138,20 +1138,20 @@ L 108.333463 168.427809
 " clip-path="url(#p192fd4ed30)" style="fill: none; stroke: #e9eef2; stroke-width: 0.8"/>
    </g>
    <g id="LineCollection_2">
-    <path d="M 110.985625 167.138521 
-L 110.985625 161.408351 
+    <path d="M 104.461306 167.138521 
+L 104.461306 155.678182 
 " clip-path="url(#p192fd4ed30)" style="fill: none; stroke: #e9eef2; stroke-width: 0.8"/>
-    <path d="M 122.920354 154.245639 
-L 122.920354 142.307786 
+    <path d="M 118.942111 154.245639 
+L 118.942111 130.369932 
 " clip-path="url(#p192fd4ed30)" style="fill: none; stroke: #e9eef2; stroke-width: 0.8"/>
-    <path d="M 130.87684 138.487673 
-L 130.87684 129.892418 
+    <path d="M 128.59598 138.487673 
+L 128.59598 121.297164 
 " clip-path="url(#p192fd4ed30)" style="fill: none; stroke: #e9eef2; stroke-width: 0.8"/>
-    <path d="M 148.115893 128.93739 
-L 148.115893 114.611966 
+    <path d="M 147.028506 128.93739 
+L 147.028506 100.286541 
 " clip-path="url(#p192fd4ed30)" style="fill: none; stroke: #e9eef2; stroke-width: 0.8"/>
-    <path d="M 153.420217 126.549819 
-L 153.420217 112.224395 
+    <path d="M 152.704133 126.549819 
+L 152.704133 97.898971 
 " clip-path="url(#p192fd4ed30)" style="fill: none; stroke: #e9eef2; stroke-width: 0.8"/>
     <path d="M 101.676536 188.149143 
 L 101.676536 178.59886 
@@ -1258,11 +1258,11 @@ z
 " style="stroke: #e9eef2; stroke-linejoin: miter"/>
     </defs>
     <g clip-path="url(#p192fd4ed30)">
-     <use xlink:href="#m9c57577055" x="110.985625" y="164.273436" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
-     <use xlink:href="#m9c57577055" x="122.920354" y="148.276713" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
-     <use xlink:href="#m9c57577055" x="130.87684" y="134.190045" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
-     <use xlink:href="#m9c57577055" x="148.115893" y="121.774678" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
-     <use xlink:href="#m9c57577055" x="153.420217" y="119.387107" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
+     <use xlink:href="#m9c57577055" x="104.461306" y="161.408351" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
+     <use xlink:href="#m9c57577055" x="118.942111" y="142.307786" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
+     <use xlink:href="#m9c57577055" x="128.59598" y="129.892418" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
+     <use xlink:href="#m9c57577055" x="147.028506" y="114.611966" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
+     <use xlink:href="#m9c57577055" x="152.704133" y="112.224395" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
      <use xlink:href="#m9c57577055" x="101.676536" y="183.374002" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
      <use xlink:href="#m9c57577055" x="106.185212" y="176.927561" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>
      <use xlink:href="#m9c57577055" x="111.993446" y="167.377278" style="fill: #e9eef2; stroke: #e9eef2; stroke-linejoin: miter"/>

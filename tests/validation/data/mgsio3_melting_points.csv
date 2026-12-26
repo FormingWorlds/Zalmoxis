@@ -1,5 +1,14 @@
-# Melting of MgSiO3: pressure [GPa], highest temperature with solid and lowest with liquid [K].
+# Melting of MgSiO3: pressure [GPa] and the 2 temperatures [K] that hold the melting temperature.
 # A row without t_solid is a sample that was liquid, an upper bound of the melting temperature.
+# Read in the papers, 0 C = 273 K:
+# Boyd et al. (1964, https://doi.org/10.1029/JZ069i010p02101), Table 1, p. 2103: highest
+#   temperature with solid, lowest with liquid only. 1 bar: the melting interval, p. 2103.
+# Presnall & Gasparik (1990, https://doi.org/10.1029/JB095iB10p15771), Table 1, p. 15774: liquidus
+#   of the column Boundary with the error of 30 K (p. 15773), not the nominal temperature.
+# Ito & Katsura (1992, https://doi.org/10.1029/GM067p0315), Table 1, p. 316: solid and liquid
+#   runs. They give an error of 50 K.
+# Shen & Lazor (1995, https://doi.org/10.1029/95JB01864), Table 4, p. 17707: Tm with its error;
+#   pressure after heating plus 7 % thermal pressure (p. 17706 and Fig. 12), not before heating.
 # Pierru et al. (2022, https://doi.org/10.1016/j.epsl.2022.117770), Table 2, column MgSiO3:
 #   one temperature per run, here with the mean of the quoted error of 50 to 150 K (p. 4).
 # Akins et al. (2004, https://doi.org/10.1029/2004GL020237), p. 2: calculated shock temperature.
@@ -8,31 +17,34 @@
 #   sample of Zerr & Boehler (1993) as (Mg0.88Fe0.12)SiO3, the database lists it as MgSiO3.
 # Okuda et al. (2024, https://doi.org/10.1029/2024GL109741) assume an error of 10 % in temperature.
 p_gpa,t_solid_k,t_liquid_k,source
-0.0001,1820,1840,Boyd et al. (1964)
+0.0001,1830,1850,Boyd et al. (1964)
 0.54,1873,1898,Boyd et al. (1964)
+0.83,1913,1938,Boyd et al. (1964)
 1.11,1948,1973,Boyd et al. (1964)
 1.26,1958,1983,Boyd et al. (1964)
 1.79,1998,2023,Boyd et al. (1964)
+2.51,2073,2098,Boyd et al. (1964)
 3.23,2123,2148,Boyd et al. (1964)
 3.95,2148,2173,Boyd et al. (1964)
-10.00,2423,2443,Presnall & Gasparik (1990)
-12.10,2503,2533,Presnall & Gasparik (1990)
-13.30,2523,2563,Presnall & Gasparik (1990)
-16.00,2613,2643,Presnall & Gasparik (1990)
-16.50,2623,2643,Presnall & Gasparik (1990)
+10.00,2413,2473,Presnall & Gasparik (1990)
+11.60,2453,2513,Presnall & Gasparik (1990)
+12.10,2503,2563,Presnall & Gasparik (1990)
+13.30,2533,2593,Presnall & Gasparik (1990)
+16.00,2613,2673,Presnall & Gasparik (1990)
+16.50,2613,2673,Presnall & Gasparik (1990)
 20.00,2273,2523,Kato & Kumazawa (1985)
 21.00,2223,2703,Ito & Katsura (1992)
 22.00,2673,2773,Ito & Katsura (1992)
 23.00,2773,2773,Ito & Katsura (1992)
 24.00,2773,2873,Ito & Katsura (1992)
 25.00,2803,2873,Ito & Katsura (1992)
-6.75,2220,2320,Shen & Lazor (1995)
-9.32,2360,2450,Shen & Lazor (1995)
-26.00,2900,3020,Shen & Lazor (1995)
-30.50,3170,3420,Shen & Lazor (1995)
-33.50,3500,3680,Shen & Lazor (1995)
-40.00,3700,4000,Shen & Lazor (1995)
-42.00,3750,4050,Shen & Lazor (1995)
+6.63,2220,2420,Shen & Lazor (1995)
+9.63,2360,2540,Shen & Lazor (1995)
+23.54,2900,3140,Shen & Lazor (1995)
+29.00,3170,3670,Shen & Lazor (1995)
+32.64,3500,3860,Shen & Lazor (1995)
+39.59,3700,4300,Shen & Lazor (1995)
+41.73,3750,4350,Shen & Lazor (1995)
 22.49,2460,2660,Zerr & Boehler (1993)
 24.19,2595,2795,Zerr & Boehler (1993)
 26.38,2795,2995,Zerr & Boehler (1993)

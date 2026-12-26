@@ -60,12 +60,13 @@ def _joined(P):
 
 
 @given(value=st.one_of(st.none(), st.booleans(), st.integers(), st.floats(), st.text()))
+@example(value=np.array('equilibrium'))
 def test_an_unknown_value_is_refused_and_changes_nothing(value):
     """The default is ``'paleos'``. Any value but the 2 names, of any type, raises ValueError and
     keeps the selection."""
     assert option.get_mantle_melting_curve() == 'paleos'
     assert option.MANTLE_MELTING_CURVE_OPTIONS == ('paleos', 'equilibrium')
-    if value in option.MANTLE_MELTING_CURVE_OPTIONS:
+    if isinstance(value, str) and value in option.MANTLE_MELTING_CURVE_OPTIONS:
         return
     for before in ('equilibrium', 'paleos'):
         option.set_mantle_melting_curve(before)
@@ -234,7 +235,7 @@ def test_the_curve_is_continuous_and_rises():
         assert abs(step) < 1e-3
         for P in (np.nextafter(joint, 0.0), joint, np.nextafter(joint, 1e12)):
             assert equilibrium_liquidus(np.array([P]))[0] == pytest.approx(
-                equilibrium_liquidus(P), abs=1e-6
+                equilibrium_liquidus(P), rel=1e-14
             )
     assert equilibrium_liquidus(1e5) == pytest.approx(paleos_liquidus(1e5), abs=1e-6)
     high = np.geomspace(150.0001e9, 2e12, 5000)
@@ -359,31 +360,38 @@ def _figure(points, start, stop):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_melting_points_at_low_pressure(points, validation_plot):
-    """14 measured points from 1 bar to 16.5 GPa lie within 30 K (rms) of the curve, 473 K below
-    the default, and a fit to the 13 points above 1 bar gives the curve again within 1 K.
+    """17 measured points from 1 bar to 16.5 GPa lie within 30 K (rms) of the curve, 447 K below
+    the default, and the curve stays within 30 K of the law of Presnall & Gasparik (1990,
+    p. 15773), P = 2.61 ((T / 1832)^5.39 - 1), and of a new fit to the 16 points above 1 bar.
 
-    The case is not independent: the low part of the curve is this fit.
+    30 K is the error that Presnall & Gasparik give for their points. The case is not
+    independent: the low part of the curve is a fit to 13 of these points, with the temperatures
+    that the database of Dong et al. (2025) lists for them.
 
-    Reference: Boyd et al. 1964, https://doi.org/10.1029/JZ069i010p02101, Presnall & Gasparik
-    1990, https://doi.org/10.1029/JB095iB10p15771, and Shen & Lazor 1995,
-    https://doi.org/10.1029/95JB01864, from the database of Dong et al. 2025,
-    https://doi.org/10.3847/PSJ/adc717. See ``docs/Validation/mantle_melting_curve.md``.
+    Reference: Boyd et al. 1964, Table 1, https://doi.org/10.1029/JZ069i010p02101, Presnall &
+    Gasparik 1990, Table 1, https://doi.org/10.1029/JB095iB10p15771, and Shen & Lazor 1995,
+    Table 4, https://doi.org/10.1029/95JB01864. See ``docs/Validation/mantle_melting_curve.md``.
     """
     P, low, high, _ = points
     T = 0.5 * (low + high)
     held = np.isfinite(T) & (P < 17.0)
-    assert held.sum() == 14
+    assert held.sum() == 17
     found = [_rms(f(P[held] * 1e9) - T[held]) for f in (equilibrium_liquidus, paleos_liquidus)]
-    np.testing.assert_allclose(found, (13.2, 473.0), atol=1.0)
+    np.testing.assert_allclose(found, (13.2, 446.9), atol=1.0)
     assert found[0] < 30.0 < found[1]
     curve = equilibrium_liquidus(P[held] * 1e9)
-    assert P[held][(curve < low[held]) | (curve > high[held])].tolist() == [3.23]
+    assert P[held][(curve < low[held]) | (curve > high[held])].tolist() == [2.51, 3.23]
 
     held &= P > 0.01
     law = lambda p, a, c: 1831.0 * (1.0 + p / a) ** (1.0 / c)  # noqa: E731
     fit, _ = curve_fit(law, P[held], T[held], (3, 5), sigma=(high - low)[held])
     p = np.linspace(0.0001, _EQ_JOINT_GPA - 1e-6, 200)
-    np.testing.assert_allclose(equilibrium_liquidus(p * 1e9), law(p, *fit), atol=1.0)
+    published = 1832.0 * (1.0 + p / 2.61) ** (1.0 / 5.39)
+    for other, largest in ((law(p, *fit), 14.6), (published, 20.3)):
+        above = other - equilibrium_liquidus(p * 1e9)
+        assert -0.01 < above.min() and above.max() < 30.0
+        assert above.max() == pytest.approx(largest, abs=0.2)
+        assert np.abs(other - paleos_liquidus(p * 1e9)).max() > 900.0
 
     validation_plot(lambda: _figure(points, 1e-4, 26.0), 'mantle_melting_curve_low_pressure')
 
@@ -395,34 +403,34 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
     curve joined from published laws.
 
     - 5 points of a multi-anvil press at 21 to 25 GPa: rms below 250 K.
-    - 20 points of laser-heated cells at 25 to 62.5 GPa: rms below 250 K. The points scatter by
-      135 K around their own best line, and the curve is below 1.5 times this value too.
-    - Slope of a straight line through the 21 points at 25 to 62.5 GPa: within 2.5 of its
-      standard errors.
+    - 19 points of laser-heated cells at 26 to 62.5 GPa: rms below 250 K. The points scatter by
+      173 K around their own best line, and the curve is below 1.5 times this value too.
+    - Slope of a straight line through the 20 points at 25 to 62.5 GPa: within 2.5 of its
+      standard errors. The default misses this limit, the joined curve does not.
     The point of 21 GPa checks the fit below 21.64 GPa, the others the part from the tables and 1
     state at 150 GPa. That state is on the law of Fei et al. (2021), who used the points of Zerr
     & Boehler (1993), so these 11 points are not fully independent. Without them the slope no
-    longer refuses the joined curve; the rms does. 6 points at 65 to 140 GPa, 3 between 16.5 and
+    longer refuses the default; the rms does. 6 points at 65 to 140 GPa, 4 between 16.5 and
     25 GPa and 8 liquid samples have no limit.
 
-    Reference: Ito & Katsura 1992, https://doi.org/10.1029/GM067p0315, Shen & Lazor 1995,
-    https://doi.org/10.1029/95JB01864, Zerr & Boehler 1993,
+    Reference: Ito & Katsura 1992, Table 1, https://doi.org/10.1029/GM067p0315, Shen & Lazor
+    1995, Table 4, https://doi.org/10.1029/95JB01864, Pierru et al. 2022, Table 2,
+    https://doi.org/10.1016/j.epsl.2022.117770, and Zerr & Boehler 1993,
     https://doi.org/10.1126/science.262.5133.553, from the database of Dong et al. 2025,
-    https://doi.org/10.3847/PSJ/adc717, and Pierru et al. 2022, Table 2,
-    https://doi.org/10.1016/j.epsl.2022.117770. See ``docs/Validation/mantle_melting_curve.md``.
+    https://doi.org/10.3847/PSJ/adc717. See ``docs/Validation/mantle_melting_curve.md``.
     """
     P, low, high, source = points
     T = 0.5 * (low + high)
     curves = *_CURVES, _joined
     press = np.isfinite(T) & (source == 'Ito & Katsura (1992)')
     cell = np.isfinite(T) & (P > 25.0) & (P < 62.5)
-    for held, n, pinned in ((press, 5, (156, 1030, 404)), (cell, 20, (162, 655, 311))):
+    for held, n, pinned in ((press, 5, (156, 1030, 404)), (cell, 19, (182, 613, 293))):
         assert held.sum() == n
         found = [_rms(f(P[held] * 1e9) - T[held]) for f in curves]
         np.testing.assert_allclose(found, pinned, atol=1.0)
         assert found[0] < 250.0 < min(found[1:])
     scatter = _rms(np.polyval(np.polyfit(P[cell], T[cell], 1), P[cell]) - T[cell])
-    assert scatter == pytest.approx(135.0, abs=1.0) and found[0] < 1.5 * scatter
+    assert scatter == pytest.approx(172.6, abs=1.0) and found[0] < 1.5 * scatter
 
     def slopes(held):
         """Slope of the points [K/GPa], its error, and the misses of the curves in errors."""
@@ -433,18 +441,22 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
 
     held = np.isfinite(T) & (P >= 25.0) & (P < 62.5)
     found = slopes(held)
-    np.testing.assert_allclose(found, (47.1, 3.1, 1.1, 6.2, 2.9), atol=0.1)
-    assert held.sum() == 21 and found[2] < 2.5 < min(found[3:])
+    np.testing.assert_allclose(found, (45.2, 4.2, 0.5, 4.2, 1.8), atol=0.1)
+    assert held.sum() == 20 and found[2] < 2.5 < found[3]
 
     # Open: what the points do not decide, pinned so that the page stays true.
     zerr = source == 'Zerr & Boehler (1993)'
     assert (held & zerr).sum() == 11
-    np.testing.assert_allclose(slopes(held & ~zerr), (43.1, 5.1, 0.5, 2.8, 0.6), atol=0.1)
+    np.testing.assert_allclose(slopes(held & ~zerr), (38.4, 8.4, 0.8, 1.2, 0.1), atol=0.1)
     rest = [_rms(f(P[cell & ~zerr] * 1e9) - T[cell & ~zerr]) for f in curves]
-    np.testing.assert_allclose(rest, (164, 665, 319), atol=1.0)
+    np.testing.assert_allclose(rest, (207, 563, 277), atol=1.0)
     miss = equilibrium_liquidus(P * 1e9) - np.where(np.isfinite(T), T, high)
     between = np.isfinite(T) & (P > 16.5) & (P < 25.0) & ~press
-    np.testing.assert_allclose(miss[between], (317, 256, 248), atol=1.0)
+    np.testing.assert_allclose(miss[between], (317, -125, 256, 248), atol=1.0)
+    shen = (source == 'Shen & Lazor (1995)') & (P > 20.0)
+    np.testing.assert_allclose(miss[shen], (-125, -159, -210, -186, -142), atol=1.0)
+    liquid = equilibrium_liquidus(P[press] * 1e9) - high[press]
+    np.testing.assert_allclose(liquid, (34, 5, 82, 56, 127), atol=1.0)
     np.testing.assert_allclose(miss[(P > 62.5) & (P < 70.0)], (223, 326), atol=1.0)
     deep = np.isfinite(T) & (P > 80.0)
     found = [_rms(f(P[deep] * 1e9) - T[deep]) for f in curves]
