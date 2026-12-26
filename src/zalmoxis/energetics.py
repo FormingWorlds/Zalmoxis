@@ -373,7 +373,7 @@ def warmed_temperature(T_start, heat, curve, T_end=np.inf):
         past = max(target - enthalpy[-1], 0.0) * (T[-1] - T[-2]) / (enthalpy[-1] - enthalpy[-2])
         T_hot = np.interp(target, enthalpy, T) + past
         raise ValueError(f'{heat / 1e6:.3g} MJ/kg heat the planet to {T_hot:.0f} K, {end}')
-    return float(np.interp(target, enthalpy, T))
+    return max(T_start, float(np.interp(target, enthalpy, T)))  # round-off can go below
 
 
 def _gruneisen_adiabat_step(P_curr, P_next, T, gamma=1.3, K0=250e9, Kprime=4.0):
