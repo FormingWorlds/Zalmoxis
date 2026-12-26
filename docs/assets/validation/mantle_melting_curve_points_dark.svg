@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_mantle_melting_curve.py::test_melting_points_of_the_lower_mantle; command: pytest tests/test_mantle_melting_curve.py::test_melting_points_of_the_lower_mantle --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[51, 20.0, 145.0, 81.3066531059549, 22.02796595945976, 2715.144552875191, 6051.8931306503955, 4832.3810297558875, 550.133612761892], [51, 20.0, 145.0, 81.3066531059549, 22.02796595945976, 3617.6434401559964, 6054.99294819325, 5081.545421722712, 406.09202388934597], [5, 20.0, 25.0, 22.800000000000004, 1.2, 2398.0, 2838.0, 2711.0, 98.00000000000011], [18, 22.49, 62.29, 36.026666666666664, 4.542941176470588, 2560.0, 4916.0, 3563.833333333333, 186.87908496732013], [10, 36.4, 137.2, 78.75, 21.46777777777777, 3462.0, 5167.0, 4412.1, 358.4999999999997], [9, 21.0, 72.81, 47.13444444444445, 10.087222222222223, 2703.0, 4490.0, 3844.777777777778, 280.77777777777777]], "collections": [[10, 20.0, 25.0, 22.800000000000004, 1.0666666666666658, 2273.0, 2873.0, 2711.0, 93.99999999999987], [36, 22.49, 62.29, 36.026666666666664, 4.413142857142856, 2460.0, 5016.0, 3563.8333333333326, 185.42857142857136], [20, 36.4, 137.2, 78.75, 20.3378947368421, 3362.0, 5267.0, 4412.1, 344.894736842105]], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_mantle_melting_curve.py::test_melting_points_of_the_lower_mantle; command: pytest tests/test_mantle_melting_curve.py::test_melting_points_of_the_lower_mantle --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[51, 20.0, 145.0, 81.3066531059549, 22.02796595945976, 2715.144552875191, 6051.8931306503955, 4832.3810297558875, 550.133612761892], [51, 20.0, 145.0, 81.3066531059549, 22.02796595945976, 3617.6434401559964, 6054.99294819325, 5081.545421722712, 406.09202388934597], [5, 20.0, 25.0, 22.800000000000004, 1.2, 2398.0, 2838.0, 2711.0, 98.00000000000011], [18, 22.49, 62.29, 36.026666666666664, 4.542941176470588, 2560.0, 4916.0, 3563.833333333333, 186.87908496732013], [10, 36.4, 137.2, 78.75, 21.46777777777777, 3462.0, 5167.0, 4412.1, 358.4999999999997], [9, 21.0, 72.81, 47.13444444444445, 10.087222222222223, 2703.0, 4490.0, 3844.777777777778, 280.77777777777777]], "collections": [[10, 20.0, 25.0, 22.800000000000004, 1.0666666666666658, 2273.0, 2923.0, 2711.0, 97.33333333333331], [36, 22.49, 62.29, 36.026666666666664, 4.413142857142856, 2460.0, 5016.0, 3563.8333333333326, 185.42857142857136], [20, 36.4, 137.2, 78.75, 20.3378947368421, 3362.0, 5267.0, 4412.1, 344.894736842105]], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1121,17 +1121,17 @@ L 426.592901 16.483147
     <path d="M 95.072653 199.466228 
 L 95.072653 187.37055 
 " clip-path="url(#p192fd4ed30)" style="fill: none; stroke: #e9eef2; stroke-width: 0.8"/>
-    <path d="M 100.376977 180.113143 
-L 100.376977 175.274872 
+    <path d="M 100.376977 182.532279 
+L 100.376977 172.855736 
 " clip-path="url(#p192fd4ed30)" style="fill: none; stroke: #e9eef2; stroke-width: 0.8"/>
     <path d="M 103.029139 177.694007 
 L 103.029139 172.855736 
 " clip-path="url(#p192fd4ed30)" style="fill: none; stroke: #e9eef2; stroke-width: 0.8"/>
-    <path d="M 105.681301 175.274872 
-L 105.681301 170.4366 
+    <path d="M 105.681301 177.694007 
+L 105.681301 168.017465 
 " clip-path="url(#p192fd4ed30)" style="fill: none; stroke: #e9eef2; stroke-width: 0.8"/>
-    <path d="M 108.333463 173.82339 
-L 108.333463 170.4366 
+    <path d="M 108.333463 176.242526 
+L 108.333463 168.017465 
 " clip-path="url(#p192fd4ed30)" style="fill: none; stroke: #e9eef2; stroke-width: 0.8"/>
    </g>
    <g id="LineCollection_2">
@@ -1691,9 +1691,50 @@ z
     </g>
    </g>
    <g id="text_19">
-    <!-- liquid sample -->
+    <!-- sample with liquid -->
     <g style="fill: #e9eef2" transform="translate(253.665182 338.944467) scale(0.120785 -0.120785)">
      <defs>
+      <path id="InstrumentSans-Regular-fb" d="M 1178 0 
+L 179 3264 
+L 698 3264 
+L 1466 467 
+L 1338 467 
+L 2259 3264 
+L 2675 3264 
+L 3603 467 
+L 3475 467 
+L 4237 3264 
+L 4730 3264 
+L 3731 0 
+L 3315 0 
+L 2394 2733 
+L 2528 2733 
+L 1594 0 
+L 1178 0 
+z
+" transform="scale(0.015625)"/>
+      <path id="InstrumentSans-Regular-ba" d="M 512 0 
+L 512 4608 
+L 1024 4608 
+L 1024 0 
+L 512 0 
+z
+M 2848 0 
+L 2848 2138 
+Q 2848 2509 2662 2694 
+Q 2477 2880 2112 2880 
+Q 1792 2880 1545 2739 
+Q 1299 2598 1161 2348 
+Q 1024 2099 1024 1766 
+L 941 2541 
+Q 1107 2906 1449 3117 
+Q 1792 3328 2227 3328 
+Q 2739 3328 3049 3037 
+Q 3360 2746 3360 2272 
+L 3360 0 
+L 2848 0 
+z
+" transform="scale(0.015625)"/>
       <path id="InstrumentSans-Regular-a8" d="M 2886 0 
 L 2886 762 
 L 2950 742 
@@ -1725,19 +1766,24 @@ Q 1344 384 1830 384
 z
 " transform="scale(0.015625)"/>
      </defs>
-     <use xlink:href="#InstrumentSans-Regular-ca"/>
-     <use xlink:href="#InstrumentSans-Regular-bc" transform="translate(24 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-e2" transform="translate(47.796875 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-f0" transform="translate(108.390625 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-bc" transform="translate(167 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-a8" transform="translate(190.796875 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-155" transform="translate(251.390625 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-e7" transform="translate(271.390625 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-96" transform="translate(320.390625 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-cf" transform="translate(373.6875 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-e0" transform="translate(465.890625 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-ca" transform="translate(526.484375 0)"/>
-     <use xlink:href="#InstrumentSans-Regular-ac" transform="translate(550.484375 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-e7"/>
+     <use xlink:href="#InstrumentSans-Regular-96" transform="translate(49 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-cf" transform="translate(102.296875 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-e0" transform="translate(194.5 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-ca" transform="translate(255.09375 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-ac" transform="translate(279.09375 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-155" transform="translate(335.5 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-fb" transform="translate(355.5 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-bc" transform="translate(432 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-ed" transform="translate(455.796875 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-ba" transform="translate(493.5 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-155" transform="translate(553.40625 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-ca" transform="translate(573.40625 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-bc" transform="translate(597.40625 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-e2" transform="translate(621.203125 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-f0" transform="translate(681.796875 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-bc" transform="translate(740.40625 0)"/>
+     <use xlink:href="#InstrumentSans-Regular-a8" transform="translate(764.203125 0)"/>
     </g>
    </g>
   </g>

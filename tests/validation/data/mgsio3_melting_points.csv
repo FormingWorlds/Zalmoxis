@@ -3,16 +3,18 @@
 # Read in the papers, 0 C = 273 K:
 # Boyd et al. (1964, https://doi.org/10.1029/JZ069i010p02101), Table 1, p. 2103: highest
 #   temperature with solid, lowest with liquid only. 2 brackets whose runs differ in pressure
-#   (1.44 to 1.47 and 4.56 to 4.67 GPa) are left out. 1 bar: the interval of incongruent melting
-#   of Bowen & Andersen (1914), quoted on p. 2103.
+#   (1.44 to 1.47 and 4.56 to 4.67 GPa) are left out. 2.51 GPa: the solid run held 10 % liquid.
+#   1 bar: the interval of incongruent melting of Bowen & Andersen (1914), quoted on p. 2103.
 # Presnall & Gasparik (1990, https://doi.org/10.1029/JB095iB10p15771), Table 1, p. 15774: liquidus
 #   of the column Boundary with the error of 30 K (p. 15773), not the nominal temperature.
 # Ito & Katsura (1992, https://doi.org/10.1029/GM067p0315), Table 1, p. 316: highest run with
-#   solid only, lowest with liquid only, without their error of 50 K. 23 GPa: the run with solid
-#   and liquid, with this error. 21 GPa: liquid next to solid at 2703 K; the next lower run is
-#   480 K colder and near another phase change, so it is no lower bound of use.
+#   solid only, lowest with liquid only (23 GPa: the run with both), each with the error of 50 K.
+#   24 GPa: the temperature of the liquid run is estimated from the heating power. 21 GPa: liquid
+#   at the thermocouple at 2703 K, here without the error; the next lower run is 480 K colder and
+#   near another phase change, so it is no lower bound of use.
 # Shen & Lazor (1995, https://doi.org/10.1029/95JB01864), Table 4, p. 17707: Tm and its
-#   fluctuation, without the error of the measurement of 50 to 100 K (p. 17701); pressure after
+#   fluctuation, without the random error of 50 to 100 K and without the error of the emissivity
+#   at high pressure of less than 200 K (p. 17701); pressure after
 #   heating plus 7 % thermal pressure (p. 17701 and Fig. 12, p. 17708), not before heating.
 # Pierru et al. (2022, https://doi.org/10.1016/j.epsl.2022.117770), Table 2, column MgSiO3:
 #   one temperature per run, here with the mean of the quoted error of 50 to 150 K (p. 4).
@@ -39,10 +41,10 @@ p_gpa,t_solid_k,t_liquid_k,source
 16.50,2613,2673,Presnall & Gasparik (1990)
 20.00,2273,2523,Kato & Kumazawa (1985)
 21.00,,2703,Ito & Katsura (1992)
-22.00,2673,2773,Ito & Katsura (1992)
+22.00,2623,2823,Ito & Katsura (1992)
 23.00,2723,2823,Ito & Katsura (1992)
-24.00,2773,2873,Ito & Katsura (1992)
-25.00,2803,2873,Ito & Katsura (1992)
+24.00,2723,2923,Ito & Katsura (1992)
+25.00,2753,2923,Ito & Katsura (1992)
 6.63,2220,2420,Shen & Lazor (1995)
 9.63,2360,2540,Shen & Lazor (1995)
 23.54,2900,3140,Shen & Lazor (1995)

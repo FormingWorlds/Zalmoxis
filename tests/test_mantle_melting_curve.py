@@ -348,11 +348,11 @@ def _figure(points, start, stop):
         ('press', np.isfinite(T) & ~cell & ~pierru, 'o'),
         ('laser cell, 1990s', cell, 'D'),
         ('Pierru et al. (2022)', pierru, '^'),
-        ('liquid sample', ~np.isfinite(T), 'v'),
+        ('sample with liquid', ~np.isfinite(T), 'v'),
     ):
         held = kind & (P >= start) & (P <= stop)
         if held.any():
-            bound = name == 'liquid sample'
+            bound = name == 'sample with liquid'
             y, bars = (high, None) if bound else (T, 0.5 * (high - low)[held])
             style = {'fmt': mark, 'ms': 4.5, 'lw': 0.8, 'mfc': 'none' if bound else ink}
             ax.errorbar(P[held], y[held], bars, color=ink, label=name, **style)
@@ -392,8 +392,10 @@ def test_melting_points_at_low_pressure(points, validation_plot):
     law = lambda p, a, c: 1831.0 * (1.0 + p / a) ** (1.0 / c)  # noqa: E731
     refit = lambda P, low, high: curve_fit(law, P, (low + high) / 2, (3, 5), high - low)[0]  # noqa: E731
     p = np.linspace(0.0001, _EQ_JOINT_GPA - 1e-6, 200)
-    used = refit(*_brackets('mgsio3_melting_curve_fit.csv')[:3])
-    np.testing.assert_allclose(law(p, *used), equilibrium_liquidus(p * 1e9), atol=1.0)
+    fitted = _brackets('mgsio3_melting_curve_fit.csv')[:3]
+    database = refit(*fitted)
+    assert fitted[0].size == 13 and database == pytest.approx((2.60499, 5.48512), rel=1e-4)
+    np.testing.assert_allclose(law(p, *database), equilibrium_liquidus(p * 1e9), atol=1.0)
     papers = law(p, *refit(P[held], low[held], high[held]))
     published = 1832.0 * (1.0 + p / 2.61) ** (1.0 / 5.39)
     for other, largest in ((papers, 14.6), (published, 20.3)):
@@ -401,6 +403,7 @@ def test_melting_points_at_low_pressure(points, validation_plot):
         assert -0.01 < above.min() and above.max() < 30.0
         assert above.max() == pytest.approx(largest, abs=0.2)
         assert np.abs(other - paleos_liquidus(p * 1e9)).max() > 900.0
+    assert above[p <= 16.5].max() == pytest.approx(17.5, abs=0.2)
 
     validation_plot(lambda: _figure(points, 1e-4, 26.0), 'mantle_melting_curve_low_pressure')
 
@@ -464,16 +467,14 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
     shen = (source == 'Shen & Lazor (1995)') & (P > 20.0)
     np.testing.assert_allclose(miss[shen], (-125, -159, -210, -186, -142), atol=1.0)
     above = equilibrium_liquidus(P[press] * 1e9) - high[press]
-    np.testing.assert_allclose(above, (5, 32, 56, 127), atol=1.0)
+    np.testing.assert_allclose(above, (-45, 32, 6, 77), atol=1.0)
     np.testing.assert_allclose(miss[(P > 62.5) & (P < 70.0)], (223, 326), atol=1.0)
     deep = np.isfinite(T) & (P > 80.0)
     found = [_rms(f(P[deep] * 1e9) - T[deep]) for f in curves]
     np.testing.assert_allclose(found, (710, 746, 729), atol=1.0)
     liquid = ~np.isfinite(T)
-    assert liquid.sum() == 9
-    np.testing.assert_allclose(
-        np.sort(miss[liquid])[[0, 1, 2, -1]], (-457, 32, 34, 556), atol=1.0
-    )
+    above = (-457, 32, 34, 176, 247, 254, 330, 342, 556)
+    np.testing.assert_allclose(np.sort(miss[liquid]), above, atol=1.0)
     assert source[liquid][miss[liquid].argmin()] == 'Akins et al. (2004)'
 
     validation_plot(lambda: _figure(points, 20.0, 145.0), 'mantle_melting_curve_points')

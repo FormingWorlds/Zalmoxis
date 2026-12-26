@@ -43,7 +43,7 @@ Below 21.64 GPa the same rule would give a wrong answer. The solid table changes
 
 The curve is therefore a fit to 13 melting points between 0.54 and 16.5 GPa. They are from Boyd et al. (1964)[^cite-boyd1964], Presnall & Gasparik (1990)[^cite-presnall1990] and Shen & Lazor (1995)[^cite-shen1995]. The form is the law of Simon and Glatzel, with 1831 K at 1 bar. The fit takes the values from the database of Dong et al. (2025)[^cite-dong2025].
 
-From the 3 papers we take 16 points in this range. Of the 13 points in the fit, 7 are colder in the database than in the papers, by up to 50 K, and the pressures of Shen & Lazor (1995) differ too. A new fit to the 16 points, in which a point with a smaller error counts more, is hotter than the curve by at most 15 K, at 21.64 GPa. These 15 K are half of the error of 30 K that Presnall & Gasparik (1990) give for their points, so the curve keeps its constants.
+The database does not agree with the tables of the 3 papers everywhere. We take 16 points in this range from the papers; the database has 13 of them. 7 of the 13 are colder in the database, by up to 50 K, and the 2 points of Shen & Lazor (1995) have other pressures there. To see if this matters, we fit the same law to the 16 points of the papers; a point with a narrower range of temperature counts more. This new fit is hotter than the curve by at most 15 K, at 21.64 GPa. That is half of the error of 30 K that Presnall & Gasparik (1990) give for their points, so the curve keeps its constants.
 
 21.64 GPa is the pressure at which the 2 parts cross.
 
@@ -61,7 +61,7 @@ The heat of melting is in MJ kg$^{-1}$: the entropy of melting of the tables, wi
 <figure markdown="span">
   ![The 2 melting curves and measured melting points from 20 to 145 GPa](../assets/validation/mantle_melting_curve_points.svg#only-light)
   ![The 2 melting curves and measured melting points from 20 to 145 GPa](../assets/validation/mantle_melting_curve_points_dark.svg#only-dark)
-  <figcaption>The 2 liquidus curves and measured melting points of MgSiO<sub>3</sub>. Triangles that point down are samples that were liquid, so the true curve lies below them.</figcaption>
+  <figcaption>The 2 liquidus curves and measured melting points of MgSiO<sub>3</sub>. Triangles that point down are samples that held liquid, so the true curve lies below them.</figcaption>
 </figure>
 
 At 5 GPa the liquidus is 2226 K in place of 2523 K. With a two-phase mantle the solidus is `mushy_zone_factor` times the liquidus, so it moves with the curve. A mantle that cools then starts to crystallise at a lower temperature, and at the same melt fraction it is colder.
@@ -93,11 +93,11 @@ With `use_jax = true` the structure solver reads the curve from a grid in $\log 
 
 ## Limits
 
-- **Below 21.64 GPa the curve is a fit to measurements.** It says nothing about the tables there. At 16 GPa the tables hold 73 % less heat of melting than the slope of the curve needs, and no curve through the measurements repairs this. The solid table lacks the minerals between pyroxene and bridgmanite.
+- **Below 21.64 GPa the curve is a fit to measurements.** At 16 GPa the tables hold 73 % less heat of melting than the slope of the curve needs, and no curve through the measurements repairs this.
 - **At 25 GPa the curve is uncertain by about 400 K.** This is not a statistical error but the effect of 2 assumed changes. A temperature at 150 GPa that is 300 K lower or higher moves the curve at 25 GPa by -437 or +405 K. A volume of melting that is 10 % larger or smaller at each pressure, with the slope $\Delta v/\Delta s$ followed from 150 GPa down, moves it by -403 or +370 K.
-- **8 of 9 samples that held liquid lie below the curve,** by 32 to 556 K. 7 of them are between 39 and 73 GPa, so the curve can still be too hot there. Their paper assumes an error of 10 % in temperature (Okuda et al. (2024)[^cite-okuda2024]).
+- **8 of 9 samples that held liquid lie below the curve,** by 32 to 556 K. 7 of them, at 39 to 73 GPa, are from Okuda et al. (2024)[^cite-okuda2024], who assume an error of 10 % in temperature. The curve can still be too hot there. The other one, at 21 GPa, is 34 K below the curve, less than its error of 50 K.
 - **From 80 to 140 GPa the curve lies about 700 K above 4 measured points** of Pierru et al. (2022)[^cite-pierru2022]. The published curve does so too, because both follow Fei et al. (2021) near 150 GPa.
-- **The solidus is not measured for this material.** Pure MgSiO$_3$ has 1 melting temperature, apart from an interval of 20 K at 1 bar. The factor 0.8 between solidus and liquidus stands for a mantle rock.
+- **The solidus is an assumption and not a measurement.** Pure MgSiO$_3$ melts at 1 temperature, except below about 0.13 GPa, where it melts over an interval (20 K at 1 bar). The factor 0.8 between solidus and liquidus stands for a mantle rock.
 - **The entropy of the solidus falls in 3 places:** by 23 J kg$^{-1}$ K$^{-1}$ at 8 GPa, by 35 at 12 GPa, where the solid of the table becomes bridgmanite, and by 15 near 147 GPa.
 
 **Where this is checked.** [Melting curve of a MgSiO$_3$ mantle](../Validation/mantle_melting_curve.md) compares the curve with measured melting points, with the Gibbs energies of the tables and with the Clausius-Clapeyron relation.
