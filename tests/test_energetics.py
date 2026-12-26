@@ -701,40 +701,29 @@ class TestNablaAdFuncPath:
 
 @pytest.mark.unit
 class TestNegativeDeltaTAdiabatClamp:
-    """When _integrate_adiabat returns T_at_cmb < T_surf_accr, Delta_T_ad clamps to 0."""
+    """No mantle node is colder than the surface, also in an unphysical pressure profile."""
 
-    def test_inverted_pressure_profile_triggers_clamp(self, caplog):
-        """Pressure profile that decreases inward forces T_at_cmb < T_surf_accr.
-
-        Edge case for the L464-470 ``Delta_T_ad < 0`` warning + clamp branch.
-        """
-        # Build a synthetic model whose pressure decreases from CMB to surface
-        # the wrong way. The slicing in initial_thermal_state then yields an
-        # adiabat from low T at CMB to high T at surface, so when the
-        # outward-from-CMB profile is reversed the integrated T_at_cmb may
-        # come back below the surface anchor. We verify the clamp handles it.
+    @pytest.mark.parametrize('nodes, value', [(slice(None), None), (slice(40, 41), 1e9)])
+    def test_a_pressure_that_falls_inward_warns_and_cools_no_node(self, caplog, nodes, value):
+        """All of the pressure rises outward, or 1 mantle node has less pressure than the next."""
         n = 60
-        radii = np.linspace(0, 6.371e6, n)
-        # Outward density gradient is fine; just lower CMB pressure than surface.
         mass_enclosed = np.linspace(0, 5.972e24, n)
-        # Pressure rising outward (inverted) so the adiabat integrator sees
-        # negative dP. The clamp must catch the unphysical Delta_T_ad.
         pressure = np.linspace(1e9, 1e11, n)
-        cmb_mass = mass_enclosed[20]  # CMB at index 20
-
+        if value is not None:
+            pressure = pressure[::-1].copy()
+            pressure[nodes] = value
         model = {
-            'radii': radii,
+            'radii': np.linspace(0, 6.371e6, n),
             'density': 5500.0 * np.ones(n),
             'gravity': np.linspace(0, 9.8, n),
             'pressure': pressure,
             'temperature': 1500.0 * np.ones(n),
             'mass_enclosed': mass_enclosed,
-            'cmb_mass': cmb_mass,
+            'cmb_mass': mass_enclosed[20],
         }
         result = initial_thermal_state(model, core_mass_fraction=0.32)
-        # Delta_T_ad must be clamped to >= 0 even with inverted pressure.
         assert result['Delta_T_adiabat'] >= 0.0
-        assert np.isfinite(result['T_cmb'])
+        assert np.min(result['T_profile'][20:]) >= result['T_surf_accr']
         assert 'pressure falls with depth' in caplog.text
 
 
