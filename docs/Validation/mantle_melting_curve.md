@@ -69,7 +69,7 @@ The rms difference of the curve is 156 K for the press and 162 K for the cells; 
 
 **Why this check exists.** The code holds a polynomial, not the tables. If a table changes, or if somebody mistypes a constant, the polynomial no longer belongs to the tables.
 
-**What it tests.** The test reads energy, density and entropy of melt and bridgmanite from the tables, as Zalmoxis reads them. At 200 pressures from 21.7 to 149.9 GPa it looks for the temperature at which the Gibbs energy of the melt minus that of the solid has its value at 150 GPa. The curve must be within 1 K of this temperature.
+**What it tests.** The test reads energy, density and entropy of melt and bridgmanite from the tables, as Zalmoxis reads them. At 241 pressures from 21.64 to 149.9 GPa it looks for the temperature at which the Gibbs energy of the melt minus that of the solid has its value at 150 GPa. The curve must be within 1 K of this temperature.
 
 **How we know the right answer.** Two phases that melt into each other have the same Gibbs energy. The 2 tables have different zeros of the energy, so the test uses the difference at 150 GPa and 6108.6 K, 2.2984 MJ kg$^{-1}$, in place of 0.
 
@@ -78,7 +78,7 @@ The rms difference of the curve is 156 K for the press and 162 K for the cells; 
 ![Curve of the code minus the temperature of equal Gibbs energies, against pressure](../assets/validation/mantle_melting_curve_gibbs.svg#only-light){ width="75%" }
 ![Curve of the code minus the temperature of equal Gibbs energies, against pressure](../assets/validation/mantle_melting_curve_gibbs_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the pressure in GPa, the y-axis the difference in K. A pass means that the line stays inside the grey band of 1 K; it reaches 0.3 K at 21.7 GPa. The small waves come from the linear interpolation between the nodes of the tables.
+**How to read the plot.** The x-axis is the pressure in GPa, the y-axis the difference in K. A pass means that the line stays inside the grey band of 1 K; it reaches 0.31 K at 21.7 GPa. The small waves come from the linear interpolation between the nodes of the tables.
 
 **Known limit.** The case checks the code, not the choice of the point at 150 GPa. The test records how much this choice matters: 300 K less or more at 150 GPa moves the curve at 25 GPa by -437 or +405 K.
 
@@ -138,7 +138,7 @@ The rms difference of the curve is 156 K for the press and 162 K for the cells; 
 
 **Why this check exists.** SPIDER and Aragog do not read the curve. They read tables of pressure and entropy, and a table that was made with another curve or with too few points gives another melting temperature.
 
-**What it tests.** The test writes the tables of a planet of 1 Earth mass, with 1350 pressures up to 350 GPa and 280 entropies. It then reads the temperature of the melt table at the liquidus and of the solid table at the solidus, at the pressures of the table and between them. Both must agree with the curve within 5 K. The entropy of the liquidus must be more than 600 J kg$^{-1}$ K$^{-1}$ above that of the solidus.
+**What it tests.** The test writes the tables of a planet of 1 Earth mass, with 1350 pressures up to 350 GPa and 280 entropies. It then reads the temperature of the melt table at the liquidus and of the solid table at the solidus, at the pressures of the table, between them and at 21.64 GPa, where the slope of the curve changes. Both must agree with the curve within 5 K. The entropy of the liquidus must be more than 600 J kg$^{-1}$ K$^{-1}$ above that of the solidus.
 
 **How we know the right answer.** The curve is the input of the tables, so the tables must give it back.
 
@@ -149,11 +149,11 @@ The rms difference of the curve is 156 K for the press and 162 K for the cells; 
 
 **How to read the plot.** The x-axis is the pressure in GPa. The y-axis is the temperature of the tables minus that of the curve, in K; each point is the largest difference in 2.5 GPa. The full line is the melt table at the liquidus, the dashed line the solid table at the solidus. A pass means that both lines stay between the dotted lines at -5 and 5. The peak at 21.64 GPa is the change of slope of the curve, which lies between 2 pressures of the table.
 
-**Known limit.** The peak grows with the distance between 2 pressures, so it is larger for tables that reach a higher pressure.
+**Known limit.** The peak depends on the distance between 2 pressures of the tables and on how near one of them lies to 21.64 GPa. With 1350 pressures it is at most 4 K for the tables of planets of 0.5 to 10 Earth masses. With fewer pressures it grows, to about 30 K with 150, so keep 1350.
 
 ??? info "Test details"
     - Reference: the curve that the tables were made with (self-consistency).
-    - Tolerance: 5 K; the largest difference is 1.9 K at the liquidus and 1.3 K at the solidus. The published curve must be more than 700 K away at 25 GPa.
+    - Tolerance: 5 K; the largest difference is 2.18 K at the liquidus and 1.49 K at the solidus. The published curve must be more than 700 K away at 25 GPa.
     - Test id: `tests/test_mantle_melting_curve_real.py::test_the_ps_tables_hold_the_curve` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_mantle_melting_curve_real.py`
 

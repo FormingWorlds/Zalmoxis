@@ -30,6 +30,7 @@ pytestmark = [pytest.mark.slow, pytest.mark.timeout(1200)]
 _CURVES = {'equilibrium': equilibrium_liquidus, 'paleos': paleos_liquidus}
 _PYROXENE = ('solid-en', 'solid-hpcen', 'solid-lpcen')
 _P_REF = 150e9  # Pa, where the curve is the one of Fei et al. (2021)
+_JOINT = 21.6393084037e9  # Pa, where the slope of the curve changes
 _P_CHECK = np.array([25.0, 40.0, 60.0, 80.0, 100.0, 135.0]) * 1e9
 
 
@@ -93,7 +94,7 @@ def _equal_gibbs(melt, solid, P, T_ref=paleos_liquidus(_P_REF)):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_the_curve_from_the_gibbs_energies(tables, validation_plot):
-    """From 21.7 to 150 GPa the curve is within 1 K of the temperature at which the melt and
+    """From 21.64 to 150 GPa the curve is within 1 K of the temperature at which the melt and
     bridgmanite of the tables have the Gibbs energy difference of 150 GPa, 2.2984 MJ/kg.
 
     With the melt of the files the temperature is 1271 K higher at 25 GPa, with their bridgmanite
@@ -108,12 +109,12 @@ def test_the_curve_from_the_gibbs_energies(tables, validation_plot):
         name: _reader(tables[f'solid {name}'], ('solid-brg',))
         for name in ('paleos', 'debye893')
     }
-    P = np.linspace(21.7e9, 149.9e9, 200)
+    P = np.r_[np.linspace(_JOINT, 22.0e9, 41), np.linspace(22.1e9, 149.9e9, 200)]
     exact, zero = _equal_gibbs(melt['twostate'], solid['debye893'], P)
     assert zero == pytest.approx(2.2984e6, abs=100.0)
     error = equilibrium_liquidus(P) - exact
     assert np.abs(error).max() < 1.0
-    assert np.abs(error).max() == pytest.approx(0.30, abs=0.01)
+    assert np.abs(error).max() == pytest.approx(0.308, abs=0.003)
     at_25, options = np.array([25e9]), (melt['twostate'], solid['debye893'])
     for pair, shift in (
         (('paleos', 'debye893'), 1271.0),
@@ -315,7 +316,8 @@ def test_the_ps_tables_hold_the_curve(tmp_path, validation_plot):
         P, S, T = _read_ps(tmp_path, f'temperature_{phase}.dat')
         axes = np.unique(S), np.unique(P)
         read = RegularGridInterpolator(axes, T.reshape(axes[0].size, -1), bounds_error=False)
-        x = np.unique(np.r_[axes[1][1:-1], np.geomspace(1.001e5, 349.9e9, 6000)])
+        # The interpolation has its largest error where the slope of the curve changes.
+        x = np.unique(np.r_[axes[1][1:-1], np.geomspace(1.001e5, 349.9e9, 6000), _JOINT])
         entropy = np.interp(x, *curve.T)
         entropy = np.clip(entropy, axes[0][0], axes[0][-1])
         found = read((entropy, x))
@@ -326,7 +328,7 @@ def test_the_ps_tables_hold_the_curve(tmp_path, validation_plot):
         boundary[name] = np.interp(np.geomspace(1e5, 350e9, 2000), *curve.T)
     assert (boundary['liquidus'] - boundary['solidus']).min() > 600.0
     largest = [np.abs(miss[name]).max() for name in ('liquidus', 'solidus')]
-    np.testing.assert_allclose(largest, (1.9, 1.3), atol=0.1)
+    np.testing.assert_allclose(largest, (2.18, 1.49), atol=0.02)
 
     def figure():
         import matplotlib.pyplot as plt

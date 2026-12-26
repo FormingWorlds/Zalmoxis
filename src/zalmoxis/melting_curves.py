@@ -324,7 +324,7 @@ def equilibrium_liquidus(P):
       bridgmanite from 12 GPa on, where nature has other phases.
     - 21.64 to 150 GPa: the temperature at which G(melt) - G(bridgmanite) is 2.2984 MJ/kg,
       its value at 150 GPa and 6108.6 K; the 2 tables have different zeros of the energy.
-      The polynomial is within 0.3 K of that temperature. Melt: ``melt_heat = 'twostate'``;
+      The polynomial is within 0.31 K of that temperature. Melt: ``melt_heat = 'twostate'``;
       bridgmanite: ``brg_entropy = 'debye893'``.
     - P > 150 GPa: :func:`paleos_liquidus`.
 

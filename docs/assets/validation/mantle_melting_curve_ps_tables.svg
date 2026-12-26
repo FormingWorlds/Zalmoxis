@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_mantle_melting_curve_real.py::test_the_ps_tables_hold_the_curve; command: pytest tests/test_mantle_melting_curve_real.py::test_the_ps_tables_hold_the_curve --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[2, 0.0, 1.0, 0.5, 0.5, -5.0, -5.0, -5.0, 0.0], [2, 0.0, 1.0, 0.5, 0.5, 5.0, 5.0, 5.0, 0.0], [140, 1.25, 348.75, 175.0, 58.750000000000014, -0.08832324964259897, 1.8677937224156267, 0.03640078237406702, -0.006043733316415677], [140, 1.25, 348.75, 175.0, 58.750000000000014, -0.05097161658204641, 1.2715722314733284, 0.00600233284826085, -0.005477132446598889]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_mantle_melting_curve_real.py::test_the_ps_tables_hold_the_curve; command: pytest tests/test_mantle_melting_curve_real.py::test_the_ps_tables_hold_the_curve --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[2, 0.0, 1.0, 0.5, 0.5, -5.0, -5.0, -5.0, 0.0], [2, 0.0, 1.0, 0.5, 0.5, 5.0, 5.0, 5.0, 0.0], [140, 1.25, 348.75, 175.0, 58.750000000000014, -0.08832324964259897, 2.177646210115199, 0.03861401442906396, -0.008002204847096428], [140, 1.25, 348.75, 175.0, 58.750000000000014, -0.05097161658204641, 1.4847600772218357, 0.007525103175035906, -0.006824619858061703]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -889,7 +889,7 @@ L 75.824338 100.780096
 L 80.900764 100.751537 
 L 88.515402 100.70669 
 L 91.053615 100.917384 
-L 93.591827 79.201774 
+L 93.591827 75.57867 
 L 96.13004 101.435612 
 L 108.821104 101.461282 
 L 111.359316 100.691668 
@@ -972,7 +972,7 @@ L 80.900764 101.42576
 L 83.438976 101.43691 
 L 85.977189 101.101568 
 L 91.053615 101.091545 
-L 93.591827 86.173388 
+L 93.591827 83.680584 
 L 96.13004 101.36213 
 L 101.206465 101.637886 
 L 103.744678 101.383339 

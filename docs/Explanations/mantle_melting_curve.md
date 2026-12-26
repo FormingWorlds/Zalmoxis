@@ -35,7 +35,7 @@ One point of a known melting curve gives this number. Zalmoxis takes the point a
 
 The choice of 150 GPa is ours. Bridgmanite is the solid of the tables on the liquidus up to 154 GPa, where post-perovskite follows, so the point lies near the end of its range. Fei et al. (2021) took this law from 2 older data sets, the laser-heating points of Zerr & Boehler (1993)[^cite-zerr1993] up to 62 GPa and shock data below 180 GPa, and from their own shock state at 500 GPa. They read this state as the start of melting, but cannot exclude that the solid only became softer. If it holds melt and solid, its temperature is about 8350 K, and the lower of their 2 laws follows, which Zalmoxis uses.
 
-The polynomial in the table above is a fit to these temperatures. It is within 0.3 K of them.
+The polynomial in the table above is a fit to these temperatures. It is within 0.31 K of them.
 
 ## Why measurements set the curve below 21.64 GPa
 
