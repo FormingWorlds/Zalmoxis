@@ -78,7 +78,7 @@ The planet of this example has 1 Earth mass, 3000 K at the surface, a core of 32
 
 In the pressure-entropy tables for SPIDER and Aragog, the liquidus lies nearer to the solidus. The last step of the tutorial [Build the SPIDER P-S tables](../Tutorials/spider_tables.md#step-7-a-melt-with-less-heat) prints both.
 
-The entropy on the liquidus has its maximum at 142 GPa (145 GPa with the PALEOS melt) and falls above it. By default the [written liquidus](ps_tables.md#liquidus-entropy-plateau) stays level there, so the melt at the written liquidus is too hot. With the calculated melt the error is larger: 149 K in place of 133 K at the top of tables up to 350 GPa, and 2103 K in place of 1833 K at the top of tables up to 2400 GPa. With `liquidus_curve='exact'` the melt table gives the liquidus within 1 K for both melts.
+The entropy on the liquidus has its maximum at 142 GPa (145 GPa with the PALEOS melt) and falls above it. By default the [written liquidus](ps_tables.md#liquidus-entropy-plateau) stays level there, so the melt at the written liquidus is too hot. With the calculated melt the error is larger: 149 K in place of 133 K at the top of tables up to 350 GPa, and 2103 K in place of 1833 K at the top of tables up to 2400 GPa. With `liquidus_curve='exact'` and the resolution that PROTEUS uses (1350 pressures, 280 entropies) the melt table gives the liquidus of both melts within 0.2 K at its pressures and within 1.2 K between them.
 
 ## How to select the melt
 
