@@ -14,6 +14,7 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -682,33 +683,56 @@ def test_a_dead_test_process_ends_each_nightly_job():
     workflow = WORKFLOW.read_text()
     command = re.search(r'\n +pytest (.*?[^\\])\n', workflow, re.S).group(1)
     assert re.findall(r'--max-worker-restart=(\S+)', command) == ['0']
-    args = re.search(r'^\s*args:(.*)', _suites(workflow)['slow'], re.M).group(1).split()
-    assert '-v' in args
+    args = re.search(r'^\s*args:(.*)', _suites(workflow)['slow'], re.M).group(1)
+    assert '-v' in shlex.split(args, comments=True)
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize('dies', [True, False])
-def test_a_run_whose_process_dies_before_the_first_test_fails(tmp_path, dies):
-    """xdist passes a run without one test when a process dies while it collects, so
-    ``tests/conftest.py`` fails it; the same run with 2 living processes passes."""
-    (tmp_path / 'conftest.py').write_text(
-        'import os\n'
-        'def pytest_collection_modifyitems():\n'
-        f'    if {dies} and os.environ.get("PYTEST_XDIST_WORKER") == "gw1":\n'
-        '        os._exit(1)\n'
+@pytest.mark.parametrize('dies, late', [('gw1', 'gw1'), ('gw1', 'gw0'), ('', '')])
+def test_a_run_whose_process_dies_before_the_first_test_fails(tmp_path, dies, late):
+    """A process that dies while it collects, after or before the other process has collected,
+    fails the run (``tests/conftest.py``); the same run with 2 living processes passes."""
+    (tmp_path / 'test_one.py').write_text(
+        'import os, time\n'
+        'worker = os.environ["PYTEST_XDIST_WORKER"]\n'
+        f'time.sleep(2 * (worker == "{late}"))\n'
+        f'if worker == "{dies}":\n'
+        '    os._exit(1)\n'
+        'def test_one():\n'
+        '    pass\n'
     )
-    (tmp_path / 'test_one.py').write_text('def test_one():\n    pass\n')
     done = subprocess.run(
         [sys.executable, '-m', 'pytest', '-c', '/dev/null', '--rootdir', str(tmp_path)]
-        + ['-p', 'tests.conftest', '-p', 'no:cacheprovider', '-n', '2']
-        + ['--max-worker-restart=0', str(tmp_path)],
+        + ['-o', f'pythonpath={ROOT / "src"}', '-p', 'tests.conftest', '-p', 'no:cacheprovider']
+        + ['-n', '2', '--max-worker-restart=0', str(tmp_path)],
         cwd=ROOT,
         capture_output=True,
         text=True,
         timeout=120,
     )
-    assert ('1 passed' in done.stdout) is not dies, done.stdout + done.stderr
-    assert done.returncode == int(dies), done.stdout + done.stderr
+    log = done.stdout + done.stderr
+    assert ('[gw1] node down' in log) == bool(dies), log
+    assert ('no tests ran' if dies else '1 passed') in log, log
+    assert done.returncode == int(bool(dies)), log
+
+
+@pytest.mark.unit
+def test_a_dead_process_fails_its_own_run_only():
+    """The record of a dead process belongs to one run, and a run with its own error keeps it."""
+    from tests import conftest
+
+    def end(status, error):
+        config = SimpleNamespace(stash=pytest.Stash())
+        session = SimpleNamespace(config=config, exitstatus=status)
+        node = SimpleNamespace(config=config, gateway=SimpleNamespace(id='gw1'))
+        conftest.pytest_testnodedown(node, error)
+        conftest.pytest_sessionfinish(session, status)
+        return session.exitstatus
+
+    code = pytest.ExitCode
+    assert end(code.OK, 'Not properly terminated') == code.TESTS_FAILED
+    assert end(code.INTERNAL_ERROR, 'Not properly terminated') == code.INTERNAL_ERROR
+    assert end(code.OK, None) == code.OK
 
 
 @pytest.mark.unit
