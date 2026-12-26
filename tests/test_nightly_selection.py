@@ -159,9 +159,12 @@ def test_every_accept_solves_file_runs_in_a_nightly_job():
 
 
 def _in_no_job(tests_dir, workflow):
-    """Files under ``tests_dir`` with a test that the select of no nightly job takes."""
+    """Files under ``tests_dir`` with a test that the select of no nightly job takes; a test
+    with the skip mark runs in no job on purpose (tests/AGENTS.md)."""
     selects = {sel for sel, _ in _jobs(workflow)}
-    return _marked(tests_dir, ' and '.join(f'not ({sel})' for sel in sorted(selects)))
+    return _marked(
+        tests_dir, ' and '.join(['not skip'] + [f'not ({sel})' for sel in sorted(selects)])
+    )
 
 
 @pytest.mark.smoke
@@ -180,6 +183,9 @@ def test_a_test_in_no_nightly_job_is_found(tmp_path):
         'import pytest\n\n\n@pytest.mark.slow\ndef test_x():\n    pass\n'
     )
     (tmp_path / 'test_plain.py').write_text('def test_y():\n    pass\n')
+    (tmp_path / 'test_skipped.py').write_text(
+        'import pytest\n\n\n@pytest.mark.skip\ndef test_z():\n    pass\n'
+    )
     assert _in_no_job(tmp_path, workflow) == {'test_plain.py'}
     dropped = workflow.replace('select: slow and', 'select: unit and slow and')
     assert _in_no_job(tmp_path, dropped) == {'test_plain.py', 'test_slow.py'}
@@ -354,6 +360,47 @@ def test_a_gap_in_the_nightly_partition_is_found(old, new):
     workflow = WORKFLOW.read_text()
     assert old in workflow
     assert _partition_faults(workflow.replace(old, new))
+
+
+# The arguments of the matrix entries that this file reads or that select no tests.
+_KNOWN_ARGS = (
+    r'--dist \w+|--loadscope-reorder|--cov-fail-under=\d+|--durations=\d+|-v|-rP|-n \d+'
+    r'|-k "[^"]*"|tests/\w+\.py'
+)
+
+
+def _argument_faults(workflow):
+    """Suites named twice, and suites with an argument outside ``_KNOWN_ARGS``: a --deselect,
+    an --ignore or a second -m changes the tests of a job, which ``_jobs`` does not see."""
+    names = re.findall(r'^\s*- suite:\s*(\S+)', workflow, re.M)
+    faults = sorted({name for name in names if names.count(name) > 1})
+    for name, job in _suites(workflow).items():
+        args = re.search(r'^\s*args:(.*)$', job, re.M)
+        if not args or not re.fullmatch(rf'(\s+({_KNOWN_ARGS}))*\s*', args.group(1)):
+            faults.append(name)
+    return faults
+
+
+@pytest.mark.unit
+def test_the_nightly_jobs_take_no_other_selection_argument():
+    assert _argument_faults(WORKFLOW.read_text()) == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    'added',
+    ['--deselect=tests/test_convergence.py', "--ignore-glob='*convergence*'", '-m slow'],
+)
+def test_an_argument_that_drops_tests_is_found(added):
+    """The slow job with an argument that drops tests or replaces its select, or in the
+    matrix twice, is named."""
+    workflow = WORKFLOW.read_text()
+    args = '--dist loadscope --cov-fail-under=0 --durations=0\n'
+    assert workflow.count(args) == 1
+    assert _argument_faults(workflow.replace(args, f'{args[:-1]} {added}\n')) == ['slow']
+    entry = f'          - suite: slow{_suites(workflow)["slow"].split("slow", 1)[1]}\n'
+    assert workflow.count(entry) == 1
+    assert _argument_faults(workflow.replace(entry, entry * 2)) == ['slow']
 
 
 @pytest.mark.unit
