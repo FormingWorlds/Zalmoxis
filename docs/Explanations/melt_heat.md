@@ -76,7 +76,7 @@ A melt with less heat capacity warms more when it is compressed. An adiabat that
 
 The planet of this example has 1 Earth mass, 3000 K at the surface, a core of 32.5 % of the mass (`PALEOS:iron`), the mantle `PALEOS-2phase:MgSiO3`, the PALEOS liquidus, a solidus at 0.8 times the liquidus (`mushy_zone_factor = 0.8`), and every other setting of `input/default.toml`. With the calculated melt its centre is 160 K warmer and its radius 10 km larger. These are means of 5 solves with each melt, whose surface temperatures are 3000 K and the next 4 floating-point numbers; single pairs of solves give 157 to 163 K and 8.6 to 11.2 km.
 
-In the pressure-entropy tables for SPIDER and Aragog, the liquidus lies nearer to the solidus. The last step of the tutorial [Build the SPIDER P-S tables](../Tutorials/spider_tables.md#step-6-a-melt-with-less-heat) prints both.
+In the pressure-entropy tables for SPIDER and Aragog, the liquidus lies nearer to the solidus. The last step of the tutorial [Build the SPIDER P-S tables](../Tutorials/spider_tables.md#step-7-a-melt-with-less-heat) prints both.
 
 ## How to select the melt
 

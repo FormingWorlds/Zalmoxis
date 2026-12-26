@@ -5,7 +5,7 @@
 An equation of state (EOS) gives the density and other properties of a material at a given pressure and temperature. This page checks 3 parts of Zalmoxis:
 
 - **Reading PALEOS.** Does the reader return the values of the PALEOS files? Zalmoxis uses it to write the tables for Aragog and SPIDER.
-- **Melting and freezing.** Do the solid and melt tables give the right values at the written solidus and liquidus, and below 300 K? Does the written solidus give the intended temperature?
+- **Melting and freezing.** Do the solid and melt tables give the right values at the written solidus and liquidus, and below 300 K? Do the written solidus and the exact liquidus give the intended temperatures?
 - **Core density.** Does an iron core with light elements have the right density?
 
 If a phase table is wrong at its curve, Aragog uses a wrong temperature and density in every partly molten mesh cell. If the solid table is wrong below 300 K, a cold surface has a wrong temperature. If the core density is wrong, the radius and the interior profiles of the planet are wrong too.
@@ -112,12 +112,12 @@ The test checks the number and first pressure of these columns at 1.0 and requir
 
 ### Size of the liquidus plateau
 
-The written liquidus is held at its running maximum ([the plateau](../Explanations/ps_tables.md#liquidus-entropy-plateau)). No test asserts the size of this offset. The numbers below were measured once, in a scan of 1 to 10 Earth-mass planets in steps of 0.25 Earth masses, with the PALEOS v2 tables, `mushy_zone_factor = 0.8`, the default `lookup_nP = 1350`, and the pressure range $P_\mathrm{max} = \min(10\,\mathrm{TPa},\ 150\,\mathrm{GPa} \cdot M/M_\oplus + 200\,\mathrm{GPa})$. The peak of the smoothed liquidus moves with the table range: it lies between 97 and 224 GPa and can jump between neighbouring masses. The liquidus offsets are:
+By default the written liquidus is held at its running maximum ([the plateau](../Explanations/ps_tables.md#liquidus-entropy-plateau)). The [exact liquidus](#exact-liquidus-read-back-from-the-melt-table-for-6-planet-masses) has no plateau. Its test checks 2 offsets of the default, at the top of the tables: above 100 K for 1 Earth mass and above 1000 K for 10. The numbers below were measured once, in a scan of 1 to 10 Earth-mass planets in steps of 0.25 Earth masses, with the PALEOS v2 tables, `mushy_zone_factor = 0.8`, the default `lookup_nP = 1350`, and the pressure range $P_\mathrm{max} = \min(10\,\mathrm{TPa},\ 150\,\mathrm{GPa} \cdot M/M_\oplus + 200\,\mathrm{GPa})$. The peak of the smoothed liquidus moves with the table range: it lies between 97 and 224 GPa and can jump between neighbouring masses. The liquidus offsets are:
 
 | Quantity | At 350 GPa | At the table top |
 |---|---|---|
 | Liquidus plateau above the smoothed curve | 25 to 40 J kg$^{-1}$ K$^{-1}$ | 39 (1 Earth mass) to 250 J kg$^{-1}$ K$^{-1}$ (10 Earth masses) |
-| Temperature on the liquid table at the written liquidus, above the PALEOS liquidus | 100 to 135 K | 133 K (1 Earth mass) to 1319 K (10 Earth masses) |
+| Temperature on the liquid table at the written liquidus, above the PALEOS liquidus | 100 to 135 K | 133 K (1 Earth mass) to 1320 K (10 Earth masses) |
 | Lever-rule melt fraction of material on the PALEOS liquidus | 0.97 to 0.98 | 0.97 (1), 0.90 (5), 0.84 (10 Earth masses) |
 | Written entropy of fusion above that of the PALEOS liquid and the corrected solid | 2.1 to 2.8 % | 2.7 % (1), 11 % (5), 19 % (10 Earth masses) |
 
@@ -161,6 +161,42 @@ The case holds for the 1350 columns of PROTEUS and a `mushy_zone_factor` of 0.8.
     - Test id: `tests/test_eos_export_solidus_real.py::test_solidus_reads_back_the_melting_curve_for_six_planet_masses` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_solidus_real.py`
     - Related unit tests in `tests/test_eos_export_solidus.py`, on synthetic tables with an entropy step: the written solidus reads back the solidus temperature and falls at the step.
+
+## Exact liquidus read back from the melt table for 6 planet masses
+
+**Why this check exists.** Aragog and SPIDER do not read the liquidus as a temperature. They read an entropy curve $S_\mathrm{liq}(P)$ and take the temperature of the melt table at that entropy. The default curve does not fall with pressure ([the plateau](../Explanations/ps_tables.md#liquidus-entropy-plateau)), but the entropy of the melt along the liquidus falls above about 145 GPa. Deep in a large planet this temperature is then far above the liquidus. The option `liquidus_curve='exact'` writes the falling curve. This check shows how close the exact curve comes to the liquidus.
+
+**What it tests.** The test builds the tables as PROTEUS builds them, with 1350 pressures and 280 entropy nodes, for planets of 0.7, 1, 2, 3, 5 and 10 Earth masses. The top pressure of the tables is 200 GPa plus 150 GPa per Earth mass. The test then reads the written melt table at the written liquidus with linear interpolation, as Aragog and SPIDER do, at 40000 pressures from 1 bar to the top of the tables and at 2.55 GPa, where the slope of the liquidus formula changes. On the exact curve, the temperature $T$ must agree with the PALEOS liquidus $T_\mathrm{liq}$ within 5 K at every pressure, and no read can use a node without a melt state. For comparison, the test reads the same melt table at the flat curve. The exact liquidus must lie above the written solidus at every pressure, in entropy and in the temperature of the tables.
+
+**How we know the right answer.** $T_\mathrm{liq}$ is the input of the table generator, a formula in pressure: Belonoshko et al. (2005)[^cite-belonoshko2005] below 2.55 GPa and the lower bound of Fei et al. (2021)[^cite-fei2021] above, as in Attia et al. (2026)[^cite-attia2026]. The test compares the tables with this formula.
+
+**Why it matters.** The liquidus is the temperature at which the first crystals form in a cooling magma ocean. If it is too high, the deep mantle of a large planet starts to freeze too early, and the melt fraction and the heat of fusion there are wrong.
+
+![Difference between the temperature read at the written liquidus and the liquidus, for 6 planet masses and both curves](../assets/validation/eos_export_liquidus_masses.svg#only-light){ width="80%" }
+![Difference between the temperature read at the written liquidus and the liquidus, for 6 planet masses and both curves](../assets/validation/eos_export_liquidus_masses_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $|T - T_\mathrm{liq}|$ in K, the largest value in each of 12 pressure intervals; the table below gives the pressure of the largest error. The first interval starts at 1 bar. Both scales are logarithmic. Each colour is one planet mass. Solid lines are the exact liquidus; the test asserts that they stay below the grey line, the limit of 5 K. Dotted lines are the default, flat liquidus; the test checks only their values at the highest pressure for 1 and 10 Earth masses. At high pressure they rise, because the flat curve does not fall with the entropy of the melt.
+
+The table gives the largest error of the exact liquidus, the pressure where it occurs, and the error of the flat liquidus at the highest pressure.
+
+| Planet mass \[Earth masses\] | Table top \[GPa\] | Largest error, exact \[K\] | At \[GPa\] | Error at the top, flat \[K\] |
+|---:|---:|---:|---:|---:|
+| 0.7 | 305 | 0.55 | 2.55 | 93 |
+| 1 | 350 | 0.81 | 2.55 | 133 |
+| 2 | 500 | 0.82 | 2.55 | 242 |
+| 3 | 650 | 0.82 | 2.55 | 418 |
+| 5 | 950 | 0.19 | 837 | 696 |
+| 10 | 1700 | 0.59 | 0.489 | 1320 |
+
+**Known limits.** The liquidus formula is the same in the tables and in the reference, so this case does not check the formula. The case does not run a planet: with a liquidus entropy that falls with pressure, the time steps of a coupled run can become short when the mantle starts to freeze, which the flat curve prevents.
+
+??? info "Test details"
+    - Reference: the PALEOS liquidus, the curve that the tables are built for.
+    - Tolerance: $|T - T_\mathrm{liq}| < 5$ K at every pressure, and no read of a padded node. At the highest pressure the flat liquidus must miss by more than 100 K for 1 Earth mass and by more than 1000 K for 10, which shows that the test tells the 2 curves apart.
+    - The generator itself stops with an error when the melt table misses the exact liquidus by more than 1 % at one of [the pressures that it checks](../Reference/api/zalmoxis.eos_export.md#how-to-write-the-phase-tables).
+    - Test id: `tests/test_eos_export_solidus_real.py::test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses` (slow tier)
+    - Command: `pytest -o "addopts=" tests/test_eos_export_solidus_real.py`
+    - Related unit tests in `tests/test_eos_export_liquidus.py`, on synthetic tables with an entropy peak: the exact liquidus is the entropy of the melt at the liquidus temperature, the default writes the flat curve, the solidus is the same for both, options that the tables do not allow are refused, and a gap in the liquid entropy, a liquidus below the solidus or a column without melt stops the build.
 
 ## Solid phase table below 300 K
 
@@ -357,6 +393,8 @@ An adiabat that is already at 100 K cannot cool to keep its entropy across the s
 
 The other tests in `tests/test_core_alloy.py` pin the linear law at 1 wt% against the $\beta$ values of the [mixing page](../Explanations/mixing.md#light-element-core), the effective $\beta_\mathrm{H}$ of the Fe-H-O carrier, its continuity where the O rest changes sign and across the faces of the Luo fit box, and the composition and density bounds, the warning where S, O and C together need more Fe than the core holds in the units of the alloy liquidus (Fe$_3$S, FeO, Fe$_3$C, Fe$_7$C$_3$), and, on the PALEOS iron table, that the density falls with H for Si-bearing cores down to the linear-factor bound, up to 16000 K at every pressure and up to 59000 K above 20 GPa, and that without the bound it can rise. `tests/test_core_alloy_solve.py` (integration tier) solves a 1 $M_\oplus$ planet with 1 wt% H as the carrier (`CoreAlloy:H-Luo`) in the core, whose first trials sample the outer core below the Luo fit range; it converges, passes the accepted-structure checks and keeps the core 10 to 17 % lighter than iron at every core node. The same planet with 1 wt% of the default `CoreAlloy:H` has a core of $1 - 0.07/0.975$ of the iron density at every core node, which the Luo law misses by up to 8.2 %.
 
+[^cite-belonoshko2005]: A. B. Belonoshko, N. V. Skorodumova, A. Rosengren, R. Ahuja, B. Johansson, L. Burakovsky, D. L. Preston, *[High-pressure melting of MgSiO$_3$](https://doi.org/10.1103/PhysRevLett.94.195701)*, Physical Review Letters, 94, 195701, 2005. [SciX](https://scixplorer.org/abs/2005PhRvL..94s5701B/abstract).
+[^cite-fei2021]: Y. Fei, C. T. Seagle, J. P. Townsend, C. A. McCoy, A. Boujibar, P. Driscoll, L. Shulenburger, M. D. Furnish, *[Melting and density of MgSiO$_3$ determined by shock compression of bridgmanite to 1254 GPa](https://doi.org/10.1038/s41467-021-21170-y)*, Nature Communications, 12, 876, 2021. [SciX](https://scixplorer.org/abs/2021NatCo..12..876F/abstract).
 [^cite-hirose2021]: K. Hirose, B. Wood, L. Vočadlo, *[Light elements in the Earth's core](https://doi.org/10.1038/s43017-021-00203-6)*, Nature Reviews Earth & Environment, 2, 645-658, 2021. [SciX](https://scixplorer.org/abs/2021NRvEE...2..645H/abstract).
 [^cite-luo2024]: H. Luo, C. Dorn, J. Deng, *[The interior as the dominant water reservoir in super-Earths and sub-Neptunes](https://doi.org/10.1038/s41550-024-02347-z)*, Nature Astronomy, 8, 1399-1407, 2024. [SciX](https://scixplorer.org/abs/2024NatAs...8.1399L/abstract).
 [^cite-li2019]: J. Li, B. Chen, M. Mookherjee, G. Morard, *[Carbon versus Other Light Elements in Earth's Core](https://doi.org/10.1017/9781108677950.003)*, in Deep Carbon: Past to Present, eds. B. N. Orcutt, I. Daniel, R. Dasgupta, Cambridge University Press, 40-65, 2019.

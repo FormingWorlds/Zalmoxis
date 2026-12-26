@@ -9,7 +9,7 @@ Zalmoxis inverts the PALEOS tables of Attia et al. (2026)[^cite-attia2026] from 
 - A **node** is one grid point $(P, S)$ of a table.
 - A **table cell** is the interval between 2 neighbouring entropy nodes of one pressure column.
 - A **mesh cell** is a cell of the radial mesh of SPIDER or Aragog.
-- The **written solidus** and **written liquidus** are the entropy curves $S_\mathrm{sol}(P)$ and $S_\mathrm{liq}(P)$ that Zalmoxis writes next to the tables. The solidus is read back from the solid temperature table ([the written solidus](#the-written-solidus)). The liquidus is smoothed and held at its running maximum ([the plateau](#liquidus-entropy-plateau)).
+- The **written solidus** and **written liquidus** are the entropy curves $S_\mathrm{sol}(P)$ and $S_\mathrm{liq}(P)$ that Zalmoxis writes next to the tables. The solidus is read back from the solid temperature table ([the written solidus](#the-written-solidus)). By default the liquidus is smoothed and held at its running maximum ([the plateau](#liquidus-entropy-plateau)).
 
 ## The SPIDER P-S tables
 
@@ -18,7 +18,7 @@ Zalmoxis writes the EOS tables for both energetics modules as part of the struct
 1. `paleos_unified` (for example `PALEOS:MgSiO3`): one P-T table that covers both phases and the mushy zone. The solidus is `mushy_zone_factor * liquidus`.
 2. `PALEOS-2phase:<solid>` (for example `PALEOS-2phase:MgSiO3`): separate solid and liquid tables. The liquidus is the PALEOS liquidus and the solidus is `mushy_zone_factor * liquidus`, the same curve pair that the structure solve receives for the two-phase density and the mushy-zone adiabatic gradient.
 
-The entropy gap $S_\mathrm{liq} - S_\mathrm{sol}$ between the written curves sets the latent heat; above the peak of the liquidus the held value of $S_\mathrm{liq}$ enters it ([the plateau](#liquidus-entropy-plateau)).
+The entropy gap $S_\mathrm{liq} - S_\mathrm{sol}$ between the written curves sets the latent heat; with the default liquidus, above the peak of the liquidus the held value of $S_\mathrm{liq}$ enters it ([the plateau](#liquidus-entropy-plateau)).
 
 ## Phase windows of the P-S tables
 
@@ -127,9 +127,11 @@ A padded node in a read at a written curve stops the build, with 3 exceptions ([
 
 ## Liquidus entropy plateau
 
-The written liquidus entropy comes from a PCHIP fit through 20 anchors spread over the pressure range of the table. The curve is then held at its running maximum in pressure, so it does not decrease and is flat above its highest value. Before smoothing, the entropy of liquid MgSiO3 along the liquidus peaks near 145 GPa in PALEOS v2 (Zenodo 25242964) and between 163 and 164 GPa in v1 (Zenodo 19680050). Beyond the peak the entropy falls while the liquidus temperature keeps rising, since $\mathrm{d}S_\mathrm{liq}/\mathrm{d}P = -\alpha/\rho + (c_p/T)\,\mathrm{d}T_\mathrm{liq}/\mathrm{d}P$. On a cooling isentrope the first solid can then form in a thin layer above molten material. To avoid short time steps as this layer forms, the code starts the plateau at the maximum of the smoothed curve. The pressure of that maximum depends on the anchor points.
+By default the written liquidus entropy comes from a PCHIP fit through 20 anchors spread over the pressure range of the table. The curve is then held at its running maximum in pressure, so it does not decrease and is flat above its highest value. Before smoothing, the entropy of liquid MgSiO3 along the liquidus peaks near 145 GPa in PALEOS v2 ([Zenodo 25242964](https://doi.org/10.5281/zenodo.25242964)) and between 163 and 164 GPa in v1 ([Zenodo 19680050](https://doi.org/10.5281/zenodo.19680050)). Beyond the peak the entropy falls while the liquidus temperature keeps rising, since $\mathrm{d}S_\mathrm{liq}/\mathrm{d}P = -\alpha/\rho + (c_p/T)\,\mathrm{d}T_\mathrm{liq}/\mathrm{d}P$. On a cooling isentrope the first solid can then form in a thin layer above molten material. To avoid short time steps as this layer forms, the code starts the plateau at the maximum of the smoothed curve. The pressure of that maximum depends on the anchor points.
 
 Far above its peak the plateau raises $S_\mathrm{liq}$ and leaves $S_\mathrm{sol}$ as it is. The melt fraction there is lower than the entropies on the 2 melting curves give, and the entropy of fusion is larger. At the top of the table the plateau lies 39 J kg$^{-1}$ K$^{-1}$ above the smoothed curve for 1 Earth mass and 250 for 10. [Size of the plateau offsets](../Validation/equation_of_state.md#size-of-the-liquidus-plateau) gives the offsets for 1 to 10 Earth masses.
+
+With `liquidus_curve='exact'` Zalmoxis writes no fit and no plateau: at each of its pressures the liquidus is the entropy of the liquid table at the liquidus temperature. The curve then falls with pressure above its peak, so the short time steps that the plateau prevents can occur. For the 6 planet masses of the test, from 0.7 to 10 Earth masses at the resolution of PROTEUS, the melt table gives the PALEOS liquidus within 5 K ([validation](../Validation/equation_of_state.md#exact-liquidus-read-back-from-the-melt-table-for-6-planet-masses)). The build stops when the melt table misses the liquidus by more than 1 % at one of [the pressures that it checks](../Reference/api/zalmoxis.eos_export.md#how-to-write-the-phase-tables), as can happen with few pressures. The option needs the solid and the liquid table, because the unified table jumps from the solid to the liquid entropy at the liquidus. In PROTEUS the setting is `interior_struct.zalmoxis.liquidus_curve`.
 
 ## See also
 
