@@ -5,7 +5,7 @@
 This page checks the temperature profile of a planet. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. The page has 3 parts:
 
 - **Adiabat integration (7 tested cases).** Zalmoxis integrates the adiabat, the temperature profile along which the entropy is constant. Every adiabatic structure of Zalmoxis takes its temperature from this integration, and so does the first structure solve of a PROTEUS start-up with Zalmoxis in an adiabatic temperature mode. A test runs each case, and each case has a plot pair. [How the adiabat is integrated](../Explanations/adiabat_integration.md) explains the method.
-- **Heat of accretion (3 tested cases).** The energies that a growing planet releases, the heat that rock and iron take up, and the start temperature, from `zalmoxis.energetics`. [The temperature of a planet after accretion](../Explanations/accretion_start.md) explains the method.
+- **Heat of accretion (3 tested cases).** The energies that a growing planet releases, the heat that rock and iron take up, and the start temperature, from `zalmoxis.energetics`. [The temperature of a planet after accretion](../Explanations/accretion_start.md) explains the method. PROTEUS takes the start temperature of its accretion mode from these calculations.
 - **Initial thermal state (3 script cases).** The temperature at the core-mantle boundary (CMB) and at the surface right after accretion, as a function of the planet mass and the material properties. These figures come from scripts: no test asserts them and CI does not run the scripts.
 
 Each tested case says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". Each script case has the same parts for a comparison and ends with a box "Script details". The [overview](index.md) lists every case of the tab.
@@ -367,7 +367,7 @@ We round this estimate up to 1 K for the second check.
 ![Heat of rock and of iron from 298 K against temperature, from the code and from the NIST-JANAF tables](../assets/validation/energetics_heat_at_1_bar.svg#only-light){ width="80%" }
 ![Heat of rock and of iron from 298 K against temperature, from the code and from the NIST-JANAF tables](../assets/validation/energetics_heat_at_1_bar_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the temperature in K and the y-axis the heat from 298 K in MJ/kg, for rock (a) and iron (b). The solid line is the code. The circles are every third value of the published table. The dotted line is the enthalpy column of the iron table, which the code does not use. The steps near 1830 K are the heat of melting. A pass means that the circles lie on the line for the solids; above the melting point the line may lie higher, within the limits below.
+**How to read the plot.** The x-axis is the temperature in K and the y-axis the heat from 298 K in MJ/kg, for rock (a) and iron (b). The solid line is the code. The circles are every third value of the published table. The dotted line is the enthalpy column of the iron table, which the code does not use. The steps near 1830 K are the heat of melting. A pass means that the circles lie on the line for the solids; above the melting point the line can lie higher, within the limits that "Test details" gives.
 
 ??? info "Test details"
     - Reference: Chase (1998), NIST-JANAF tables Fe-007 and Mg-014.

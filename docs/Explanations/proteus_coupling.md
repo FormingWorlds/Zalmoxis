@@ -143,9 +143,9 @@ Only the mantle follows this adiabat: the core nodes carry the surface temperatu
 Why this matters: a surface-anchored adiabat gets the deep-mantle $T$ wrong by hundreds of K when the surface $T$ is uncertain (atmospheres at 2000 to 3500 K), but the deep-mantle $T_\mathrm{cmb}$ is well-constrained by the liquidus plus a physical excess.
 Anchoring upward fixes the well-known quantity and lets the surface $T$ float to whatever the radiative balance demands.
 
-On the very first call, before Zalmoxis has populated `hf_row['P_cmb']`, the wrapper estimates $P_\mathrm{cmb}$ from the Noack & Lasbleis (2020) mass-aware scaling.
-An Earth-only fixed $P_\mathrm{cmb}$ would bias the iter-0 $T_\mathrm{cmb}$ at 5 $M_\oplus$ by hundreds of K; the mass-aware fallback keeps super-Earth ICs anchored at the right deep-mantle temperature.
-After one round-trip through Zalmoxis the converged $P_\mathrm{cmb}$ replaces the fallback estimate.
+On the very first call `hf_row['P_cmb']` does not exist yet, so the wrapper takes the estimate of Noack & Lasbleis (2020), which depends on the mass.
+A fixed Earth value would bias $T_\mathrm{cmb}$ at 5 $M_\oplus$ by hundreds of K.
+The converged $P_\mathrm{cmb}$ replaces the estimate after 1 solve.
 
 The other modes (`adiabatic`, `adiabatic_from_cmb`, `accretion`, `isentropic`) follow analogous strategies.
 `adiabatic` is surface-anchored from `tsurf_init`.

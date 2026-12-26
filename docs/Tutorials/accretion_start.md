@@ -2,7 +2,7 @@
 
 This tutorial computes how hot a planet of 1 Earth mass is after it has grown and formed its core. You solve the structure once, compute the 2 heats of the growth and read the start temperature. Then you count the heat of melting too, as PROTEUS does. [The temperature of a planet after accretion](../Explanations/accretion_start.md) explains the method.
 
-You need a working Zalmoxis environment ([First run](firstrun.md), Step 1). The analytic equation of state of steps 1 to 4 reads no table. Step 5 reads the PALEOS tables[^cite-attia2026] of iron, solid rock and molten rock.
+You need a working Zalmoxis environment ([First run](firstrun.md), Step 1). The analytic equation of state of steps 1 to 4 reads no table. Step 5 reads the PALEOS tables of Attia et al. (2026)[^cite-attia2026] of iron, solid rock and molten rock.
 
 ## Step 1: write the script
 
