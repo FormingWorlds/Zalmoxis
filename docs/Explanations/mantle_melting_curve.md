@@ -2,14 +2,16 @@
 
 At which temperature is a mantle of MgSiO$_3$ fully molten, and why does Zalmoxis offer a second curve for this temperature?
 
-The liquidus is the temperature above which the rock is fully molten. By default a mantle of the PALEOS tables uses a published liquidus: Belonoshko et al. (2005)[^cite-belonoshko2005] below 2.55 GPa and Fei et al. (2021)[^cite-fei2021] above. The option `'equilibrium'` replaces it below 150 GPa. The new curve is colder: by 297 K at 5 GPa, by 942 K at 21.6 GPa, where the difference is largest, and by 11 K at 135 GPa.
+This temperature is the liquidus, also called the melting curve on this page. It sets when a magma ocean starts to crystallise, and how much heat the ocean must lose. The option `'equilibrium'` gives a curve that is colder than the default below 150 GPa. It agrees better with melting experiments and, above 21.64 GPa, with the heat of melting in the tables.
+
+The default, `'paleos'`, is a published curve: Belonoshko et al. (2005)[^cite-belonoshko2005] below 2.55 GPa and Fei et al. (2021)[^cite-fei2021] above. The new curve is colder by 297 K at 5 GPa, by 942 K at 21.64 GPa, where the difference is largest, and by 11 K at 135 GPa.
 
 There are 2 reasons for a second curve:
 
 - **The published curve is hotter than the samples that melted in the laboratory.** It misses 14 measured melting points from 1 bar to 16.5 GPa by 473 K and 20 points from 25 to 62.5 GPa by 655 K (root mean square).
-- **Its slope does not fit the heat of melting in the tables.** Melt and solid have one Gibbs energy on a true melting curve. The slope of the curve then follows from the volume and the entropy of melting. With the [calculated melt](melt_heat.md) the tables hold 36 % less heat of melting at 25 GPa than the slope of the published curve needs.
+- **Its slope does not fit the heat of melting in the tables.** Melt and solid have one Gibbs energy on a true melting curve. The slope of the curve then follows from the volume and the entropy of melting. With the [calculated melt](melt_heat.md) (`melt_heat = 'twostate'`) the tables hold 36 % less heat of melting at 25 GPa than the slope of the published curve needs.
 
-## The law
+## What is the new curve?
 
 | Pressure | Liquidus | Source |
 |---|---|---|
@@ -17,9 +19,9 @@ There are 2 reasons for a second curve:
 | 21.64 to 150 GPa | $T = 6108.6\,\mathrm{K}\;\exp\left(a_1 x + a_2 x^2 + a_3 x^3 + a_4 x^4\right)$, $x = \ln(P/150\,\mathrm{GPa})$ | equal Gibbs energies in the tables |
 | above 150 GPa | the published curve | Fei et al. (2021) |
 
-The constants are $a_1 = 0.273855$, $a_2 = -0.0362974$, $a_3 = 0.0167075$ and $a_4 = -0.000749866$. The function [`equilibrium_liquidus`](../Reference/api/zalmoxis.melting_curves.md) holds all digits. The parts meet within 0.001 K, and the slope changes at 21.64 GPa.
+The constants are $a_1 = 0.273855$, $a_2 = -0.0362974$, $a_3 = 0.0167075$ and $a_4 = -0.000749866$. The table rounds the constants of the first row. All digits stand as `_EQ_LOW_A_GPA`, `_EQ_LOW_C` and `_EQ_COEFFS` in `src/zalmoxis/melting_curves.py`, and [`equilibrium_liquidus`](../Reference/api/zalmoxis.melting_curves.md) evaluates the law. With all digits the parts meet within 0.001 K. The slope rises from 21 to 79 K per GPa at 21.64 GPa and falls from 11.2 to 10.6 K per GPa at 150 GPa.
 
-## The part from the Gibbs energies
+## How the tables give the curve from 21.64 to 150 GPa
 
 A solid melts at the temperature where the solid and its melt have the same Gibbs energy per mass,
 
@@ -31,11 +33,11 @@ with the internal energy $u$, the pressure $P$, the density $\rho$, the temperat
 
 One point of a known melting curve gives this number. Zalmoxis takes the point at 150 GPa and 6108.6 K from Fei et al. (2021). The melt lies there 2.2984 MJ kg$^{-1}$ above the bridgmanite. At each lower pressure the liquidus is the temperature at which the difference has this value again.
 
-The choice of 150 GPa is ours. Bridgmanite is the solid of the tables on the liquidus up to 154 GPa, where post-perovskite follows, so the point lies near the end of its range. The law of Fei et al. (2021) goes through older laser-heating and shock data in this range; their own experiments show the start of melting at 500 GPa.
+The choice of 150 GPa is ours. Bridgmanite is the solid of the tables on the liquidus up to 154 GPa, where post-perovskite follows, so the point lies near the end of its range. Fei et al. (2021) took this law from 2 older data sets, the laser-heating points of Zerr & Boehler (1993)[^cite-zerr1993] up to 62 GPa and shock data below 180 GPa, and from their own shock state at 500 GPa. They read this state as the start of melting, but cannot exclude that the solid only became softer. If it holds melt and solid, its temperature is about 8350 K, and the lower of their 2 laws follows, which Zalmoxis uses.
 
 The polynomial in the table above is a fit to these temperatures. It is within 0.3 K of them.
 
-## The part from measurements
+## Why measurements set the curve below 21.64 GPa
 
 Below 21.64 GPa the same rule would give a wrong answer. The solid table changes from pyroxene to bridgmanite at 12 GPa. In nature other minerals lie between them, for example a garnet (Kato & Kumazawa (1985)[^cite-kato1985]), and the tables do not have them.
 
@@ -43,7 +45,7 @@ The curve is therefore a fit to 13 melting points of Boyd et al. (1964)[^cite-bo
 
 21.64 GPa is the pressure at which the 2 parts cross.
 
-## What changes
+## How much colder is the new curve?
 
 | Pressure \[GPa\] | `'paleos'` \[K\] | `'equilibrium'` \[K\] | Heat of melting, `'paleos'` | Heat of melting, `'equilibrium'` |
 |---|---|---|---|---|
@@ -52,7 +54,7 @@ The curve is therefore a fit to 13 melting points of Boyd et al. (1964)[^cite-bo
 | 100 | 5497 | 5428 | 3.82 | 3.72 |
 | 135 | 5944 | 5932 | 4.18 | 4.16 |
 
-The heat of melting is in MJ kg$^{-1}$. It is the entropy of melting of the tables, with the calculated melt, times the liquidus temperature. At 25 GPa it is 36 % smaller on the colder curve, because both the temperature and the entropy of melting are lower there.
+The heat of melting is in MJ kg$^{-1}$: the entropy of melting of the tables, with the calculated melt, times the liquidus temperature. At 25 GPa it is 36 % smaller on the colder curve, because both the temperature and the entropy of melting are lower there. This number compares the 2 curves; the 36 % at the top of this page compares the tables with the slope of the published curve.
 
 <figure markdown="span">
   ![The 2 melting curves and measured melting points from 20 to 145 GPa](../assets/validation/mantle_melting_curve_points.svg#only-light)
@@ -80,20 +82,21 @@ The choice holds for the whole Python process, and the order of the 3 calls is f
 
 Zalmoxis stops with a `ValueError` where the curve does not belong to the tables of a run:
 
-- `set_melt_heat` is not `'twostate'` or `set_brg_entropy` is not `'debye893'`. The curve comes from these 2 tables. With the melt of the files the Gibbs energies are equal at a temperature 1271 K higher at 25 GPa, and with the bridgmanite of the files 631 K higher.
-- The mantle has no 2-phase PALEOS table, or `rock_liquidus` is not `"PALEOS-liquidus"`. The unified table `PALEOS:MgSiO3` holds the published curve in its phase column.
+- `set_melt_heat` is not `'twostate'` or `set_brg_entropy` is not `'debye893'`. The curve comes from these 2 tables. With the melt of the files the Gibbs energies are equal at a temperature 1271 K higher at 25 GPa, with the bridgmanite of the files 631 K higher, and with both 1474 K higher.
+- A part of the silicate mantle is not a 2-phase PALEOS table, or `rock_liquidus` is not `"PALEOS-liquidus"`. The unified table `PALEOS:MgSiO3` holds the published curve in its phase column. This check runs when Zalmoxis reads the curves for a config.
+- A Python program gives the structure solver or the export of P-S tables another liquidus than the selected one. Take the curve from `zalmoxis.melting_curves.mantle_liquidus()` after the 3 calls: a function that was read before keeps its curve.
 - An export of P-S tables uses the default `liquidus_curve='flat'`. Its fit has 20 points and does not follow the change of slope at 21.64 GPa. Use `liquidus_curve='exact'`.
 
-The structure solver reads the curve from a grid in $\log P$. With this option the grid has 4096 points in place of 256, which keeps the error at the change of slope below 1 K.
+With `use_jax = true` the structure solver reads the curve from a grid in $\log P$. With this option the grid has 4096 points in place of 256, which keeps the error at the change of slope below 1 K. Without `use_jax` the solver calls the curve itself.
 
 ## Limits
 
 - **Below 21.64 GPa the curve is a fit to measurements.** It says nothing about the tables there. At 16 GPa the tables hold 73 % less heat of melting than the slope of the curve needs, and no curve through the measurements repairs this. The solid table lacks the minerals between pyroxene and bridgmanite.
-- **At 25 GPa the curve is uncertain by about 400 K.** A reference temperature at 150 GPa that is 300 K lower or higher moves the curve there by -437 or +405 K. A volume of melting that is 10 % larger or smaller moves it by -404 or +370 K.
+- **At 25 GPa the curve is uncertain by about 400 K.** This is not a statistical error but the effect of 2 assumed changes. A temperature at 150 GPa that is 300 K lower or higher moves the curve at 25 GPa by -437 or +405 K. A volume of melting that is 10 % larger or smaller at each pressure, with the slope $\Delta v/\Delta s$ followed from 150 GPa down, moves it by -403 or +370 K.
 - **7 of 8 samples that were liquid lie below the curve,** by 32 to 556 K, so the curve can still be too hot between 39 and 73 GPa. The paper of these 7 samples assumes an error of 10 % in temperature (Okuda et al. (2024)[^cite-okuda2024]).
 - **From 80 to 140 GPa the curve lies about 700 K above 4 measured points** of Pierru et al. (2022)[^cite-pierru2022]. The published curve does so too, because both follow Fei et al. (2021) near 150 GPa.
 - **The solidus is not measured for this material.** Pure MgSiO$_3$ has 1 melting temperature. The factor 0.8 between solidus and liquidus stands for a mantle rock.
-- **The entropy of the solidus falls by 35 J kg$^{-1}$ K$^{-1}$ at 12 GPa,** where the solid of the table becomes bridgmanite.
+- **The entropy of the solidus falls in 3 places:** by 23 J kg$^{-1}$ K$^{-1}$ at 8 GPa, by 35 at 12 GPa, where the solid of the table becomes bridgmanite, and by 15 near 147 GPa.
 
 **Where this is checked.** [Melting curve of a MgSiO$_3$ mantle](../Validation/mantle_melting_curve.md) compares the curve with measured melting points, with the Gibbs energies of the tables and with the Clausius-Clapeyron relation.
 
@@ -106,3 +109,4 @@ The structure solver reads the curve from a grid in $\log P$. With this option t
 [^cite-dong2025]: J. Dong, G.-D. Mardaru, P. D. Asimow, L. P. Stixrude, R. A. Fischer, *[Structure and Melting of Fe, MgO, SiO$_2$, and MgSiO$_3$ in Planets: Database, Inversion, and Phase Diagram](https://doi.org/10.3847/PSJ/adc717)*, The Planetary Science Journal, 6, 103, 2025.
 [^cite-okuda2024]: Y. Okuda, K. Hirose, K. Ohta, S. Kawaguchi-Imada, K. Oka, *[Electrical Conductivity of Dense MgSiO$_3$ Melt Under Static Compression](https://doi.org/10.1029/2024GL109741)*, Geophysical Research Letters, 51, e2024GL109741, 2024.
 [^cite-pierru2022]: R. Pierru, L. Pison, A. Mathieu, E. Gardés, G. Garbarino, M. Mezouar, L. Hennet, D. Andrault, *[Solidus melting of pyrolite and bridgmanite: Implication for the thermochemical state of the Earth's interior](https://doi.org/10.1016/j.epsl.2022.117770)*, Earth and Planetary Science Letters, 595, 117770, 2022.
+[^cite-zerr1993]: A. Zerr, R. Boehler, *[Melting of (Mg, Fe)SiO$_3$-Perovskite to 625 Kilobars: Indication of a High Melting Temperature in the Lower Mantle](https://doi.org/10.1126/science.262.5133.553)*, Science, 262, 553-555, 1993.

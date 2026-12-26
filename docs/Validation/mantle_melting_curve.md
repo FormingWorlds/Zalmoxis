@@ -2,11 +2,7 @@
 
 ## What this page checks
 
-This page checks the liquidus that Zalmoxis uses with the option `'equilibrium'` ([why](../Explanations/mantle_melting_curve.md)). The liquidus is the temperature above which the rock is fully molten. By default Zalmoxis uses a published curve, Belonoshko et al. (2005)[^cite-belonoshko2005] below 2.55 GPa and Fei et al. (2021)[^cite-fei2021] above; the plots show it as the option `'paleos'`. Validation means that a test runs the real code and compares the curve with measurements, with a law of thermodynamics or with the tables. A wrong liquidus changes the temperature at which a magma ocean starts to crystallise, and the heat that it must lose.
-
-**The cases are not all independent.** Below 21.64 GPa the curve is a fit to 13 of the 14 points of the first case. From 21.64 to 150 GPa the curve follows from the tables of melt and bridgmanite and from 1 point of the published curve at 150 GPa. No measurement below 150 GPa entered this part, so the second case is independent. The next 2 cases check the code and the relation between curve and tables, not the temperature itself.
-
-Each case says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
+This page checks the liquidus of the option `'equilibrium'` ([why](../Explanations/mantle_melting_curve.md)), the temperature above which the rock is fully molten. By default Zalmoxis uses the published curve, `'paleos'`: Belonoshko et al. (2005)[^cite-belonoshko2005] below 2.55 GPa and Fei et al. (2021)[^cite-fei2021] above. Validation means that a test runs the real code and compares the curve with measurements, with a law of thermodynamics or with the tables. A wrong liquidus changes the temperature at which a magma ocean starts to crystallise, and the heat that it must lose. Only the case of the lower mantle compares the curve with measurements that were not used for its fit. Each case says why it exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details"; the [overview](index.md) lists every case.
 
 ## Melting points from 1 bar to 16.5 GPa
 
@@ -21,9 +17,9 @@ Each case says why the check exists, what it tests, how we know the right answer
 ![Melting temperature against pressure up to 26 GPa, 2 curves and the measured points](../assets/validation/mantle_melting_curve_low_pressure.svg#only-light){ width="75%" }
 ![Melting temperature against pressure up to 26 GPa, 2 curves and the measured points](../assets/validation/mantle_melting_curve_low_pressure_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the pressure in GPa, the y-axis the melting temperature in K. The lines are the 2 curves. Dots are measurements in a press, diamonds are measurements in a cell with laser heating. A bar goes from the highest temperature with solid to the lowest with liquid. A pass means that the solid line goes through the 14 marks up to 16.5 GPa: its rms difference is 13 K, that of the dashed line 473 K. The marks above 16.5 GPa do not count here.
+**How to read the plot.** The axes are the pressure in GPa and the melting temperature in K. Dots are measurements in a press, diamonds in a cell with laser heating. A bar goes from the highest temperature with solid to the lowest with liquid. A pass means that the full line (`'equilibrium'`) follows the 14 marks up to 16.5 GPa: its rms difference is 13 K, that of the dashed line (`'paleos'`) 473 K. The marks above 16.5 GPa do not count here.
 
-**Known limit.** The case is not independent, because the curve is a fit to these points. It shows that the code holds this fit.
+**Known limit.** The case is not independent, because the curve is a fit to 13 of these 14 points. It shows that the code holds this fit. The curve lies inside 13 of the 14 bars; at 3.23 GPa it is 2 K below the bar.
 
 ??? info "Test details"
     - Reference: Boyd et al. (1964), 7 points; Presnall & Gasparik (1990), 5 points; Shen & Lazor (1995), 2 points; from the file `MgSiO3.csv` of the database of Dong et al. (2025).
@@ -33,31 +29,35 @@ Each case says why the check exists, what it tests, how we know the right answer
 
 ## Melting points of the lower mantle
 
-**Why this check exists.** Between 21.64 and 150 GPa the curve is a prediction from 2 tables. If the energy or the entropy of one table were wrong, the curve would miss the measurements.
+**Why this check exists.** Between 21.64 and 150 GPa the curve is a prediction from 2 tables and 1 point at 150 GPa. If the energy or the entropy of one table were wrong, the curve would miss the measurements. The press point at 21 GPa checks the end of the fit to measurements at lower pressure.
 
 **What it tests.** 3 comparisons, each with a limit:
 
 - 5 points of a press at 21 to 25 GPa: the rms difference is below 250 K;
-- 20 points of cells with laser heating at 25 to 62.5 GPa: the rms difference is below 250 K;
-- the slope of a straight line through the 21 points from 25 to 62.5 GPa: it differs from the slope of the curve at the same pressures by less than 2.5 standard errors.
+- 20 points of cells with laser heating at 26 to 62.3 GPa: the rms difference is below 250 K;
+- the slope of a straight line through 21 points, the 20 cell points and the press point at 25 GPa: it differs from the slope of the curve at the same pressures by less than 2.5 standard errors.
 
-The published curve must fail all 3. A third curve must fail them too; it joins 3 published laws and stands in the test file only.
+The published curve must fail all 3. A third curve must fail them too. It keeps the fit at low pressure and joins it to the published laws of Deng et al. (2023)[^cite-deng2023] and Fei et al. (2021), without the tables. It stands in the test file only.
 
-**How we know the right answer.** The press points are those of Ito & Katsura (1992)[^cite-ito1992]. The cell points are those of Shen & Lazor (1995), Zerr & Boehler (1993)[^cite-zerr1993] and Pierru et al. (2022)[^cite-pierru2022]. None of them entered the curve. The 20 cell points scatter by 135 K around their own straight line.
+The rms difference of the curve is 156 K for the press and 162 K for the cells; that of the published curve is 1030 K and 655 K. The points rise by 47.1 K per GPa, with a standard error of 3.1. The slope of the curve is 1.1 standard errors away from this value, that of the published curve 6.2.
+
+**How we know the right answer.** The press points are those of Ito & Katsura (1992)[^cite-ito1992]. The cell points are those of Shen & Lazor (1995), Zerr & Boehler (1993)[^cite-zerr1993] and Pierru et al. (2022)[^cite-pierru2022]. No fit of ours uses them. The 20 cell points scatter by 135 K around their own straight line.
 
 **Why it matters.** Most of the mantle of an Earth-mass planet lies at these pressures and above.
 
 ![Melting temperature against pressure from 20 to 145 GPa, 2 curves and the measured points](../assets/validation/mantle_melting_curve_points.svg#only-light){ width="75%" }
 ![Melting temperature against pressure from 20 to 145 GPa, 2 curves and the measured points](../assets/validation/mantle_melting_curve_points_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The axes, lines, dots, diamonds and bars are those of the first plot. Triangles that point up are the points of Pierru et al. (2022). Open triangles that point down are samples that were liquid, so the true curve lies below them. A pass means that the solid line lies near the dots at 21 to 25 GPa and near the filled marks up to 62.5 GPa. Its rms difference is 156 K for the press and 162 K for the cells; that of the dashed line is 1030 K and 655 K. The points rise by 47.1 K per GPa, with a standard error of 3.1. The solid line is 1.1 standard errors away from this slope, the dashed line 6.2.
+**How to read the plot.** The axes, lines, dots, diamonds and bars are those of the first plot. Triangles that point up are the points of Pierru et al. (2022). Open triangles that point down are samples that were liquid, so the true curve lies below them. A pass means that the full line lies near the dots at 21 to 25 GPa and near the diamonds and the triangles that point up to 62.5 GPa.
 
-**Known limits.** The curve does not fit everything, and the test pins these misses without a limit:
+**Known limits.** The test records these facts, so that a change shows, but sets no limit for them:
 
+- The point at 150 GPa that fixes the level of the curve is not fully independent of the measurements. It lies on the law of Fei et al. (2021), who used the points of Zerr & Boehler (1993) for this law. 11 of the 20 cell points are from Zerr & Boehler (1993).
+- Without these 11 points the rms difference stays the same (164 K, 665 K for the published curve and 319 K for the third curve), but the slope decides less: the third curve then passes with 0.6 standard errors.
+- The sources do not all have the same sample. Pierru et al. (2022) call the sample of Zerr & Boehler (1993) (Mg$_{0.88}$Fe$_{0.12}$)SiO$_3$; the database lists it as MgSiO$_3$.
+- The curve lies above 5 more points: by 248 to 317 K above 3 points between 16.5 and 25 GPa, among them a point of Kato & Kumazawa (1985)[^cite-kato1985] at 20 GPa, and by 223 and 326 K above 2 points of Pierru et al. (2022) at 65.5 and 69.5 GPa.
 - From 80 to 140 GPa the curve lies 710 K (rms) above 4 points of Pierru et al. (2022). The published curve lies 746 K above them.
 - 7 of 8 samples that were liquid lie below the curve, by up to 556 K. They are the samples of Okuda et al. (2024)[^cite-okuda2024], who assume an error of 10 % in temperature. The shock state of Akins et al. (2004)[^cite-akins2004] at 34 GPa lies above the curve.
-- The sources do not all have the same sample. Pierru et al. (2022) call the sample of Zerr & Boehler (1993) (Mg$_{0.88}$Fe$_{0.12}$)SiO$_3$; the database lists it as MgSiO$_3$.
-- Of the points between 16.5 and 25 GPa the test asserts only those of Ito & Katsura (1992). The other 3 lie 248 to 317 K below the curve, among them a point of Kato & Kumazawa (1985)[^cite-kato1985] at 20 GPa.
 
 ??? info "Test details"
     - Reference: Ito & Katsura (1992), Shen & Lazor (1995) and Zerr & Boehler (1993) from the database of Dong et al. (2025); Pierru et al. (2022), Table 2.
@@ -80,11 +80,11 @@ The published curve must fail all 3. A third curve must fail them too; it joins 
 
 **How to read the plot.** The x-axis is the pressure in GPa, the y-axis the difference in K. A pass means that the line stays inside the grey band of 1 K; it reaches 0.3 K at 21.7 GPa. The small waves come from the linear interpolation between the nodes of the tables.
 
-**Known limit.** The case checks the code, not the choice of the point at 150 GPa.
+**Known limit.** The case checks the code, not the choice of the point at 150 GPa. The test records how much this choice matters: 300 K less or more at 150 GPa moves the curve at 25 GPa by -437 or +405 K.
 
 ??? info "Test details"
     - Reference: equal Gibbs energies on a melting curve (analytical), solved on the tables of Zenodo record 25242964.
-    - Tolerance: 1 K. With the melt of the files the temperature at 25 GPa must be 1271 K higher, and with their bridgmanite 631 K higher, each to 2 K. The Gibbs energy difference must be 2.2984 MJ kg$^{-1}$ to 100 J kg$^{-1}$.
+    - Tolerance: 1 K. With the melt of the files the temperature at 25 GPa must be 1271 K higher, with their bridgmanite 631 K higher and with both 1474 K higher, each to 2 K. The Gibbs energy difference must be 2.2984 MJ kg$^{-1}$ to 100 J kg$^{-1}$.
     - Test id: `tests/test_mantle_melting_curve_real.py::test_the_curve_from_the_gibbs_energies` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_mantle_melting_curve_real.py`
 
@@ -92,7 +92,7 @@ The published curve must fail all 3. A third curve must fail them too; it joins 
 
 **Why this check exists.** The slope of a melting curve and the heat of melting belong together. A curve with another slope says that the mantle holds more or less heat than the tables do.
 
-**What it tests.** The Clausius-Clapeyron relation gives the entropy of melting that the slope needs, $\Delta s = \Delta v / (\mathrm{d}T/\mathrm{d}P)$, with the change of volume on melting $\Delta v$. The heat of melting is $T \Delta s$. At 25, 40, 60, 80, 100 and 135 GPa the entropy of melting of the tables must agree with this value within 2 %. At 1 bar the tables ask for a slope of 133.2 K per GPa, and the curve must have it within 10 %.
+**What it tests.** The Clausius-Clapeyron relation gives the entropy of melting that the slope needs, $\Delta s = \Delta v / (\mathrm{d}T/\mathrm{d}P)$, with the entropy of melting $\Delta s$ in J kg$^{-1}$ K$^{-1}$ and the change of volume on melting $\Delta v$ in m$^3$ kg$^{-1}$. The heat of melting is $T \Delta s$. At 25, 40, 60, 80, 100 and 135 GPa the entropy of melting of the tables must agree with this value within 2 %. At 1 bar the solid of the tables is pyroxene. There the tables ask for a slope of 133.2 K per GPa, and the curve must have it within 10 %. The test also follows the slope $\Delta v / \Delta s$ of the tables from 150 GPa down to 25 GPa and must arrive at the curve within 2 K.
 
 **How we know the right answer.** The relation follows from equal Gibbs energies along the curve.
 
@@ -101,9 +101,9 @@ The published curve must fail all 3. A third curve must fail them too; it joins 
 ![Heat of melting of the tables minus the heat that the slope needs, in percent, against pressure](../assets/validation/mantle_melting_curve_heat.svg#only-light){ width="75%" }
 ![Heat of melting of the tables minus the heat that the slope needs, in percent, against pressure](../assets/validation/mantle_melting_curve_heat_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is the heat of melting of the tables minus the heat that the slope needs, in percent of the second. A pass means that the solid line above 21.64 GPa lies on 0. The dashed line is the published curve: the tables hold 36 % less heat than it needs at 25 GPa and 8 % less at 135 GPa. The lines have a gap at 21.64 GPa, where the slope of the new curve changes.
+**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is the heat of melting of the tables minus the heat that the slope needs, in percent of the second. A pass means that the full line above 21.64 GPa lies on 0. The dashed line is the published curve: the tables hold 36 % less heat than it needs at 25 GPa and 8 % less at 135 GPa. The lines have a gap at 21.64 GPa, where the slope of the new curve changes.
 
-**Known limit.** From 12 to 21.64 GPa the solid line lies at about -73 %. The curve is measured there, but the solid of the tables is bridgmanite, and nature has other minerals. The test pins the value at 16 GPa.
+**Known limit.** From 12 to 21.64 GPa the full line lies at about -73 %. The curve is measured there, but the solid of the tables is bridgmanite, and nature has other minerals. The test pins the value at 16 GPa.
 
 ??? info "Test details"
     - Reference: the Clausius-Clapeyron relation (analytical).
@@ -124,13 +124,13 @@ The published curve must fail all 3. A third curve must fail them too; it joins 
 ![Entropy of the melt on the liquidus and of the solid on the solidus against pressure](../assets/validation/mantle_melting_curve_entropy.svg#only-light){ width="95%" }
 ![Entropy of the melt on the liquidus and of the solid on the solidus against pressure](../assets/validation/mantle_melting_curve_entropy_dark.svg#only-dark){ width="95%" }
 
-**How to read the plot.** The x-axes are the pressure in GPa, the y-axes the entropy in J kg$^{-1}$ K$^{-1}$. The left panel is the melt on the liquidus, the right panel the solid on the solidus, which is 0.8 times the liquidus. A pass means that the solid line on the left rises without a jump. Its slope changes at 21.64 GPa.
+**How to read the plot.** The x-axes are the pressure in GPa, the y-axes the entropy in J kg$^{-1}$ K$^{-1}$. The left panel is the melt on the liquidus, the right panel the solid on the solidus, which is 0.8 times the liquidus. A pass means that the full line on the left rises without a jump. Its slope changes at 21.64 GPa.
 
-**Known limit.** On the right the solid line falls by 35 J kg$^{-1}$ K$^{-1}$ at 12 GPa, where the solid of the table becomes bridgmanite. The test pins this fall. It is a property of the solid table, and the [entropy of bridgmanite](bridgmanite_entropy.md) discusses it.
+**Known limit.** On the right the full line falls 3 times: by 23 J kg$^{-1}$ K$^{-1}$ at 8 GPa, by 35 at 12 GPa and by 15 near 147 GPa. At 12 GPa the solid of the table becomes bridgmanite, and the [entropy of bridgmanite](bridgmanite_entropy.md) discusses this fall. All 3 belong to the solid table, and the test records them.
 
 ??? info "Test details"
     - Reference: continuity (self-consistency).
-    - Tolerance: 5 J kg$^{-1}$ K$^{-1}$ per 0.02 GPa, no step below 0. The fall of the solidus entropy is 34.9 J kg$^{-1}$ K$^{-1}$ to 0.5, at 12.04 GPa.
+    - Tolerance: 5 J kg$^{-1}$ K$^{-1}$ per 0.02 GPa, no step below 0. The falls of the solidus entropy are 23.5, 34.9 and 15.4 J kg$^{-1}$ K$^{-1}$, each to 0.5, with their lowest values at 8.32, 12.04 and 146.78 GPa.
     - Test id: `tests/test_mantle_melting_curve_real.py::test_the_melt_entropy_along_the_curve` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_mantle_melting_curve_real.py`
 
@@ -147,7 +147,7 @@ The published curve must fail all 3. A third curve must fail them too; it joins 
 ![Temperature of the tables at the 2 phase boundaries minus the curve, against pressure](../assets/validation/mantle_melting_curve_ps_tables.svg#only-light){ width="75%" }
 ![Temperature of the tables at the 2 phase boundaries minus the curve, against pressure](../assets/validation/mantle_melting_curve_ps_tables_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is the temperature of the tables minus that of the curve, in K; each point is the largest difference in 2.5 GPa. A pass means that both lines stay between the dotted lines at -5 and 5. The peak at 21.64 GPa is the change of slope of the curve, which lies between 2 pressures of the table.
+**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is the temperature of the tables minus that of the curve, in K; each point is the largest difference in 2.5 GPa. The full line is the melt table at the liquidus, the dashed line the solid table at the solidus. A pass means that both lines stay between the dotted lines at -5 and 5. The peak at 21.64 GPa is the change of slope of the curve, which lies between 2 pressures of the table.
 
 **Known limit.** The peak grows with the distance between 2 pressures, so it is larger for tables that reach a higher pressure.
 
@@ -171,7 +171,7 @@ This case has no plot: its result is that 0 of 36000 reads miss.
 
 ??? info "Test details"
     - Reference: the range of the tables.
-    - Tolerance: 0 states without a value. At 0.2 times the liquidus the melt table must have none, so the check can fail.
+    - Tolerance: 0 states without a value. At 0.2 times the liquidus some of the 2000 states must have no value in the melt table, so the check can fail.
     - Test id: `tests/test_mantle_melting_curve_real.py::test_every_state_between_the_curves_is_in_the_tables` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_mantle_melting_curve_real.py`
 
@@ -179,7 +179,7 @@ This case has no plot: its result is that 0 of 36000 reads miss.
 
 **Why this check exists.** The option adds a branch to a function that every run calls. A run with the default must not change.
 
-**What it tests.** At 20007 pressures, given as one array, the default curve must have the same bits as the law of the 2 papers, written again in the test. Given one by one, they must agree to $5 \times 10^{-16}$ of the value. Above 150 GPa both options must give the same bits.
+**What it tests.** At 20007 pressures, given as one array, the default curve must have the same bits as the law of the 2 papers, written again in the test. Given one by one, they must agree to $5 \times 10^{-16}$ of the value. Above 150 GPa both options must give the same bits. A second test checks the new curve: it has no step above 0.001 K at 21.64 and 150 GPa, it rises with pressure, and at 1 bar it equals the default within $10^{-6}$ K.
 
 **How we know the right answer.** The test holds the law with its constants: Belonoshko et al. (2005), Eq. 2, and the lower law of Fei et al. (2021), p. 5.
 
@@ -203,5 +203,6 @@ This case has no plot, because equal bits have no difference to draw.
 [^cite-zerr1993]: A. Zerr, R. Boehler, *[Melting of (Mg, Fe)SiO$_3$-Perovskite to 625 Kilobars: Indication of a High Melting Temperature in the Lower Mantle](https://doi.org/10.1126/science.262.5133.553)*, Science, 262, 553-555, 1993.
 [^cite-pierru2022]: R. Pierru, L. Pison, A. Mathieu, E. Gardés, G. Garbarino, M. Mezouar, L. Hennet, D. Andrault, *[Solidus melting of pyrolite and bridgmanite: Implication for the thermochemical state of the Earth's interior](https://doi.org/10.1016/j.epsl.2022.117770)*, Earth and Planetary Science Letters, 595, 117770, 2022.
 [^cite-okuda2024]: Y. Okuda, K. Hirose, K. Ohta, S. Kawaguchi-Imada, K. Oka, *[Electrical Conductivity of Dense MgSiO$_3$ Melt Under Static Compression](https://doi.org/10.1029/2024GL109741)*, Geophysical Research Letters, 51, e2024GL109741, 2024.
-[^cite-akins2004]: J. A. Akins, S.-N. Luo, P. D. Asimow, T. J. Ahrens, *[Shock-induced melting of MgSiO$_3$ perovskite and implications for melts in Earth's lowermost mantle](https://doi.org/10.1029/2004GL020237)*, Geophysical Research Letters, 31, 2004GL020237, 2004.
+[^cite-akins2004]: J. A. Akins, S.-N. Luo, P. D. Asimow, T. J. Ahrens, *[Shock-induced melting of MgSiO$_3$ perovskite and implications for melts in Earth's lowermost mantle](https://doi.org/10.1029/2004GL020237)*, Geophysical Research Letters, 31, L14612, 2004.
 [^cite-kato1985]: T. Kato, M. Kumazawa, *[Garnet phase of MgSiO$_3$ filling the pyroxene-ilmenite gap at very high temperature](https://doi.org/10.1038/316803a0)*, Nature, 316, 803-805, 1985.
+[^cite-deng2023]: J. Deng, H. Niu, J. Hu, M. Chen, L. Stixrude, *[Melting of MgSiO$_3$ determined by machine learning potentials](https://doi.org/10.1103/PhysRevB.107.064103)*, Physical Review B, 107, 064103, 2023. [SciX](https://scixplorer.org/abs/2023PhRvB.107f4103D/abstract).
