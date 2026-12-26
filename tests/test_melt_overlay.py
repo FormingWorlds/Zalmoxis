@@ -58,17 +58,8 @@ def _table(
                 continue
             P, T = 10.0**lp, 10.0**lt
             s = known.get((round(lp, 6), round(lt, 6)), 3000.0 + 1700.0 * np.log(T / 2000.0))
-            values = [
-                P,
-                T,
-                2600.0 + 1e-8 * P,
-                1500.0 * T,
-                s + shift,
-                1700.0,
-                1500.0,
-                3e-5,
-                0.21,
-            ]
+            rho = 2600.0 + 1e-8 * P
+            values = [P, T, rho, 1500.0 * T, s + shift, 1700.0, 1500.0, 3e-5, 0.21]
             phase = label(T) if callable(label) else label
             lines.append(' '.join(f'{v:.12e}' for v in values) + f' {phase}')
     path = tmp_path / name
@@ -232,9 +223,8 @@ def test_state_without_a_dense_liquid_is_empty(V0):
     assert V[0] < V[1] < V0 * y**3
     above = np.r_[10.0 ** np.arange(-11.0, -3.0), 1.3e-6]
     near = overlay._dense_volume(limit * (1.0 - above), 3000.0, made)
-    assert np.isfinite(near[above > 1.2e-6]).all() and np.nanmax(near) < V0 * y**3 * (
-        1.0 + 1e-6
-    )
+    assert np.isfinite(near[above >= 1.3e-6]).all()
+    assert np.nanmax(near) < V0 * y**3 * (1.0 + 1e-6)
     smallest = overlay._melt(np.array([0.2499, 0.2501]), 3000.0, made)[0]
     found = overlay._dense_volume(smallest, 3000.0, made)
     np.testing.assert_allclose(found, [np.nan, 0.2501], rtol=1e-6)
@@ -572,10 +562,10 @@ def test_export_reads_the_melt_from_the_2_phase_tables_only(tmp_path, name):
 
     def check(files, entropy):
         P, T, s = map(np.asarray, _MELT_STATES[name](_EXPORTS[name](path, **files)))
-        melt = T > 2300.0
-        states = np.log10(np.column_stack([P, T])[melt])
+        assert T.size and (T > 2300.0).all()
+        states = np.log10(np.column_stack([P, T]))
         # an export holds a curve at its running maximum in pressure, and the adiabat is level
-        np.testing.assert_allclose(s[melt], np.maximum.accumulate(entropy(states)), rtol=2e-3)
+        np.testing.assert_allclose(s, np.maximum.accumulate(entropy(states)), rtol=2e-3)
         return states
 
     file = _entropy(pair['liquid_eos_file'])
@@ -600,10 +590,51 @@ def test_exact_liquidus_follows_the_calculated_melt(tmp_path):
     entropy = _entropy(files['liquid_eos_file'])
     for form in eos_export.LIQUIDUS_CURVES:
         out = _EXPORTS['phase boundaries'](solid, **files, liquidus_curve=form)
-        want = entropy(np.log10(np.column_stack([out['P_Pa'], np.full(30, 2400.0)])))
+        want = entropy((np.log10(out['P_Pa']), np.log10(2400.0)))
         assert (np.diff(want) < 0.0).all() and want[0] - want[-1] > 100.0
         want = want if form == 'exact' else want[0]
         np.testing.assert_allclose(out['S_liquidus'], want, rtol=1e-9, err_msg=form)
+
+
+def test_exports_where_the_calculated_melt_has_no_dense_liquid(tmp_path):
+    """On a liquidus of 5300 K the calculated melt has no dense liquid at low pressure, where the
+    file holds a state. The flat curve starts above these pressures, the exact one stops with
+    their number and writes nothing, and the P-T tables hold the fill value of a missing state.
+    With 'paleos' no pressure is lost."""
+    solid = _table(tmp_path, 'solid.dat', label='solid-lpcen', shift=-900.0)
+    files = {
+        'solid_eos_file': solid,
+        'liquid_eos_file': _table(tmp_path, skip=lambda lp, lt: False),
+    }
+    grid = {'P_range': (1e7, 1e10), 'n_P': 31}
+
+    def hot(P):
+        return np.full_like(np.asarray(P, float), 5300.0)
+
+    def curves(form, out=None):
+        return eos_export.generate_spider_phase_boundaries(
+            _solidus, hot, solid, **grid, **files, output_dir=out, liquidus_curve=form
+        )
+
+    def pt_density():
+        eos_export.generate_aragog_pt_tables_2phase(**files, **grid, n_T=9, output_dir=tmp_path)
+        return np.loadtxt(tmp_path / 'density_melt.dat').T
+
+    P = curves('exact')['P_Pa']
+    assert P.size == 31 and pt_density()[2].min() > 2000.0
+    overlay.set_melt_heat('twostate')
+    entropy = _entropy(files['liquid_eos_file'])
+    lost = np.isnan(entropy((np.log10(P), np.log10(5300.0))))
+    assert 0 < lost.sum() < 31
+    np.testing.assert_allclose(curves('flat')['P_Pa'], P[~lost])
+    with pytest.raises(ValueError, match=rf'{lost.sum()} of 31 have none, first at P = 1e\+07'):
+        curves('exact', tmp_path / 'exact')
+    assert not (tmp_path / 'exact').exists()
+    P, T, rho = pt_density()
+    log_t = np.clip(np.log10(T), _LOG_T[0], _LOG_T[-1])  # the ends are off at round-off
+    lost = np.isnan(entropy((np.log10(P), log_t)))
+    assert 0 < lost.sum() < lost.size
+    np.testing.assert_array_equal(rho == consistency.PT_FILL, lost)
 
 
 def test_other_exports_refuse_the_unified_table(tmp_path):
@@ -627,30 +658,25 @@ def test_other_exports_refuse_the_unified_table(tmp_path):
         want = _entropy(eos_file)(np.column_stack([np.log10(P), log_t]))
         np.testing.assert_allclose(s, want, rtol=1e-6, err_msg=name)
     solid, liquid = pair.values()
-    calls = [
-        lambda: eos_export.compute_surface_entropy(path, 2500.0, 1e9, **pair),
-        lambda: eos_export.compute_surface_entropy(path, 2500.0, 1e9, _solidus, **pair),
-        lambda: eos_export.compute_entropy_adiabat(path, 2500.0, 1e9, 1e11, 5, **pair),
-        lambda: eos_export.compute_entropy_adiabat(
-            path, 2500.0, 1e9, 1e11, 5, liquidus_func=_liquidus, **pair
-        ),
-        lambda: eos_export.generate_aragog_pt_tables(path, **grid),
-        lambda: two_files(solid, path, **grid),
-        lambda: two_files(path, liquid, **grid),
-    ]
+
+    def refuses(func, *args, **kwargs):
+        with pytest.raises(StaleTableError, match=r'unified\.dat'):
+            func(*args, **kwargs)
+
+    start = path, 2500.0, 1e9
+    surface, adiabat = eos_export.compute_surface_entropy, eos_export.compute_entropy_adiabat
+    refuses(surface, *start, **pair)
+    refuses(surface, *start, _solidus, **pair)
+    refuses(adiabat, *start, 1e11, 5, **pair)
+    refuses(adiabat, *start, 1e11, 5, liquidus_func=_liquidus, **pair)
+    refuses(eos_export.generate_aragog_pt_tables, path, **grid)
+    refuses(two_files, solid, path, **grid)
+    refuses(two_files, path, liquid, **grid)
+    tables = eos_export.generate_spider_eos_tables
     for unread in (pair | {'solid_eos_file': path}, pair | {'liquid_eos_file': path}):
-        calls += [
-            lambda f=unread: eos_export.compute_surface_entropy(solid, 2000.0, 1e9, **f),
-            lambda f=unread: eos_export.compute_entropy_adiabat(
-                solid, 2000.0, 1e9, 1e11, 5, **f
-            ),
-            lambda f=unread: eos_export.generate_spider_eos_tables(
-                solid, *_CURVES, P_range=(1e13, 2e13), n_P=5, n_S=12, **f
-            ),
-        ]
-    for call in calls:
-        with pytest.raises(StaleTableError, match='unified.dat'):
-            call()
+        refuses(surface, solid, 2000.0, 1e9, **unread)
+        refuses(adiabat, solid, 2000.0, 1e9, 1e11, 5, **unread)
+        refuses(tables, solid, *_CURVES, P_range=(1e13, 2e13), n_P=5, n_S=12, **unread)
 
 
 @pytest.mark.parametrize('curves', [(5000.0, 6000.0), (np.nan, np.nan)])
@@ -669,14 +695,11 @@ def test_state_that_is_no_melt_reads_the_solid_table(tmp_path, curves):
         adiabat = eos_export.compute_entropy_adiabat(path, T, P, 1.2 * P, 2, *functions, **pair)
         assert surface['S_target'] == pytest.approx(want, abs=1e-3)
         assert adiabat['S_target'] == pytest.approx(want, abs=1e-3)
-    for call in (
-        lambda: eos_export.compute_surface_entropy(path, 8000.0, 1e5, *functions, **pair),
-        lambda: eos_export.compute_entropy_adiabat(
-            path, 900.0, P, 2 * P, 2, *functions, **pair
-        ),
-    ):
-        with pytest.raises(ValueError, match='NaN.*unified.dat.*solid.dat.*liquid.dat'):
-            call()
+    files = r'NaN.*unified\.dat.*solid\.dat.*liquid\.dat'
+    with pytest.raises(ValueError, match=r'1\.00e\+05 Pa, T=8000\.0 K.*' + files):
+        eos_export.compute_surface_entropy(path, 8000.0, 1e5, *functions, **pair)
+    with pytest.raises(ValueError, match=r'T=900\.0 K.*' + files):
+        eos_export.compute_entropy_adiabat(path, 900.0, P, 2 * P, 2, *functions, **pair)
 
 
 # The accepted structure
