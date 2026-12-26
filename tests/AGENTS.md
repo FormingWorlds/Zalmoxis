@@ -47,7 +47,8 @@ This repository has no `tools/check_test_quality.py`; the marker check is `bash 
   ~1m54s ubuntu / ~2m29s macOS in CI).
 - Nightly tier: `pytest -o "addopts=" -m "(unit or smoke or integration) and not slow" -n auto`
   with coverage; on ubuntu CI it runs as parallel jobs, the `wolfbower` solves, the
-  `paleos_adiabat` solves (5 M_earth with no reachable wall clock), the `slow` tests
+  `paleos_adiabat` solves (5 M_earth, and the ice layer, the top shell and the round-off starts
+  at 1 M_earth, with no reachable wall clock), the `slow` tests
   without a special mark, the `accept_solves`
   (real solves of the structure invariants, the accept labels and the pressure root, one
   job per test file, `accept_solves_long` for the longest of them,

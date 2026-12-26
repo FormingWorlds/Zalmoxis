@@ -188,7 +188,7 @@ def _bench_config():
 
 
 def _assert_endpoints_agree(config_params, base, accelerated):
-    """Compare the planet mass, radius and core mass of the Picard and Anderson solves.
+    """Compare the planet mass, radius and core radius of the Picard and Anderson solves.
 
     Parameters
     ----------
@@ -201,7 +201,9 @@ def _assert_endpoints_agree(config_params, base, accelerated):
     -----
     Each solve stops within ``tolerance_outer`` of the planet mass, so the 2 masses can be
     twice as far apart. Compression keeps the growth of R with mass below M^(1/3), the law
-    at uniform density, so 2/3 of this tolerance bounds the radius difference.
+    at uniform density, so 2/3 of this tolerance bounds the radius difference. The core has the
+    same mass in both solves and only its density follows the pressure, so its radius differs by
+    less than that.
     """
     target = config_params['planet_mass']
     tolerance = config_params.get(
@@ -209,7 +211,10 @@ def _assert_endpoints_agree(config_params, base, accelerated):
     )
     R_b, R_c = float(base['radii'][-1]), float(accelerated['radii'][-1])
     M_b, M_c = float(base['mass_enclosed'][-1]), float(accelerated['mass_enclosed'][-1])
-    cmb_b, cmb_c = float(base['cmb_mass']), float(accelerated['cmb_mass'])
+    cmb_b, cmb_c = (
+        float(np.interp(r['cmb_mass'], r['mass_enclosed'], r['radii']))
+        for r in (base, accelerated)
+    )
 
     R_drift = abs(R_b - R_c) / abs(R_b)
     M_errors = [abs(M / target - 1) for M in (M_b, M_c)]
@@ -217,12 +222,12 @@ def _assert_endpoints_agree(config_params, base, accelerated):
 
     print(f'R_planet: base={R_b:.6e}  anderson={R_c:.6e}  rel={R_drift:.3e}')
     print(f'M_planet: base={M_b:.6e}  anderson={M_c:.6e}  off target={M_errors}')
-    print(f'cmb_mass: base={cmb_b:.6e}  anderson={cmb_c:.6e}  rel={cmb_drift:.3e}')
+    print(f'R_core: base={cmb_b:.6e}  anderson={cmb_c:.6e}  rel={cmb_drift:.3e}')
 
     for M_error in M_errors:
         assert M_error <= tolerance, f'M_planet {M_error:.3e} off target > {tolerance}'
     assert R_drift <= 2 / 3 * tolerance, f'R_planet drift {R_drift:.3e} > 2/3 {tolerance}'
-    assert cmb_drift <= 1e-2, f'cmb_mass drift {cmb_drift:.3e} > 1e-2'
+    assert cmb_drift <= 2 / 3 * tolerance, f'R_core drift {cmb_drift:.3e} > 2/3 {tolerance}'
 
 
 def _run_main_once(use_anderson):
@@ -268,9 +273,9 @@ def _endpoints(mass=1.0, radius=1.0, core=1.0):
     """Return the endpoints of a solve, each as a factor on the bench planet."""
     planet_mass = _bench_config()['planet_mass']  # kg
     return {
-        'radii': [0.0, 6.7e6 * radius],
-        'mass_enclosed': [0.0, planet_mass * mass],
-        'cmb_mass': 0.325 * planet_mass * core,
+        'radii': [0.0, 3.5e6 * core, 6.7e6 * radius],
+        'mass_enclosed': [0.0, 0.325 * planet_mass, planet_mass * mass],
+        'cmb_mass': 0.325 * planet_mass,
     }
 
 
@@ -297,20 +302,25 @@ class TestEndpointComparison:
             ({}, {'radius': 1.005}, 'R_planet'),
             ({'radius': 1.0008}, {}, 'R_planet'),
             ({}, {'radius': float('nan')}, 'R_planet'),
-            ({}, {'core': 1.02}, 'cmb_mass'),
-            ({'core': 1.02}, {}, 'cmb_mass'),
-            ({}, {'core': float('nan')}, 'cmb_mass'),
+            ({}, {'core': 1.001}, 'R_core'),
+            ({'core': 1.001}, {}, 'R_core'),
+            ({}, {'core': float('nan')}, 'R_core'),
         ],
     )
     def test_a_wrong_planet_is_refused(self, base, accelerated, named):
-        """A wrong mass of one or both solves fails, as does a different radius or core mass."""
+        """A wrong mass of one or both solves fails, as does a different radius of the planet or core."""
         with pytest.raises(AssertionError, match=named):
             _assert_endpoints_agree(
                 _bench_config(), _endpoints(**base), _endpoints(**accelerated)
             )
 
     @pytest.mark.parametrize(
-        'change, named', [({'mass': 1.0009}, 'M_planet'), ({'radius': 1.0005}, 'R_planet')]
+        'change, named',
+        [
+            ({'mass': 1.0009}, 'M_planet'),
+            ({'radius': 1.0005}, 'R_planet'),
+            ({'core': 1.0005}, 'R_core'),
+        ],
     )
     def test_the_limits_follow_the_config(self, change, named):
         """A pair within the default tolerance fails with a tolerance of 0.01 %."""

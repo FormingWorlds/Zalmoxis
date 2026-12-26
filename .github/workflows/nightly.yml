@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 
-# Nightly: unit + smoke + integration with coverage, as parallel jobs. Not on push or PR
+# Nightly: all 4 tiers (unit, smoke, integration, slow), as parallel jobs. Not on push or PR
 # CI: each smoke or integration test runs a full solve (5-10 min on a 4-vCPU runner under
 # coverage), which adds no bug-finding signal to the unit suite.
 env:
@@ -174,7 +174,7 @@ jobs:
           all="$(ids)"; rest="$(ids --deselect=$CORE_SPLIT)"; part="$(ids $CORE_SPLIT)"
           test -n "$part" && test "$(comm -23 <(echo "$all") <(echo "$rest"))" = "$part" || { printf 'other job drops:\n%s\nthis job runs:\n%s\n' "$(comm -23 <(echo "$all") <(echo "$rest"))" "$part"; exit 1; }
 
-      - name: Run unit + smoke + integration tests with coverage
+      - name: Run the tests of this job with coverage
         env:
           ZALMOXIS_NEED_WOLFBOWER: ${{ matrix.suite == 'wolfbower' && '1' || '' }}
         run: |

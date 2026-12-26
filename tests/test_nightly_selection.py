@@ -377,6 +377,7 @@ _KNOWN_ARGS = (
 _COMMAND_OPTIONS = (
     '-m -n -o -rs --timeout --timeout-method --durations --cov --cov-report --cov-report'
 )
+_RUN_STEP = '      - name: Run the tests of this job with coverage\n'
 # Each entry starts with its suite, and each other line is a comment or one key with its value.
 _MATRIX_LINE = re.compile(
     r' {10}- suite: \w+| *#.*| {12}(?:select|args|job_timeout|test_timeout|threads|split): .*'
@@ -385,8 +386,9 @@ _MATRIX_LINE = re.compile(
 
 def _argument_faults(workflow):
     """Matrix lines that this file would misread (a line that YAML joins to the one above),
-    suites named twice, suites with an argument outside ``_KNOWN_ARGS``, and a pytest command
-    with a test file or with other options than ``_COMMAND_OPTIONS``."""
+    suites named twice, suites with an argument outside ``_KNOWN_ARGS``, a pytest command
+    with a test file or with other options than ``_COMMAND_OPTIONS``, ``PYTEST_ADDOPTS``, and an
+    ``if`` or ``continue-on-error`` of the job or of the step that runs pytest."""
     matrix = _matrix(workflow)
     header, *lines = matrix.split('\n')[1:]
     faults = [line for line in lines if not _MATRIX_LINE.fullmatch(line)]
@@ -394,6 +396,11 @@ def _argument_faults(workflow):
     command = re.search(r'\n +pytest (.*?[^\\])\n', workflow, re.S).group(1)
     if re.findall(r'(?<!\S)--?[\w-]+', command) != _COMMAND_OPTIONS.split() or '.py' in command:
         faults.append(command)
+    # pytest reads PYTEST_ADDOPTS also with -o addopts=, and an if: can skip the job or its tests
+    faults += re.findall(r'.*PYTEST_ADDOPTS.*', workflow)
+    job, steps = workflow.split('\n    steps:\n', 1)
+    step = steps[: steps.index(command)].rsplit('\n      - ', 1)[1]
+    faults += re.findall(r'^(?: {4}| {8})(?:if|continue-on-error):.*', f'{job}\n{step}', re.M)
     counts = Counter(re.findall(r'- suite: (\w+)', matrix))
     faults += sorted(name for name, count in counts.items() if count > 1)
     for name, job in _suites(workflow).items():
@@ -465,11 +472,21 @@ def test_a_suite_that_is_in_the_matrix_twice_is_found(entry):
         pytest.param('=xml \\\n', '=xml -m slow \\\n', id='second_select'),
         pytest.param('=xml \\\n', '=xml tests/test_eos.py \\\n', id='file'),
         pytest.param('=xml \\\n', '=xml --dist each \\\n', id='dist'),
+        pytest.param('\nenv:\n', '\nenv:\n  PYTEST_ADDOPTS: -k ternary\n', id='env_of_pytest'),
+        pytest.param(
+            _RUN_STEP, f"{_RUN_STEP}        if: matrix.suite != 'slow'\n", id='step_if'
+        ),
+        pytest.param(
+            _RUN_STEP, f'{_RUN_STEP}        continue-on-error: true\n', id='step_continues'
+        ),
+        pytest.param(
+            '\n    strategy:\n', "\n    if: github.ref != 'main'\n    strategy:\n", id='job_if'
+        ),
     ],
 )
 def test_a_change_of_the_selection_outside_the_matrix_entries_is_found(old, new):
-    """A suite behind a comment, another key of the matrix, and an argument on the pytest
-    command that all jobs share."""
+    """A suite behind a comment, another key of the matrix, an argument on the pytest command
+    that all jobs share or in its environment, and a condition that skips the tests."""
     workflow = WORKFLOW.read_text()
     assert workflow.count(old) == 1
     changed = workflow.replace(old, new)

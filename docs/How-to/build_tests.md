@@ -11,7 +11,8 @@ the existing suite see [Testing suite](../Explanations/testing.md).
 ## Decision tree: which marker?
 
 The marker is the load-bearing decision. CI runs `-m unit` on every push and
-`-m "(unit or smoke or integration) and not slow"` and `-m slow` nightly; an unmarked test
+all tiers nightly: one job for the unit, smoke and integration tests, one for the slow tests, and
+own jobs for the tests with a mark of the list below; an unmarked test
 runs in no job and fails the nightly check of the selection. Pick the strictest marker the test fits. A full solve on the Wolf &
 Bower tables also gets `wolfbower`, an adiabatic PALEOS solve (at 5 $M_\oplus$, or for the
 ice layer, the top shell or the round-off starts at 1 $M_\oplus$) without a

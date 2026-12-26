@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -117,6 +118,24 @@ def test_only_a_finished_planet_gives_a_radius_to_the_figure(
         assert plot_ternary.read_results(1) == [(0.2, 0.3, 0.5, 6.0e6, 1.0)]
 
 
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+def test_the_grid_of_a_mass_solves_each_composition_once(monkeypatch, tmp_path):
+    """The run over a grid asks for each composition with the planet mass and logs each radius."""
+    (tmp_path / 'output').mkdir()
+    asked = []
+    monkeypatch.setattr(plot_ternary, 'ProcessPoolExecutor', ThreadPoolExecutor)
+    monkeypatch.setattr(plot_ternary, 'get_zalmoxis_root', lambda: str(tmp_path))
+    monkeypatch.setattr(
+        plot_ternary, 'solve_ternary', lambda *args: asked.append(args) or _result()
+    )
+    results = plot_ternary.run_ternary_grid_for_mass(5, step=0.5)
+    grid = [(0.5, 0.0, 0.5), (0.5, 0.5, 0.0), (1.0, 0.0, 0.0)]
+    assert sorted(asked) == [(5, *fractions) for fractions in grid]
+    assert sorted(results) == [(*fractions, True) for fractions in grid]
+    assert sorted(row[:3] for row in plot_ternary.read_results(5)) == grid
+
+
 @pytest.mark.slow
 @pytest.mark.timeout(3000)
 @pytest.mark.physics_invariant
@@ -127,5 +146,6 @@ def test_each_composition_converges(mass, core, mantle, water):
     result = solve_ternary(mass, core, mantle, water)
     assert_finished(result)
     assert result['accepted_on'] == 'strict'
-    assert result['mass_enclosed'][-1] == pytest.approx(mass * earth_mass, rel=3e-3)
+    tolerance = ternary_config(mass, core, mantle, water)['tolerance_outer']
+    assert result['mass_enclosed'][-1] == pytest.approx(mass * earth_mass, rel=tolerance)
     assert np.all(np.isfinite(result['density']))
