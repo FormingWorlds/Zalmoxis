@@ -595,7 +595,8 @@ def test_real_table_follows_one_free_energy(melts, validation_plot):
         ax.set_xlabel(r'$\log_{10}$ pressure [GPa]')
         ax.set_ylabel('Temperature [K]')
         bar = fig.colorbar(image, ax=ax)
-        bar.set_label(r'$\log_{10}$ largest relative residual')
+        bar.set_label(r'$\log_{10}$ largest residual, $\geq -6$')
+        bar.ax.set_ylim(-6, -2)
         fig.tight_layout()
         return assert_text_clear(fig)
 
