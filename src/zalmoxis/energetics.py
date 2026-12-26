@@ -297,7 +297,8 @@ def _integrate_adiabat(pressure_profile, T_anchor, nabla_ad_func):
 def _balance_heat(T_start, heat, mean_heat_capacity):
     """Temperature at which a planet has taken up a heat, for a heat capacity that depends on it.
 
-    Solves (T - T_start) * C(T) = heat with a bracketed root. The repeated evaluation
+    Solves dT * C(T_start + dT) = heat for the warming dT with a bracketed root; a warming
+    below the rounding of T_start leaves T_start. The repeated evaluation
     T = T_start + heat / C(T) does not settle where C rises steeply, as it does on melting.
 
     Parameters
@@ -320,15 +321,15 @@ def _balance_heat(T_start, heat, mean_heat_capacity):
         If no temperature balances the heat: C falls so fast that no bracket exists, or it jumps
         at the balance by more than ``HEAT_CAPACITY_RTOL``.
     """
-    if heat == 0.0:
+    warming = heat / mean_heat_capacity(T_start)
+    if T_start + warming == T_start:
         return T_start, mean_heat_capacity(T_start)
 
-    def missing(T):
-        return heat - (T - T_start) * mean_heat_capacity(T)
+    def missing(dT):
+        return heat - dT * mean_heat_capacity(T_start + dT)
 
-    warming = heat / mean_heat_capacity(T_start)
     for _ in range(20):
-        if missing(T_start + warming) <= 0.0:
+        if missing(warming) <= 0.0:
             break
         warming *= 2.0
     else:
@@ -336,8 +337,9 @@ def _balance_heat(T_start, heat, mean_heat_capacity):
             f'No temperature up to {T_start + warming:.3g} K takes up {heat:.3g} J/kg: the mean '
             'heat capacity falls too fast with temperature.'
         )
-    T = brentq(missing, T_start, T_start + warming, xtol=1e-9)
-    balance, table = heat / (T - T_start), mean_heat_capacity(T)
+    warming = brentq(missing, 0.0, warming, xtol=1e-12 * warming)
+    T = T_start + warming
+    balance, table = heat / warming, mean_heat_capacity(T)
     if not abs(balance / table - 1.0) <= HEAT_CAPACITY_RTOL:
         raise RuntimeError(
             f'The mean heat capacity jumps at {T:.1f} K: {table:.1f} J/kg/K from its tables, '
