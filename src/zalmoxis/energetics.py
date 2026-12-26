@@ -350,7 +350,7 @@ def warmed_temperature(T_start, heat, curve, T_end=np.inf):
     Returns
     -------
     float
-        Temperature [K].
+        Temperature [K], not below ``T_start``.
 
     Raises
     ------
