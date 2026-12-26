@@ -45,6 +45,7 @@ import logging
 import warnings
 
 import numpy as np
+from scipy.integrate import cumulative_trapezoid
 from scipy.optimize import brentq
 
 from .constants import G
@@ -155,10 +156,16 @@ def incompressible_binding_energies(
     Raises
     ------
     ValueError
-        If ``core_mass_fraction`` is not in 0 to 1.
+        If ``core_mass_fraction`` is not in 0 to 1, or the mass or a density is not finite and
+        positive.
     """
     if not 0.0 <= core_mass_fraction <= 1.0:
         raise ValueError(f'core_mass_fraction must be in 0 to 1, got {core_mass_fraction}')
+    if not all(0.0 < x < np.inf for x in (total_mass, rho_iron, rho_silicate)):
+        raise ValueError(
+            'The mass and the densities must be finite and above 0, got '
+            f'{total_mass} kg, {rho_iron} and {rho_silicate} kg/m^3'
+        )
     a_iron, a_silicate = 4.0 / 3.0 * np.pi * rho_iron, 4.0 / 3.0 * np.pi * rho_silicate
     r3_core = core_mass_fraction * total_mass / a_iron
     r3_top = r3_core + (1.0 - core_mass_fraction) * total_mass / a_silicate
@@ -214,7 +221,7 @@ def retained_heat(
     core_mass_fraction : float
         Mass fraction of iron [1], 0 to 1.
     f_accretion, f_differentiation : float
-        Retained shares of the 2 energies [1], not negative.
+        Retained shares of the 2 energies [1], 0 to 1.
 
     Returns
     -------
@@ -224,18 +231,18 @@ def retained_heat(
     Raises
     ------
     ValueError
-        If a heat is not finite or is negative, or ``core_mass_fraction`` is not in 0 to 1.
+        If a share or ``core_mass_fraction`` is not in 0 to 1, or the mass is not finite and
+        positive.
     """
+    if not (0.0 <= f_accretion <= 1.0 and 0.0 <= f_differentiation <= 1.0):
+        raise ValueError(
+            'The shares of the retained heat must be in 0 to 1, got '
+            f'f_accretion = {f_accretion} and f_differentiation = {f_differentiation}'
+        )
     mixed, layered = incompressible_binding_energies(total_mass, core_mass_fraction)
     # Rounding can leave the difference of equal energies below 0
-    growth = f_accretion * mixed / total_mass
-    core = f_differentiation * max(differentiation_energy(layered, mixed), 0.0) / total_mass
-    if not (0.0 <= growth < np.inf and 0.0 <= core < np.inf):
-        raise ValueError(
-            f'The retained heat must be finite and not negative, got {growth:.3g} J/kg of '
-            f'accretion and {core:.3g} J/kg of differentiation'
-        )
-    return growth, core
+    released = max(differentiation_energy(layered, mixed), 0.0)
+    return f_accretion * mixed / total_mass, f_differentiation * released / total_mass
 
 
 def _isobar(eos_file, pressure):
@@ -295,7 +302,7 @@ def isobaric_heat_curve(
     if not 0.0 <= core_mass_fraction <= 1.0:
         raise ValueError(f'core_mass_fraction must be in 0 to 1, got {core_mass_fraction}')
     T_iron, _, s_iron = _isobar(iron_file, pressure)
-    h_iron = np.r_[0.0, np.cumsum(np.diff(s_iron) * (T_iron[1:] + T_iron[:-1]) / 2.0)]
+    h_iron = cumulative_trapezoid(T_iron, s_iron, initial=0.0)  # integral of T ds
 
     T_solid, h_solid, _ = _isobar(solid_file, pressure)
     T_liquid, h_liquid, _ = _isobar(liquid_file, pressure)
@@ -349,7 +356,8 @@ def warmed_temperature(T_start, heat, curve, T_end=np.inf):
     ------
     ValueError
         If ``T_start`` is not finite and positive, ``heat`` is negative or not finite, or the
-        result is above ``T_end``; the message then gives the result with the slope of the end.
+        start or the result is above ``T_end``. The message then gives the result, past the
+        curve with its last slope.
     """
     if not (np.isfinite(T_start) and T_start > 0.0):
         raise ValueError(f'The start temperature must be finite and above 0 K, got {T_start}')
@@ -357,14 +365,14 @@ def warmed_temperature(T_start, heat, curve, T_end=np.inf):
         raise ValueError(f'The heat must be finite and not negative, got {heat} J/kg')
     T, enthalpy = curve
     T_end = min(T_end, T[-1])
+    end = f'above the end of the tables at {T_end:.0f} K'
+    if T_start > T_end:
+        raise ValueError(f'The start temperature of {T_start:.0f} K is {end}')
     target = np.interp(T_start, T, enthalpy) + heat
-    beyond = target - np.interp(T_end, T, enthalpy)
-    if beyond > 0.0:
-        slope = (enthalpy[-1] - enthalpy[-2]) / (T[-1] - T[-2])
-        raise ValueError(
-            f'{heat / 1e6:.3g} MJ/kg heat the planet to {T_end + beyond / slope:.0f} K, above the '
-            f'end of the tables at {T_end:.0f} K'
-        )
+    if target > np.interp(T_end, T, enthalpy):
+        past = max(target - enthalpy[-1], 0.0) * (T[-1] - T[-2]) / (enthalpy[-1] - enthalpy[-2])
+        T_hot = np.interp(target, enthalpy, T) + past
+        raise ValueError(f'{heat / 1e6:.3g} MJ/kg heat the planet to {T_hot:.0f} K, {end}')
     return float(np.interp(target, enthalpy, T))
 
 
@@ -628,7 +636,7 @@ def initial_thermal_state(
     ------
     ValueError
         If ``T_radiative_eq`` is not finite and positive, ``core_mass_fraction`` is not in
-        0 to 1, or the retained heat is not finite or is negative.
+        0 to 1, or a retained share is not in 0 to 1.
     RuntimeError
         If no temperature balances the retained heat (``_balance_heat``).
     """
@@ -665,14 +673,15 @@ def initial_thermal_state(
     cmb_mass = float(model_results['cmb_mass'])
     cmb_index = int(np.argmin(np.abs(mass_enclosed - cmb_mass)))
 
+    if pressure[cmb_index] < pressure[-1]:
+        logger.warning('The pressure falls with depth: no mantle node is below T_surf_accr.')
+
     def temperature_profile(T_surf):
         """T(r) [K] of the mantle adiabat from ``T_surf`` inward and of the core below it."""
         T = np.empty_like(pressure)
-        T[cmb_index:] = _integrate_adiabat(pressure[cmb_index:][::-1], T_surf, nabla_ad_func)[
-            ::-1
-        ]
+        mantle = _integrate_adiabat(pressure[cmb_index:][::-1], T_surf, nabla_ad_func)[::-1]
         # An unphysical pressure that falls inward would cool the mantle with depth
-        T[cmb_index:] = np.maximum(T[cmb_index:], T_surf)
+        T[cmb_index:] = np.maximum(mantle, T_surf)
         T[:cmb_index] = T[cmb_index]
         if nabla_ad_iron_func is not None:
             for i in range(cmb_index, 0, -1):
