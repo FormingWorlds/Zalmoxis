@@ -113,9 +113,10 @@ A nightly test runs in the job of its dedicated mark. Without such a mark it run
 has the `slow` mark, and in `main` otherwise.
 
 A test that runs longer than its time limit ends its pytest worker process. No nightly job replaces a
-dead worker (`--max-worker-restart=0`). The other workers finish the tests that they hold, and one of
-them can run the test of the dead worker once more. Then the job fails with the name of the test. A
-worker that dies before the first test also fails the job, although no test ran.
+dead worker (`--max-worker-restart=0`). The other workers finish the tests in their queues. In a job
+with `--dist loadgroup` or `loadfile`, one of them can also run the interrupted test once more. Then the
+job fails with the name of that test. Every run of the test suite fails when a worker dies, also when
+this happens while pytest still collects the tests.
 
 | Nightly job | Tests | Limit |
 |---|---|---|
