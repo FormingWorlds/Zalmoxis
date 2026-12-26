@@ -34,12 +34,17 @@ def _melt_entropy(P, T):
     return _s_liq(T) - 200.0 * np.maximum(np.log10(P / _P_PEAK), 0.0)
 
 
+def _files(folder):
+    """Name and content of each file in ``folder``."""
+    return {p.name: p.read_bytes() for p in folder.iterdir()}
+
+
 def _build(
     tmp_path, folder, solid_fn=_s, liquid_fn=_melt_entropy, first=None, n_P=60, **option
 ):
     """Write both curves, then the tables; ``first`` is the liquidus of only the first call.
 
-    Returns the tables and, as ``first_liquidus``, the file of the first call."""
+    Returns the tables and, as ``first_files``, the files of the first call."""
     solid = _write(tmp_path / 'solid.dat', solid_fn, 'solid')
     liquid = _write(tmp_path / 'liquid.dat', liquid_fn, 'liquid')
     kw = dict(P_range=(1e6, 1e10), n_P=n_P, output_dir=tmp_path / folder)
@@ -47,10 +52,9 @@ def _build(
     curves = _pdep_solidus, _pdep_liquidus
     before = {'liquidus_curve': first} if first else option
     eos_export.generate_spider_phase_boundaries(*curves, solid, **kw, **before)
-    written = tmp_path / folder / 'liquidus_P-S.dat'
-    first_liquidus = written.read_text() if written.exists() else None
+    first_files = _files(tmp_path / folder) if (tmp_path / folder).exists() else {}
     out = eos_export.generate_spider_eos_tables(solid, *curves, n_S=80, **kw, **option)
-    return out | {'first_liquidus': first_liquidus}
+    return out | {'first_files': first_files}
 
 
 def _liquidus_error(folder):
@@ -89,7 +93,8 @@ def test_exact_liquidus_is_the_liquid_entropy_at_the_melting_curve(tmp_path):
     np.testing.assert_allclose(exact['S_curve']['melt'], np.interp(exact['P_Pa'], P_curve, S))
     np.testing.assert_array_equal(exact['S_solidus'], flat['S_solidus'])
     for folder, out in (('exact', exact), ('flat', flat)):
-        assert out['first_liquidus'] == (tmp_path / folder / 'liquidus_P-S.dat').read_text()
+        name = 'liquidus_P-S.dat'
+        assert out['first_files'][name] == _files(tmp_path / folder)[name]
 
 
 @pytest.mark.physics_invariant
@@ -125,10 +130,7 @@ def test_the_liquidus_is_flat_unless_exact_is_selected(tmp_path):
     _build(tmp_path, 'no')
     _build(tmp_path, 'flat', liquidus_curve='flat')
     _build(tmp_path, 'exact', liquidus_curve='exact')
-    no, flat, exact = (
-        {p.name: p.read_bytes() for p in (tmp_path / f).iterdir()}
-        for f in ('no', 'flat', 'exact')
-    )
+    no, flat, exact = (_files(tmp_path / f) for f in ('no', 'flat', 'exact'))
     assert len(no) == 14 and no == flat
     assert exact['liquidus_P-S.dat'] != flat['liquidus_P-S.dat']
     assert exact['solidus_P-S.dat'] == flat['solidus_P-S.dat']
@@ -163,11 +165,9 @@ def test_the_tables_come_with_the_liquidus_that_they_are_built_for(tmp_path, fir
     """The second call writes its own liquidus over that of a first call with the other form."""
     out = _build(tmp_path, 'mixed', first=first, liquidus_curve=second)
     _build(tmp_path, 'same', liquidus_curve=second)
-    mixed, same = (
-        {p.name: p.read_bytes() for p in (tmp_path / f).iterdir()} for f in ('mixed', 'same')
-    )
+    mixed, same = _files(tmp_path / 'mixed'), _files(tmp_path / 'same')
     assert mixed == same
-    assert out['first_liquidus'] != mixed['liquidus_P-S.dat'].decode()
+    assert out['first_files']['liquidus_P-S.dat'] != mixed['liquidus_P-S.dat']
 
 
 def test_only_the_flat_liquidus_is_smoothed(tmp_path, caplog):
@@ -212,20 +212,42 @@ def _without(entropy, gap):
         'below_the_written_solidus',
     ],
 )
-def test_an_exact_liquidus_with_a_gap_or_below_the_solidus_stops(tmp_path, entropies, first_P):
+def test_an_exact_liquidus_with_a_gap_or_below_the_solidus_stops(
+    tmp_path, request, entropies, first_P
+):
     """The exact liquidus needs an entropy above that of the solidus at each pressure. Each of
-    the 2 calls names the first pressure without one and writes nothing. The flat form accepts
-    these tables."""
+    the 2 calls names the first pressure without one and writes nothing: a stop in the first call
+    makes no folder, one in the second keeps the 2 curves as they are. Only the solidus of the
+    second call shows the step. The flat form accepts these tables."""
     match = 'exact liquidus .* above the solidus entropy .* at P = ' + first_P
     with pytest.raises(ValueError, match=match):
         _build(tmp_path, 'exact', liquidus_curve='exact', **entropies)
     with pytest.raises(ValueError, match=match):
         _build(tmp_path, 'second', first='flat', liquidus_curve='exact', **entropies)
-    for folder in ('exact', 'second'):
-        assert not (tmp_path / folder / 'temperature_melt.dat').exists()
-    assert _build(tmp_path, 'flat', **entropies)['S_curve']['melt'].size == 60
+    flat = _build(tmp_path, 'flat', **entropies)
+    assert flat['S_curve']['melt'].size == 60
+    assert _files(tmp_path / 'second') == flat['first_files'] and len(flat['first_files']) == 2
+    in_second_call = 'below_the_written_solidus' in request.node.callspec.id
+    assert (tmp_path / 'exact').exists() is in_second_call
 
 
+@pytest.mark.physics_invariant
+def test_only_the_call_that_writes_the_fitted_solidus_checks_it(tmp_path):
+    """The solid entropy is 260 J/(kg K) higher below 2 GPa: the running maximum of the fitted
+    solidus carries this over the liquidus above 2 GPa, but the solid entropy itself is below it.
+    The first call would write this fit and stops. The second call writes the solidus of its
+    solid table, which is below the exact liquidus, and passes."""
+    peak = {'solid_fn': lambda P, T: _s(P, T) + 260.0 * (P < 2e9), 'liquidus_curve': 'exact'}
+    with pytest.raises(ValueError, match='exact liquidus .* above the solidus entropy'):
+        _build(tmp_path, 'exact', **peak)
+    assert not (tmp_path / 'exact').exists()
+    _build(tmp_path, 'second', first='flat', **peak)
+    P, S = _read_spider_1d(tmp_path / 'second' / 'liquidus_P-S.dat')[:2]
+    P_sol, S_sol = _read_spider_1d(tmp_path / 'second' / 'solidus_P-S.dat')[:2]
+    assert (S > np.interp(P, P_sol, S_sol)).all()
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     'solidus, liquidus',
     [(1.0, 1.0), (1.0, 0.5), (1.0, np.nan), (1.0, np.inf), (np.nan, 2.0), (-np.inf, 2.0)],
@@ -234,15 +256,15 @@ def test_the_exact_liquidus_is_finite_and_above_the_solidus(solidus, liquidus):
     """One pressure with an equal, lower or not finite entropy is enough to stop."""
     P, S_sol, S_liq = np.array([1.0, 2.0, 3.0]), np.ones(3), np.full(3, 2.0)
     eos_export._check_exact_liquidus(P, S_sol, S_liq)
-    S_sol[1:], S_liq[1:] = solidus, liquidus
-    with pytest.raises(ValueError, match='2 of 3 have none, first at P = 2 Pa'):
+    S_sol[1], S_liq[1] = solidus, liquidus
+    with pytest.raises(ValueError, match='1 of 3 have none, first at P = 2 Pa'):
         eos_export._check_exact_liquidus(P, S_sol, S_liq)
 
 
 def test_tables_without_any_melt_stop_only_the_exact_form(tmp_path):
     """Without a liquid entropy the flat form returns no tables and the exact form stops."""
-    nothing = {'liquid_fn': _without(_melt_entropy, lambda P: True)}
-    assert _build(tmp_path, 'flat', **nothing) == {'first_liquidus': None}
+    nothing = {'liquid_fn': lambda P, T: np.nan}
+    assert _build(tmp_path, 'flat', **nothing) == {'first_files': {}}
     with pytest.raises(ValueError, match='Cannot determine entropy ranges'):
         _build(tmp_path, 'exact', first='flat', liquidus_curve='exact', **nothing)
 
@@ -254,7 +276,9 @@ def test_a_table_column_without_melt_stops_the_exact_form(tmp_path):
     with pytest.raises(ValueError, match=r'melt table has no melt state at P = 5\.\d+e\+09 Pa'):
         _build(tmp_path, 'exact', liquidus_curve='exact', **gap)
     assert not (tmp_path / 'exact' / 'temperature_melt.dat').exists()
-    assert _build(tmp_path, 'flat', **gap)['valid']['melt'].any(axis=0).sum() < 30
+    flat = _build(tmp_path, 'flat', **gap)
+    assert flat['valid']['melt'].any(axis=0).sum() < 30
+    assert np.isfinite(flat['melt']['temperature']).all()
 
 
 @pytest.mark.physics_invariant
@@ -281,39 +305,33 @@ def test_an_exact_liquidus_that_misses_the_melting_curve_stops_the_build(
     _build(tmp_path, 'flat')
 
 
+def _reading(read_K, liquidus_K, pressure_GPa):
+    return f'reads {read_K} K .* which is {liquidus_K} K at P = {pressure_GPa}e.09 Pa'
+
+
 @pytest.mark.parametrize(
-    'point, dS, wrong_P, message',
+    'point, dS, wrong, message',
     [
-        (0, 0.0, None, None),
-        (0, -1e-10, None, None),  # rounding below the axis
-        (0, 20.0, None, None),  # 1 %
-        (0, 20.5, None, 'reads 2020 K .* which is 2000 K at P = 1e.09 Pa'),
-        (4, -43.0, None, None),
-        (4, -45.0, None, 'reads 4355 K .* which is 4400 K at P = 5e.09 Pa'),
-        (0, -10.0, None, 'reads nan K .* which is 2000 K at P = 1e.09 Pa'),
-        (0, 0.0, 2.0e9, 'reads 2600 K .* which is 2678 K at P = 2e.09 Pa'),
-        (0, 0.0, 1.6e9, 'reads 2360 K .* which is 2431 K at P = 1.6e.09 Pa'),
-        (0, 0.0, 2.7e9, 'reads 3020 K .* which is 3111 K at P = 2.7e.09 Pa'),
-        (4, -43.0, 1.6e9, 'reads 2360 K .* which is 2431 K at P = 1.6e.09 Pa'),
-    ],
-    ids=[
-        'equal',
-        'rounding',
-        'at_the_limit',
-        'over_the_limit',
-        'below_the_limit',
-        'too_cold',
-        'below_the_axis',
-        'only_at_a_column',
-        'only_at_a_curve_point',
-        'only_halfway',
-        'largest_of_2',
+        pytest.param(0, 0.0, {}, None, id='equal'),
+        pytest.param(0, -1e-10, {}, None, id='rounding'),  # rounding below the axis
+        pytest.param(0, 20.0, {}, None, id='at_the_limit'),  # 1 %
+        pytest.param(0, 20.5, {}, _reading(2020, 2000, 1), id='over_the_limit'),
+        pytest.param(4, -43.0, {}, None, id='below_the_limit'),
+        pytest.param(4, -45.0, {}, _reading(4355, 4400, 5), id='too_cold'),
+        pytest.param(0, -10.0, {}, _reading('nan', 2000, 1), id='below_the_axis'),
+        pytest.param(0, 0.0, {4.0e9: 1.03}, _reading(3800, 3914, 4), id='only_at_a_column'),
+        pytest.param(0, 0.0, {1.6e9: 1.03}, _reading(2360, 2431, 1.6), id='only_at_a_point'),
+        pytest.param(0, 0.0, {2.7e9: 1.03}, _reading(3020, 3111, 2.7), id='only_halfway'),
+        # 71 K of 2431 K are a larger relative error than 80 K of 4400 K.
+        pytest.param(4, -80.0, {1.6e9: 1.03}, _reading(2360, 2431, 1.6), id='largest_of_2'),
+        pytest.param(0, 0.0, {2.7e9: np.inf}, _reading(3020, 'inf', 2.7), id='infinite'),
     ],
 )
-def test_the_melt_table_is_read_at_the_whole_exact_liquidus(point, dS, wrong_P, message):
+def test_the_melt_table_is_read_at_the_whole_exact_liquidus(point, dS, wrong, message):
     """The check reads T [K] = S + 100 (P / GPa - 1), which a bilinear read gives exactly, at the
     columns, at the points of the curve and halfway between them. It compares with a liquidus
-    that is the same line, or 3 % above it at only ``wrong_P``, and names the largest error."""
+    that is the same line times the factor in ``wrong``, by pressure, and names the largest
+    relative error."""
     P, S = np.linspace(1e9, 5e9, 5), np.linspace(2000.0, 4000.0, 101)
     T = S[:, None] + 100.0 * (P / 1e9 - 1.0)
     P_curve = np.array([1.0, 1.6, 2.4, 3.6, 5.0]) * 1e9
@@ -321,7 +339,7 @@ def test_the_melt_table_is_read_at_the_whole_exact_liquidus(point, dS, wrong_P, 
     S_curve[point] += dS
 
     def liquidus(p):
-        return (2000.0 + 600.0 * (p / 1e9 - 1.0)) * (1.03 if p == wrong_P else 1.0)
+        return (2000.0 + 600.0 * (p / 1e9 - 1.0)) * wrong.get(p, 1.0)
 
     with pytest.raises(ValueError, match=message) if message else nullcontext():
         eos_export._check_melt_at_liquidus(P_curve, S_curve, P, S, T, liquidus)
@@ -332,6 +350,6 @@ def test_a_column_without_melt_is_named():
     P, S = np.linspace(1e9, 5e9, 5), np.linspace(2000.0, 4000.0, 21)
     T = np.tile(S[:, None], (1, P.size))
     T[:, 2] = np.nan
-    T[:5, 3] = np.nan
+    T[:5, 1] = np.nan
     with pytest.raises(ValueError, match='no melt state at P = 3e.09 Pa'):
         eos_export._check_melt_at_liquidus(P, np.linspace(2000.0, 4000.0, 5), P, S, T, float)

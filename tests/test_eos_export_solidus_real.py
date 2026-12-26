@@ -160,10 +160,11 @@ def test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_p
         kink = _PALEOS_P0_GPA * 1e9  # the slope of the liquidus changes here
         P = np.r_[np.geomspace(*ends, 20001), np.linspace(*ends, 20001), kink]
         P = np.unique(P.clip(P_table[0], P_table[-1]))
-        rows, _, S_scale, T_scale, _ = _read_spider_2d(
+        rows, P_scale, S_scale, T_scale, _ = _read_spider_2d(
             kw['output_dir'] / 'temperature_melt.dat'
         )
-        axes = rows[::1350, 1] * S_scale, P_table
+        axes = rows[::1350, 1] * S_scale, rows[:1350, 0] * P_scale
+        np.testing.assert_array_equal(axes[1], P_table)
         read_melt = RegularGridInterpolator(axes, rows[:, 2].reshape(280, 1350) * T_scale)
         P_liq, S_liq = _read_spider_1d(kw['output_dir'] / 'liquidus_P-S.dat')[:2]
         np.testing.assert_allclose(P_liq, np.geomspace(*ends, 1350), rtol=1e-9)
