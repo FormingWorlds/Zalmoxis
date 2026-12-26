@@ -229,24 +229,29 @@ def test_calorimetry_predicts_the_cold_isotherms(simulated, validation_plot):
     """A fit without the isotherms of 2200 and 3000 K, but with the heat capacity of Lange and
     Navrotsky (1992) at 1 bar, predicts the energies on both within 20 meV per atom (mean).
 
-    With the larger heat capacity of Stebbins et al. (1984) it misses both by more than 20 meV,
-    so the 2 measured values do not agree equally well with the simulations. A fit to all states
-    gives the constants of the code back within 0.1 %.
+    The 4.32 R per atom of Stebbins et al. (1984) gives -20.4 meV at 2200 K, and its error of
+    0.18 R is 21 meV there. With the 4.61 R of De Koker and Stixrude (2009, Table 5) the fit
+    misses both by more than 20 meV. A fit to all states gives the constants of the code back
+    within 0.1 %.
 
     Reference: Luo and Deng 2025, https://doi.org/10.1029/2024JE008678; Lange and Navrotsky
-    1992, https://doi.org/10.1007/BF00310746. See ``docs/Validation/melt_heat.md``.
+    1992, https://doi.org/10.1007/BF00310746; Stebbins et al. 1984, Table 7,
+    https://doi.org/10.1007/BF00381840; De Koker and Stixrude 2009,
+    https://doi.org/10.1111/j.1365-246X.2009.04142.x. See ``docs/Validation/melt_heat.md``.
     """
     V, T, *_ = simulated
     assert _fit(simulated, 4.4, 0.2) == pytest.approx(melt.TWOSTATE, rel=1e-3)
 
     warm = T > 3000.0
     assert [np.sum(T == t) for t in (2200.0, 3000.0)] == [4, 6] and warm.sum() == 50
-    lange, stebbins = (
+    lange, stebbins, dekoker = (
         _misfit(simulated, _fit([x[warm] for x in simulated], cp, 0.02))[0]
-        for cp in (4.25, 4.61)
+        for cp in (4.25, 4.32, 4.61)
     )
     for t in (2200.0, 3000.0):
-        assert abs(lange[T == t].mean()) < 20.0 < abs(stebbins[T == t].mean()), t
+        assert abs(lange[T == t].mean()) < 20.0 < abs(dekoker[T == t].mean()), t
+    means = [stebbins[T == t].mean() for t in (2200.0, 3000.0)]
+    assert means == pytest.approx([-20.4, -7.6], abs=0.2)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -275,16 +280,16 @@ def test_calorimetry_predicts_the_cold_isotherms(simulated, validation_plot):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_heat_capacity_at_1_bar_against_calorimetry(melts, validation_plot):
-    """The isobaric heat capacity of the melt at 1 bar and 1831 K is 4.0 to 4.9 R per atom, the
-    range of the calorimetry; the melt of the PALEOS file is above 6 R.
+    """The isobaric heat capacity of the melt at 1 bar and 1831 K is 4.0 to 4.6 R per atom, near
+    the values from calorimetry; the melt of the PALEOS file is above 6 R.
 
-    Reference: 4.61 +- 0.15 R, Stebbins et al. 1984, as De Koker and Stixrude 2009, Table 5, give
-    it, https://doi.org/10.1111/j.1365-246X.2009.04142.x; 176.8 J/(mol K) or 4.25 R from the
-    oxide values of Lange and Navrotsky 1992, Table 4, https://doi.org/10.1007/BF00310746.
+    Reference: sums of oxide values in J/(mol K). Stebbins et al. 1984, Table 7,
+    https://doi.org/10.1007/BF00381840: SiO2 80.0 +- 0.9 and MgO 99.7 +- 7.3, or 4.32 +- 0.18 R.
+    Lange and Navrotsky 1992, Table 4, https://doi.org/10.1007/BF00310746: 176.8, or 4.25 R.
     See ``docs/Validation/melt_heat.md``.
     """
     cp = {option: _at(t, 'cp', 1e5, 1831.0) / _R_ATOM for option, t in melts.items()}
-    assert 4.0 < cp['twostate'] < 4.9
+    assert 4.0 < cp['twostate'] < 4.6
     assert cp['paleos'] > 6.0
 
     def figure():
@@ -296,10 +301,10 @@ def test_heat_capacity_at_1_bar_against_calorimetry(melts, validation_plot):
         for i, option in enumerate(melt.MELT_HEAT_OPTIONS):
             y = _at(melts[option], 'cp', 1e5, T) / _R_ATOM
             ax.plot(T, y, color=f'C{i}', label=f'option {option!r}')
+        stebbins, error, lange = np.array([80.0 + 99.7, np.hypot(0.9, 7.3), 176.8]) / (5.0 * R)
         ax.errorbar(
-            1773.0, 4.61, 0.15, fmt='s', color=ink, ms=5, label='Stebbins et al. (1984)'
+            1773.0, stebbins, error, fmt='s', color=ink, ms=5, label='Stebbins et al. (1984)'
         )
-        lange = 176.8 / (5.0 * R)
         ax.plot(1895.0, lange, 'D', color=ink, mfc='none', label='Lange & Navrotsky (1992)')
         ax.set_ylim(3.5, 8.0)
         ax.set_xlabel('Temperature [K]')
