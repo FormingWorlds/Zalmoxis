@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from scipy.integrate import solve_ivp
 from scipy.interpolate import RegularGridInterpolator
 
 import zalmoxis.eos.mantle_melting_curve as option
@@ -75,10 +76,11 @@ def _melting(melt, solid, P, T):
     return u_m - u_s + P * dv - T * ds, dv, ds
 
 
-def _equal_gibbs(melt, solid, P):
+def _equal_gibbs(melt, solid, P, T_ref=paleos_liquidus(_P_REF)):
     """Temperature [K] at each ``P`` [Pa] where the Gibbs energy of melting has its value at
-    150 GPa on the curve of Fei et al. (2021), and that value [J/kg]."""
-    zero = _melting(melt, solid, np.array(_P_REF), np.array(paleos_liquidus(_P_REF)))[0]
+    150 GPa and ``T_ref`` [K], and that value [J/kg]; the default is the law of Fei et al.
+    (2021)."""
+    zero = _melting(melt, solid, np.array(_P_REF), np.array(T_ref))[0]
     T = np.linspace(1500.0, 8200.0, 3000)
     found = []
     for p in P:
@@ -95,7 +97,8 @@ def test_the_curve_from_the_gibbs_energies(tables, validation_plot):
     bridgmanite of the tables have the Gibbs energy difference of 150 GPa, 2.2984 MJ/kg.
 
     With the melt of the files the temperature is 1271 K higher at 25 GPa, with their bridgmanite
-    631 K, so a table without its option fails.
+    631 K and with both 1474 K, so a table without its option fails. The state at 150 GPa is a
+    choice: 300 K colder or hotter there moves the temperature at 25 GPa by -437 or +405 K.
 
     Reference: equality of the Gibbs energies on a melting curve, solved here on the tables of
     Zenodo 25242964. See ``docs/Validation/mantle_melting_curve.md``.
@@ -110,10 +113,18 @@ def test_the_curve_from_the_gibbs_energies(tables, validation_plot):
     assert zero == pytest.approx(2.2984e6, abs=100.0)
     error = equilibrium_liquidus(P) - exact
     assert np.abs(error).max() < 1.0
-    at_25 = np.array([25e9])
-    for pair, shift in ((('paleos', 'debye893'), 1271.0), (('twostate', 'paleos'), 631.0)):
+    assert np.abs(error).max() == pytest.approx(0.30, abs=0.01)
+    at_25, options = np.array([25e9]), (melt['twostate'], solid['debye893'])
+    for pair, shift in (
+        (('paleos', 'debye893'), 1271.0),
+        (('twostate', 'paleos'), 631.0),
+        (('paleos', 'paleos'), 1474.0),
+    ):
         wrong, _ = _equal_gibbs(melt[pair[0]], solid[pair[1]], at_25)
         assert wrong[0] - equilibrium_liquidus(25e9) == pytest.approx(shift, abs=2.0)
+    for change, shift in ((-300.0, -437.0), (300.0, 405.0)):
+        moved, _ = _equal_gibbs(*options, at_25, T_ref=paleos_liquidus(_P_REF) + change)
+        assert moved[0] - equilibrium_liquidus(25e9) == pytest.approx(shift, abs=2.0)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -145,7 +156,9 @@ def test_the_slope_needs_the_heat_of_the_tables(tables, validation_plot):
     """At 25 to 135 GPa the heat of melting of the tables is the heat that the slope of the curve
     needs, within 2 %. With the default curve it is 8 to 36 % too small, and with the melt of
     the files 56 to 65 % too large. At 1 bar the tables ask for 133.2 K/GPa and the curve has a
-    slope within 10 % of it; from 12 to 21.6 GPa no curve agrees.
+    slope within 10 % of it; from 12 to 21.6 GPa no curve agrees. The slope of the tables,
+    followed from 150 GPa down to 25 GPa, meets the curve; a volume of melting 10 % larger or
+    smaller ends 403 K below or 370 K above it.
 
     Reference: the Clausius-Clapeyron relation. See ``docs/Validation/mantle_melting_curve.md``.
     """
@@ -154,8 +167,26 @@ def test_the_slope_needs_the_heat_of_the_tables(tables, validation_plot):
     miss = {n: _heat_miss(f, melt['twostate'], solid, _P_CHECK) for n, f in _CURVES.items()}
     assert np.abs(miss['equilibrium']).max() < 0.02
     np.testing.assert_allclose(miss['paleos'][[0, -1]], (-0.357, -0.076), atol=0.005)
+    P = np.array([25.0, 60.0, 100.0, 135.0]) * 1e9
+    for name, heat in (
+        ('paleos', (2.37, 3.22, 3.82, 4.18)),
+        ('equilibrium', (1.52, 2.88, 3.72, 4.16)),
+    ):
+        T = _CURVES[name](P)
+        found = 1e-6 * T * _melting(melt['twostate'], solid, P, T)[2]
+        np.testing.assert_allclose(found, heat, atol=0.006)
     wrong = _heat_miss(equilibrium_liquidus, melt['paleos'], solid, _P_CHECK)
     assert 0.55 < wrong.min() and wrong.max() < 0.66
+
+    for factor, shift in ((1.0, 0.0), (1.1, -403.0), (0.9, 370.0)):
+
+        def slope_of_the_tables(P, T):
+            _, dv, ds = _melting(melt['twostate'], solid, np.array(P), T[0])
+            return [factor * float(np.squeeze(dv / ds))]
+
+        T_ref = [paleos_liquidus(_P_REF)]
+        end = solve_ivp(slope_of_the_tables, (_P_REF, 25e9), T_ref, rtol=1e-6, max_step=2e9)
+        assert end.y[0, -1] - equilibrium_liquidus(25e9) == pytest.approx(shift, abs=2.0)
 
     bar = np.array([1e5])
     _, dv, ds = _melting(
@@ -189,11 +220,16 @@ def test_the_slope_needs_the_heat_of_the_tables(tables, validation_plot):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_the_melt_entropy_along_the_curve(tables, validation_plot):
     """Above 1 GPa the entropy of the melt on the curve changes by less than 5 J/(kg K) in steps
     of 0.02 GPa and never falls below 150 GPa. A step of 200 K at 18 GPa would give over 100.
-    The solidus entropy falls by 35 J/(kg K) at 12 GPa, where the solid of the table becomes
-    bridgmanite."""
+    The solidus entropy falls in 3 places: by 23 J/(kg K) at 8.3 GPa, by 35 at 12 GPa, where the
+    solid of the table becomes bridgmanite, and by 15 at 147 GPa.
+
+    Reference: a continuous curve in a smooth table has a continuous entropy. See
+    ``docs/Validation/mantle_melting_curve.md``.
+    """
     read = _reader(tables['twostate'])
     P = np.arange(1.0, 150.01, 0.02) * 1e9
     entropy = {name: read(P, f(P))[:, 2] for name, f in _CURVES.items()}
@@ -203,10 +239,14 @@ def test_the_melt_entropy_along_the_curve(tables, validation_plot):
     assert np.diff(read(P, broken)[:, 2]).max() > 100.0
     solid = _reader(tables['solid debye893'])
     S = solid(P, 0.8 * equilibrium_liquidus(P))[:, 2]
-    near = (P > 11e9) & (P < 14e9)
-    before = np.maximum.accumulate(S[near]) - S[near]
-    assert before.max() == pytest.approx(34.9, abs=0.5)
-    assert P[near][before.argmax()] == pytest.approx(12.04e9, abs=0.05e9)
+    below = np.maximum.accumulate(S) - S  # J/(kg K) below the largest value before it
+    lowest = [
+        P[near][below[near].argmax()]
+        for near in ((P < 10e9), (P > 10e9) & (P < 50e9), P > 50e9)
+    ]
+    np.testing.assert_allclose(lowest, (8.32e9, 12.04e9, 146.78e9), atol=0.05e9)
+    np.testing.assert_allclose(below[np.isin(P, lowest)], (23.5, 34.9, 15.4), atol=0.5)
+    assert (below[(P < 8.0e9) | ((P > 17.4e9) & (P < 144.5e9))] == 0.0).all()
 
     def figure():
         import matplotlib.pyplot as plt
@@ -232,6 +272,7 @@ def test_the_melt_entropy_along_the_curve(tables, validation_plot):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_every_state_between_the_curves_is_in_the_tables(tables):
     """At 2,000 pressures from 1 bar to the end of the tables the melt table has a value from
     0.8 times the curve up to it, and so has the solid table: no read falls outside."""
@@ -245,6 +286,7 @@ def test_every_state_between_the_curves_is_in_the_tables(tables):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_the_ps_tables_hold_the_curve(tmp_path, validation_plot):
     """The P-S tables that SPIDER and Aragog read give the liquidus and the solidus back within
     5 K at each pressure and between them; the default curve is more than 700 K away at 25 GPa.

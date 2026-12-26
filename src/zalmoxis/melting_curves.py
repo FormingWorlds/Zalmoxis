@@ -304,14 +304,14 @@ _EQ_REF_GPA = 150.0  # paleos_liquidus holds from here on
 _EQ_REF_T = paleos_liquidus(_EQ_REF_GPA * 1e9)  # 6108.6 K
 
 
-def _equilibrium_low(p):
-    """Liquidus [K] at ``p`` [GPa] below the joint: Simon-Glatzel law of the measured points."""
-    return _EQ_LOW_SHIFT + 1831.0 * (1.0 + p / _EQ_LOW_A_GPA) ** (1.0 / _EQ_LOW_C)
+def _equilibrium_low(P_GPa):
+    """Liquidus [K] below the joint: Simon-Glatzel law of the measured points."""
+    return _EQ_LOW_SHIFT + 1831.0 * (1.0 + P_GPa / _EQ_LOW_A_GPA) ** (1.0 / _EQ_LOW_C)
 
 
-def _equilibrium_high(p):
-    """Liquidus [K] at ``p`` [GPa] from the joint to 150 GPa: one Gibbs energy of the 2 phases."""
-    x = np.log(p / _EQ_REF_GPA)
+def _equilibrium_high(P_GPa):
+    """Liquidus [K] from the joint to 150 GPa: one Gibbs energy of the 2 phases."""
+    x = np.log(P_GPa / _EQ_REF_GPA)
     a1, a2, a3, a4 = _EQ_COEFFS
     return _EQ_REF_T * np.exp(x * (a1 + x * (a2 + x * (a3 + x * a4))))
 
@@ -324,7 +324,7 @@ def equilibrium_liquidus(P):
       bridgmanite from 12 GPa on, where nature has other phases.
     - 21.64 to 150 GPa: the temperature at which G(melt) - G(bridgmanite) is 2.2984 MJ/kg,
       its value at 150 GPa and 6108.6 K; the 2 tables have different zeros of the energy.
-      The polynomial is within 0.28 K of that temperature. Melt: ``melt_heat = 'twostate'``;
+      The polynomial is within 0.3 K of that temperature. Melt: ``melt_heat = 'twostate'``;
       bridgmanite: ``brg_entropy = 'debye893'``.
     - P > 150 GPa: :func:`paleos_liquidus`.
 
@@ -336,23 +336,25 @@ def equilibrium_liquidus(P):
     Returns
     -------
     float or ndarray
-        Liquidus temperature [K]; 0 for P <= 0, as in :func:`paleos_liquidus`.
+        Liquidus temperature [K]; 0 for P <= 0, as in :func:`paleos_liquidus`, NaN for NaN.
     """
     # Scalar path: the solvers call the curve once per cell, so it takes 1 branch only.
     if np.ndim(P) == 0:
-        p = float(P) * 1e-9
-        if not 0.0 < p <= _EQ_REF_GPA:
+        P_GPa = float(P) * 1e-9
+        if not 0.0 < P_GPa <= _EQ_REF_GPA:
             return paleos_liquidus(float(P))
-        law = _equilibrium_low if p < _EQ_JOINT_GPA else _equilibrium_high
-        return float(law(p))
+        law = _equilibrium_low if P_GPa < _EQ_JOINT_GPA else _equilibrium_high
+        return float(law(P_GPa))
 
     P_arr = np.atleast_1d(np.asarray(P, dtype=float))
-    p = P_arr * 1e-9
-    T = paleos_liquidus(P_arr)
-    low = (p > 0.0) & (p < _EQ_JOINT_GPA)
-    high = (p >= _EQ_JOINT_GPA) & (p <= _EQ_REF_GPA)
-    T[low] = _equilibrium_low(p[low])
-    T[high] = _equilibrium_high(p[high])
+    P_GPa = P_arr * 1e-9
+    T = np.where(np.isnan(P_GPa), np.nan, 0.0)
+    low = (P_GPa > 0.0) & (P_GPa < _EQ_JOINT_GPA)
+    high = (P_GPa >= _EQ_JOINT_GPA) & (P_GPa <= _EQ_REF_GPA)
+    above = P_GPa > _EQ_REF_GPA
+    T[low] = _equilibrium_low(P_GPa[low])
+    T[high] = _equilibrium_high(P_GPa[high])
+    T[above] = paleos_liquidus(P_arr[above])
     return T
 
 
@@ -376,6 +378,30 @@ def mantle_liquidus():
     check_mantle_melting_curve()
     curves = {'paleos': paleos_liquidus, 'equilibrium': equilibrium_liquidus}
     return curves[get_mantle_melting_curve()]
+
+
+def check_liquidus(liquidus_func):
+    """Refuse a liquidus of the caller that is not the selected one, when that is ``'equilibrium'``.
+
+    Parameters
+    ----------
+    liquidus_func : callable or None
+        Temperature [K] of a pressure [Pa]; None where no layer needs a melting curve.
+
+    Raises
+    ------
+    ValueError
+        When it is more than 0.01 K off at 25 GPa, or for a reason of :func:`mantle_liquidus`.
+    """
+    selected = mantle_liquidus()
+    if selected is paleos_liquidus or liquidus_func is None:
+        return
+    found, wanted = float(np.ravel(liquidus_func(25e9))[0]), selected(25e9)
+    if not abs(found - wanted) < 0.01:
+        raise ValueError(
+            f"mantle_melting_curve = 'equilibrium' needs the liquidus of mantle_liquidus(): the "
+            f'given one gives {found:.2f} K at 25 GPa, not {wanted:.2f} K'
+        )
 
 
 # ── Iron melting curves ────────────────────────────────────────────────

@@ -23,6 +23,8 @@ _selected = MANTLE_MELTING_CURVE_OPTIONS[0]
 def set_mantle_melting_curve(option):
     """Select the liquidus of this process, for each curve that is read after the call.
 
+    A liquidus function that was read before the call keeps its curve.
+
     Parameters
     ----------
     option : str
@@ -54,12 +56,12 @@ def check_mantle_melting_curve():
     ------
     ValueError
         When the curve is ``'equilibrium'`` and ``melt_heat`` is not ``'twostate'`` or
-        ``brg_entropy`` is not ``'debye893'``: the 2 phases then have unequal Gibbs energies on
-        the curve, by up to 1300 K in temperature at 25 GPa.
+        ``brg_entropy`` is not ``'debye893'``. The Gibbs energies of the 2 phases are then equal
+        at a temperature that is 631 to 1474 K above the curve at 25 GPa.
     """
-    selected = get_melt_heat(), get_brg_entropy()
-    if _selected == 'equilibrium' and selected != ('twostate', 'debye893'):
+    melt, brg = get_melt_heat(), get_brg_entropy()
+    if _selected == 'equilibrium' and (melt, brg) != ('twostate', 'debye893'):
         raise ValueError(
             "mantle_melting_curve = 'equilibrium' needs melt_heat = 'twostate' and brg_entropy = "
-            f"'debye893', not melt_heat = {selected[0]!r} and brg_entropy = {selected[1]!r}"
+            f"'debye893', not melt_heat = {melt!r} and brg_entropy = {brg!r}"
         )

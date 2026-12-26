@@ -148,8 +148,12 @@ def test_the_export_refuses_what_the_curve_does_not_allow(equilibrium, export, t
     files = {'solid_eos_file': 'no_solid.dat', 'liquid_eos_file': 'no_liquid.dat'}
 
     def run(curve, liquidus_curve):
+        curves = {
+            'solidus_func': derive_solidus_from_liquidus(curve, 0.8),
+            'liquidus_func': curve,
+        }
         table = {'eos_file': 'no_table.dat', 'output_dir': tmp_path, **files}
-        export(lambda P: 0.8 * curve(P), curve, liquidus_curve=liquidus_curve, **table)
+        export(liquidus_curve=liquidus_curve, **curves, **table)
 
     with pytest.raises(ValueError, match="needs liquidus_curve = 'exact'"):
         run(equilibrium_liquidus, 'flat')
@@ -203,6 +207,7 @@ def _law_in_use(P):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_the_default_is_bit_for_bit_the_law_in_use():
     """20,007 pressures give the same bits as the law written in this file, as an array and one
     by one; a last digit of the exponent changes them."""
@@ -218,6 +223,7 @@ def test_the_default_is_bit_for_bit_the_law_in_use():
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_the_curve_is_continuous_and_rises():
     """The step at both joints is below 0.1 K, 1 bar and all pressures above 150 GPa have the
     value of the default, and the temperature rises with pressure."""
@@ -236,7 +242,17 @@ def test_the_curve_is_continuous_and_rises():
     P = np.geomspace(1e5, 2e12, 20000)
     T = equilibrium_liquidus(P)
     assert (np.diff(T) > 0).all() and T[0] > 1830.0
-    # The 2 curves are different things below 150 GPa.
+    h = 1e6  # Pa
+    slopes = [
+        (equilibrium_liquidus(P + h) - equilibrium_liquidus(P)) * 1e9 / h
+        for P in (
+            _EQ_JOINT_GPA * 1e9 - 2 * h,
+            _EQ_JOINT_GPA * 1e9 + h,
+            150e9 - 2 * h,
+            150e9 + h,
+        )
+    ]
+    np.testing.assert_allclose(slopes, (20.7, 79.3, 11.15, 10.59), rtol=2e-3)
     colder = paleos_liquidus(P) - T
     assert colder.max() == pytest.approx(942.4, abs=0.2)
     assert P[colder.argmax()] == pytest.approx(_EQ_JOINT_GPA * 1e9, rel=1e-3)
@@ -359,6 +375,8 @@ def test_melting_points_at_low_pressure(points, validation_plot):
     found = [_rms(f(P[held] * 1e9) - T[held]) for f in (equilibrium_liquidus, paleos_liquidus)]
     np.testing.assert_allclose(found, (13.2, 473.0), atol=1.0)
     assert found[0] < 30.0 < found[1]
+    curve = equilibrium_liquidus(P[held] * 1e9)
+    assert P[held][(curve < low[held]) | (curve > high[held])].tolist() == [3.23]
 
     held &= P > 0.01
     law = lambda p, a, c: 1831.0 * (1.0 + p / a) ** (1.0 / c)  # noqa: E731
@@ -380,8 +398,11 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
       135 K around their own best line, and the curve is below 1.5 times this value too.
     - Slope of a straight line through the 21 points at 25 to 62.5 GPa: within 2.5 of its
       standard errors.
-    The points are independent: the tables and 1 state at 150 GPa fix the curve here. 4 points
-    at 80 to 140 GPa and 8 liquid samples have no limit: no curve passes them.
+    The point of 21 GPa checks the fit below 21.64 GPa, the others the part from the tables and 1
+    state at 150 GPa. That state is on the law of Fei et al. (2021), who used the points of Zerr
+    & Boehler (1993), so these 11 points are not fully independent. Without them the slope no
+    longer refuses the joined curve; the rms does. 6 points at 65 to 140 GPa, 3 between 16.5 and
+    25 GPa and 8 liquid samples have no limit.
 
     Reference: Ito & Katsura 1992, https://doi.org/10.1029/GM067p0315, Shen & Lazor 1995,
     https://doi.org/10.1029/95JB01864, Zerr & Boehler 1993,
@@ -391,7 +412,7 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
     """
     P, low, high, source = points
     T = 0.5 * (low + high)
-    curves = equilibrium_liquidus, paleos_liquidus, _joined
+    curves = *_CURVES, _joined
     press = np.isfinite(T) & (source == 'Ito & Katsura (1992)')
     cell = np.isfinite(T) & (P > 25.0) & (P < 62.5)
     for held, n, pinned in ((press, 5, (156, 1030, 404)), (cell, 20, (162, 655, 311))):
@@ -402,21 +423,33 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
     scatter = _rms(np.polyval(np.polyfit(P[cell], T[cell], 1), P[cell]) - T[cell])
     assert scatter == pytest.approx(135.0, abs=1.0) and found[0] < 1.5 * scatter
 
-    held = np.isfinite(T) & (P >= 25.0) & (P < 62.5)
-    line, covariance = np.polyfit(P[held], T[held], 1, cov=True)
-    error = float(np.sqrt(covariance[0, 0]))
-    np.testing.assert_allclose([line[0], error], [47.1, 3.1], atol=0.1)
-    slopes = [np.polyfit(P[held], f(P[held] * 1e9), 1)[0] for f in curves]
-    off = np.abs(np.array(slopes) - line[0]) / error
-    np.testing.assert_allclose(off, (1.1, 6.2, 2.9), atol=0.1)
-    assert off[0] < 2.5 < min(off[1:])
+    def slopes(held):
+        """Slope of the points [K/GPa], its error, and the misses of the curves in errors."""
+        line, covariance = np.polyfit(P[held], T[held], 1, cov=True)
+        error = float(np.sqrt(covariance[0, 0]))
+        found = [np.polyfit(P[held], f(P[held] * 1e9), 1)[0] for f in curves]
+        return line[0], error, *np.abs(np.array(found) - line[0]) / error
 
-    # Open: the points that no curve follows, pinned so that the page stays true.
+    held = np.isfinite(T) & (P >= 25.0) & (P < 62.5)
+    found = slopes(held)
+    np.testing.assert_allclose(found, (47.1, 3.1, 1.1, 6.2, 2.9), atol=0.1)
+    assert held.sum() == 21 and found[2] < 2.5 < min(found[3:])
+
+    # Open: what the points do not decide, pinned so that the page stays true.
+    zerr = source == 'Zerr & Boehler (1993)'
+    assert (held & zerr).sum() == 11
+    np.testing.assert_allclose(slopes(held & ~zerr), (43.1, 5.1, 0.5, 2.8, 0.6), atol=0.1)
+    rest = [_rms(f(P[cell & ~zerr] * 1e9) - T[cell & ~zerr]) for f in curves]
+    np.testing.assert_allclose(rest, (164, 665, 319), atol=1.0)
+    miss = equilibrium_liquidus(P * 1e9) - np.where(np.isfinite(T), T, high)
+    between = np.isfinite(T) & (P > 16.5) & (P < 25.0) & ~press
+    np.testing.assert_allclose(miss[between], (317, 256, 248), atol=1.0)
+    np.testing.assert_allclose(miss[(P > 62.5) & (P < 70.0)], (223, 326), atol=1.0)
     deep = np.isfinite(T) & (P > 80.0)
     found = [_rms(f(P[deep] * 1e9) - T[deep]) for f in curves]
     np.testing.assert_allclose(found, (710, 746, 729), atol=1.0)
     liquid = ~np.isfinite(T)
-    above = equilibrium_liquidus(P[liquid] * 1e9) - high[liquid]
-    assert (above > 0).sum() == 7 and above.max() == pytest.approx(556.0, abs=1.0)
+    np.testing.assert_allclose(np.sort(miss[liquid])[[0, 1, -1]], (-457, 32, 556), atol=1.0)
+    assert source[liquid][miss[liquid].argmin()] == 'Akins et al. (2004)'
 
     validation_plot(lambda: _figure(points, 20.0, 145.0), 'mantle_melting_curve_points')
