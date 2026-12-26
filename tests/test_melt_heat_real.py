@@ -218,7 +218,8 @@ def _fit(states, cp, cp_error):
             ]
         )
 
-    x = least_squares(residuals, np.ones(len(names)), x_scale='jac', max_nfev=250).x
+    # central differences: with forward ones the plotted misfits depend on the CPU
+    x = least_squares(residuals, np.ones(len(names)), '3-point', x_scale='jac', max_nfev=250).x
     return dict(zip(names, x * start)) | {'m': 0.6}
 
 
@@ -587,10 +588,9 @@ def test_real_table_follows_one_free_energy(melts, validation_plot):
             [np.where(r['tested'], np.abs(r['rx']), np.nan) for r in results.values()]
         )
         fig, ax = plt.subplots(figsize=(6.5, 4.6))
-        with np.errstate(divide='ignore'):
-            colour = np.log10(largest.T)
+        colour = np.log10(np.maximum(largest.T, 1e-6))  # below: round-off, not equal on 2 CPUs
         P, T = table['unique_log_p'] - 9.0, 10.0 ** table['unique_log_t']
-        image = ax.pcolormesh(P, T, colour, vmin=-10, vmax=-2, rasterized=True)
+        image = ax.pcolormesh(P, T, colour, vmin=-8, vmax=-2, rasterized=True)
         ax.set_yscale('log')
         ax.set_xlabel(r'$\log_{10}$ pressure [GPa]')
         ax.set_ylabel('Temperature [K]')

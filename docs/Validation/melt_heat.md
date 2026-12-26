@@ -155,7 +155,7 @@ None of these values entered the fit.
 ![Largest relative residual of the 6 identities over pressure and temperature](../assets/validation/melt_heat_identities.avif#only-light){ width="80%" }
 ![Largest relative residual of the 6 identities over pressure and temperature](../assets/validation/melt_heat_identities_dark.avif#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the logarithm of the pressure in GPa, the y-axis the temperature in K. The colour is the logarithm of the largest residual of the 6 identities at each node, relative to the size of the terms. Dark is small, and the blank areas hold no state. Most of the table is near $10^{-7}$. The residual rises to $10^{-3}$ near 5000 K at low pressure, where the melt is close to the end of the dense liquid and its properties change fast between 2 nodes. The tolerance of a cell grows with this change, and all cells pass.
+**How to read the plot.** The x-axis is the logarithm of the pressure in GPa, the y-axis the temperature in K. The colour is the logarithm of the largest residual of the 6 identities at each node, relative to the size of the terms. Dark is small, and the blank areas hold no state. The darkest colour on the map holds every residual up to $10^{-6}$, where most of the table lies: there the round-off of the table and of the differences is of the same size. The residual rises to $10^{-3}$ near 5000 K at low pressure, where the melt is close to the end of the dense liquid and its properties change fast between 2 nodes. The tolerance of a cell grows with this change, and all cells pass.
 
 ??? info "Test details"
     - Reference: the 6 identities of `zalmoxis.eos.consistency`, with central differences.
