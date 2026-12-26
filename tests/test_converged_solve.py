@@ -100,3 +100,31 @@ def test_density_limits_include_the_centre_and_the_mantle_side_of_the_cmb(mantle
             assert_layer_densities(1, missing, mantle_max=mantle_max)
     with pytest.raises(AssertionError, match='5 M_earth'):
         assert_layer_densities(5, rows, mantle_max=mantle_max)
+
+
+@pytest.mark.parametrize(
+    'change, reason',
+    [
+        ({'cmb_mass': 0}, 'no core density nodes'),
+        ({'cmb_mass': 7e24, 'density': [12000, 10000, 9500, 9000]}, 'no mantle density nodes'),
+        ({'mass_enclosed': [0, 3e24, 2e24, 6e24]}, 'enclosed mass'),
+        ({'mass_enclosed': [0, np.nan, 2e24, 6e24]}, 'enclosed mass'),
+        ({'radii': [0, 2e6, 2e6, 6e6]}, 'radii'),
+        ({'radii': [0, 2e6, 4e6, np.inf]}, 'radii'),
+    ],
+)
+def test_density_requires_both_layers_on_an_ordered_grid(change, reason):
+    """The core boundary must leave nodes on both sides of a finite radial grid."""
+    result = {
+        'converged': True,
+        'accepted_on': 'strict',
+        'stopped_on_wall_clock': False,
+        'radii': [0, 2e6, 4e6, 6e6],
+        'mass_enclosed': [0, 1e24, 2e24 * (1 - 1e-13), 6e24],
+        'cmb_mass': 2e24,
+        'density': [12000, 10000, 5000, 3500],
+    }
+    # The third node lies within the mass tolerance on the mantle side of the CMB.
+    assert_layer_densities(1, [(1, True, result)], mantle_max=12000)
+    with pytest.raises(AssertionError, match=reason):
+        assert_layer_densities(1, [(1, True, result | change)], mantle_max=12000)
