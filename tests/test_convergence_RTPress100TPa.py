@@ -39,7 +39,10 @@ def test_RTPress100TPa_mass_limit_raises():
         pytest.param(
             5,
             marks=pytest.mark.xfail(
-                raises=StructureSolveError,
+                raises=pytest.RaisesExc(
+                    StructureSolveError,
+                    match=r'solve at P_c = 1\.[34]\d+e\+13 Pa not finite',
+                ),
                 strict=True,
                 reason='a trial central pressure 7 times the true one leaves the solid table',
             ),
@@ -53,7 +56,7 @@ def test_RTPress100TPa_converges(mass, zalmoxis_root):
     physically consistent: iron core densities >= 8000 kg/m3, mantle densities
     in the expected range for T-dependent MgSiO3.
 
-    At 5 M_earth the pressure search starts with a trial of 1.40e13 Pa, where the mantle
+    At 5 M_earth the upper end of the first pressure bracket is 1.40e13 Pa, where the mantle
     is hotter than the solid table (16500 K), and one failed trial ends the solve
     (docs/Explanations/process_flow.md). The planet itself lies inside the table: 2.0e12 Pa
     at the centre, 7863 K and 6.45e11 Pa at the base of the mantle.
