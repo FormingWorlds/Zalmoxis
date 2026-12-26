@@ -336,9 +336,17 @@ def _fresh_table_cache():
 
 
 def _reference_arrays(path):
-    """The numeric and phase columns read the way the loader read them before it cached."""
-    numeric = np.genfromtxt(path, usecols=range(9), comments='#')
-    phase = np.genfromtxt(path, usecols=(9,), dtype=str, comments='#')
+    """The numeric and phase columns of a table as ``numpy.genfromtxt`` reads them.
+
+    A coverage tracer makes this reader about 80 times slower, so the tracer pauses here.
+    """
+    tracer = sys.gettrace()
+    sys.settrace(None)
+    try:
+        numeric = np.genfromtxt(path, usecols=range(9), comments='#')
+        phase = np.genfromtxt(path, usecols=(9,), dtype=str, comments='#')
+    finally:
+        sys.settrace(tracer)
     return numeric, phase
 
 

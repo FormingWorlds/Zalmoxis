@@ -45,7 +45,7 @@ jobs:
             job_timeout: 170
           - suite: slow
             select: slow and not wolfbower and not paleos_adiabat and not accept_solves and not accept_solves_long and not accept_solves_newton_setups and not accept_solves_reference and not core_two_phase and not default_invariance
-            args: --dist loadgroup --loadscope-reorder --cov-fail-under=0 --durations=0
+            args: --dist loadgroup --loadscope-reorder --cov-fail-under=0 --durations=0 -v
             job_timeout: 170
           - suite: paleos_adiabat
             select: paleos_adiabat and not wolfbower
@@ -186,15 +186,16 @@ jobs:
           split=''
           [ "${{ matrix.split }}" = deselect ] && split="--deselect=$CORE_SPLIT"
           [ "${{ matrix.split }}" = only ] && split="$CORE_SPLIT"
-          # --timeout names a hung test in the worker-crash report before the job limit
-          # cancels the run; a timeout marker on a test takes precedence over it.
-          pytest -m "${{ matrix.select }}" -n auto -o "addopts=" -rs \
+          # --timeout ends the worker of a hung test; a timeout marker on a test takes precedence.
+          # xdist would start that test again until the job limit; without a restart the other
+          # workers finish the tests that they hold and the summary names the test.
+          pytest -m "${{ matrix.select }}" -n auto -o "addopts=" -rs --max-worker-restart=0 \
             --timeout=${{ matrix.test_timeout || 3000 }} --timeout-method=thread --durations=25 \
             --cov=zalmoxis --cov-report=term-missing --cov-report=xml \
             ${{ matrix.args }} $split
 
       - name: Print the kernel out-of-memory lines
-        if: ${{ always() && startsWith(matrix.suite, 'core_two_phase') }}
+        if: ${{ always() && (matrix.suite == 'slow' || startsWith(matrix.suite, 'core_two_phase')) }}
         continue-on-error: true
         run: |
           # read the log first: a failed dmesg must not read as a run without an OOM kill
