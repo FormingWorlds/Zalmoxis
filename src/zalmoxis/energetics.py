@@ -370,10 +370,10 @@ def warmed_temperature(T_start, heat, curve, T_end=np.inf):
         raise ValueError(f'The start temperature of {T_start:.0f} K is {end}')
     target = np.interp(T_start, T, enthalpy) + heat
     if target > np.interp(T_end, T, enthalpy):
-        past = max(target - enthalpy[-1], 0.0) * (T[-1] - T[-2]) / (enthalpy[-1] - enthalpy[-2])
-        T_hot = np.interp(target, enthalpy, T) + past
+        slope = (T[-1] - T[-2]) / (enthalpy[-1] - enthalpy[-2])  # K per J/kg, past the curve
+        T_hot = np.interp(target, enthalpy, T) + max(target - enthalpy[-1], 0.0) * slope
         raise ValueError(f'{heat / 1e6:.3g} MJ/kg heat the planet to {T_hot:.0f} K, {end}')
-    return max(T_start, float(np.interp(target, enthalpy, T)))  # round-off can go below
+    return float(max(T_start, np.interp(target, enthalpy, T)))  # round-off can go below
 
 
 def _gruneisen_adiabat_step(P_curr, P_next, T, gamma=1.3, K0=250e9, Kprime=4.0):
@@ -673,7 +673,7 @@ def initial_thermal_state(
     cmb_mass = float(model_results['cmb_mass'])
     cmb_index = int(np.argmin(np.abs(mass_enclosed - cmb_mass)))
 
-    if pressure[cmb_index] < pressure[-1]:
+    if not np.all(np.diff(pressure) <= 0.0):
         logger.warning('The pressure falls with depth: no mantle node is below T_surf_accr.')
 
     def temperature_profile(T_surf):
