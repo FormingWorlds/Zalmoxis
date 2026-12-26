@@ -27,8 +27,8 @@ logger = logging.getLogger(__name__)
 def ternary_config(id_mass, core_frac, mantle_frac, water_frac):
     """
     Validated configuration of a cold planet of iron, MgSiO3 and water at 300 K (Seager et al.
-    2007 tables, which hold no temperature). A material without mass gets no layer; the solver
-    needs a second layer, which is iron too for a planet of pure iron.
+    2007 tables, which hold no temperature). A material without mass gets no layer; the
+    second layer of a planet of pure iron is iron too.
     Parameters:
         id_mass (float): Mass of the planet in Earth masses.
         core_frac, mantle_frac, water_frac (float): Mass fractions, with a sum of 1.
