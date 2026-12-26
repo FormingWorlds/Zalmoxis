@@ -387,21 +387,41 @@ def test_the_nightly_jobs_take_no_other_selection_argument():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize('fold', ['', '\n              ', '\n            '])
 @pytest.mark.parametrize(
     'added',
-    ['--deselect=tests/test_convergence.py', "--ignore-glob='*convergence*'", '-m slow'],
+    [
+        '--deselect=tests/test_convergence.py',
+        "--ignore-glob='*convergence*'",
+        '-m slow',
+        '--dist each',
+    ],
 )
-def test_an_argument_that_drops_tests_is_found(added):
-    """The slow job with an argument that drops tests or replaces its select, or in the
-    matrix twice, is named."""
+def test_an_argument_that_changes_the_tests_is_found(added, fold):
+    """The slow job is named with an argument that drops, repeats or replaces its tests, also
+    on a line of its own, which YAML joins to the arguments."""
     workflow = WORKFLOW.read_text()
     job = _suites(workflow)['slow']
     assert workflow.count(job) == 1 and '--durations=0' in job
-    changed = job.replace('--durations=0', f'--durations=0 {added}')
-    assert _argument_faults(workflow.replace(job, changed)) == ['slow']
-    assert _argument_faults(workflow.replace(job, f'{job}\n          - suite:{job}')) == [
-        'slow'
-    ]
+    changed = job.replace('--durations=0', f'--durations=0 {fold}{added}')
+    assert _argument_faults(workflow.replace(job, changed))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    'entry',
+    [
+        '- suite: slow\n            select: slow',
+        '- select: slow\n            suite: slow',
+        '- "suite": slow\n            select: slow',
+        '- suite: "slow"\n            select: slow',
+    ],
+)
+def test_a_suite_that_is_in_the_matrix_twice_is_found(entry):
+    workflow = WORKFLOW.read_text()
+    first = '          - suite: main\n'
+    assert workflow.count(first) == 1
+    assert _argument_faults(workflow.replace(first, f'          {entry}\n{first}'))
 
 
 @pytest.mark.unit

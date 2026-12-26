@@ -122,20 +122,22 @@ def test_RTPress100TPa_converges(mass, zalmoxis_root):
 
 @pytest.mark.unit
 def test_only_the_failed_upper_pressure_trial_is_an_expected_failure():
-    """The expected failure at 5 M_earth covers the trial near 1.4e13 Pa and no other
-    StructureSolveError: a failed trial at another pressure, a density or a radius that is
-    not finite must turn the test red."""
+    """Only the trial at 1.40e13 Pa that stops at the base of the mantle is expected."""
     sweep = next(m for m in test_RTPress100TPa_converges.pytestmark if m.name == 'parametrize')
     (mark,) = sweep.args[1][1].marks
     expected = mark.kwargs['raises']
     assert mark.kwargs['strict'] is True
     assert isinstance(expected, pytest.RaisesExc)
     text = 'Structure solve failed at R = 1.0e+07 m (outer iteration 5, inner 0): '
-    trial = text + 'solve at P_c = {} Pa not finite; stop at r = 0.'
+    stop = 'stop between r = 3.8719e+06 and 3.9398e+06 m.'
+    trial = text + 'solve at P_c = {} Pa not finite; ' + stop
     assert expected.matches(StructureSolveError(trial.format('1.401e+13')))
     assert not expected.matches(RuntimeError(trial.format('1.401e+13')))
     for other in (
         trial.format('1.401e+11'),
+        trial.format('1.301e+13'),
+        trial.format('1.499e+13'),
+        text + 'solve at P_c = 1.401e+13 Pa not finite; stop at r = 0.',
         trial.format('2.003e+12'),
         text + 'solve at the Brent root P_c = 1.401e+13 Pa not finite; stop at r = 0.',
         text + 'density not finite at r = 1.0e+06 m, P = 1.401e+13 Pa.',
