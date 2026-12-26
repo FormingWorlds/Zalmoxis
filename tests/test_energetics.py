@@ -1070,3 +1070,68 @@ def test_energies_match_figure_1_of_white_and_li(validation_plot):
         return assert_text_clear(fig)
 
     validation_plot(figure, 'energetics_white2025_energies')
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(900)
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_start_temperatures_of_the_planets_of_figure_2(validation_plot, tmp_path):
+    """The warming of the surface grows as the mass to the power 2/3 on 5 solved structures.
+
+    With constant heat capacities the retained heat per unit mass is that of an incompressible
+    planet, which grows as M^(2/3) (White & Li 2025, Eq. 1; https://doi.org/10.1029/2024JE008550).
+    The planets have the masses of Fig. 2 of the paper. The test does not assert the temperatures
+    of Fig. 2: the plot shows them beside the code. See ``docs/Validation/thermal_state.md``.
+    """
+    import math
+    from pathlib import Path
+
+    from zalmoxis import get_zalmoxis_root
+    from zalmoxis.config import load_zalmoxis_config
+    from zalmoxis.constants import earth_mass
+
+    from ._converged_solve import solve_converged
+
+    path = Path(__file__).parent / 'validation' / 'data' / 'white2025_fig2_temperatures.csv'
+    data = np.loadtxt(path, delimiter=',', skiprows=6)
+    masses, published = data[:, 1], data[:, 4]
+    assert data.shape == (5, 6)
+
+    config = load_zalmoxis_config(str(Path(get_zalmoxis_root()) / 'input' / 'default.toml'))
+    config.update(
+        core_mass_fraction=0.32, mantle_mass_fraction=0, temperature_mode='isothermal'
+    )
+    config['layer_eos_config'] = {'core': 'Analytic:iron', 'mantle': 'Analytic:MgSiO3'}
+    config['surface_temperature'] = 300.0
+    capacities = {'as defined': (450.0, 1250.0), 'exchanged': (1250.0, 450.0)}
+    T_cmb, warming, solved = {k: [] for k in capacities}, [], []
+    for mass in masses:
+        model = solve_converged(
+            {**config, 'planet_mass': mass * earth_mass}, {}, None, tmp_path
+        )
+        for name, c in capacities.items():
+            state = initial_thermal_state(model, 0.32, 255.0, C_iron=c[0], C_silicate=c[1])
+            T_cmb[name].append(state['T_cmb'])
+        warming.append(state['T_surf_accr'] - 255.0)
+        solved.append(model['mass_enclosed'][-1])
+    slope = np.diff(np.log(warming)) / np.diff(np.log(solved))
+    np.testing.assert_allclose(slope, 2.0 / 3.0, rtol=1e-9)
+    assert math.isclose(state['C_avg'], 706.0, rel_tol=1e-9)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        from ._plot_checks import assert_text_clear, legend_below
+
+        fig, ax = plt.subplots(figsize=(6, 4.6))
+        mean = {'as defined': 994, 'exchanged': 706}
+        for k, (name, style) in enumerate((('as defined', '-'), ('exchanged', '--'))):
+            label = f'code, mean heat capacity {mean[name]} J/kg/K'
+            ax.plot(masses, np.array(T_cmb[name]) / 1e3, style, color=f'C{k}', label=label)
+        ax.plot(masses, published / 1e3, 'o', mfc='none', color='C2', label='White & Li (2025)')
+        ax.set(xlabel=r'Mass [$M_\oplus$]', ylabel='Temperature at the core boundary [1000 K]')
+        legend_below(fig, ncol=1)
+        return assert_text_clear(fig)
+
+    validation_plot(figure, 'energetics_white2025_temperatures')
