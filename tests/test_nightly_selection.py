@@ -399,7 +399,9 @@ def test_an_argument_that_drops_tests_is_found(added):
     assert workflow.count(job) == 1 and '--durations=0' in job
     changed = job.replace('--durations=0', f'--durations=0 {added}')
     assert _argument_faults(workflow.replace(job, changed)) == ['slow']
-    assert _argument_faults(workflow.replace(job, f'{job}\n          - suite:{job}')) == ['slow']
+    assert _argument_faults(workflow.replace(job, f'{job}\n          - suite:{job}')) == [
+        'slow'
+    ]
 
 
 @pytest.mark.unit
