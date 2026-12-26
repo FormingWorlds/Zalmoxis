@@ -267,6 +267,14 @@ class TestWarmedTemperature:
         assert warmed_temperature(40.0, 1e6, curve) == warmed_temperature(100.0, 1e6, curve)
         assert warmed_temperature(40.0, 0.0, curve) == pytest.approx(100.0, rel=1e-9)
 
+    @pytest.mark.parametrize('heat', [0.0, 1e6])
+    @pytest.mark.parametrize('T_end', [float('nan'), 60.0, -1.0])
+    def test_an_end_that_no_temperature_can_reach_is_refused(self, tables, heat, T_end):
+        """With NaN, or an end below the 100 K of the first table row, no result is right."""
+        with pytest.raises(ValueError, match='above the end of the tables') as err:
+            warmed_temperature(40.0, heat, _curve(tables), T_end=T_end)
+        assert f'at {T_end:.0f} K' in str(err.value)
+
     @pytest.mark.parametrize('T_start', [0.0, -3.0, float('nan'), float('inf')])
     def test_a_start_that_is_no_temperature_is_refused(self, tables, T_start):
         """Zero, a negative value, NaN and infinity stop with their value."""
