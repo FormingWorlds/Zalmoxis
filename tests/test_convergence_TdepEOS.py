@@ -1,17 +1,10 @@
-"""Tests for the T-dependent EOS (WolfBower2018:MgSiO3) convergence.
+"""Tests for the convergence of the default T-dependent EOS.
 
-Mirrors the RTPress100TPa test layout: the default-CI regression check
-runs at 1 M_earth (``integration`` marker), while the heavier high-mass
-sweep at 5 and 7 M_earth has the ``slow`` mark and runs in the nightly job
-``slow``. The WolfBower2018 EOS tables natively cover ~1 TPa
-(sufficient for ~2 M_earth); above that the Brent surface-pressure solver
-clamps to the table edge so the structure still converges. The 7 M_earth
-case is the validity-edge regime; 5 M_earth is the mid-mass clamping
-regime; 1 M_earth is the in-table regime.
-
-Trimmed from the previous [1, 2, 5, 7] sweep: the 2 M_earth cell shared
-the same code path as the 1 M_earth cell (both fully in-table) without
-adding a regime, so it was redundant cost-per-bug-caught.
+The solves take the layers of ``input/default.toml``: PALEOS:iron in the core
+and PALEOS:MgSiO3 in the mantle, on an adiabat. The 1 M_earth case has the
+``smoke`` mark; the 5 and 7 M_earth cases have the ``slow`` mark and run in
+the nightly job ``slow``. The solves on the WolfBower2018 tables have the
+``wolfbower`` mark.
 """
 
 from __future__ import annotations
@@ -62,12 +55,8 @@ def _check_TdepEOS_results(mass, results):
                 f'for {id_mass} M_earth'
             )
 
-        # MgSiO3 mantle density check (2000-12000 kg/m^3). Lower bound
-        # accounts for molten MgSiO3 near the surface at T_surface=3500K
-        # and low P (WolfBower2018 melt density ~2200 kg/m^3). Upper bound
-        # allows for high-pressure compressed MgSiO3 near CMB at higher
-        # masses (5-7 M_earth) where pressures approach 1 TPa and clamped
-        # WolfBower2018 densities can reach ~10000 kg/m^3.
+        # MgSiO3 mantle density check (2000-12000 kg/m^3): melt near the
+        # surface at low P, compressed MgSiO3 near the CMB at 5-7 M_earth.
         mantle_densities = density[cmb_index:]
         if len(mantle_densities) > 0:
             mantle_nonzero = mantle_densities[mantle_densities > 0]
@@ -99,8 +88,6 @@ def test_an_unfinished_TdepEOS_solve_is_named_as_such(converged, label):
 def test_TdepEOS_converges_1Mearth(zalmoxis_root):
     """Default-CI regression check: T-dependent EOS converges at 1 M_earth.
 
-    1 M_earth is the in-table regime (WolfBower2018 covers up to ~1 TPa
-    natively, sufficient for Earth-mass pressures without clamping).
     Catches core/mantle density-routing regressions cheaply.
     """
     custom_log_file = os.path.join(zalmoxis_root, 'output', 'composition_TdepEOS_mass_log.txt')
@@ -115,13 +102,7 @@ def test_TdepEOS_converges_1Mearth(zalmoxis_root):
 @pytest.mark.timeout(3000)
 @pytest.mark.parametrize('mass', [5, 7])
 def test_TdepEOS_converges_high_mass(mass, zalmoxis_root):
-    """High-mass T-dependent EOS convergence (5 and 7 M_earth).
-
-    Marked ``slow`` because each parametrized cell adds ~50-65s of
-    solver wall time: boundary clamping at 5 M_earth and the EOS-validity
-    edge at 7 M_earth. The 1 M_earth in-table check is in the
-    ``integration`` tier above.
-    """
+    """High-mass T-dependent EOS convergence (5 and 7 M_earth), minutes per solve."""
     custom_log_file = os.path.join(zalmoxis_root, 'output', 'composition_TdepEOS_mass_log.txt')
     if os.path.exists(custom_log_file):
         os.remove(custom_log_file)
