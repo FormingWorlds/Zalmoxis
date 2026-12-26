@@ -556,14 +556,13 @@ class TestLoadPaleosAllPropertiesCache:
         sys.settrace(tracer)
         try:
             _reference_arrays(synthetic_table)
-            after_read = sys.gettrace()
+            assert sys.gettrace() is tracer
             with pytest.raises(FileNotFoundError):
                 _reference_arrays(synthetic_table.with_name('missing.dat'))
-            after_error = sys.gettrace()
+            assert sys.gettrace() is tracer
         finally:
             sys.settrace(before)
 
-        assert after_read is tracer and after_error is tracer
         assert '_reference_arrays' in seen and 'genfromtxt' not in seen
 
     def test_read_table_columns_is_silent_and_equal_to_genfromtxt(self, synthetic_table):

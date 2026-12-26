@@ -676,14 +676,39 @@ def test_only_the_newton_setup_sweep_carries_its_mark():
 
 @pytest.mark.unit
 def test_a_dead_test_process_ends_each_nightly_job():
-    """xdist starts the test of a dead process again, without a limit on the time of the job.
-    Without a restart the job ends after the tests that run already and names the test; with
-    ``-v`` the ``slow`` job names it in its log at once."""
+    """By default xdist replaces each dead process, up to 4 times their number, and runs its
+    test again. Without a restart the job ends after the tests that the other processes hold;
+    with ``-v`` the ``slow`` job names each test in its log at once."""
     workflow = WORKFLOW.read_text()
     command = re.search(r'\n +pytest (.*?[^\\])\n', workflow, re.S).group(1)
     assert re.findall(r'--max-worker-restart=(\S+)', command) == ['0']
-    args = re.search(r'args:(.*)', _suites(workflow)['slow']).group(1).split()
+    args = re.search(r'^\s*args:(.*)', _suites(workflow)['slow'], re.M).group(1).split()
     assert '-v' in args
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('dies', [True, False])
+def test_a_run_whose_process_dies_before_the_first_test_fails(tmp_path, dies):
+    """xdist passes a run without one test when a process dies while it collects, so
+    ``tests/conftest.py`` fails it; the same run with 2 living processes passes."""
+    (tmp_path / 'conftest.py').write_text(
+        'import os\n'
+        'def pytest_collection_modifyitems():\n'
+        f'    if {dies} and os.environ.get("PYTEST_XDIST_WORKER") == "gw1":\n'
+        '        os._exit(1)\n'
+    )
+    (tmp_path / 'test_one.py').write_text('def test_one():\n    pass\n')
+    done = subprocess.run(
+        [sys.executable, '-m', 'pytest', '-c', '/dev/null', '--rootdir', str(tmp_path)]
+        + ['-p', 'tests.conftest', '-p', 'no:cacheprovider', '-n', '2']
+        + ['--max-worker-restart=0', str(tmp_path)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert ('1 passed' in done.stdout) is not dies, done.stdout + done.stderr
+    assert done.returncode == int(dies), done.stdout + done.stderr
 
 
 @pytest.mark.unit

@@ -112,9 +112,10 @@ matrix runs the unit tier without xdist contention on small runners.
 A nightly test runs in the job of its dedicated mark. Without such a mark it runs in `slow` when it
 has the `slow` mark, and in `main` otherwise.
 
-A test that runs longer than its time limit ends its pytest worker process. No nightly job starts a
-dead worker again (`--max-worker-restart=0`): the other workers finish the tests that they hold, and
-the job fails with the name of the test.
+A test that runs longer than its time limit ends its pytest worker process. No nightly job replaces a
+dead worker (`--max-worker-restart=0`). The other workers finish the tests that they hold, and one of
+them can run the test of the dead worker once more. Then the job fails with the name of the test. A
+worker that dies before the first test also fails the job, although no test ran.
 
 | Nightly job | Tests | Limit |
 |---|---|---|
