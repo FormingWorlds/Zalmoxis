@@ -160,7 +160,7 @@ class TestSpiderCouplingConvergence:
         Asserts:
           (1) converged is True (mass + pressure + density)
           (2) mass conservation: |dM/M| < 5e-3
-          (3) T > 0 and nonincreasing P, with zeros only at the outer boundary
+          (3) T > 0 and nonincreasing P, with a zero only at the outermost node
           (4) R_planet within Earth-like 5-8 Mm range (sanity)
         """
         config = _make_config(planet_mass_kg=1.0 * _earth_mass_kg())
@@ -182,7 +182,7 @@ class TestSpiderCouplingConvergence:
         assert np.all(P >= 0), 'pressure must be non-negative everywhere'
 
         assert P.shape == T.shape == (config['num_layers'],)
-        assert np.count_nonzero(P > 0) >= 2, 'need two interior pressures for a difference'
+        assert np.all(P[:-1] > 0), 'only the outermost node can have zero pressure'
         assert np.all(np.diff(P) <= 0), 'pressure must not increase outwards'
 
         R_planet = float(result['radii'][-1])

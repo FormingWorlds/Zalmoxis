@@ -106,6 +106,7 @@ def test_density_limits_include_the_centre_and_the_mantle_side_of_the_cmb(mantle
         ({'cmb_mass': 7e24, 'density': [12000, 10000, 9500, 9000]}, 'no mantle density nodes'),
         ({'mass_enclosed': [0, 3e24, 2e24, 6e24]}, 'enclosed mass'),
         ({'mass_enclosed': [0, np.nan, 2e24, 6e24]}, 'enclosed mass'),
+        ({'radii': [1e6, 2e6, 4e6, 6e6]}, 'radii'),
         ({'radii': [0, 2e6, 2e6, 6e6]}, 'radii'),
         ({'radii': [0, 2e6, 4e6, np.inf]}, 'radii'),
     ],
