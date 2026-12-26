@@ -152,7 +152,7 @@ def test_energy_and_pressure_of_the_60_simulated_states(simulated, melts, valida
     energy, density = misfit['twostate']
     isotherms = np.unique(T)
     assert isotherms.size == 7
-    assert P.max() == pytest.approx(1161.0, abs=1.0)  # the end of the melt in the docs
+    assert P.max() == pytest.approx(1161.0, abs=1.0)  # highest simulated pressure [GPa]
     assert _rms(energy) < 20.0
     for t in isotherms:
         assert _rms(energy[T == t]) < 30.0, t

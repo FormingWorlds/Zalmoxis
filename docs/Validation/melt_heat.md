@@ -111,7 +111,7 @@ None of these values entered the fit.
 
 ??? info "Test details"
     - Reference: Stixrude & Karki (2005), the equations of state of Figs. 2 and 3 and Eq. 3; De Koker & Stixrude (2009), Table 12; Deng et al. (2023), Table I.
-    - Tolerance: 0.3 $R$ per atom; the PALEOS melt must miss each value by more. Distance from the Clausius-Clapeyron value on `PALEOS-liquidus`: 36 % at 25 GPa and 8 % at 135 GPa, each to 2 %. Gibbs energy of the melt above that of the solid at 25 GPa: $1.83 \pm 0.02$ MJ kg$^{-1}$; it must change its sign between 1700 and 1720 GPa.
+    - Tolerance: 0.3 $R$ per atom; the PALEOS melt must miss each value by more. Distance from the Clausius-Clapeyron value on `PALEOS-liquidus`: 36 % at 25 GPa and 8 % at 135 GPa, each to 2 %. Gibbs energy of the calculated melt minus that of the solid: $1.83 \pm 0.02$ MJ kg$^{-1}$ at 25 GPa, positive at 1700 GPa and negative at 1720 GPa.
     - Test id: `tests/test_melt_heat_real.py::test_entropy_of_melting_against_3_groups` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_melt_heat_real.py`
 
