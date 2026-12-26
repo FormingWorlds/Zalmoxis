@@ -18,9 +18,10 @@ reachable wall clock gets `paleos_adiabat`, and a real solve of an accept label 
 structure invariants gets `accept_solves`; each runs in its own nightly job. Beside
 `accept_solves`, a real solve that takes longest also gets `accept_solves_long`, and the
 sweep over every Newton setup and the PALEOS Newton solve within the cap get
-`accept_solves_newton_setups`, and a solve of a stored reference gets `slow` and
-`accept_solves_reference`; each of these runs in its own job too, and the Newton setup
-tests are split over several jobs by test id.
+`accept_solves_newton_setups`; each of these runs in its own job too, and the Newton setup
+tests are split over several jobs by test id. A solve of a stored reference gets `slow` and
+`accept_solves_reference`, without `accept_solves`, which would move it to a job with a
+shorter limit.
 
 | Use ... | When ... |
 |---|---|
@@ -222,7 +223,7 @@ generated test passes review without an iteration round.
 You are writing a pytest test for the Zalmoxis interior-structure solver
 (part of the PROTEUS ecosystem). Follow these rules strictly.
 
-MARKERS (mandatory; CI-invisible without one):
+MARKERS (mandatory; an unmarked test fails the nightly selection check):
 - @pytest.mark.unit: < 100 ms, no real solver call. Use for EOS helpers,
   config validators, mixing math, JAX-vs-numpy parity, branch coverage.
 - @pytest.mark.smoke: one full-solver call at 1 M_E that finishes in

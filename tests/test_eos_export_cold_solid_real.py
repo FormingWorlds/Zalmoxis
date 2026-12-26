@@ -13,7 +13,12 @@ from tests.test_eos_export_melt_window_real import _tables
 from zalmoxis import eos_export
 from zalmoxis.melting_curves import derive_solidus_from_liquidus, paleos_liquidus
 
-pytestmark = [pytest.mark.slow, pytest.mark.timeout(3600)]
+# one worker, so that the fixture builds the tables once
+pytestmark = [
+    pytest.mark.slow,
+    pytest.mark.timeout(3600),
+    pytest.mark.xdist_group('cold_solid'),
+]
 
 _DATA = Path(__file__).parent / 'validation' / 'data'
 _KG_PER_MOL = 0.100389  # MgSiO3, from Krupka et al. (1985)

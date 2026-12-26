@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
@@ -33,16 +34,22 @@ def ternary_config(id_mass, core_frac, mantle_frac, water_frac):
         id_mass (float): Mass of the planet in Earth masses.
         core_frac, mantle_frac, water_frac (float): Mass fractions, with a sum of 1.
     Returns:
-        dict: The configuration parameters for zalmoxis.solver.main.
+        dict: The configuration parameters for zalmoxis.solver.main, without a wall clock.
     """
+    total = core_frac + mantle_frac + water_frac
+    if not (core_frac > 0 and min(mantle_frac, water_frac) >= 0 and math.isclose(total, 1)):
+        raise ValueError(
+            f'mass fractions {core_frac}, {mantle_frac}, {water_frac}: need a core, none below 0 and a sum of 1'
+        )
     config_params = load_zalmoxis_config(
         os.path.join(get_zalmoxis_root(), 'input', 'default.toml')
     )
-    fractions = {'Seager2007:MgSiO3': mantle_frac, 'Seager2007:H2O': water_frac}
-    outside = [eos for eos, fraction in fractions.items() if fraction > 0]
-    layers = {'core': 'Seager2007:iron', 'mantle': outside[0] if outside else 'Seager2007:iron'}
-    if len(outside) == 2:
-        layers['ice_layer'] = outside[1]
+    layers = {'core': 'Seager2007:iron'}
+    if mantle_frac > 0:
+        layers['mantle'] = 'Seager2007:MgSiO3'
+    if water_frac > 0:
+        layers['ice_layer' if 'mantle' in layers else 'mantle'] = 'Seager2007:H2O'
+    layers.setdefault('mantle', layers['core'])
     config_params.update(
         planet_mass=id_mass * earth_mass,
         core_mass_fraction=core_frac,
@@ -51,21 +58,15 @@ def ternary_config(id_mass, core_frac, mantle_frac, water_frac):
         layer_eos_config=layers,
         temperature_mode='isothermal',
         surface_temperature=300.0,
+        wall_timeout=math.inf,
     )
     validate_config(config_params)
     return config_params
 
 
-def solve_ternary(id_mass, core_frac, mantle_frac, water_frac, **overrides):
-    """
-    Solve the planet of ternary_config, with ``overrides`` of its configuration parameters.
-    Returns:
-        dict: The results of zalmoxis.solver.main.
-    """
-    config_params = {
-        **ternary_config(id_mass, core_frac, mantle_frac, water_frac),
-        **overrides,
-    }
+def solve_ternary(id_mass, core_frac, mantle_frac, water_frac):
+    """Results of zalmoxis.solver.main for the planet of ternary_config."""
+    config_params = ternary_config(id_mass, core_frac, mantle_frac, water_frac)
     return zalmoxis_main(
         config_params,
         material_dictionaries=load_material_dictionaries(),
@@ -79,7 +80,7 @@ def solve_ternary(id_mass, core_frac, mantle_frac, water_frac, **overrides):
 
 def run_zalmoxis_for_ternary(args):
     """
-    Solve one composition and log its radius when the solve converged.
+    Solve one composition and log its radius when mass, density and pressure converged.
     Parameters:
         args (tuple): Planet mass [Earth masses], core, mantle and water mass fractions.
     Returns:
@@ -87,7 +88,7 @@ def run_zalmoxis_for_ternary(args):
     """
     id_mass, core_frac, mantle_frac, water_frac = args
     model_results = solve_ternary(id_mass, core_frac, mantle_frac, water_frac)
-    converged = model_results.get('converged', False)
+    converged = model_results['converged'] and model_results['accepted_on'] == 'strict'
 
     # Check if model converged before proceeding
     if not converged:
@@ -118,6 +119,8 @@ def generate_composition_grid(step=0.05):
         step (float): Step size for generating fractions; 1 / step is a whole number.
     """
     n = round(1 / step)
+    if n < 1 or not math.isclose(n * step, 1):
+        raise ValueError(f'1 / step must be a whole number above 0, got step = {step}')
     return [
         (core / n, mantle / n, (n - core - mantle) / n)
         for core in range(1, n + 1)

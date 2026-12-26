@@ -13,8 +13,6 @@ guard is still ``unit`` so it runs in the default CI suite.
 
 from __future__ import annotations
 
-import os
-
 import numpy as np
 import pytest
 
@@ -41,7 +39,8 @@ def test_RTPress100TPa_mass_limit_raises():
             marks=pytest.mark.xfail(
                 raises=pytest.RaisesExc(
                     StructureSolveError,
-                    match=r'solve at P_c = 1\.[34]\d+e\+13 Pa not finite',
+                    match=r'solve at P_c = 1\.(39|40)\de\+13 Pa not finite; '
+                    r'stop between r = 3\.[89]\d*e\+06 ',
                 ),
                 strict=True,
                 reason='a trial central pressure 7 times the true one leaves the solid table',
@@ -49,7 +48,7 @@ def test_RTPress100TPa_mass_limit_raises():
         ),
     ],
 )
-def test_RTPress100TPa_converges(mass, zalmoxis_root):
+def test_RTPress100TPa_converges(mass):
     """Test that the RTPress100TPa:MgSiO3 EOS model converges.
 
     Verifies convergence and checks that the resulting density profiles are
@@ -62,13 +61,6 @@ def test_RTPress100TPa_converges(mass, zalmoxis_root):
     at the centre, 7863 K and 6.45e11 Pa at the base of the mantle.
     """
     print(f'Running RTPress100TPa test for mass = {mass}')
-
-    # Delete log file if it exists
-    custom_log_file = os.path.join(
-        zalmoxis_root, 'output', 'composition_RTPress100TPa_mass_log.txt'
-    )
-    if os.path.exists(custom_log_file):
-        os.remove(custom_log_file)
 
     # Run Zalmoxis with RTPress100TPa EOS
     results = run_zalmoxis_RTPress100TPa(mass)
@@ -148,9 +140,7 @@ def test_only_the_failed_upper_pressure_trial_is_an_expected_failure():
 
 @pytest.mark.unit
 @pytest.mark.parametrize('converged, label', [(False, 'strict'), (True, 'max_iter')])
-def test_an_unfinished_RTPress100TPa_solve_is_named_as_such(
-    monkeypatch, tmp_path, converged, label
-):
+def test_an_unfinished_RTPress100TPa_solve_is_named_as_such(monkeypatch, converged, label):
     """A result refused after its convergence (the check of the table band keeps the label
     'strict') and one taken at the iteration limit fail as an unfinished solve."""
     res = {'converged': converged, 'accepted_on': label, 'stopped_on_wall_clock': False}
@@ -158,4 +148,4 @@ def test_an_unfinished_RTPress100TPa_solve_is_named_as_such(
         globals(), 'run_zalmoxis_RTPress100TPa', lambda mass: [(mass, converged, res)]
     )
     with pytest.raises(AssertionError, match='unfinished solve'):
-        test_RTPress100TPa_converges(1, tmp_path)
+        test_RTPress100TPa_converges(1)

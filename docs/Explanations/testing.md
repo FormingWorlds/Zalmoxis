@@ -117,10 +117,10 @@ has the `slow` mark, and in `main` otherwise.
 | `main` | `unit`, `smoke` and `integration` tests without `slow` | 170 min |
 | `slow` | `slow` tests; `test_anderson_is_faster` compares run times and skips itself in CI | 170 min |
 | `wolfbower` | full solves on the Wolf & Bower tables | 170 min |
-| `paleos_adiabat` | adiabatic PALEOS solves at 5 $M_\oplus$ | 90 min |
+| `paleos_adiabat` | adiabatic PALEOS solves: 5 $M_\oplus$, and at 1 $M_\oplus$ the ice layer, the top shell and the round-off starts | 90 min |
 | `accept_solves_*`, 3 jobs with a test file each | real solves in `tests/test_invariants.py`, `tests/test_accepted_on.py` and `tests/test_pressure_root_solves.py` | 90 min |
 | `accept_solves_long` | the longest of these solves, from the whole test tree | 150 min |
-| `accept_solves_newton_setups`, 4 jobs split by test id | the sweep over every Newton setup and the PALEOS Newton solve within the cap | 170 min |
+| `accept_solves_newton_setups`, 4 jobs split by test id | the sweep over every Newton setup and the PALEOS Newton solve within the allowed error of the surface pressure | 170 min |
 | `accept_solves_reference` | the solve of the stored grid start-up reference and the first solve at a planet mass $2 \times 10^{-12}$ higher | 150 min |
 | `core_two_phase` | solves of the two-layer core | 170 min |
 | `core_two_phase_icb_cross` | the two-layer core test whose adiabat crosses the inner-core boundary | 120 min |

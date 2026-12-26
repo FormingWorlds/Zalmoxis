@@ -9,8 +9,6 @@ the nightly job ``slow``. The solves on the WolfBower2018 tables have the
 
 from __future__ import annotations
 
-import os
-
 import numpy as np
 import pytest
 
@@ -85,15 +83,11 @@ def test_an_unfinished_TdepEOS_solve_is_named_as_such(converged, label):
 
 @pytest.mark.smoke
 @pytest.mark.timeout(3000)
-def test_TdepEOS_converges_1Mearth(zalmoxis_root):
+def test_TdepEOS_converges_1Mearth():
     """Default-CI regression check: T-dependent EOS converges at 1 M_earth.
 
     Catches core/mantle density-routing regressions cheaply.
     """
-    custom_log_file = os.path.join(zalmoxis_root, 'output', 'composition_TdepEOS_mass_log.txt')
-    if os.path.exists(custom_log_file):
-        os.remove(custom_log_file)
-
     results = run_zalmoxis_TdepEOS(1)
     _check_TdepEOS_results(1, results)
 
@@ -101,11 +95,7 @@ def test_TdepEOS_converges_1Mearth(zalmoxis_root):
 @pytest.mark.slow
 @pytest.mark.timeout(3000)
 @pytest.mark.parametrize('mass', [5, 7])
-def test_TdepEOS_converges_high_mass(mass, zalmoxis_root):
+def test_TdepEOS_converges_high_mass(mass):
     """High-mass T-dependent EOS convergence (5 and 7 M_earth), minutes per solve."""
-    custom_log_file = os.path.join(zalmoxis_root, 'output', 'composition_TdepEOS_mass_log.txt')
-    if os.path.exists(custom_log_file):
-        os.remove(custom_log_file)
-
     results = run_zalmoxis_TdepEOS(mass)
     _check_TdepEOS_results(mass, results)

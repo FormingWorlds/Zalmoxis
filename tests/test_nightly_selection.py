@@ -12,6 +12,7 @@ import re
 import shlex
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -364,16 +365,22 @@ def test_a_gap_in_the_nightly_partition_is_found(old, new):
 
 # The arguments of the matrix entries that this file reads or that select no tests.
 _KNOWN_ARGS = (
-    r'--dist \w+|--loadscope-reorder|--cov-fail-under=\d+|--durations=\d+|-v|-rP|-n \d+'
-    r'|-k "[^"]*"|tests/\w+\.py'
+    r'--dist load(?:group|file|scope)?|--loadscope-reorder|--cov-fail-under=\d+|--durations=\d+'
+    r'|-v|-rP|-n \d+|-k "[^"]*"|tests/\w+\.py'
+)
+# Each entry starts with its suite, and each other line is a comment or one key with its value.
+_MATRIX_LINE = re.compile(
+    r' {10}- suite: \w+| {12}#.*| {12}(?:select|args|job_timeout|test_timeout|threads|split): .*'
 )
 
 
 def _argument_faults(workflow):
-    """Suites named twice, and suites with an argument outside ``_KNOWN_ARGS``: a --deselect,
-    an --ignore or a second -m changes the tests of a job, which ``_jobs`` does not see."""
-    names = re.findall(r'^\s*- suite:\s*(\S+)', workflow, re.M)
-    faults = sorted({name for name in names if names.count(name) > 1})
+    """Matrix lines that this file would misread (a line that YAML joins to the one above),
+    suites named twice, and suites with an argument outside ``_KNOWN_ARGS``."""
+    matrix = re.split(r'\n {0,4}\S', workflow[workflow.index('include:') :], maxsplit=1)[0]
+    faults = [line for line in matrix.split('\n')[1:] if not _MATRIX_LINE.fullmatch(line)]
+    counts = Counter(re.findall(r'- suite: (\w+)', matrix))
+    faults += sorted(name for name, count in counts.items() if count > 1)
     for name, job in _suites(workflow).items():
         args = re.search(r'^\s*args:(.*)$', job, re.M)
         if not args or not re.fullmatch(rf'(\s+({_KNOWN_ARGS}))*\s*', args.group(1)):
