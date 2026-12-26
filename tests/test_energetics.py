@@ -884,6 +884,34 @@ class TestHeatBalance:
         assert res['T_surf_accr'] == pytest.approx(278.0 + warming, rel=1e-12)
         assert res['Delta_T_accretion'] == pytest.approx(warming, rel=1e-9)
 
+    def test_a_heat_capacity_that_falls_too_fast_is_refused(self):
+        """With C falling as 1/T^2 a planet at 278 K takes up at most C T / 4 = 69 kJ/kg.
+
+        The retained heat is above 1 MJ/kg, so no temperature balances it. With C falling as
+        1/T^(1/2) there is a balance, and dT C(T) is the retained heat.
+        """
+        model = _make_synthetic_model_results(n_points=100, cmf=0.32)
+
+        def state(power):
+            return initial_thermal_state(
+                model,
+                core_mass_fraction=0.32,
+                T_radiative_eq=278.0,
+                nabla_ad_func=lambda P, T: 0.0,
+                cp_iron_func=lambda P, T: 450.0 * (278.0 / T) ** power,
+                cp_silicate_func=lambda P, T: 1250.0 * (278.0 / T) ** power,
+            )
+
+        with pytest.raises(RuntimeError, match='falls too fast'):
+            state(2.0)
+        result = state(0.5)
+        T = result['T_surf_accr']
+        energies = result['U_undifferentiated'], result['U_differentiated']
+        heat = 0.04 * energies[0] + 0.5 * (energies[1] - energies[0])
+        absorbed = (T - 278.0) * (0.32 * 450.0 + 0.68 * 1250.0) * (278.0 / T) ** 0.5
+        assert heat / model['mass_enclosed'][-1] > 1e6
+        assert absorbed == pytest.approx(heat / model['mass_enclosed'][-1], rel=1e-6)
+
     @pytest.mark.parametrize('jump', [1.0, 2.0], ids=['continuous', 'jump'])
     def test_a_jump_in_the_heat_capacity_at_the_balance_is_refused(self, jump):
         """No temperature balances the heat when the heat capacity doubles there: it stops.

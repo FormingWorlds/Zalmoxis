@@ -47,7 +47,7 @@ The energies equal those of Fig. 1 of White & Li (2025). The CMB temperatures do
 - **$T_\mathrm{eq}$ not finite or not above 0 K:** `ValueError`.
 - **Core mass fraction outside 0 to 1:** `ValueError`.
 - **Negative or not finite retained heat:** `ValueError`.
-- **No temperature balances the heat:** `RuntimeError`. This happens when the heat capacity jumps at the balance.
+- **No temperature balances the heat:** `RuntimeError`. This happens when the heat capacity jumps at the balance, or falls too fast with temperature.
 - **Not included:** the energy of compression, radioactive heat during growth, latent heat outside the heat capacity table, and heat lost between impacts. $f_a$ and $f_d$ stand for these losses.
 
 **Where this is checked.** [Binding energies of White and Li (2025)](../Validation/thermal_state.md#binding-energies-of-white-and-li-2025) and [Start temperature against planet mass](../Validation/thermal_state.md#start-temperature-against-planet-mass).
