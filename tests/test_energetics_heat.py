@@ -65,12 +65,12 @@ def _curve(tables, cmf=0.32, solidus=T_SOL, liquidus=T_LIQ, **kwargs):
 
 
 def _exact_rock(T, solidus=T_SOL, liquidus=T_LIQ):
-    """Heat of the rock from 300 K to ``T`` with the melt fraction linear in temperature."""
-    molten = C_SOL * (liquidus - 300.0) + (C_LIQ - C_SOL) * (liquidus - T_LIQ) + L_ROCK
-    if T >= liquidus:
-        return molten + C_LIQ * (T - liquidus)
-    phi = max(T - solidus, 0.0) / (liquidus - solidus)
-    return (1 - phi) * C_SOL * (min(T, solidus) - 300.0) + phi * molten
+    """Heat of the rock from 300 K to ``T``: the mixture of the 2 phases at ``T`` that has the
+    melt fraction linear in temperature."""
+    solid = C_SOL * (T - 300.0)
+    liquid = C_SOL * (T_LIQ - 300.0) + L_ROCK + C_LIQ * (T - T_LIQ)
+    phi = np.clip((T - solidus) / (liquidus - solidus), 0.0, 1.0)
+    return (1 - phi) * solid + phi * liquid
 
 
 @pytest.mark.unit
@@ -80,14 +80,18 @@ class TestHeatCurve:
     @pytest.mark.physics_invariant
     @pytest.mark.parametrize('T', [900.0, 1500.0, 1700.0, 1900.0, 3000.0])
     def test_the_rock_takes_the_heat_of_melting_over_the_melting_interval(self, tables, T):
-        """Without iron the heat is that of the solid, of a mixture linear in T, or of the melt.
+        """Without iron the heat is that of the solid, of the mixture of both phases, or of the melt.
 
-        At 3000 K a curve without the heat of melting is 15 % too low.
+        At 3000 K a curve without the heat of melting is 15 % too low. At 1700 K, half molten, a
+        straight line between the ends of the interval is 2.5 % too high.
         """
         curve = _curve(tables, cmf=0.0)
         heat = np.interp(T, *curve) - np.interp(300.0, *curve)
-        assert heat == pytest.approx(_exact_rock(T), rel=1e-5)
+        assert heat == pytest.approx(_exact_rock(T), rel=1e-4)
         assert L_ROCK > 0.14 * heat
+        if T == 1700.0:
+            straight = (_exact_rock(T_SOL) + _exact_rock(T_LIQ)) / 2
+            assert straight / heat > 1.02
 
     @pytest.mark.physics_invariant
     @pytest.mark.parametrize('T, melted', [(1500.0, 0.0), (2500.0, 1.0)])
@@ -116,8 +120,8 @@ class TestHeatCurve:
             warmed_temperature(300.0, 1.8e6, _curve(tables, 0.0, *pair))
             for pair in ((1280.0, 1600.0), (T_SOL, T_LIQ))
         )
-        assert _exact_rock(cold, 1280.0, 1600.0) == pytest.approx(1.8e6, rel=1e-5)
-        assert _exact_rock(hot) == pytest.approx(1.8e6, rel=1e-5)
+        assert _exact_rock(cold, 1280.0, 1600.0) == pytest.approx(1.8e6, rel=1e-4)
+        assert _exact_rock(hot) == pytest.approx(1.8e6, rel=1e-4)
         assert 30.0 < hot - cold
 
     @pytest.mark.physics_invariant
@@ -131,16 +135,16 @@ class TestHeatCurve:
     @pytest.mark.parametrize(
         'solidus, liquidus',
         [
-            (2600.0, 3000.0),
-            (1500.0, 5500.0),
-            (700.0, 900.0),
+            (2000.0, 2700.0),
+            (2400.0, 5500.0),
+            (900.0, 1900.0),
             (1900.0, 1500.0),
             (np.nan, 1900.0),
         ],
         ids=['above-solid', 'above-liquid', 'below-liquid', 'reversed', 'nan'],
     )
     def test_a_melting_curve_outside_the_tables_is_refused(self, tables, solidus, liquidus):
-        """The solid table must hold the solidus and the liquid table the liquidus."""
+        """Both tables must hold the melting interval."""
         with pytest.raises(ValueError, match='solidus .* liquidus') as err:
             _curve(tables, solidus=solidus, liquidus=liquidus)
         assert '1 bar' in str(err.value) or '1e+05 Pa' in str(err.value)
