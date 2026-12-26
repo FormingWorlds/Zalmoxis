@@ -102,7 +102,8 @@ A liquid that is hot and at low pressure expands until it is no longer a dense l
 
 - 54 of the 182398 states of the PALEOS table have no dense liquid, all at 5329 K and below 0.031 GPa. They have no value, and Zalmoxis logs their number.
 - A structure solve stops with a `StructureInvariantError` when a melt node of the accepted mantle lies outside the table. With `'paleos'` it uses the nearest state.
-- An export fills such a node from its neighbour and writes 0 for it in the file `valid_mask_melt.dat`, as for every other missing state.
+- A pressure-entropy export for SPIDER and Aragog fills such a node from its neighbour and writes 0 for it in the file `valid_mask_melt.dat`, as for every other missing state.
+- **The pressure-temperature tables for Aragog have no such mask.** They hold the number 1e-15 at every missing state, also for the PALEOS melt. With the calculated melt this starts at 5248 K for pressures up to about 0.03 GPa, with the PALEOS melt at 5332 K. The grid that PROTEUS uses for 1 Earth mass (200 pressures up to 350 GPa, 200 temperatures) has the same missing nodes with both melts.
 - The export looks for the hottest state of each pressure at 50 temperatures between the liquidus and the highest temperature of its first argument, so a table can end below the hottest melt. At 1 bar the melt has values up to 5248 K, and the tables of the [tutorial](../Tutorials/spider_tables.md) end near 4870 K.
 
 ## Limits
@@ -112,7 +113,8 @@ A liquid that is hot and at low pressure expands until it is no longer a dense l
 - **Calorimetry gives the heat capacity at 1 bar to about $0.2\,R$ per atom.** Both values are sums of oxide values, and the error of MgO alone is 0.18 for the value of Stebbins et al. (1984). The mean energies of the simulated states at 2200 and 3000 K agree with both values within this error ([validation](../Validation/melt_heat.md#cold-states-predicted-from-calorimetry)).
 - **The entropy of melting can still be too high.** The values of Deng et al. (2023) are lower by 0.1 to $0.5\,R$ per atom.
 - **Shock data do not all agree.** The calculated melt is on average 870 K colder than shocked glass (1380 K with the PALEOS melt), and it is too light for shocked enstatite ([validation](../Validation/melt_heat.md#shocked-melt)).
-- **The Gibbs energies of melt and solid meet at 1 bar only.** On the liquidus at 25 GPa the melt lies 1.83 MJ kg$^{-1}$ above the solid (1.31 with the PALEOS melt). Take a heat of melting from the entropies, not from the internal energies.
+- **Above 1.16 TPa no simulation supports the melt.** The simulated states end at 1161 GPa, for both melts. Use the calculated melt from 1 bar to this pressure; the tables go on to higher pressures as an extrapolation.
+- **On the liquidus, melt and solid do not have the same Gibbs energy.** On a true melting curve the 2 energies are equal. Here they are equal at 1 bar, by construction. From there to 11.9 GPa the calculated melt lies up to 0.47 MJ kg$^{-1}$ below the solid. At 11.9 GPa the solid changes from pyroxene to bridgmanite and its Gibbs energy falls, so the melt then lies above it, by 1.83 MJ kg$^{-1}$ at 25 GPa (1.31 with the PALEOS melt). The 2 energies cross near 1.71 TPa (0.40 TPa with the PALEOS melt), and at higher pressures the melt lies below the solid again. Take a heat of melting from the entropies, not from the internal energies.
 - **The tidal rheology of PROTEUS keeps the melt of the file** ([Coupling to PROTEUS](proteus_coupling.md#eos-table-generation)).
 
 **Where this is checked.** [Heat of the MgSiO$_3$ melt](../Validation/melt_heat.md) compares the melt with simulations, calorimetry, shock data and a second script.

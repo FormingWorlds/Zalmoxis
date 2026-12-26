@@ -152,6 +152,7 @@ def test_energy_and_pressure_of_the_60_simulated_states(simulated, melts, valida
     energy, density = misfit['twostate']
     isotherms = np.unique(T)
     assert isotherms.size == 7
+    assert P.max() == pytest.approx(1161.0, abs=1.0)  # the end of the melt in the docs
     assert _rms(energy) < 20.0
     for t in isotherms:
         assert _rms(energy[T == t]) < 30.0, t
@@ -373,8 +374,8 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
     The values of Deng et al. (2023), a third group, are lower by 0.1 to 0.5 R at their own
     pressures and temperatures; the plot shows them and the test sets no limit. The slope of
     ``_LIQUIDUS`` asks for more: at 25 GPa the calculated melt is 36 % below its
-    Clausius-Clapeyron value, and at 135 GPa 8 %. The Gibbs energies of melt and solid do not
-    meet on this liquidus either.
+    Clausius-Clapeyron value, and at 135 GPa 8 %. The Gibbs energy of the melt is above that of
+    the solid at 25 GPa and falls below it near 1710 GPa.
 
     Reference: Stixrude and Karki 2005, the equations of state of Figs. 2 and 3 along the
     melting curve of Eq. 3, https://doi.org/10.1126/science.1116952; De Koker and Stixrude 2009,
@@ -390,13 +391,13 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
         s_solid = _read(solid, solid['s'], 'brg', P * 1e9, T)
         return (float(_at(melts[option], 's', P * 1e9, T)) - s_solid) / _R_ATOM
 
-    def on_the_liquidus(P):
+    def on_the_liquidus(P, phase='brg'):
         """Entropy of melting [R per atom] by the Clausius-Clapeyron relation on
         ``_LIQUIDUS``, and Gibbs energy of the calculated melt above that of the solid [J/kg]."""
         P, T = P * 1e9, float(_liquidus(P * 1e9))
         slope = (_liquidus(1.001 * P) - _liquidus(0.999 * P)) / (0.002 * P)
         u, s, v = (float(_at(melts['twostate'], k, P, T)) for k in ('u', 's', 'rho'))
-        u_s, s_s, v_s = (_read(solid, solid[k], 'brg', P, T) for k in ('u', 's', 'rho'))
+        u_s, s_s, v_s = (_read(solid, solid[k], phase, P, T) for k in ('u', 's', 'rho'))
         v, v_s = 1.0 / v, 1.0 / v_s
         return (v - v_s) / slope / _R_ATOM, u - u_s - T * (s - s_s) + P * (v - v_s)
 
@@ -409,6 +410,7 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
         below = 1.0 - of_melting('twostate', P) / on_the_liquidus(P)[0]
         assert below == pytest.approx(missing, abs=0.02), P
     assert on_the_liquidus(25.0)[1] == pytest.approx(1.83e6, abs=0.02e6)
+    assert on_the_liquidus(1700.0, 'ppv')[1] > 0.0 > on_the_liquidus(1720.0, 'ppv')[1]
 
     def figure():
         import matplotlib.pyplot as plt
