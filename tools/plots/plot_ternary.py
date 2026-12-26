@@ -27,7 +27,8 @@ logger = logging.getLogger(__name__)
 def ternary_config(id_mass, core_frac, mantle_frac, water_frac):
     """
     Validated configuration of a cold planet of iron, MgSiO3 and water at 300 K (Seager et al.
-    2007 tables, which hold no temperature). A material without mass gets no layer.
+    2007 tables, which hold no temperature). A material without mass gets no layer; the solver
+    needs a second layer, which is iron too for a planet of pure iron.
     Parameters:
         id_mass (float): Mass of the planet in Earth masses.
         core_frac, mantle_frac, water_frac (float): Mass fractions, with a sum of 1.
@@ -37,11 +38,11 @@ def ternary_config(id_mass, core_frac, mantle_frac, water_frac):
     config_params = load_zalmoxis_config(
         os.path.join(get_zalmoxis_root(), 'input', 'default.toml')
     )
-    layers = {'core': 'Seager2007:iron', 'mantle': 'Seager2007:MgSiO3'}
-    if mantle_frac and water_frac:
-        layers['ice_layer'] = 'Seager2007:H2O'
-    elif water_frac:
-        layers['mantle'] = 'Seager2007:H2O'
+    fractions = {'Seager2007:MgSiO3': mantle_frac, 'Seager2007:H2O': water_frac}
+    outside = [eos for eos, fraction in fractions.items() if fraction > 0]
+    layers = {'core': 'Seager2007:iron', 'mantle': outside[0] if outside else 'Seager2007:iron'}
+    if len(outside) == 2:
+        layers['ice_layer'] = outside[1]
     config_params.update(
         planet_mass=id_mass * earth_mass,
         core_mass_fraction=core_frac,

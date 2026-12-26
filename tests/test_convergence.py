@@ -22,15 +22,13 @@ def test_the_grid_holds_each_composition_with_a_core_once(n):
 @pytest.mark.unit
 @pytest.mark.parametrize('step', [0.2, 0.05])
 def test_each_composition_gets_the_layers_that_have_mass(step):
-    """validate_config accepts the configuration of each composition, and water or MgSiO3
-    without mass has no layer."""
+    """validate_config accepts the configuration of each composition, and a material without
+    mass has no layer: the outermost layer takes the mass by which a solve ends too heavy."""
     for core, mantle, water in generate_composition_grid(step):
         layers = ternary_config(1, core, mantle, water)['layer_eos_config']
-        outside = {name.split(':')[1] for part, name in layers.items() if part != 'core'}
-        assert layers['core'] == 'Seager2007:iron'
-        if core < 1:
-            expected = {m for m, mass in (('MgSiO3', mantle), ('H2O', water)) if mass > 0}
-            assert outside == expected, (core, mantle, water)
+        expected = [m for m, mass in (('MgSiO3', mantle), ('H2O', water)) if mass > 0]
+        materials = ['iron', *(expected or ['iron'])]
+        assert list(layers.values()) == [f'Seager2007:{m}' for m in materials]
 
 
 @pytest.mark.slow
