@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from scipy.optimize import curve_fit
 
@@ -261,6 +261,7 @@ def test_the_curve_is_continuous_and_rises():
     np.testing.assert_allclose(found, (297.0, 833.6, 11.4), atol=0.3)
 
 
+@example(P=5e-324)  # its value in GPa is 0
 @given(P=st.floats(allow_nan=True, allow_infinity=True))
 def test_every_number_as_a_pressure(P):
     """A single pressure and an array of one give one value: 0 K at and below 0 Pa as with the
