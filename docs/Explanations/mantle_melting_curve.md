@@ -41,7 +41,9 @@ The polynomial in the table above is a fit to these temperatures. It is within 0
 
 Below 21.64 GPa the same rule would give a wrong answer. The solid table changes from pyroxene to bridgmanite at 12 GPa. In nature other minerals lie between them, for example a garnet (Kato & Kumazawa (1985)[^cite-kato1985]), and the tables do not have them.
 
-The curve is therefore a fit to 13 melting points of Boyd et al. (1964)[^cite-boyd1964], Presnall & Gasparik (1990)[^cite-presnall1990] and Shen & Lazor (1995)[^cite-shen1995] between 0.54 and 16.5 GPa. The form is the law of Simon and Glatzel, with 1831 K at 1 bar. The fit takes the values from the database of Dong et al. (2025)[^cite-dong2025]. The tables of the 3 papers hold 16 points in this range, and some of their values differ from the database by up to 50 K. A fit to these 16 points is hotter than the curve by at most 15 K, at 21.64 GPa. This is half of the error of 30 K that Presnall & Gasparik (1990) give for their points, so the curve keeps its constants.
+The curve is therefore a fit to 13 melting points between 0.54 and 16.5 GPa. They are from Boyd et al. (1964)[^cite-boyd1964], Presnall & Gasparik (1990)[^cite-presnall1990] and Shen & Lazor (1995)[^cite-shen1995]. The form is the law of Simon and Glatzel, with 1831 K at 1 bar. The fit takes the values from the database of Dong et al. (2025)[^cite-dong2025].
+
+The 3 papers hold 16 points in this range. Of the 13 points in the fit, 7 are colder in the database than in the papers, by up to 50 K, and the pressures of Shen & Lazor (1995) differ too. A new fit to the 16 points, in which a point with a smaller error counts more, is hotter than the curve by at most 15 K, at 21.64 GPa. These 15 K are half of the error of 30 K that Presnall & Gasparik (1990) give for their points, so the curve keeps its constants.
 
 21.64 GPa is the pressure at which the 2 parts cross.
 

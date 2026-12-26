@@ -2,28 +2,33 @@
 
 ## What this page checks
 
-This page checks the liquidus of the option `'equilibrium'` ([why](../Explanations/mantle_melting_curve.md)), the temperature above which the rock is fully molten. By default Zalmoxis uses the published curve, `'paleos'`: Belonoshko et al. (2005)[^cite-belonoshko2005] below 2.55 GPa and Fei et al. (2021)[^cite-fei2021] above. Validation means that a test runs the real code and compares the curve with measurements, with a law of thermodynamics or with the tables. A wrong liquidus changes the temperature at which a magma ocean starts to crystallise, and the heat that it must lose. Only the case of the lower mantle compares the curve with measurements that were not used for its fit. Each case says why it exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details"; the [overview](index.md) lists every case.
+This page checks the liquidus of the option `'equilibrium'` ([why](../Explanations/mantle_melting_curve.md)), the temperature above which the rock is fully molten. By default Zalmoxis uses the published curve, `'paleos'`: Belonoshko et al. (2005)[^cite-belonoshko2005] below 2.55 GPa and Fei et al. (2021)[^cite-fei2021] above. Validation means that a test runs the real code and compares the curve with measurements, with a law of thermodynamics or with the tables. A wrong liquidus changes the temperature at which a magma ocean starts to crystallise, and the heat that it must lose. The case of the lower mantle compares the curve with measurements that were not used for its fit; the case from 1 bar to 16.5 GPa uses mostly points of the fit. Each case says why it exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details"; the [overview](index.md) lists every case.
 
 ## Melting points from 1 bar to 16.5 GPa
 
 **Why this check exists.** A wrong constant in the law of the low-pressure part would shift the temperature of the upper mantle. The published curve is too hot there, and the case shows by how much.
 
-**What it tests.** The test takes 17 measured points from 1 bar to 16.5 GPa. Each measurement gives the highest temperature at which a sample was still solid and the lowest at which it was liquid, or a temperature and its error; the test uses the middle. The root mean square (rms) of the difference to the curve must be below 30 K, the error that Presnall & Gasparik (1990)[^cite-presnall1990] give for their points. The published curve must miss this limit. Up to 21.64 GPa the curve must also stay within 30 K of 2 other laws: the law of Presnall & Gasparik (1990), $P = 2.61\,\mathrm{GPa}\,\left[(T/1832\,\mathrm{K})^{5.39} - 1\right]$, and a new fit to the 16 points above 1 bar.
+**What it tests.** The test takes 17 measured points from 1 bar to 16.5 GPa. Each measurement gives the highest temperature at which a sample was still solid and the lowest at which it was liquid, or a temperature and its error; the test uses the middle. It checks 4 things:
 
-**How we know the right answer.** Boyd et al. (1964)[^cite-boyd1964], Presnall & Gasparik (1990) and Shen & Lazor (1995)[^cite-shen1995] melted MgSiO$_3$ in the laboratory. The points are those of the tables in the 3 papers.
+- The root mean square (rms) of the difference to the curve is below 30 K, the error that Presnall & Gasparik (1990)[^cite-presnall1990] give for their points.
+- The published curve misses this limit.
+- Up to 21.64 GPa the curve stays within 30 K of 2 other laws: a new fit to the 16 points above 1 bar, and the law of Presnall & Gasparik (1990), $P = 2.61\,\mathrm{GPa}\,\left[(T/1832\,\mathrm{K})^{5.39} - 1\right]$.
+- A fit to the 13 points of the curve, with the values that were used for it, gives the curve again within 1 K.
+
+**How we know the right answer.** Boyd et al. (1964)[^cite-boyd1964], Presnall & Gasparik (1990) and Shen & Lazor (1995)[^cite-shen1995] melted MgSiO$_3$ in the laboratory. The temperatures are those of their tables, and the point at 1 bar is from the text of Boyd et al. (1964). The pressures of Shen & Lazor (1995) are those after heating plus 7 % of thermal pressure.
 
 **Why it matters.** These pressures hold the last melt of a magma ocean that crystallises from below.
 
 ![Melting temperature against pressure up to 26 GPa, 2 curves and the measured points](../assets/validation/mantle_melting_curve_low_pressure.svg#only-light){ width="75%" }
 ![Melting temperature against pressure up to 26 GPa, 2 curves and the measured points](../assets/validation/mantle_melting_curve_low_pressure_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The axes are the pressure in GPa and the melting temperature in K. Dots are measurements in a press, diamonds in a cell with laser heating. A bar goes from the highest temperature with solid to the lowest with liquid. A pass means that the full line (`'equilibrium'`) follows the 17 marks up to 16.5 GPa: its rms difference is 13 K, that of the dashed line (`'paleos'`) 447 K. The marks above 16.5 GPa do not count here.
+**How to read the plot.** The axes are the pressure in GPa and the melting temperature in K. Dots are measurements in a press, diamonds in a cell with laser heating. A bar shows the range of 1 measurement: from the highest temperature with solid to the lowest with liquid, or a temperature with its error. A pass means that the full line (`'equilibrium'`) follows the 17 marks up to 16.5 GPa: its rms difference is 13 K, that of the dashed line (`'paleos'`) 447 K. The plot does not show the 2 other laws. The marks above 16.5 GPa do not count here.
 
-**Known limit.** The case is not independent, because the curve is a fit to 13 of these 17 points, with the values that the database of Dong et al. (2025)[^cite-dong2025] lists for them. These values differ from the papers by up to 50 K. The new fit is therefore hotter than the curve, by at most 15 K, and the law of Presnall & Gasparik (1990) by at most 20 K. The curve lies inside 15 of the 17 bars; at 2.51 and 3.23 GPa it is less than 3 K below the bar.
+**Known limit.** The case is not independent, because the curve is a fit to 13 of these 17 points, with the values that the database of Dong et al. (2025)[^cite-dong2025] lists for them. For 7 of the 13 points these values are colder than in the papers, by up to 50 K. The new fit is therefore hotter than the curve, by at most 15 K; in this fit a point with a smaller error counts more. The law of Presnall & Gasparik (1990) is also hotter, by at most 20.3 K. The curve lies inside 15 of the 17 bars; at 2.51 and 3.23 GPa it is less than 3 K below the bar.
 
 ??? info "Test details"
     - Reference: Boyd et al. (1964), Table 1 and p. 2103, 9 points; Presnall & Gasparik (1990), Table 1, liquidus of the column Boundary, 6 points, and the law on p. 15773; Shen & Lazor (1995), Table 4, 2 points at the pressure after heating plus 7 % of thermal pressure.
-    - Tolerance: 30 K rms, and 30 K at each pressure to the 2 other laws; the published curve must miss both. The test pins the rms of both curves to 1 K.
+    - Tolerance: 30 K rms, and 30 K at each pressure to the 2 other laws; the published curve must miss both. The test pins the rms of both curves to 0.1 K and the largest difference to the 2 laws, 14.6 K and 20.3 K, to 0.2 K. The fit to the 13 values agrees within 1 K.
     - Test id: `tests/test_mantle_melting_curve.py::test_melting_points_at_low_pressure` (unit tier)
     - Command: `pytest -o "addopts=" tests/test_mantle_melting_curve.py`
 
@@ -35,7 +40,7 @@ This page checks the liquidus of the option `'equilibrium'` ([why](../Explanatio
 
 - 5 points of a press at 21 to 25 GPa: the rms difference is below 250 K;
 - 19 points of cells with laser heating at 26 to 62.3 GPa: the rms difference is below 250 K;
-- the slope of a straight line through 20 points, the 19 cell points and the press point at 25 GPa: it differs from the slope of the curve at the same pressures by less than 2.5 standard errors.
+- the slope of an unweighted straight line through 20 points, the 19 cell points and the press point at 25 GPa: it differs from the slope of the curve at the same pressures by less than 2.5 standard errors.
 
 The published curve must fail all 3. A third curve must fail the first 2. It keeps the fit at low pressure and joins it to the published laws of Deng et al. (2023)[^cite-deng2023] and Fei et al. (2021), without the tables. It stands in the test file only.
 
@@ -48,21 +53,21 @@ The rms difference of the curve is 156 K for the press and 182 K for the cells; 
 ![Melting temperature against pressure from 20 to 145 GPa, 2 curves and the measured points](../assets/validation/mantle_melting_curve_points.svg#only-light){ width="75%" }
 ![Melting temperature against pressure from 20 to 145 GPa, 2 curves and the measured points](../assets/validation/mantle_melting_curve_points_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The axes, lines, dots, diamonds and bars are those of the first plot. Triangles that point up are the points of Pierru et al. (2022). Open triangles that point down are samples that were liquid, so the true curve lies below them. A pass means that the full line lies near the dots at 21 to 25 GPa and near the diamonds and the triangles that point up to 62.5 GPa.
+**How to read the plot.** The axes, lines, dots, diamonds and bars are those of the first plot. Triangles that point up are the points of Pierru et al. (2022). Open triangles that point down are samples that were liquid, so the true curve lies below them. A pass means that the full line lies near the dots at 21 to 25 GPa and near the diamonds and the triangles that point up from 26 to 62.3 GPa. The dot at 20 GPa and the 3 diamonds between 22 and 25 GPa are in none of the 3 comparisons.
 
 **Known limits.** The test records these facts, so that a change shows, but sets no limit for them:
 
 - The point at 150 GPa that fixes the level of the curve is not fully independent of the measurements. It lies on the law of Fei et al. (2021), who used the points of Zerr & Boehler (1993) for this law. 11 of the 19 cell points are from Zerr & Boehler (1993).
 - Without these 11 points the rms differences still separate the curves (207 K, 563 K for the published curve and 277 K for the third curve), but the slope decides nothing: the published curve then passes with 1.2 standard errors.
 - The sources do not all have the same sample. Pierru et al. (2022) call the sample of Zerr & Boehler (1993) (Mg$_{0.88}$Fe$_{0.12}$)SiO$_3$; the database lists it as MgSiO$_3$.
-- The 2 groups of measurements near 25 GPa do not agree. The curve lies 5 to 127 K above the lowest temperature at which Ito & Katsura (1992) found only liquid at 21 to 25 GPa, with an error of 50 K. It lies 125 to 210 K below the 5 points of Shen & Lazor (1995) at 23.5 to 41.7 GPa, with errors of 120 to 300 K.
+- The curve lies between 2 groups of measurements. It is 5 to 127 K above the lowest temperature at which Ito & Katsura (1992) found only liquid at 21 to 25 GPa, with an error of 50 K. It is 125 to 210 K below the 5 points of Shen & Lazor (1995) at 23.5 to 41.7 GPa, with errors of 120 to 300 K. The 4 of these points from 29 GPa on count in the rms limit of the cells, the point at 23.5 GPa does not.
 - The curve lies above 5 more points: by 248 to 317 K above 3 points between 16.5 and 25 GPa, among them a point of Kato & Kumazawa (1985)[^cite-kato1985] at 20 GPa, and by 223 and 326 K above 2 points of Pierru et al. (2022) at 65.5 and 69.5 GPa.
 - From 80 to 140 GPa the curve lies 710 K (rms) above 4 points of Pierru et al. (2022). The published curve lies 746 K above them.
 - 7 of 8 samples that were liquid lie below the curve, by up to 556 K. They are the samples of Okuda et al. (2024)[^cite-okuda2024], who assume an error of 10 % in temperature. The shock state of Akins et al. (2004)[^cite-akins2004] at 34 GPa lies above the curve.
 
 ??? info "Test details"
     - Reference: Ito & Katsura (1992), Table 1; Shen & Lazor (1995), Table 4, at the pressure after heating plus 7 % of thermal pressure; Pierru et al. (2022), Table 2; Zerr & Boehler (1993) from the database of Dong et al. (2025).
-    - Tolerance: 250 K rms for the press and for the cells, and for the cells also 1.5 times their own scatter; 2.5 standard errors in the slope. The published curve must miss each limit, the third curve each rms limit.
+    - Tolerance: 250 K rms for the press and for the cells; 2.5 standard errors in the slope. The published curve must miss each limit, the third curve each rms limit.
     - Test id: `tests/test_mantle_melting_curve.py::test_melting_points_of_the_lower_mantle` (unit tier)
     - Command: `pytest -o "addopts=" tests/test_mantle_melting_curve.py`
 

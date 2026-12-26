@@ -1,0 +1,18 @@
+# The 13 melting points of MgSiO3 that the low-pressure part of the 'equilibrium' liquidus is a fit to,
+# weighted with the difference of the 2 temperatures [K]; pressure in GPa. Values of the database of
+# Dong et al. (2025, https://doi.org/10.3847/PSJ/adc717), file MgSiO3.csv of
+# https://doi.org/10.5281/zenodo.14853852. The values of the papers are in mgsio3_melting_points.csv.
+p_gpa,t_solid_k,t_liquid_k,source
+0.54,1873,1898,Boyd et al. (1964)
+1.11,1948,1973,Boyd et al. (1964)
+1.26,1958,1983,Boyd et al. (1964)
+1.79,1998,2023,Boyd et al. (1964)
+3.23,2123,2148,Boyd et al. (1964)
+3.95,2148,2173,Boyd et al. (1964)
+10.00,2423,2443,Presnall & Gasparik (1990)
+12.10,2503,2533,Presnall & Gasparik (1990)
+13.30,2523,2563,Presnall & Gasparik (1990)
+16.00,2613,2643,Presnall & Gasparik (1990)
+16.50,2623,2643,Presnall & Gasparik (1990)
+6.75,2220,2320,Shen & Lazor (1995)
+9.32,2360,2450,Shen & Lazor (1995)

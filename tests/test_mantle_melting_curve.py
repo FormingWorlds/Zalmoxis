@@ -36,7 +36,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
 _TWO_PHASE = {'core': 'PALEOS:iron', 'mantle': 'PALEOS-2phase:MgSiO3'}
 _CURVES = (equilibrium_liquidus, paleos_liquidus)
 _JOINTS_GPA = (2.551686137257537, _EQ_JOINT_GPA)
-_POINTS = Path(__file__).parent / 'validation/data/mgsio3_melting_points.csv'
+_DATA = Path(__file__).parent / 'validation/data'
 
 
 @pytest.fixture
@@ -310,15 +310,20 @@ def test_the_structure_grid_follows_the_curve(equilibrium, monkeypatch):
 # Measured melting points
 
 
-@pytest.fixture(scope='module')
-def points():
-    """The brackets of the file: P [GPa], solid and liquid temperature [K], source."""
-    with open(_POINTS) as file:
+def _brackets(name):
+    """The bars of a data file: P [GPa], lower and upper temperature [K], source."""
+    with open(_DATA / name) as file:
         rows = list(csv.DictReader(line for line in file if not line.startswith('#')))
     P = np.array([float(row['p_gpa']) for row in rows])
     low = np.array([float(row['t_solid_k'] or 'nan') for row in rows])
     high = np.array([float(row['t_liquid_k']) for row in rows])
     return P, low, high, np.array([row['source'] for row in rows])
+
+
+@pytest.fixture(scope='module')
+def points():
+    """The melting points with the values of the papers."""
+    return _brackets('mgsio3_melting_points.csv')
 
 
 def _rms(x):
@@ -365,8 +370,9 @@ def test_melting_points_at_low_pressure(points, validation_plot):
     p. 15773), P = 2.61 ((T / 1832)^5.39 - 1), and of a new fit to the 16 points above 1 bar.
 
     30 K is the error that Presnall & Gasparik give for their points. The case is not
-    independent: the low part of the curve is a fit to 13 of these points, with the temperatures
-    that the database of Dong et al. (2025) lists for them.
+    independent: the low part of the curve is a fit to 13 of these points, with the values that
+    the database of Dong et al. (2025) lists for them. That fit gives the curve again within 1 K.
+    The fits are weighted with the width of the brackets.
 
     Reference: Boyd et al. 1964, Table 1, https://doi.org/10.1029/JZ069i010p02101, Presnall &
     Gasparik 1990, Table 1, https://doi.org/10.1029/JB095iB10p15771, and Shen & Lazor 1995,
@@ -377,17 +383,20 @@ def test_melting_points_at_low_pressure(points, validation_plot):
     held = np.isfinite(T) & (P < 17.0)
     assert held.sum() == 17
     found = [_rms(f(P[held] * 1e9) - T[held]) for f in (equilibrium_liquidus, paleos_liquidus)]
-    np.testing.assert_allclose(found, (13.2, 446.9), atol=1.0)
+    np.testing.assert_allclose(found, (13.2, 446.9), atol=0.1)
     assert found[0] < 30.0 < found[1]
     curve = equilibrium_liquidus(P[held] * 1e9)
     assert P[held][(curve < low[held]) | (curve > high[held])].tolist() == [2.51, 3.23]
 
     held &= P > 0.01
     law = lambda p, a, c: 1831.0 * (1.0 + p / a) ** (1.0 / c)  # noqa: E731
-    fit, _ = curve_fit(law, P[held], T[held], (3, 5), sigma=(high - low)[held])
+    refit = lambda P, low, high: curve_fit(law, P, (low + high) / 2, (3, 5), high - low)[0]  # noqa: E731
     p = np.linspace(0.0001, _EQ_JOINT_GPA - 1e-6, 200)
+    used = refit(*_brackets('mgsio3_melting_curve_fit.csv')[:3])
+    np.testing.assert_allclose(law(p, *used), equilibrium_liquidus(p * 1e9), atol=1.0)
+    papers = law(p, *refit(P[held], low[held], high[held]))
     published = 1832.0 * (1.0 + p / 2.61) ** (1.0 / 5.39)
-    for other, largest in ((law(p, *fit), 14.6), (published, 20.3)):
+    for other, largest in ((papers, 14.6), (published, 20.3)):
         above = other - equilibrium_liquidus(p * 1e9)
         assert -0.01 < above.min() and above.max() < 30.0
         assert above.max() == pytest.approx(largest, abs=0.2)
@@ -404,7 +413,7 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
 
     - 5 points of a multi-anvil press at 21 to 25 GPa: rms below 250 K.
     - 19 points of laser-heated cells at 26 to 62.5 GPa: rms below 250 K. The points scatter by
-      173 K around their own best line, and the curve is below 1.5 times this value too.
+      173 K around their own best line.
     - Slope of a straight line through the 20 points at 25 to 62.5 GPa: within 2.5 of its
       standard errors. The default misses this limit, the joined curve does not.
     The point of 21 GPa checks the fit below 21.64 GPa, the others the part from the tables and 1
@@ -430,7 +439,7 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
         np.testing.assert_allclose(found, pinned, atol=1.0)
         assert found[0] < 250.0 < min(found[1:])
     scatter = _rms(np.polyval(np.polyfit(P[cell], T[cell], 1), P[cell]) - T[cell])
-    assert scatter == pytest.approx(172.6, abs=1.0) and found[0] < 1.5 * scatter
+    assert scatter == pytest.approx(172.6, abs=1.0)
 
     def slopes(held):
         """Slope of the points [K/GPa], its error, and the misses of the curves in errors."""
@@ -455,8 +464,8 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
     np.testing.assert_allclose(miss[between], (317, -125, 256, 248), atol=1.0)
     shen = (source == 'Shen & Lazor (1995)') & (P > 20.0)
     np.testing.assert_allclose(miss[shen], (-125, -159, -210, -186, -142), atol=1.0)
-    liquid = equilibrium_liquidus(P[press] * 1e9) - high[press]
-    np.testing.assert_allclose(liquid, (34, 5, 82, 56, 127), atol=1.0)
+    above = equilibrium_liquidus(P[press] * 1e9) - high[press]
+    np.testing.assert_allclose(above, (34, 5, 82, 56, 127), atol=1.0)
     np.testing.assert_allclose(miss[(P > 62.5) & (P < 70.0)], (223, 326), atol=1.0)
     deep = np.isfinite(T) & (P > 80.0)
     found = [_rms(f(P[deep] * 1e9) - T[deep]) for f in curves]
