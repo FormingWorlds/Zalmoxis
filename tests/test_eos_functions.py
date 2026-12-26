@@ -1823,7 +1823,6 @@ class TestGetPaleosUnifiedDensityBatch:
 
 
 @pytest.mark.slow
-@pytest.mark.xdist_group('rtpress')  # one worker, so that its tests share the solves or tables
 class TestRTPress100TPa:
     """Tests for RTPress100TPa EOS path (irregular grid with LinearNDInterpolator).
 

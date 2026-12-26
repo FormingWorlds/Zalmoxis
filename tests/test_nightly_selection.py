@@ -23,11 +23,16 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'nightly.yml'
 
 
+def _matrix(workflow):
+    """The job matrix, up to the first line that is no comment and has 6 spaces or less."""
+    start = workflow.index('      matrix:\n') + 6
+    return re.split(r'\n {0,6}[^ #\n]', workflow[start:], maxsplit=1)[0]
+
+
 def _suites(workflow):
-    """Matrix entry of each nightly suite, by suite name; the matrix ends at the first line
-    indented by 4 spaces or less after ``include:``."""
-    matrix = re.split(r'\n {0,4}\S', workflow[workflow.index('include:') :], maxsplit=1)[0]
-    return {j.split('\n', 1)[0].strip(): j for j in re.split(r'\n\s*- suite:', matrix)[1:]}
+    """Matrix entry of each nightly suite, by suite name."""
+    entries = re.split(r'\n\s*- suite:', _matrix(workflow))[1:]
+    return {entry.split('\n', 1)[0].strip(): entry for entry in entries}
 
 
 def _job_limit(job):
@@ -368,17 +373,27 @@ _KNOWN_ARGS = (
     r'--dist load(?:group|file|scope)?|--loadscope-reorder|--cov-fail-under=\d+|--durations=\d+'
     r'|-v|-rP|-n \d+|-k "[^"]*"|tests/\w+\.py'
 )
+# The options of the pytest command that all jobs share.
+_COMMAND_OPTIONS = (
+    '-m -n -o -rs --timeout --timeout-method --durations --cov --cov-report --cov-report'
+)
 # Each entry starts with its suite, and each other line is a comment or one key with its value.
 _MATRIX_LINE = re.compile(
-    r' {10}- suite: \w+| {12}#.*| {12}(?:select|args|job_timeout|test_timeout|threads|split): .*'
+    r' {10}- suite: \w+| *#.*| {12}(?:select|args|job_timeout|test_timeout|threads|split): .*'
 )
 
 
 def _argument_faults(workflow):
     """Matrix lines that this file would misread (a line that YAML joins to the one above),
-    suites named twice, and suites with an argument outside ``_KNOWN_ARGS``."""
-    matrix = re.split(r'\n {0,4}\S', workflow[workflow.index('include:') :], maxsplit=1)[0]
-    faults = [line for line in matrix.split('\n')[1:] if not _MATRIX_LINE.fullmatch(line)]
+    suites named twice, suites with an argument outside ``_KNOWN_ARGS``, and a pytest command
+    with a test file or with other options than ``_COMMAND_OPTIONS``."""
+    matrix = _matrix(workflow)
+    header, *lines = matrix.split('\n')[1:]
+    faults = [line for line in lines if not _MATRIX_LINE.fullmatch(line)]
+    faults += [header] * (header != '        include:')
+    command = re.search(r'\n +pytest (.*?[^\\])\n', workflow, re.S).group(1)
+    if re.findall(r'(?<!\S)--?[\w-]+', command) != _COMMAND_OPTIONS.split() or '.py' in command:
+        faults.append(command)
     counts = Counter(re.findall(r'- suite: (\w+)', matrix))
     faults += sorted(name for name, count in counts.items() if count > 1)
     for name, job in _suites(workflow).items():

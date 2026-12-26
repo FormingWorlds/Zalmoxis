@@ -28,7 +28,7 @@ jobs:
   nightly:
     name: Zalmoxis-nightly ${{ matrix.suite }} (ubuntu-latest)
     runs-on: ubuntu-latest
-    # Own jobs: the Wolf & Bower solves, the adiabatic PALEOS solves at 5 M_earth, the other slow
+    # Own jobs: the Wolf & Bower solves, the adiabatic PALEOS solves, the other slow
     # tests, the real accept solves (one job per file, 5 whole-tree jobs for the longest), the grid
     # start-up reference, the two-layer core solves and the default bit-identity solve (alone).
     strategy:

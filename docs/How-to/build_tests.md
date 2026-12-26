@@ -13,7 +13,8 @@ the existing suite see [Testing suite](../Explanations/testing.md).
 The marker is the load-bearing decision. CI runs `-m unit` on every push and
 `-m "(unit or smoke or integration) and not slow"` and `-m slow` nightly; an unmarked test
 runs in no job and fails the nightly check of the selection. Pick the strictest marker the test fits. A full solve on the Wolf &
-Bower tables also gets `wolfbower`, an adiabatic PALEOS solve at 5 $M_\oplus$ without a
+Bower tables also gets `wolfbower`, an adiabatic PALEOS solve (at 5 $M_\oplus$, or for the
+ice layer, the top shell or the round-off starts at 1 $M_\oplus$) without a
 reachable wall clock gets `paleos_adiabat`, and a real solve of an accept label or of the
 structure invariants gets `accept_solves`; each runs in its own nightly job. Beside
 `accept_solves`, a real solve that takes longest also gets `accept_solves_long`, and the
