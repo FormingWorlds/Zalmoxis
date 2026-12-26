@@ -219,8 +219,9 @@ def test_state_without_a_dense_liquid_is_empty(V0):
     """A made melt without a thermal pressure follows the Vinet curve, whose tension limit is
     known: d/dy [y^-2 (1 - y) exp(eta (1 - y))] = 0 at y = [eta - 1 + sqrt((eta - 1)^2 + 8 eta)]
     / (2 eta). Just above this pressure the search gives the volume on the dense side of the
-    limit, and just below it every column is empty. No volume is beyond the limit, wherever the
-    limit is between 2 nodes of the search."""
+    limit, and just below it every column is empty. Wherever the limit lies between 2 nodes of the
+    search, no volume is beyond it and none is lost at pressures 1.3e-6 above it and more. A
+    pressure above that of the smallest volume of the search, 0.25 A^3, has no volume."""
     made = dict.fromkeys(overlay.TWOSTATE, 0.0)
     made |= {'V0': V0, 'K0': 20.0, 'Kp': 6.0, 'm': 0.6, 'D0': 1e4}
     eta = 1.5 * (made['Kp'] - 1.0)
@@ -229,8 +230,14 @@ def test_state_without_a_dense_liquid_is_empty(V0):
     V = overlay._dense_volume(limit * np.array([0.5, 0.999, 1.001, 2.0]), 3000.0, made)
     assert np.isfinite(V).tolist() == [True, True, False, False]
     assert V[0] < V[1] < V0 * y**3
-    near = overlay._dense_volume(limit * (1.0 - 10.0 ** np.arange(-11.0, -3.0)), 3000.0, made)
-    assert np.isfinite(near).any() and np.nanmax(near) < V0 * y**3 * (1.0 + 1e-6)
+    above = np.r_[10.0 ** np.arange(-11.0, -3.0), 1.3e-6]
+    near = overlay._dense_volume(limit * (1.0 - above), 3000.0, made)
+    assert np.isfinite(near[above > 1.2e-6]).all() and np.nanmax(near) < V0 * y**3 * (
+        1.0 + 1e-6
+    )
+    smallest = overlay._melt(np.array([0.2499, 0.2501]), 3000.0, made)[0]
+    found = overlay._dense_volume(smallest, 3000.0, made)
+    np.testing.assert_allclose(found, [np.nan, 0.2501], rtol=1e-6)
     empty = overlay.melt_state(1e9 * limit * np.array([0.999, 1.001]), 3000.0, made)
     assert np.isfinite(empty['rho'][0])
     assert all(np.isnan(empty[name][1]) for name in _COLUMNS)
