@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_melt_heat_real.py::test_heat_capacity_at_1_bar_against_calorimetry; command: pytest tests/test_melt_heat_real.py::test_heat_capacity_at_1_bar_against_calorimetry --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[80, 1700.0, 4300.0, 3000.0, 444.3037974683543, 5.624042699721353, 6.685086001562559, 5.891061906460734, -0.1565576577753165], [80, 1700.0, 4300.0, 3000.0, 444.3037974683543, 4.145039942643567, 5.862368179939026, 4.756235385597372, 0.31198405135055524], [1, 1773.0, 1773.0, 1773.0, 0.0, 4.61, 4.61, 4.61, 0.0], [1, 1895.0, 1895.0, 1895.0, 0.0, 4.252830474310793, 4.252830474310793, 4.252830474310793, 0.0]], "collections": [[2, 1773.0, 1773.0, 1773.0, 0.0, 4.46, 4.760000000000001, 4.61, 0.15000000000000027]], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_melt_heat_real.py::test_heat_capacity_at_1_bar_against_calorimetry; command: pytest tests/test_melt_heat_real.py::test_heat_capacity_at_1_bar_against_calorimetry --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[80, 1700.0, 4300.0, 3000.0, 444.3037974683543, 5.624042699721353, 6.685086001562559, 5.891061906460734, -0.1565576577753165], [80, 1700.0, 4300.0, 3000.0, 444.3037974683543, 4.145039942643567, 5.862368179939026, 4.756235385597372, 0.31198405135055524], [1, 1773.0, 1773.0, 1773.0, 0.0, 4.322588440235574, 4.322588440235574, 4.322588440235574, 0.0], [1, 1895.0, 1895.0, 1895.0, 0.0, 4.252830474310793, 4.252830474310793, 4.252830474310793, 0.0]], "collections": [[2, 1773.0, 1773.0, 1773.0, 0.0, 4.1456613059836425, 4.499515574487505, 4.322588440235574, 0.17692713425193143]], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1135,8 +1135,8 @@ L 413.417521 109.739947
 " clip-path="url(#p9c92691b4a)" style="fill: none; stroke: #e23d28; stroke-width: 2.2; stroke-linecap: square"/>
    </g>
    <g id="LineCollection_1">
-    <path d="M 76.8012 172.396483 
-L 76.8012 158.992755 
+    <path d="M 76.8012 186.44085 
+L 76.8012 170.630963 
 " clip-path="url(#p9c92691b4a)" style="fill: none; stroke: #10151b; stroke-width: 2.2"/>
    </g>
    <g id="line2d_23">
@@ -1162,7 +1162,7 @@ z
 " style="stroke: #10151b; stroke-linejoin: miter"/>
     </defs>
     <g clip-path="url(#p9c92691b4a)">
-     <use xlink:href="#m68ffd0b7ed" x="76.8012" y="165.694619" style="fill: #10151b; stroke: #10151b; stroke-linejoin: miter"/>
+     <use xlink:href="#m68ffd0b7ed" x="76.8012" y="178.535906" style="fill: #10151b; stroke: #10151b; stroke-linejoin: miter"/>
     </g>
    </g>
    <g id="patch_3">

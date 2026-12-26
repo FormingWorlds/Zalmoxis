@@ -41,7 +41,7 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 **Why this check exists.** The heat capacity of the melt depends on the 2 coldest isotherms, 2200 and 3000 K, and on a measurement at 1 bar. If the 2 sources disagreed, one of them would be wrong and the fit would hide it.
 
-**What it tests.** The test fits the constants again without the 4 states at 2200 K and the 6 at 3000 K, but with the measured heat capacity of $4.25\,R$ per atom at 1 bar. The melt of this fit must miss the mean energy of each cold isotherm by less than 20 meV per atom.
+**What it tests.** The test fits the constants again without the 4 states at 2200 K and the 6 at 3000 K, but with the heat capacity of $4.25\,R$ per atom at 1 bar from calorimetry. The melt of this fit must miss the mean energy of each cold isotherm by less than 20 meV per atom.
 
 **How we know the right answer.** The heat capacity comes from the calorimetry of Lange & Navrotsky (1992)[^cite-lange1992], the energies from the simulations of Luo & Deng (2025). The 2 groups used different methods.
 
@@ -52,11 +52,11 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 **How to read the plot.** The x-axis is the temperature of the isotherm in K, the y-axis the energy misfit of the first plot in meV per atom. A dot is the mean of an isotherm, its bar the range. The colour marks the 2 isotherms that the fit did not see. A pass means that the dots of these 2 lie between the dashed lines at -20 and 20: the mean is -12 at 2200 K and -3 at 3000 K. The longest bar reaches down to -46.
 
-**Known limit.** With $4.61\,R$ per atom, the value that De Koker & Stixrude (2009)[^cite-dekoker2009] quote, the means are -54 and -26, and the test asserts that both fail the limit. So the simulations agree with the lower value only.
+**Known limit.** With $4.32\,R$ per atom, from the oxide values of Stebbins et al. (1984)[^cite-stebbins1984], the means are -20.4 at 2200 K, just outside the limit, and -7.6 at 3000 K. The error of this value, 0.18, alone moves the mean at 2200 K by 21 meV per atom. De Koker & Stixrude (2009)[^cite-dekoker2009] give 4.61 in their Table 5. With it the means are -54 and -26, and the test asserts that both fail the limit.
 
 ??? info "Test details"
-    - Reference: Lange & Navrotsky (1992) and Luo & Deng (2025).
-    - Tolerance: 20 meV per atom in the mean of each cold isotherm. The fit with 4.61 must miss both by more. A fit to all states must give back each constant of the code to 0.1 %.
+    - Reference: Lange & Navrotsky (1992), Stebbins et al. (1984) and Luo & Deng (2025).
+    - Tolerance: 20 meV per atom in the mean of each cold isotherm. The fit with 4.61 must miss both by more, and the fit with 4.32 must give -20.4 and -7.6 within 0.2. A fit to all states must give back each constant of the code to 0.1 %.
     - Test id: `tests/test_melt_heat_real.py::test_calorimetry_predicts_the_cold_isotherms` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_melt_heat_real.py`
 
@@ -64,22 +64,22 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 **Why this check exists.** At 1 bar the melt can be measured in the laboratory. A wrong mass unit, or a volume per formula unit in place of one per atom, shows here directly.
 
-**What it tests.** The heat capacity at constant pressure $c_p$ at 1831 K must lie between 4.0 and $4.9\,R$ per atom. The density at 1773 K must differ from that of Lange (1997)[^cite-lange1997], 2582 kg m$^{-3}$, by less than 2 %.
+**What it tests.** The heat capacity at constant pressure $c_p$ at 1831 K must lie between 4.0 and $4.6\,R$ per atom. The density at 1773 K must differ from that of Lange (1997)[^cite-lange1997], 2582 kg m$^{-3}$, by less than 2 %.
 
-**How we know the right answer.** De Koker & Stixrude (2009) give $4.61 \pm 0.15\,R$ per atom at 1773 K in Table 5, after Stebbins et al. (1984)[^cite-stebbins1984], who measured silicate liquids. Lange & Navrotsky (1992) fitted one heat capacity for each oxide to calorimetry (Table 4); the values of SiO$_2$ and MgO add to 4.25 for MgSiO$_3$. The oxide values of Stebbins et al. (1984) in the same table add to 4.32. The density follows from the volume model of Lange (1997), as Table 5 of De Koker & Stixrude (2009) gives it.
+**How we know the right answer.** Two groups measured silicate liquids of many compositions and fitted one heat capacity for each oxide. In Table 7 of Stebbins et al. (1984) SiO$_2$ has $80.0 \pm 0.9$ and MgO $99.7 \pm 7.3$ J mol$^{-1}$ K$^{-1}$, which add to $4.32 \pm 0.18\,R$ per atom for MgSiO$_3$. The values of Lange & Navrotsky (1992) in their Table 4 add to 4.25. The density follows from the volume model of Lange (1997), as Table 5 of De Koker & Stixrude (2009) gives it.
 
 **Why it matters.** The surface layer of a magma ocean is at low pressure, and its heat capacity sets how fast the surface cools.
 
-![Heat capacity of the 2 melts at 1 bar against temperature, with 2 measurements](../assets/validation/melt_heat_capacity_1_bar.svg#only-light){ width="75%" }
-![Heat capacity of the 2 melts at 1 bar against temperature, with 2 measurements](../assets/validation/melt_heat_capacity_1_bar_dark.svg#only-dark){ width="75%" }
+![Heat capacity of the 2 melts at 1 bar against temperature, with 2 values from calorimetry](../assets/validation/melt_heat_capacity_1_bar.svg#only-light){ width="75%" }
+![Heat capacity of the 2 melts at 1 bar against temperature, with 2 values from calorimetry](../assets/validation/melt_heat_capacity_1_bar_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the temperature in K, the y-axis $c_p$ at 1 bar in $R$ per atom. The square at 1773 K is $4.61 \pm 0.15$ after Stebbins et al. (1984), the diamond the 4.25 of Lange & Navrotsky (1992), which does not depend on the temperature; the plot puts it at 1895 K. The lines are the 2 melts. The test reads them at 1831 K: `'twostate'` has 4.17, inside 4.0 to 4.9, and `'paleos'` 6.51, which must be above 6. The plot leaves out the density: at 1773 K it is 2548 kg m$^{-3}$, 1.3 % below that of Lange (1997).
+**How to read the plot.** The x-axis is the temperature in K, the y-axis $c_p$ at 1 bar in $R$ per atom. The square is the $4.32 \pm 0.18$ of Stebbins et al. (1984), the diamond the 4.25 of Lange & Navrotsky (1992). Neither depends on the temperature; the plot puts them at 1773 and 1895 K. The lines are the 2 melts. The test reads them at 1831 K: `'twostate'` has 4.17, inside 4.0 to 4.6, and `'paleos'` 6.51, which must be above 6. The plot leaves out the density: at 1773 K it is 2548 kg m$^{-3}$, 1.3 % below that of Lange (1997).
 
 **Known limit.** The fit used $4.4 \pm 0.2$ and the density at 1 bar, so both are partly inputs. No measurement tests the rise from 4.3 to 5.6 between 2500 and 4000 K.
 
 ??? info "Test details"
     - Reference: Stebbins et al. (1984), Lange & Navrotsky (1992) and Lange (1997).
-    - Tolerance: 4.0 to 4.9 $R$ per atom at 1831 K; the PALEOS melt must be above 6. Density 2 %.
+    - Tolerance: 4.0 to 4.6 $R$ per atom at 1831 K; the PALEOS melt must be above 6. Density 2 %.
     - Test ids: `tests/test_melt_heat_real.py::test_heat_capacity_at_1_bar_against_calorimetry` and `::test_density_at_1_bar` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_melt_heat_real.py`
 
