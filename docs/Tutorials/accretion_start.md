@@ -2,7 +2,7 @@
 
 This tutorial computes how hot a planet of 1 Earth mass is after it has grown and formed its core. You solve the structure once, compute the 2 heats of the growth and read the start temperature. Then you count the heat of melting too, as PROTEUS does. [The temperature of a planet after accretion](../Explanations/accretion_start.md) explains the method.
 
-You need a working Zalmoxis environment ([First run](firstrun.md), Step 1). The analytic equation of state of steps 1 to 4 reads no table. Step 5 reads the PALEOS tables of iron, solid rock and molten rock.
+You need a working Zalmoxis environment ([First run](firstrun.md), Step 1). The analytic equation of state of steps 1 to 4 reads no table. Step 5 reads the PALEOS tables[^cite-attia2026] of iron, solid rock and molten rock.
 
 ## Step 1: write the script
 
@@ -79,7 +79,7 @@ A warning says that no `nabla_ad_func` was given. The adiabat then uses a consta
 
 ## Step 5: count the heat of melting
 
-A constant heat capacity leaves out the heat that melts the rock and the iron. Save this script as `accretion_melting.py`:
+A constant heat capacity leaves out the heat that melts the rock and the iron. The rock starts to melt at the solidus and is fully molten at the liquidus. This script sets the solidus to 0.8 of the liquidus. Save this script as `accretion_melting.py`:
 
 ```python
 import numpy as np
@@ -119,4 +119,6 @@ Run it with `python accretion_melting.py`. It reads the 3 tables and prints with
 3.0 Earth masses  5.14 MJ/kg  3337 K, melt 1.00
 ```
 
-The melt fraction is that of the rock at the surface pressure of 1 bar. Deeper rock melts at a higher temperature, so most of the mantle of the 1 Earth mass planet is solid. The surface of this planet is 865 K colder than in step 2. The heat of melting is one reason. The other is that the heat capacity in the tables grows with temperature.
+The melt fraction is that of the rock at the surface pressure of 1 bar. Deeper rock melts at a higher temperature, so at depth only part of the rock is molten. PROTEUS finds 19 % of the mantle molten for the planet of 1 Earth mass. The surface of this planet is 865 K colder than in step 2. The heat of melting is one reason. The other is that the heat capacity in the tables grows with temperature.
+
+[^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).

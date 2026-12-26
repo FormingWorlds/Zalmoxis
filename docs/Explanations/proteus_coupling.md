@@ -115,8 +115,7 @@ Zalmoxis reads the current planet state from `hf_row`, runs its structure solve,
 | `core_heatcap` | Either 450 J kg$^{-1}$ K$^{-1}$ (Dulong-Petit iron, when `core_heatcap = "self"`) or the configured numeric value |
 | `rho_avg` | Volume-averaged interior density [kg m$^{-3}$] |
 | `_structure_stale` | Flag consumed by `Aragog.setup_or_update_solver` to detect fall-back state |
-| `T_surf_accr`, `T_surface_initial` | Accretion-mode thermal-state outputs (only when `temperature_mode = "accretion"`) |
-| `_initial_T_profile`, `_initial_T_radii`, `_initial_T_pressure` | Adiabatic T(r) profile arrays for the energetics solver IC |
+| `T_surf_accr`, `T_surface_initial`, `DeltaT_accretion`, `DeltaT_differentiation`, `DeltaT_adiabat` | Start temperatures of the accretion mode (only when `temperature_mode = "accretion"`) |
 | `R_solvus`, `T_solvus`, `P_solvus`, `X_H2_int` | Global-miscibility binodal outputs (only when `global_miscibility = true`) |
 
 **Padded profiles in a coupled run.** A structure whose integration stops at $P = 0$ before the outer radius is padded: the nodes past the stop hold $P = 0$, and the result has `padded = True` ([Padded accepts](process_flow.md#padded-accepts)).
@@ -150,7 +149,7 @@ After one round-trip through Zalmoxis the converged $P_\mathrm{cmb}$ replaces th
 
 The other modes (`adiabatic`, `adiabatic_from_cmb`, `accretion`, `isentropic`) follow analogous strategies.
 `adiabatic` is surface-anchored from `tsurf_init`.
-`accretion` computes the surface temperature from the retained heat of White & Li (2025)[^cite-white2025] with `retained_heat`, `isobaric_heat_curve` and `warmed_temperature` ([how it works](accretion_start.md)). PROTEUS then solves the structure on the isentrope through this temperature and writes `T_surface_initial`, `T_surf_accr`, `DeltaT_accretion`, `DeltaT_differentiation` and `DeltaT_adiabat`.
+`accretion` computes the surface temperature from the retained heat of White & Li (2025)[^cite-white2025] ([how it works](accretion_start.md)). PROTEUS then solves the structure on the isentrope through this temperature.
 `isentropic` (CHILI protocol) means the energetics solver consumes `ini_entropy` directly, decoupling the structure-solve T(r) from the entropy IC.
 
 ## Initial-condition equilibration loop

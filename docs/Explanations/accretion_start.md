@@ -31,11 +31,11 @@ $$H(T_\mathrm{surf}) - H(T_\mathrm{eq}) = \frac{f_a\, U_u + f_d\, (U_d - U_u)}{M
 
 Here $x$ is the core mass fraction, and $h$ the enthalpy of each material in J/kg. The pressure is 1 bar. This is a choice: the material takes up the heat near the surface, and the compression at depth follows at constant entropy.
 
-**The rock.** Below the solidus the enthalpy is that of the solid PALEOS table, above the liquidus that of the liquid table. Between them it is the mixture of both, with a melt fraction that rises linearly with temperature. So the heat of melting, 0.77 MJ/kg at the liquidus of 1831 K, is part of the balance.
+**The rock.** The PALEOS tables of Attia et al. (2026)[^cite-attia2026] give the enthalpy. Below the solidus it is that of the solid table, above the liquidus that of the liquid table. Between them it is the mixture of both, with a melt fraction that rises linearly with temperature. So the heat of melting, 0.77 MJ/kg at the liquidus of 1831 K, is part of the balance.
 
 **The iron.** The enthalpy is the integral of $T\,\mathrm{d}s$, with the entropy $s$ of the PALEOS table. At constant pressure this equals the change of the enthalpy. The enthalpy column of the iron table does not keep this rule at the melting point: it rises by 1.45 MJ/kg there, and the integral by 0.50 MJ/kg.
 
-**Worked example.** A planet of 1 Earth mass with $x$ = 0.32 and $T_\mathrm{eq}$ = 278 K keeps 1.44 MJ/kg of accretion and 1.03 MJ/kg of core formation. At 1897 K the rock holds 2.88 MJ/kg and the iron 1.60 MJ/kg, and their mean by mass is 2.47 MJ/kg. The surface is 66 K above the liquidus.
+**Worked example.** A planet of 1 Earth mass with $x$ = 0.32 and $T_\mathrm{eq}$ = 278 K keeps 1.44 MJ/kg of accretion and 1.03 MJ/kg of core formation. From 278 K to 1897 K the rock takes up 2.88 MJ/kg and the iron 1.60 MJ/kg. Their mean by mass is 2.47 MJ/kg. The surface is 66 K above the liquidus.
 
 ## With a constant heat capacity
 
@@ -53,15 +53,15 @@ The energies equal those of Fig. 1 of White & Li (2025). The CMB temperatures do
 
 - **Compare planets of the same mass.** The energy depends on the mass. A hot planet has a larger radius than a cold one of the same mass, so planets of the same radius can differ in mass and in energy.
 - **The heat of melting.** The paper uses constant heat capacities, and its main text does not name the heat of melting. With this heat the start is colder. The PROTEUS documentation compares its starts with the paper.
-- **The heat capacity explains the gap only at 1 and 1.25 Earth radii.** With constant values, the paper lies there between the code with 994 J kg$^{-1}$ K$^{-1}$ and the code with 706 J kg$^{-1}$ K$^{-1}$, the mean that follows when the values of iron and silicate are exchanged. At 1.5 Earth radii and above, the paper lies below both. The main text does not give the numbers behind the adiabat of the mantle, so the rest of the gap is not explained.
+- **The heat capacity explains the gap only at 1 and 1.25 Earth radii.** There the paper lies between 2 results of the code with constant values. One uses 994 J kg$^{-1}$ K$^{-1}$. The other uses 706 J kg$^{-1}$ K$^{-1}$, the mean that follows when the values of iron and silicate are exchanged. At 1.5 Earth radii and above, the paper lies below both. The main text does not give the numbers behind the adiabat of the mantle, so the rest of the gap is not explained.
 
 ## Limits
 
-- **The heat of the melts.** The PALEOS tables give molten rock and iron more heat than the NIST-JANAF tables, for example 9 % and 16 % at 1900 K. With the JANAF heats, the planet of the example would start at 2082 K, 185 K hotter.
+- **The heat of the melts.** The PALEOS tables give molten rock and iron more heat than the [NIST-JANAF tables](https://janaf.nist.gov) of Chase (1998)[^cite-chase1998], for example 9 % and 16 % at 1900 K. With the JANAF heats, the planet of the example would start at 2082 K, 185 K hotter.
 - **The pressure of the heating.** The balance takes 1 bar. Rock that takes up its heat at depth would start colder.
-- **$T_\mathrm{eq}$:** `ValueError` when it is not finite or not above 0 K. `warmed_temperature` counts a value below 100 K, the start of the tables, as 100 K.
-- **Core mass fraction outside 0 to 1:** `ValueError`.
-- **Negative or not finite retained heat:** `ValueError`.
+- **Start temperature.** `ValueError` when $T_\mathrm{eq}$ is not finite, not above 0 K, or above the end of the tables. `warmed_temperature` counts a value below 100 K, the start of the tables, as 100 K.
+- **Shares and core mass fraction outside 0 to 1:** `ValueError`.
+- **A mass that is not finite and positive:** `ValueError`.
 - **A heat beyond the tables:** `warmed_temperature` raises `ValueError`. The liquid rock table ends at 5248 K at 1 bar.
 - **A melting curve outside the tables:** `isobaric_heat_curve` raises `ValueError`.
 - **`initial_thermal_state`, no balance:** `RuntimeError` when the heat capacity jumps at the balance, or falls too fast with temperature. With tables, the entropy of its profile falls where it crosses the melting curve, because the heat of melting is left out.
@@ -69,4 +69,6 @@ The energies equal those of Fig. 1 of White & Li (2025). The CMB temperatures do
 
 **Where this is checked.** [Binding energies of White and Li (2025)](../Validation/thermal_state.md#binding-energies-of-white-and-li-2025), [Heat of rock and iron at 1 bar](../Validation/thermal_state.md#heat-of-rock-and-iron-at-1-bar) and [Start temperature against planet mass](../Validation/thermal_state.md#start-temperature-against-planet-mass).
 
+[^cite-chase1998]: M. W. Chase, *NIST-JANAF Thermochemical Tables, 4th edition*, Journal of Physical and Chemical Reference Data, Monograph 9, 1998.
+[^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).
 [^cite-white2025]: N. I. White, J. Li, *[Initial thermal states of super-Earth exoplanets and implications for early dynamos](https://doi.org/10.1029/2024JE008550)*, Journal of Geophysical Research: Planets, 130, e2024JE008550, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008550W/abstract).

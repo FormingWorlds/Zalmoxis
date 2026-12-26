@@ -343,7 +343,7 @@ We round this estimate up to 1 K for the second check.
 ![Binding energy of the mixed and the layered planet against mass, and their difference against core mass fraction](../assets/validation/energetics_white2025_energies.svg#only-light){ width="80%" }
 ![Binding energy of the mixed and the layered planet against mass, and their difference against core mass fraction](../assets/validation/energetics_white2025_energies_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** Left: the energy in MJ/kg against the mass in Earth masses, for the mixed and the layered planet. Right: the difference of the 2 energies against the core mass fraction, for 1, 2 and 4 Earth masses. The lines are the code. The circles are a part of the published points that the test compares, to a relative $10^{-6}$. The difference is 0 at a core mass fraction of 0 and of 1, because a planet of 1 material has nothing to separate. A pass means that the circles lie on the lines.
+**How to read the plot.** Left: the energy in MJ/kg against the mass in Earth masses, for the mixed and the layered planet. Right: the difference of the 2 energies against the core mass fraction, for 1, 2 and 4 Earth masses. The lines are the code. The circles are some of the published points. The test compares all 190 points to a relative $10^{-6}$. The difference is 0 at a core mass fraction of 0 and of 1, because a planet of 1 material has nothing to separate. A pass means that the circles lie on the lines.
 
 ??? info "Test details"
     - Reference: White & Li (2025), Fig. 1a and 1b, data file of the paper.
@@ -358,7 +358,7 @@ We round this estimate up to 1 K for the second check.
 
 **What it tests.** `isobaric_heat_curve` gives the heat that each material takes up from 298 K, from the PALEOS tables. The test compares it with a published table up to 3000 K, for a planet of rock only and for a planet of iron only. The rock melts at 1 temperature here, as in the published table.
 
-**How we know the right answer.** The NIST-JANAF tables[^cite-chase1998] list the enthalpy of iron and of MgSiO$_3$, crystal and liquid, at 1 bar.
+**How we know the right answer.** The [NIST-JANAF tables](https://janaf.nist.gov) of Chase (1998)[^cite-chase1998] list the enthalpy of iron and of MgSiO$_3$, crystal and liquid, at 1 bar.
 
 **Why it matters.** This heat sets the start temperature of every PROTEUS run with `planet.temperature_mode = "accretion"`.
 
@@ -391,7 +391,7 @@ We round this estimate up to 1 K for the second check.
 ![Temperature at the core-mantle boundary against planet mass for 2 mean heat capacities, with the values of White and Li (2025)](../assets/validation/energetics_white2025_temperatures.svg#only-light){ width="80%" }
 ![Temperature at the core-mantle boundary against planet mass for 2 mean heat capacities, with the values of White and Li (2025)](../assets/validation/energetics_white2025_temperatures_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the planet mass in Earth masses and the y-axis the temperature at the core-mantle boundary in 1000 K. The solid line is the code with 994 J/kg/K, the mean of iron (450) and MgSiO$_3$ (1250). The dashed line is the code with 706 J/kg/K, which follows when the 2 values are exchanged. The circles are the published values for the same shares of retained heat, 4 % and 50 %. All are context: the plot shows that the paper lies between the 2 lines for the 2 smallest planets and below both for the others.
+**How to read the plot.** The x-axis is the planet mass in Earth masses and the y-axis the temperature at the core-mantle boundary in 1000 K. The solid line is the code with 994 J/kg/K, the mean of iron (450) and MgSiO$_3$ (1250). The dashed line is the code with 706 J/kg/K, which follows when the 2 values are exchanged. The circles are the published values for the same shares of retained heat, 4 % and 50 %. The plot does not show the power of 2/3 that the test asserts. All its marks are context: the plot shows that the paper lies between the 2 lines for the 2 smallest planets and below both for the others.
 
 ??? info "Test details"
     - Reference: the scaling $U/M \propto M^{2/3}$ of an incompressible planet (analytical); White & Li (2025), Fig. 2, shown and not asserted.
@@ -481,4 +481,4 @@ The script also highlights the surface temperature issue: for 1 $M_\oplus$ plane
 
 [^cite-white2025]: N. I. White, J. Li, *[Initial thermal states of super-Earth exoplanets and implications for early dynamos](https://doi.org/10.1029/2024JE008550)*, Journal of Geophysical Research: Planets, 130, e2024JE008550, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008550W/abstract).
 
-[^cite-chase1998]: M. W. Chase, *[NIST-JANAF Thermochemical Tables, 4th edition](https://janaf.nist.gov)*, Journal of Physical and Chemical Reference Data, Monograph 9, 1998.
+[^cite-chase1998]: M. W. Chase, *NIST-JANAF Thermochemical Tables, 4th edition*, Journal of Physical and Chemical Reference Data, Monograph 9, 1998.
