@@ -2,8 +2,8 @@
 
 PALEOS takes the melt from Luo and Deng (2025, J. Geophys. Res. Planets, 10.1029/2024JE008678),
 who fit simulations with the free energy of Wolf and Bower (2018, Phys. Earth Planet. Inter. 278,
-59). Its isobaric heat capacity at 1 bar and 1831 K is 6.5 k per atom, where Stebbins et al.
-(1984) and Lange and Navrotsky (1992) measured 4.2 to 4.6.
+59). Its isobaric heat capacity at 1 bar and 1831 K is 6.5 k per atom, where the oxide values of
+Lange and Navrotsky (1992) and Stebbins et al. (1984) add to 4.25 and 4.32.
 
 With the option ``'twostate'`` this module calculates the melt from the same free energy plus a
 2-level term, with constants fitted to the same simulations and to the measured heat capacity.
