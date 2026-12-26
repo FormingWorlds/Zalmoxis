@@ -408,19 +408,18 @@ def test_melting_points_at_low_pressure(points, validation_plot):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_melting_points_of_the_lower_mantle(points, validation_plot):
-    """The curve follows the measurements from 21 to 62.5 GPa. The default does not, nor does a
+    """The curve follows the measurements from 22 to 62.5 GPa. The default does not, nor does a
     curve joined from published laws.
 
-    - 5 points of a multi-anvil press at 21 to 25 GPa: rms below 250 K.
+    - 4 points of a multi-anvil press at 22 to 25 GPa: rms below 250 K.
     - 19 points of laser-heated cells at 26 to 62.5 GPa: rms below 250 K. The points scatter by
       173 K around their own best line.
     - Slope of a straight line through the 20 points at 25 to 62.5 GPa: within 2.5 of its
       standard errors. The default misses this limit, the joined curve does not.
-    The point of 21 GPa checks the fit below 21.64 GPa, the others the part from the tables and 1
-    state at 150 GPa. That state is on the law of Fei et al. (2021), who used the points of Zerr
-    & Boehler (1993), so these 11 points are not fully independent. Without them the slope no
-    longer refuses the default; the rms does. 6 points at 65 to 140 GPa, 4 between 16.5 and
-    25 GPa and 8 liquid samples have no limit.
+    The points check the part from the tables and 1 state at 150 GPa. That state is on the law of
+    Fei et al. (2021), who used the points of Zerr & Boehler (1993), so these 11 points are not
+    fully independent. Without them the slope no longer refuses the default; the rms does. 6
+    points at 65 to 140 GPa, 4 between 16.5 and 25 GPa and 9 samples with liquid have no limit.
 
     Reference: Ito & Katsura 1992, Table 1, https://doi.org/10.1029/GM067p0315, Shen & Lazor
     1995, Table 4, https://doi.org/10.1029/95JB01864, Pierru et al. 2022, Table 2,
@@ -433,7 +432,7 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
     curves = *_CURVES, _joined
     press = np.isfinite(T) & (source == 'Ito & Katsura (1992)')
     cell = np.isfinite(T) & (P > 25.0) & (P < 62.5)
-    for held, n, pinned in ((press, 5, (156, 1030, 404)), (cell, 19, (182, 613, 293))):
+    for held, n, pinned in ((press, 4, (109, 983, 375)), (cell, 19, (182, 614, 293))):
         assert held.sum() == n
         found = [_rms(f(P[held] * 1e9) - T[held]) for f in curves]
         np.testing.assert_allclose(found, pinned, atol=1.0)
@@ -465,13 +464,16 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
     shen = (source == 'Shen & Lazor (1995)') & (P > 20.0)
     np.testing.assert_allclose(miss[shen], (-125, -159, -210, -186, -142), atol=1.0)
     above = equilibrium_liquidus(P[press] * 1e9) - high[press]
-    np.testing.assert_allclose(above, (34, 5, 82, 56, 127), atol=1.0)
+    np.testing.assert_allclose(above, (5, 32, 56, 127), atol=1.0)
     np.testing.assert_allclose(miss[(P > 62.5) & (P < 70.0)], (223, 326), atol=1.0)
     deep = np.isfinite(T) & (P > 80.0)
     found = [_rms(f(P[deep] * 1e9) - T[deep]) for f in curves]
     np.testing.assert_allclose(found, (710, 746, 729), atol=1.0)
     liquid = ~np.isfinite(T)
-    np.testing.assert_allclose(np.sort(miss[liquid])[[0, 1, -1]], (-457, 32, 556), atol=1.0)
+    assert liquid.sum() == 9
+    np.testing.assert_allclose(
+        np.sort(miss[liquid])[[0, 1, 2, -1]], (-457, 32, 34, 556), atol=1.0
+    )
     assert source[liquid][miss[liquid].argmin()] == 'Akins et al. (2004)'
 
     validation_plot(lambda: _figure(points, 20.0, 145.0), 'mantle_melting_curve_points')
