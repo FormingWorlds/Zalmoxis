@@ -262,11 +262,13 @@ def test_the_exact_liquidus_is_finite_and_above_the_solidus(solidus, liquidus):
 
 
 def test_tables_without_any_melt_stop_only_the_exact_form(tmp_path):
-    """Without a liquid entropy the flat form returns no tables and the exact form stops."""
+    """Without a liquid entropy the flat form returns no tables and both exact calls stop."""
     nothing = {'liquid_fn': lambda P, T: np.nan}
     assert _build(tmp_path, 'flat', **nothing) == {'first_files': {}}
+    with pytest.raises(ValueError, match='60 of 60 have none'):
+        _build(tmp_path, 'exact', liquidus_curve='exact', **nothing)
     with pytest.raises(ValueError, match='Cannot determine entropy ranges'):
-        _build(tmp_path, 'exact', first='flat', liquidus_curve='exact', **nothing)
+        _build(tmp_path, 'second', first='flat', liquidus_curve='exact', **nothing)
 
 
 def test_a_table_column_without_melt_stops_the_exact_form(tmp_path):
