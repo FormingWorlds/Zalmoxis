@@ -320,9 +320,8 @@ def _check_melt_at_liquidus(P, S, P_out, S_grid, T_melt, liquidus_func):
     read = RegularGridInterpolator((S_grid, P_out), T_melt, bounds_error=False)
     T = read((S_all, P_all))
     T_liq = np.array([float(liquidus_func(p)) for p in P_all])
-    miss = np.abs(T - T_liq)
-    if not (miss <= _LIQUIDUS_RTOL * T_liq).all():
-        worst = np.argmax(np.where(np.isfinite(miss), miss / T_liq, np.inf))
+    if not np.isclose(T, T_liq, rtol=_LIQUIDUS_RTOL, atol=0.0).all():  # also for inf and NaN
+        worst = np.argmax(np.nan_to_num(np.abs(T / T_liq - 1.0), nan=np.inf))
         raise ValueError(
             f'the melt table reads {T[worst]:.0f} K at the exact liquidus, which is '
             f'{T_liq[worst]:.0f} K at P = {P_all[worst]:.4g} Pa; the limit is 1 %'
@@ -388,15 +387,17 @@ def generate_spider_phase_boundaries(
         - ``'solidus_path'``: path to written solidus file (or None)
         - ``'liquidus_path'``: path to written liquidus file (or None)
 
-        With fewer than 2 pressures that have both entropies the arrays are empty, the
-        paths are None, and both files of an earlier build in ``output_dir`` are removed.
+        With ``'flat'`` and fewer than 2 pressures that have both entropies the arrays are
+        empty, the paths are None, and both files of an earlier build in ``output_dir`` are
+        removed.
 
     Raises
     ------
     ValueError
         When ``n_P`` is below 2, ``P_range`` does not rise from above 0 Pa to a finite
         pressure, ``liquidus_curve`` is unknown or ``'exact'`` without both two-phase tables,
-        or the exact liquidus has a gap (:func:`_check_exact_liquidus`); no file is touched.
+        or the exact liquidus has a gap or is not above the solid entropy or the solidus that
+        is written (:func:`_check_exact_liquidus`); no file is touched.
 
     Notes
     -----
@@ -527,18 +528,12 @@ def generate_spider_phase_boundaries(
         if liquidus_curve == 'flat':
             liq_pchip = PchipInterpolator(log_P_anchors, S_liq_valid[indices])
             S_liq_smooth = liq_pchip(np.log10(P_valid))
-
-            # Log improvement
-            dliq_raw = np.diff(S_liq_valid)
-            dliq_smooth = np.diff(S_liq_smooth)
-            n_raw = np.sum((dliq_raw[:-1] > 0) != (dliq_raw[1:] > 0))
-            n_smooth = np.sum((dliq_smooth[:-1] > 0) != (dliq_smooth[1:] > 0))
+            rising = [np.diff(S) > 0 for S in (S_liq_valid, S_liq_smooth)]
             logger.info(
                 'Smoothed phase boundaries (PCHIP, %d anchors): '
                 'liquidus dS/dP sign changes %d -> %d',
                 n_anchor,
-                n_raw,
-                n_smooth,
+                *(np.sum(up[:-1] != up[1:]) for up in rising),
             )
             S_liq_valid = S_liq_smooth
 
@@ -562,13 +557,13 @@ def generate_spider_phase_boundaries(
                 float(S_sol_valid[-1]),
                 float(S_liq_valid.max()),
             )
-    if liquidus_curve == 'exact':  # also against the fitted solidus
-        _check_exact_liquidus(P_valid, S_sol_valid, S_liq_valid)
 
     # Write files
     solidus_path = None
     liquidus_path = None
     if output_dir is not None:
+        if liquidus_curve == 'exact':  # also against the fitted solidus that is written
+            _check_exact_liquidus(P_valid, S_sol_valid, S_liq_valid)
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         solidus_path = str(output_dir / 'solidus_P-S.dat')
@@ -1212,7 +1207,8 @@ def generate_spider_eos_tables(
         ``'S_curve'`` (keys ``'solid'`` and ``'melt'``), the written solidus under
         ``'P_solidus_Pa'`` and ``'S_solidus'`` (these 3 are None without the two-phase
         tables), and ``'output_dir'`` (None when nothing was written).
-        An empty dict when the table gives no entropy range for a phase.
+        With ``'flat'`` an empty dict when the table gives no entropy range for a phase;
+        ``'exact'`` raises.
 
     Raises
     ------
@@ -1225,8 +1221,9 @@ def generate_spider_eos_tables(
         without any state of the phase warns instead); a NaN solidus at some pressures gives
         no melt window there, so the melt check raises where the column holds melt states.
         When ``liquidus_curve`` is unknown or ``'exact'`` without both two-phase tables, when
-        the exact liquidus has a gap (:func:`_check_exact_liquidus`), or when the melt table
-        at it misses the liquidus temperature by over 1 % (:func:`_check_melt_at_liquidus`).
+        the exact liquidus has a gap or is not above the solidus (:func:`_check_exact_liquidus`),
+        or when the melt table at it misses the liquidus temperature by over 1 % or has a column
+        without a melt state (:func:`_check_melt_at_liquidus`).
     """
     logger.info('Generating SPIDER P-S EOS tables from %s', eos_file)
     _check_pressure_axis(P_range, n_P)
@@ -1726,11 +1723,11 @@ def generate_spider_eos_tables(
         )
         if liquidus_curve == 'exact':
             P_all = np.union1d(P_sol, c['P_Pa'])  # both curves are linear between their points
-            S_ends = (
+            _check_exact_liquidus(
+                P_all,
                 np.interp(P_all, P_sol, S_sol),
                 np.interp(P_all, c['P_Pa'], c['S_liquidus']),
             )
-            _check_exact_liquidus(P_all, *S_ends)
             T_held = np.where(held['melt'].any(axis=0), melt_grids['temperature'], np.nan)
             _check_melt_at_liquidus(
                 c['P_Pa'], c['S_liquidus'], P_out, S_melt_grid, T_held, liquidus_func
