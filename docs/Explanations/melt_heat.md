@@ -4,7 +4,7 @@ How much heat does a silicate melt hold, and why does Zalmoxis offer a second Mg
 
 Zalmoxis can calculate the melt from its own free energy, with the option `'twostate'`. A mantle at the liquidus has less heat to lose before it is solid when it has this melt, except near 1 bar, where both melts have the same entropy. The default, `'paleos'`, reads the melt from the table files.
 
-The reason is the heat capacity. The melt in the PALEOS tables of Attia et al. (2026)[^cite-attia2026] has $6.5\,R$ per atom at 1 bar and 1831 K. Values from calorimetry are 4.2 to 4.6 (Lange & Navrotsky (1992)[^cite-lange1992], De Koker & Stixrude (2009)[^cite-dekoker2009]). In the lower mantle the entropy of melting with the PALEOS melt is 2.5 to $2.8\,R$ per atom. Simulations of 3 groups give 1.0 to 1.7 (Stixrude & Karki (2005)[^cite-stixrude2005], De Koker & Stixrude (2009), Deng et al. (2023)[^cite-deng2023]). Here $R$ is the gas constant, and $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$. The liquidus is the temperature above which the mantle rock is fully molten.
+The reason is the heat capacity. The melt in the PALEOS tables of Attia et al. (2026)[^cite-attia2026] has $6.5\,R$ per atom at 1 bar and 1831 K. Values from calorimetry are 4.2 to 4.6 (Lange & Navrotsky (1992)[^cite-lange1992], De Koker & Stixrude (2009)[^cite-dekoker2009]). In the lower mantle the entropy of melting with the PALEOS melt is 2.5 to $2.8\,R$ per atom. Simulations of 3 groups give 1.0 to 1.7 (Stixrude & Karki (2005)[^cite-stixrude2005], De Koker & Stixrude (2009), Deng et al. (2023)[^cite-deng2023]). Here $R$ is the gas constant, and $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$. The liquidus is the temperature above which the mantle rock is fully molten. Zalmoxis has several curves for it. Every number on a liquidus on this page belongs to the curve [`PALEOS-liquidus`](../How-to/configuration.md#melting-curve-selection); another curve gives other numbers.
 
 ## Why the melt of the files has a higher heat capacity
 
@@ -65,7 +65,7 @@ Entropy and heat capacity $c_p$ at constant pressure are in J kg$^{-1}$ K$^{-1}$
 <figure markdown="span">
   ![Entropy of melting of bridgmanite on the liquidus against pressure](../assets/validation/melt_heat_entropy_of_melting.svg#only-light)
   ![Entropy of melting of bridgmanite on the liquidus against pressure](../assets/validation/melt_heat_entropy_of_melting_dark.svg#only-dark)
-  <figcaption>Entropy of melting on the PALEOS liquidus with both melts, and the values of 3 groups of simulations. The dashed line is the value that the slope of the liquidus needs (see Limits).</figcaption>
+  <figcaption>Entropy of melting on `PALEOS-liquidus` with both melts, and the values of 3 groups of simulations. The dashed line is the value that the slope of this curve needs (see Limits).</figcaption>
 </figure>
 
 The heat of melting is the entropy of melting times the melting temperature. The [entropy of bridgmanite](bridgmanite_entropy.md) is here the default one. At 25 GPa the calculated melt gives 2.37 MJ kg$^{-1}$ in place of 3.95 with the PALEOS melt. At 135 GPa it gives 4.18 in place of 6.85.
@@ -74,7 +74,7 @@ The heat of melting is the entropy of melting times the melting temperature. The
 
 A melt with less heat capacity warms more when it is compressed. An adiabat that starts at 3000 K at 1 bar reaches 5334 K at 135 GPa in place of 5193 K.
 
-The planet of this example has 1 Earth mass, 3000 K at the surface, a core of 32.5 % of the mass (`PALEOS:iron`), the mantle `PALEOS-2phase:MgSiO3`, the PALEOS liquidus, a solidus at 0.8 times the liquidus (`mushy_zone_factor = 0.8`), and every other setting of `input/default.toml`. With the calculated melt its centre is 160 K warmer and its radius 10 km larger. These are means of 5 solves with each melt, whose surface temperatures are 3000 K and the next 4 floating-point numbers; single pairs of solves give 157 to 163 K and 8.6 to 11.2 km.
+The planet of this example has 1 Earth mass, 3000 K at the surface, a core of 32.5 % of the mass (`PALEOS:iron`), the mantle `PALEOS-2phase:MgSiO3`, the liquidus `PALEOS-liquidus`, a solidus at 0.8 times the liquidus (`mushy_zone_factor = 0.8`), and every other setting of `input/default.toml`. With the calculated melt its centre is 160 K warmer and its radius 10 km larger. These are means of 5 solves with each melt, whose surface temperatures are 3000 K and the next 4 floating-point numbers; single pairs of solves give 157 to 163 K and 8.6 to 11.2 km.
 
 In the pressure-entropy tables for SPIDER and Aragog, the liquidus lies nearer to the solidus. The last step of the tutorial [Build the SPIDER P-S tables](../Tutorials/spider_tables.md#step-7-a-melt-with-less-heat) prints both.
 
@@ -107,7 +107,7 @@ A liquid that is hot and at low pressure expands until it is no longer a dense l
 
 ## Limits
 
-- **The melt does not fit the slope of the liquidus below about 80 GPa.** The Clausius-Clapeyron relation gives the entropy of melting from the 2 densities and the slope of the melting curve. On the liquidus of Fei et al. (2021)[^cite-fei2021], which PALEOS uses, the calculated melt is below this value by 36 % at 25 GPa, 26 % at 60 GPa and 8 % at 135 GPa. The PALEOS melt, with its own densities, is above its value by 3 %, 17 % and 52 %. The simulations have melting curves of their own.
+- **The melt does not fit the slope of `PALEOS-liquidus` below about 80 GPa.** The Clausius-Clapeyron relation gives the entropy of melting from the 2 densities and the slope of the melting curve. On this curve, which follows Fei et al. (2021)[^cite-fei2021] above 2.55 GPa, the calculated melt is below this value by 36 % at 25 GPa, 26 % at 60 GPa and 8 % at 135 GPa. The PALEOS melt, with its own densities, is above its value by 3 %, 17 % and 52 %. The simulations have melting curves of their own.
 - **No measurement tests the heat capacity at 1 bar between 2500 and 4000 K.** It rises there from 4.3 to $5.6\,R$ per atom.
 - **The values from calorimetry disagree.** A fit without the simulated states at 2200 and 3000 K predicts them with $4.25\,R$ per atom at 1 bar and misses them with 4.61 ([validation](../Validation/melt_heat.md#cold-states-predicted-from-calorimetry)). If the larger value is right, the entropy of the melt is too low.
 - **The entropy of melting can still be too high.** The values of Deng et al. (2023) are lower by 0.1 to $0.5\,R$ per atom.

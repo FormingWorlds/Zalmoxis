@@ -6,7 +6,7 @@ This page checks the MgSiO$_3$ melt that Zalmoxis calculates with the option `'t
 
 **The cases are not all independent.** The constants of the melt come from a fit to the 60 states of the first case, to the density at 1 bar, to a heat capacity of $4.4 \pm 0.2\,R$ per atom at 1 bar, and to the target of a dense liquid at 1 bar up to 5300 K. The second case fits them again without the states that it predicts. The entropy of melting and the shock states did not enter the fit. The identities, the second script, the P-S tables and the melt of the files check the code, not the choice of the constants.
 
-$R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
+$R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$. The liquidus is the temperature above which the mantle rock is fully molten. Zalmoxis has several curves for it, and the tests take one by its name: every number on a liquidus on this page belongs to the curve [`PALEOS-liquidus`](../How-to/configuration.md#melting-curve-selection). Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the Validation pages.
 
 ## Energy and pressure of 60 simulated states
 
@@ -20,19 +20,19 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 1 meV per atom is 4.8 kJ kg$^{-1}$.
 
-**How we know the right answer.** Luo & Deng (2025) simulated these states with ab initio molecular dynamics and published the values[^cite-luo2025data]. The test reads them from Figshare when it runs.
+**How we know the right answer.** Luo & Deng (2025) simulated these states with ab initio molecular dynamics and published the values[^cite-luo2025data]. The test reads them from Figshare when it runs, from the sheet `Figure 1` of the file `Data_summary.xlsx`. The single states are only there; the plots of this page show one summary for each isotherm.
 
 **Why it matters.** The differences of these energies are the heat that the melt holds between 2 temperatures.
 
-![Energy misfit of the 2 melts against volume, one line for each isotherm](../assets/validation/melt_heat_simulated_energy.svg#only-light){ width="85%" }
-![Energy misfit of the 2 melts against volume, one line for each isotherm](../assets/validation/melt_heat_simulated_energy_dark.svg#only-dark){ width="85%" }
+![Root mean square and range of the energy misfit of the 2 melts on each isotherm](../assets/validation/melt_heat_simulated_energy.svg#only-light){ width="85%" }
+![Root mean square and range of the energy misfit of the 2 melts on each isotherm](../assets/validation/melt_heat_simulated_energy_dark.svg#only-dark){ width="85%" }
 
-**How to read the plot.** The x-axes are the volume per atom, so compression goes to the left. The y-axis is the energy of the melt minus that of the simulation in meV per atom, with one colour for each temperature. The left panel has the constants of Luo & Deng (2025), which the PALEOS table holds, the right panel those of the calculated melt. A pass means that the lines on the right stay near 0: the rms is 15.0 in total and 11 to 23 on the isotherms. On the left it is 62.6 in total and 142 at 2200 K.
+**How to read the plot.** The x-axes are the temperature of the isotherm in K. The misfit is the energy of the melt minus that of the simulation, in meV per atom. The left panel shows its rms on each isotherm. The right panel shows its range, a bar from the lowest to the highest misfit on the isotherm, with the 2 melts side by side. The option `'paleos'` has the constants of Luo & Deng (2025), which the PALEOS table holds, and `'twostate'` those of the calculated melt. A pass means that the squares of `'twostate'` on the left lie below the dashed line at 30: the rms is 11 to 23 on the isotherms and 15.0 in total, and no bar goes beyond -32 or 27. With the constants of Luo & Deng (2025) the rms is 62.6 in total and 142 at 2200 K.
 
 **Known limit.** This case is not independent, because the constants are a fit to the same states. When Figshare does not answer, the test is skipped and names the reason.
 
 ??? info "Test details"
-    - Reference: Luo & Deng (2025), Fig. 1, 60 states; data file `Data_summary.xlsx` with a fixed checksum.
+    - Reference: Luo & Deng (2025), Fig. 1, 60 states; the download has a fixed checksum.
     - Tolerance: energy 20 meV per atom rms in total and 30 on each isotherm; density 1 % rms above 1 GPa. The density rms, which the plot leaves out, is 0.77 % (0.96 % with the constants of Luo & Deng). Without the 2-level term the energy misfit must be above 100 meV per atom. One isotherm of the PALEOS table must have the density of the published constants within $10^{-5}$.
     - Test id: `tests/test_melt_heat_real.py::test_energy_and_pressure_of_the_60_simulated_states` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_melt_heat_real.py`
@@ -47,10 +47,10 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 **Why it matters.** Two independent sources ask for the same low heat capacity of the cold melt. This is the strongest reason for the calculated melt.
 
-![Energy misfit of a fit without the 2 cold isotherms, against volume](../assets/validation/melt_heat_cold_isotherms.svg#only-light){ width="75%" }
-![Energy misfit of a fit without the 2 cold isotherms, against volume](../assets/validation/melt_heat_cold_isotherms_dark.svg#only-dark){ width="75%" }
+![Mean and range of the energy misfit on each isotherm, for a fit without the 2 cold isotherms](../assets/validation/melt_heat_cold_isotherms.svg#only-light){ width="75%" }
+![Mean and range of the energy misfit on each isotherm, for a fit without the 2 cold isotherms](../assets/validation/melt_heat_cold_isotherms_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The axes are those of the first plot. Dashed lines are the 2 isotherms that the fit did not see. A pass means that the mean of each dashed line lies between -20 and 20: it is -12 at 2200 K and -3 at 3000 K. Single states miss by up to 46.
+**How to read the plot.** The x-axis is the temperature of the isotherm in K, the y-axis the energy misfit of the first plot in meV per atom. A dot is the mean of an isotherm, its bar the range. The colour marks the 2 isotherms that the fit did not see. A pass means that the dots of these 2 lie between the dashed lines at -20 and 20: the mean is -12 at 2200 K and -3 at 3000 K. The longest bar reaches down to -46.
 
 **Known limit.** With $4.61\,R$ per atom, the value that De Koker & Stixrude (2009)[^cite-dekoker2009] quote, the means are -54 and -26, and the test asserts that both fail the limit. So the simulations agree with the lower value only.
 
@@ -87,7 +87,7 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 **Why this check exists.** The entropy of the melt in the lower mantle is an integral of its heat capacity from 1831 K at 1 bar. An error of the heat capacity adds up on this path.
 
-**What it tests.** The entropy of melting is the entropy of the melt minus that of bridgmanite, both as Zalmoxis reads them, on the PALEOS liquidus. It must differ by less than $0.3\,R$ per atom from 5 values of 2 groups.
+**What it tests.** The entropy of melting is the entropy of the melt minus that of bridgmanite, both as Zalmoxis reads them, on `PALEOS-liquidus`. It must differ by less than $0.3\,R$ per atom from 5 values of 2 groups.
 
 **How we know the right answer.** 3 groups simulated melt and solid:
 
@@ -107,11 +107,11 @@ None of these values entered the fit.
 **Known limit.** Two limits remain:
 
 - The values of Deng et al. (2023) are lower. At their own pressures and temperatures the calculated melt is 0.12 to $0.51\,R$ per atom above them, at the 8 of 11 points where the PALEOS solid is the phase of that study.
-- The dashed line is the entropy of melting that the slope of the PALEOS liquidus and the densities need (Clausius-Clapeyron relation). The calculated melt is 36 % below it at 25 GPa and 8 % at 135 GPa, and the test pins both. The melt of `'paleos'` is 3 % and 52 % above it. So the calculated melt and this liquidus do not belong together below about 80 GPa.
+- The dashed line is the entropy of melting that the slope of `PALEOS-liquidus` and the densities need (Clausius-Clapeyron relation). The calculated melt is 36 % below it at 25 GPa and 8 % at 135 GPa, and the test pins both. The melt of `'paleos'` is 3 % and 52 % above it. So the calculated melt and this curve do not belong together below about 80 GPa.
 
 ??? info "Test details"
     - Reference: Stixrude & Karki (2005), the equations of state of Figs. 2 and 3 and Eq. 3; De Koker & Stixrude (2009), Table 12; Deng et al. (2023), Table I.
-    - Tolerance: 0.3 $R$ per atom; the PALEOS melt must miss each value by more. Distance from the Clausius-Clapeyron value: 36 % at 25 GPa and 8 % at 135 GPa, each to 2 %. Gibbs energy of the melt above that of the solid at 25 GPa: $1.83 \pm 0.02$ MJ kg$^{-1}$.
+    - Tolerance: 0.3 $R$ per atom; the PALEOS melt must miss each value by more. Distance from the Clausius-Clapeyron value on `PALEOS-liquidus`: 36 % at 25 GPa and 8 % at 135 GPa, each to 2 %. Gibbs energy of the melt above that of the solid at 25 GPa: $1.83 \pm 0.02$ MJ kg$^{-1}$.
     - Test id: `tests/test_melt_heat_real.py::test_entropy_of_melting_against_3_groups` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_melt_heat_real.py`
 

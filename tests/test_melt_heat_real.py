@@ -23,13 +23,16 @@ from zalmoxis.eos import consistency
 from zalmoxis.eos import melt_overlay as melt
 from zalmoxis.eos.interpolation import load_paleos_table, read_table_columns
 from zalmoxis.eos_export import generate_spider_eos_tables, load_paleos_all_properties
-from zalmoxis.melting_curves import derive_solidus_from_liquidus, paleos_liquidus
+from zalmoxis.melting_curves import derive_solidus_from_liquidus, get_melting_curve_function
 
 pytestmark = [pytest.mark.slow, pytest.mark.timeout(1200)]
 
 _M = 0.100387  # molar mass of MgSiO3 in PALEOS [kg/mol]
 _R_ATOM = 5.0 * R / _M  # R per atom [J/(kg K)]
 _COLUMNS = ('rho', 'u', 's', 'cp', 'cv', 'alpha', 'nabla_ad')
+# Every number of this file on a liquidus belongs to this curve.
+_LIQUIDUS = 'PALEOS-liquidus'
+_liquidus = get_melting_curve_function(_LIQUIDUS)
 _SAMPLE = Path(__file__).parent / 'validation/data/mgsio3_melt_second_script.npz'
 
 # Table 1 of Luo and Deng (2025), units of melt.TWOSTATE, without a 2-level term.
@@ -117,6 +120,20 @@ def _rms(x):
     return float(np.sqrt(np.mean(np.square(x))))
 
 
+def _draw_ranges(ax, T, groups, **style):
+    """Draw a bar from the lowest to the highest value of each group at its temperature [K]."""
+    ax.vlines(T, [x.min() for x in groups], [x.max() for x in groups], lw=4, **style)
+
+
+def _temperature_axis(ax, isotherms):
+    """Logarithmic temperature axis [K] with a tick at 3 of the 7 isotherms."""
+    ax.set_xscale('log')
+    shown = isotherms[[0, 2, 6]]
+    ax.set_xticks(shown, [f'{t:.0f}' for t in shown])
+    ax.set_xticks([], minor=True)
+    ax.set_xlabel('Temperature [K]')
+
+
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_energy_and_pressure_of_the_60_simulated_states(simulated, melts, validation_plot):
@@ -150,23 +167,21 @@ def test_energy_and_pressure_of_the_60_simulated_states(simulated, melts, valida
     def figure():
         import matplotlib.pyplot as plt
 
-        fig, axes = plt.subplots(1, 2, figsize=(7.5, 4.8), sharey=True)
+        fig, (left, right) = plt.subplots(1, 2, figsize=(8.0, 4.8))
         ink = plt.rcParams['text.color']
-        for ax, option in zip(axes, melt.MELT_HEAT_OPTIONS):
-            for i, t in enumerate(isotherms):
-                order = np.argsort(V[T == t])
-                new = option == 'twostate'
-                y = misfit[option][0][T == t][order]
-                label = f'{t:.0f} K' if new else None
-                line = ':' if i == 6 else '-'  # a style has 6 colours
-                marker = '.' if new else ''
-                ax.plot(V[T == t][order], y, marker + line, color=f'C{i}', label=label)
-            ax.axhline(0.0, color=ink, lw=0.8)
-            ax.locator_params(nbins=3)
-            ax.set_title(option)
-        axes[0].set_xlabel(r'Volume [$\AA^3$/atom]')
-        axes[0].set_ylabel('Misfit [meV/atom]')
-        legend_below(fig, ncol=4)
+        for i, option in enumerate(melt.MELT_HEAT_OPTIONS):
+            groups = [misfit[option][0][T == t] for t in isotherms]
+            label = f'option {option!r}'
+            left.plot(isotherms, [_rms(x) for x in groups], 'os'[i], color=f'C{i}', label=label)
+            _draw_ranges(right, isotherms * (0.96 + 0.08 * i), groups, color=f'C{i}')
+        left.axhline(30.0, color=ink, ls='--', lw=1, label='limit of an isotherm')
+        right.axhline(0.0, color=ink, lw=0.8)
+        left.set_ylim(0.0, 160.0)
+        left.set_ylabel('Energy misfit, rms [meV/atom]')
+        right.set_ylabel('Energy misfit, range [meV/atom]')
+        _temperature_axis(left, isotherms)
+        _temperature_axis(right, isotherms)
+        legend_below(fig, ncol=3)
         return assert_text_clear(fig)
 
     validation_plot(figure, 'melt_heat_simulated_energy')
@@ -236,18 +251,20 @@ def test_calorimetry_predicts_the_cold_isotherms(simulated, validation_plot):
 
         fig, ax = plt.subplots(figsize=(6.5, 4.8))
         ink = plt.rcParams['text.color']
-        for i, t in enumerate(np.unique(T)):
-            order = np.argsort(V[T == t])
-            note = '' if t > 3000.0 else ', predicted'
-            style = ':' if i == 6 else '-' if t > 3000.0 else '--'
-            y = lange[T == t][order]
-            ax.plot(
-                V[T == t][order], y, f'o{style}', ms=4, color=f'C{i}', label=f'{t:.0f} K{note}'
-            )
+        isotherms = np.unique(T)
+        cold = isotherms <= 3000.0
+        for k, color, name in ((cold, 'C1', 'predicted'), (~cold, 'C0', 'in the fit')):
+            groups = [lange[T == t] for t in isotherms[k]]
+            _draw_ranges(ax, isotherms[k], groups, color=color, alpha=0.5)
+            means = [x.mean() for x in groups]
+            ax.plot(isotherms[k], means, 'o', color=color, label=f'mean and range, {name}')
         ax.axhline(0.0, color=ink, lw=0.8)
-        ax.set_xlabel(r'Volume [$\AA^3$/atom]')
+        for limit in (-20.0, 20.0):
+            label = 'limit of the mean' if limit > 0 else None
+            ax.axhline(limit, color=ink, ls='--', lw=1, label=label)
         ax.set_ylabel('Energy misfit [meV/atom]')
-        legend_below(fig, ncol=3)
+        _temperature_axis(ax, isotherms)
+        legend_below(fig, ncol=2)
         return assert_text_clear(fig)
 
     validation_plot(figure, 'melt_heat_cold_isotherms')
@@ -342,13 +359,13 @@ def _clapeyron(a, b):
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_entropy_of_melting_against_3_groups(melts, validation_plot):
-    """The entropy of melting of bridgmanite on the PALEOS liquidus, with the solid as Zalmoxis
+    """The entropy of melting of bridgmanite on the curve ``_LIQUIDUS``, with the solid as Zalmoxis
     reads it, agrees with 2 groups of simulations within 0.3 R per atom; the melt of the PALEOS
     file differs by more at each point.
 
     The values of Deng et al. (2023), a third group, are lower by 0.1 to 0.5 R at their own
-    pressures and temperatures; the plot shows them and the test sets no limit. The slope of the
-    PALEOS liquidus asks for more: at 25 GPa the calculated melt is 36 % below its
+    pressures and temperatures; the plot shows them and the test sets no limit. The slope of
+    ``_LIQUIDUS`` asks for more: at 25 GPa the calculated melt is 36 % below its
     Clausius-Clapeyron value, and at 135 GPa 8 %. The Gibbs energies of melt and solid do not
     meet on this liquidus either.
 
@@ -362,15 +379,15 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
     solid = load_paleos_all_properties(_tables()['solid'])
 
     def of_melting(option, P):
-        T = float(paleos_liquidus(P * 1e9))
+        T = float(_liquidus(P * 1e9))
         s_solid = _read(solid, solid['s'], 'brg', P * 1e9, T)
         return (float(_at(melts[option], 's', P * 1e9, T)) - s_solid) / _R_ATOM
 
     def on_the_liquidus(P):
-        """Entropy of melting [R per atom] by the Clausius-Clapeyron relation on the PALEOS
-        liquidus, and Gibbs energy of the calculated melt above that of the solid [J/kg]."""
-        P, T = P * 1e9, float(paleos_liquidus(P * 1e9))
-        slope = (paleos_liquidus(1.001 * P) - paleos_liquidus(0.999 * P)) / (0.002 * P)
+        """Entropy of melting [R per atom] by the Clausius-Clapeyron relation on
+        ``_LIQUIDUS``, and Gibbs energy of the calculated melt above that of the solid [J/kg]."""
+        P, T = P * 1e9, float(_liquidus(P * 1e9))
+        slope = (_liquidus(1.001 * P) - _liquidus(0.999 * P)) / (0.002 * P)
         u, s, v = (float(_at(melts['twostate'], k, P, T)) for k in ('u', 's', 'rho'))
         u_s, s_s, v_s = (_read(solid, solid[k], 'brg', P, T) for k in ('u', 's', 'rho'))
         v, v_s = 1.0 / v, 1.0 / v_s
@@ -396,7 +413,7 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
             y = [of_melting(option, x) for x in P]
             ax.plot(P, y, color=f'C{i}', label=f'option {option!r}')
         y = [on_the_liquidus(x)[0] for x in P]
-        ax.plot(P, y, '--', color=ink, lw=1, label='liquidus slope')
+        ax.plot(P, y, '--', color=ink, lw=1, label=f'slope of {_LIQUIDUS}')
         ax.errorbar(*np.transpose(_STIXRUDE), 0.3, fmt='s', color='C2', label='Stixrude 2005')
         ax.errorbar(*np.transpose(de_koker), 0.3, fmt='D', color='C3', label='De Koker 2009')
         for phase, fill in (('brg', ink), ('ppv', 'none')):
@@ -680,12 +697,12 @@ def _read_ps(folder, name):
 
 @pytest.mark.physics_invariant
 def test_exact_liquidus_reads_back_the_melting_curve(melts):
-    """The P-S table of the calculated melt gives the PALEOS liquidus back within 1 K at the exact
+    """The P-S table of the calculated melt gives the curve ``_LIQUIDUS`` back within 1 K at the exact
     liquidus up to 350 GPa. At the flat one it is more than 100 K too hot at 350 GPa, because the
     entropy of the melt on the liquidus has its maximum between 135 and 145 GPa."""
     paths, P_range = _tables(), (1e5, 350e9)
     files = {'solid_eos_file': paths['solid'], 'liquid_eos_file': paths['liquid']}
-    curves = derive_solidus_from_liquidus(paleos_liquidus, 0.8), paleos_liquidus
+    curves = derive_solidus_from_liquidus(_liquidus, 0.8), _liquidus
     melt.set_melt_heat('twostate')
     error = {}
     for form in ('flat', 'exact'):
@@ -694,11 +711,11 @@ def test_exact_liquidus_reads_back_the_melting_curve(melts):
         )
         P, T = out['P_Pa'], out['melt']['temperature']
         at_curve = [np.interp(s, out['S_melt'], t) for s, t in zip(out['S_curve']['melt'], T.T)]
-        error[form] = at_curve - paleos_liquidus(P)
+        error[form] = at_curve - _liquidus(P)
     assert np.abs(error['exact']).max() < 1.0
     assert error['flat'][-1] > 100.0
     P = np.linspace(100e9, 200e9, 401)
-    peak = P[np.argmax(_at(melts['twostate'], 's', P, paleos_liquidus(P)))]
+    peak = P[np.argmax(_at(melts['twostate'], 's', P, _liquidus(P)))]
     assert 135e9 < peak < 145e9
 
 
@@ -714,12 +731,12 @@ def test_ps_tables_read_back(tmp_path, melts, validation_plot):
     Reference: the inversion S(P, T(P, S)) = S. See ``docs/Validation/melt_heat.md``.
     """
     paths = _tables()
-    solidus = derive_solidus_from_liquidus(paleos_liquidus, 0.8)
+    solidus = derive_solidus_from_liquidus(_liquidus, 0.8)
     melt.set_melt_heat('twostate')
     generate_spider_eos_tables(
         paths['solid'],
         solidus,
-        paleos_liquidus,
+        _liquidus,
         P_range=(1e5, 1700e9),
         n_P=160,
         n_S=80,
