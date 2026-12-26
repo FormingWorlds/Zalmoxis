@@ -239,6 +239,7 @@ def test_calorimetry_predicts_the_cold_isotherms(simulated, validation_plot):
     assert _fit(simulated, 4.4, 0.2) == pytest.approx(melt.TWOSTATE, rel=1e-3)
 
     warm = T > 3000.0
+    assert [np.sum(T == t) for t in (2200.0, 3000.0)] == [4, 6] and warm.sum() == 50
     lange, stebbins = (
         _misfit(simulated, _fit([x[warm] for x in simulated], cp, 0.02))[0]
         for cp in (4.25, 4.61)
@@ -427,12 +428,12 @@ def test_entropy_of_melting_against_3_groups(melts, validation_plot):
     validation_plot(figure, 'melt_heat_entropy_of_melting')
 
 
-# Start of a shock: density [g/cm^3] and energy [J/kg] above the melt at 1 bar and 1816 K. Wolf
-# and Bower (2018), App. E: enstatite and glass; Mosenfelder et al. (2009), Table 3: the others,
-# with the bridgmanite density of Fei et al. (2021), Methods.
+# Start of a shock: density [g/cm^3], Mosenfelder et al. (2009), Table 2 (mean of the shots below)
+# and for bridgmanite Fei et al. (2021), Methods; energy [J/kg] above the melt at 1 bar and 1816 K,
+# Wolf and Bower (2018), App. E, and for the last 2 with Table 3 of Mosenfelder et al. (2009).
 _ENSTATITE = -0.550 * melt._PER_KG
 _START = {
-    'glass': (2.735, -0.463 * melt._PER_KG),
+    'glass': (2.737, -0.463 * melt._PER_KG),
     'enstatite': (3.199, _ENSTATITE),
     'porous enstatite': (3.040, _ENSTATITE),
     'oxide mix': (1.565, _ENSTATITE + 2192455.0 - 1952455.0),
@@ -511,7 +512,8 @@ def test_shock_states_of_the_melt(validation_plot):
     assert _rms(misfit['twostate'][:n]) < 1.0
     assert _rms(misfit['twostate'][n:]) < 1.05 * _rms(misfit['paleos'][n:])
     start = np.array([row[0] for row in _FEI + _MOSENFELDER])
-    for name, expected in (('glass', [1.83, 2.95]), ('enstatite', [4.97, 3.33])):
+    pinned = {'bridgmanite': [0.57, 1.34], 'glass': [1.84, 2.97], 'enstatite': [4.97, 3.33]}
+    for name, expected in pinned.items():
         rms = [_rms(misfit[option][start == name]) for option in ('twostate', 'paleos')]
         np.testing.assert_allclose(rms, expected, atol=0.02)
     measured = np.isfinite(T)
@@ -697,9 +699,11 @@ def _read_ps(folder, name):
 
 @pytest.mark.physics_invariant
 def test_exact_liquidus_reads_back_the_melting_curve(melts):
-    """The P-S table of the calculated melt gives the curve ``_LIQUIDUS`` back within 1 K at the exact
-    liquidus up to 350 GPa. At the flat one it is more than 100 K too hot at 350 GPa, because the
-    entropy of the melt on the liquidus has its maximum between 135 and 145 GPa."""
+    """The P-S table of the calculated melt gives the curve ``_LIQUIDUS`` back within 1 K at the
+    exact liquidus, at each pressure of a table up to 350 GPa. The written entropy is the one of
+    this melt, in the lower mantle more than 300 J/(kg K) below that of the PALEOS melt. At the
+    flat liquidus the table is more than 100 K too hot at 350 GPa, because the entropy on the
+    liquidus has its maximum between 135 and 145 GPa."""
     paths, P_range = _tables(), (1e5, 350e9)
     files = {'solid_eos_file': paths['solid'], 'liquid_eos_file': paths['liquid']}
     curves = derive_solidus_from_liquidus(_liquidus, 0.8), _liquidus
@@ -712,6 +716,9 @@ def test_exact_liquidus_reads_back_the_melting_curve(melts):
         P, T = out['P_Pa'], out['melt']['temperature']
         at_curve = [np.interp(s, out['S_melt'], t) for s, t in zip(out['S_curve']['melt'], T.T)]
         error[form] = at_curve - _liquidus(P)
+    s = {option: _at(melts[option], 's', P, _liquidus(P)) for option in melts}
+    np.testing.assert_allclose(out['S_curve']['melt'], s['twostate'], rtol=1e-4)
+    assert (s['paleos'] - s['twostate'])[P > 25e9].min() > 300.0
     assert np.abs(error['exact']).max() < 1.0
     assert error['flat'][-1] > 100.0
     P = np.linspace(100e9, 200e9, 401)

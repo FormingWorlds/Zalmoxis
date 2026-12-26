@@ -27,7 +27,7 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 ![Root mean square and range of the energy misfit of the 2 melts on each isotherm](../assets/validation/melt_heat_simulated_energy.svg#only-light){ width="85%" }
 ![Root mean square and range of the energy misfit of the 2 melts on each isotherm](../assets/validation/melt_heat_simulated_energy_dark.svg#only-dark){ width="85%" }
 
-**How to read the plot.** The x-axes are the temperature of the isotherm in K. The misfit is the energy of the melt minus that of the simulation, in meV per atom. The left panel shows its rms on each isotherm. The right panel shows its range, a bar from the lowest to the highest misfit on the isotherm, with the 2 melts side by side. The option `'paleos'` has the constants of Luo & Deng (2025), which the PALEOS table holds, and `'twostate'` those of the calculated melt. A pass means that the squares of `'twostate'` on the left lie below the dashed line at 30: the rms is 11 to 23 on the isotherms and 15.0 in total, and no bar goes beyond -32 or 27. With the constants of Luo & Deng (2025) the rms is 62.6 in total and 142 at 2200 K.
+**How to read the plot.** The x-axes are the temperature of the isotherm in K. The misfit is the energy of the melt minus that of the simulation, in meV per atom. The left panel shows its rms on each isotherm. The right panel shows its range, a bar from the lowest to the highest misfit on the isotherm, with the 2 melts side by side. The option `'paleos'` has the constants of Luo & Deng (2025), which the PALEOS table holds, and `'twostate'` those of the calculated melt. A pass means that the squares of `'twostate'` on the left lie below the dashed line at 30: the rms is 11 to 23 on the isotherms and 15.0 in total, and its bars end at -32.1 and 26.8. With the constants of Luo & Deng (2025) the rms is 62.6 in total and 142 at 2200 K.
 
 **Known limit.** This case is not independent, because the constants are a fit to the same states. When Figshare does not answer, the test is skipped and names the reason.
 
@@ -41,7 +41,7 @@ $R$ is the gas constant; $R$ per atom is 414 J kg$^{-1}$ K$^{-1}$ for MgSiO$_3$.
 
 **Why this check exists.** The heat capacity of the melt depends on the 2 coldest isotherms, 2200 and 3000 K, and on a measurement at 1 bar. If the 2 sources disagreed, one of them would be wrong and the fit would hide it.
 
-**What it tests.** The test fits the constants again without the 14 states at 2200 and 3000 K, but with the measured heat capacity of $4.25\,R$ per atom at 1 bar. The melt of this fit must miss the mean energy of each cold isotherm by less than 20 meV per atom.
+**What it tests.** The test fits the constants again without the 4 states at 2200 K and the 6 at 3000 K, but with the measured heat capacity of $4.25\,R$ per atom at 1 bar. The melt of this fit must miss the mean energy of each cold isotherm by less than 20 meV per atom.
 
 **How we know the right answer.** The heat capacity comes from the calorimetry of Lange & Navrotsky (1992)[^cite-lange1992], the energies from the simulations of Luo & Deng (2025). The 2 groups used different methods.
 
@@ -121,23 +121,23 @@ None of these values entered the fit.
 
 **What it tests.** The test calculates the melt behind a shock from the density and the energy of the sample before it. Each misfit of a density is divided by the uncertainty that the paper gives for it. For 5 states of shocked bridgmanite the rms misfit must be less than 1. For 13 states of glass, enstatite and an oxide mix at 34 to 230 GPa the rms misfit must be at most 5 % larger than that of the PALEOS melt. The temperature of the shocked glass must be nearer to the data than with the PALEOS melt.
 
-**How we know the right answer.** The data are 5 states of Fei et al. (2021)[^cite-fei2021], and 13 states that Mosenfelder et al. (2009)[^cite-mosenfelder2009] list in Table 2 from their own and from earlier experiments. The energy behind the shock follows from the Hugoniot relation, which is energy conservation. The densities and energies before the shock are those of Wolf & Bower (2018)[^cite-wolf2018], App. E, of Mosenfelder et al. (2009), Table 3, and for the density of bridgmanite of Fei et al. (2021). None of the shock data entered the fit.
+**How we know the right answer.** The data are 5 states of Fei et al. (2021)[^cite-fei2021], and 13 states that Mosenfelder et al. (2009)[^cite-mosenfelder2009] list in Table 2 from their own and from earlier experiments. The energy behind the shock follows from the Hugoniot relation, which is energy conservation. The densities before the shock are those of Mosenfelder et al. (2009), Table 2 (for glass the mean of the 7 shots, 2.737 g cm$^{-3}$), and for bridgmanite of Fei et al. (2021), 4.103 g cm$^{-3}$. The energies come from Wolf & Bower (2018)[^cite-wolf2018], App. E, and Mosenfelder et al. (2009), Table 3. None of the shock data entered the fit.
 
 **Why it matters.** Super-Earths have a mantle at these pressures.
 
 ![Density of shocked bridgmanite and glass and temperature of shocked glass against pressure](../assets/validation/melt_heat_shock.svg#only-light){ width="95%" }
 ![Density of shocked bridgmanite and glass and temperature of shocked glass against pressure](../assets/validation/melt_heat_shock_dark.svg#only-dark){ width="95%" }
 
-**How to read the plot.** The x-axis of each panel is the pressure in GPa. The first 2 panels show the density in g cm$^{-3}$, the last one the temperature in K. The marks are the data, with error bars on the densities; dots are bridgmanite and glass, squares are enstatite. In the first panel a pass means that the line of `'twostate'` goes through the bars: its misfit is 0.57 (1.34 with the PALEOS melt). For glass the misfit is 1.83 (2.95). The 13 states of glass, enstatite and oxide mix together have 2.91 (2.94), so they do not choose between the 2 melts.
+**How to read the plot.** The x-axis of each panel is the pressure in GPa. The first 2 panels show the density in g cm$^{-3}$, the last one the temperature in K. The marks are the data, with error bars on the densities; dots are bridgmanite and glass, squares are enstatite. In the first panel a pass means that the line of `'twostate'` goes through the bars: its misfit is 0.57 (1.34 with the PALEOS melt). For glass the misfit is 1.84 (2.97). The 13 states of glass, enstatite and oxide mix together have 2.92 (2.95), so they do not choose between the 2 melts.
 
 **Known limits.** Two limits remain:
 
 - Both melts are too light for shocked enstatite. The misfit of its 3 states is 4.97 with the calculated melt, more than the 3.33 with the PALEOS melt.
-- Both melts are too cold. The 3 measured temperatures of glass lie on average 864 K above the calculated melt and 1371 K above the PALEOS melt. The test asserts that the calculated melt is more than 500 K too cold, and nearer to the data than the PALEOS melt.
+- Both melts are too cold. The 3 measured temperatures of glass lie on average 872 K above the calculated melt and 1378 K above the PALEOS melt. The test asserts that the calculated melt is more than 500 K too cold, and nearer to the data than the PALEOS melt.
 
 ??? info "Test details"
     - Reference: Fei et al. (2021); Mosenfelder et al. (2009), Tables 2 and 3.
-    - Misfits that the test pins: glass 1.83 and enstatite 4.97 rms, 2.95 and 3.33 with the PALEOS melt.
+    - Misfits that the test pins (rms): bridgmanite 0.57, glass 1.84 and enstatite 4.97; 1.34, 2.97 and 3.33 with the PALEOS melt.
     - Tolerance: bridgmanite density 1 (rms, in units of the quoted uncertainty); other densities at most 1.05 times the rms misfit of the PALEOS melt; glass temperature nearer to the data than with the PALEOS melt.
     - Test id: `tests/test_melt_heat_real.py::test_shock_states_of_the_melt` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_melt_heat_real.py`
