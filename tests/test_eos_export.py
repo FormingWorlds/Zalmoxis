@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -535,6 +536,27 @@ class TestLoadPaleosAllPropertiesCache:
         path.write_text('1.0 2.0 N/A\n4.0 5.0 6.0\n')
         with pytest.raises(ValueError):
             read_table_columns(path, range(3))
+
+    def test_the_reference_reader_runs_without_a_tracer_and_restores_it(self, synthetic_table):
+        """No frame of ``genfromtxt`` reaches the tracer, which is back also after an error."""
+        seen = []
+
+        def tracer(frame, event, arg):
+            seen.append(frame.f_code.co_name)
+
+        before = sys.gettrace()
+        sys.settrace(tracer)
+        try:
+            _reference_arrays(synthetic_table)
+            after_read = sys.gettrace()
+            with pytest.raises(FileNotFoundError):
+                _reference_arrays(synthetic_table.with_name('missing.dat'))
+            after_error = sys.gettrace()
+        finally:
+            sys.settrace(before)
+
+        assert after_read is tracer and after_error is tracer
+        assert '_reference_arrays' in seen and 'genfromtxt' not in seen
 
     def test_read_table_columns_is_silent_and_equal_to_genfromtxt(self, synthetic_table):
         """The loaders' reads give the same arrays and no warning about the comment header."""
