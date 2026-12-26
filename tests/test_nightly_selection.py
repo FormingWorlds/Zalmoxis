@@ -677,9 +677,7 @@ def test_only_the_newton_setup_sweep_carries_its_mark():
 
 @pytest.mark.unit
 def test_a_dead_test_process_ends_each_nightly_job():
-    """By default xdist replaces each dead process, up to 4 times their number, and runs its
-    test again. Without a restart the job ends after the tests that the other processes hold;
-    with ``-v`` the ``slow`` job names each test in its log at once."""
+    """No nightly job replaces a dead worker, and the ``slow`` job logs the name of each test."""
     workflow = WORKFLOW.read_text()
     command = re.search(r'\n +pytest (.*?[^\\])\n', workflow, re.S).group(1)
     assert re.findall(r'--max-worker-restart=(\S+)', command) == ['0']

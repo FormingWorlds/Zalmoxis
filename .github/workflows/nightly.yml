@@ -187,7 +187,7 @@ jobs:
           [ "${{ matrix.split }}" = deselect ] && split="--deselect=$CORE_SPLIT"
           [ "${{ matrix.split }}" = only ] && split="$CORE_SPLIT"
           # --timeout ends the worker of a hung test; a timeout marker on a test takes precedence.
-          # Without a restart one other worker at most runs that test again, then the job ends.
+          # With loadgroup or loadfile one other worker can run that test once more; then the job ends.
           pytest -m "${{ matrix.select }}" -n auto -o "addopts=" -rs --max-worker-restart=0 \
             --timeout=${{ matrix.test_timeout || 3000 }} --timeout-method=thread --durations=25 \
             --cov=zalmoxis --cov-report=term-missing --cov-report=xml \
