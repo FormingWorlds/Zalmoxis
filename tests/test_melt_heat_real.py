@@ -230,8 +230,8 @@ def test_calorimetry_predicts_the_cold_isotherms(simulated, validation_plot):
     Navrotsky (1992) at 1 bar, predicts the energies on both within 20 meV per atom (mean).
 
     The 4.32 R per atom of Stebbins et al. (1984) gives -20.4 meV at 2200 K, and its error of
-    0.18 R is 21 meV there. With the 4.61 R of De Koker and Stixrude (2009, Table 5) the fit
-    misses both by more than 20 meV. A fit to all states gives the constants of the code back
+    0.18 R is 21 meV there. With the 4.61 R that De Koker and Stixrude (2009, Table 5) list the
+    fit misses both by more than 20 meV. A fit to all states gives the constants of the code back
     within 0.1 %.
 
     Reference: Luo and Deng 2025, https://doi.org/10.1029/2024JE008678; Lange and Navrotsky
