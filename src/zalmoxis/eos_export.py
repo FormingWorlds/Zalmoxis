@@ -1160,7 +1160,8 @@ def generate_spider_eos_tables(
     entropy at which the solid temperature table itself gives the solidus temperature
     (:func:`_solidus_from_table`), at the table columns and at ``n_P`` log-spaced pressures.
     It has no fit and no running maximum, so it can fall with pressure, as the entropy of the
-    solid does at a phase change. A warning counts the columns where
+    solid does at a phase change. ``liquidus_P-S.dat`` is written too, with the
+    ``liquidus_curve`` that the melt table is built for. A warning counts the columns where
     the melt temperature at the written liquidus is not above the solid temperature at
     the written solidus.
 

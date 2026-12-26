@@ -152,12 +152,7 @@ def test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses(tmp_p
         kw = dict(P_range=ends, n_P=1350, output_dir=tmp_path / f'{mass}')
         kw |= dict(solid_eos_file=tables['solid'], liquid_eos_file=tables['liquid'])
         curves = solidus, paleos_liquidus
-        flat, _ = (
-            eos_export.generate_spider_phase_boundaries(
-                *curves, tables['unified'], liquidus_curve=form, **kw
-            )
-            for form in eos_export.LIQUIDUS_CURVES  # the exact one last, which stays on disk
-        )
+        flat = eos_export.generate_spider_phase_boundaries(*curves, tables['unified'], **kw)
         out = eos_export.generate_spider_eos_tables(
             tables['unified'], *curves, n_S=280, liquidus_curve='exact', **kw
         )

@@ -196,7 +196,7 @@ The table gives the largest error of the exact liquidus, the pressure where it o
     - The generator itself stops with an error when the melt table misses the exact liquidus by more than 1 % at one of [the pressures that it checks](../Reference/api/zalmoxis.eos_export.md#how-to-write-the-phase-tables).
     - Test id: `tests/test_eos_export_solidus_real.py::test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_solidus_real.py`
-    - Related unit tests in `tests/test_eos_export_liquidus.py`, on synthetic tables with an entropy peak: the exact liquidus is the entropy of the melt at the liquidus temperature, the default writes the flat curve, the solidus is the same for both, and options that the tables do not allow are refused, and a gap in the liquid entropy, a liquidus below the solidus or a column without melt stops the build.
+    - Related unit tests in `tests/test_eos_export_liquidus.py`, on synthetic tables with an entropy peak: the exact liquidus is the entropy of the melt at the liquidus temperature, the default writes the flat curve, the solidus is the same for both, options that the tables do not allow are refused, and a gap in the liquid entropy, a liquidus below the solidus or a column without melt stops the build.
 
 ## Solid phase table below 300 K
 
