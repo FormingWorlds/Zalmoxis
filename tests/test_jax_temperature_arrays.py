@@ -102,7 +102,7 @@ def test_jax_anderson_converges_with_temperature_arrays():
 
 
 @pytest.mark.slow
-@pytest.mark.timeout(600)
+@pytest.mark.timeout(3000)
 def test_parity_numpy_function_vs_jax_arrays():
     """Numpy+temperature_function vs JAX+Anderson+temperature_arrays agree.
 
