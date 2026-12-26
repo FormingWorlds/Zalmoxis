@@ -12,63 +12,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tests._converged_solve import assert_finished
+from tests._converged_solve import assert_layer_densities
 from tools.setup.setup_tests import run_zalmoxis_TdepEOS
 
 
 def _check_TdepEOS_results(mass, results):
-    """Shared physical-correctness assertions for a TdepEOS solver result.
-
-    Verifies convergence and checks that the resulting density profiles are
-    physically consistent: iron core densities >= 8000 kg/m^3 (catches the
-    old bug where MgSiO3 density was used for the core), mantle densities
-    in the expected range for T-dependent MgSiO3.
-    """
-    for id_mass, converged, model_results in results:
-        assert_finished(model_results)
-        assert converged, f'mass={id_mass:.2f} of {mass} did not converge'
-
-        density = model_results['density']
-        mass_enclosed = model_results['mass_enclosed']
-        cmb_mass = model_results['cmb_mass']
-
-        # Find core-mantle boundary index
-        cmb_index = np.argmax(mass_enclosed >= cmb_mass)
-        if cmb_index == 0:
-            cmb_index = 1  # Ensure at least one core point
-
-        # Iron core density check (8000-50000 kg/m^3). Lower bound catches
-        # MgSiO3 density (~5000 kg/m^3) accidentally being used for the core.
-        # Upper bound covers compressed iron at ~10 TPa.
-        core_densities = density[1:cmb_index]
-        if len(core_densities) > 0:
-            max_core_rho = np.max(core_densities)
-            min_core_rho = np.min(core_densities[core_densities > 0])
-            assert min_core_rho >= 8000, (
-                f'Core density {min_core_rho:.0f} kg/m3 below iron minimum (8000) '
-                f'for {id_mass} M_earth'
-            )
-            assert max_core_rho <= 50000, (
-                f'Core density {max_core_rho:.0f} kg/m3 above iron maximum (50000) '
-                f'for {id_mass} M_earth'
-            )
-
-        # MgSiO3 mantle density check (2000-12000 kg/m^3): melt near the
-        # surface at low P, compressed MgSiO3 near the CMB at 5-7 M_earth.
-        mantle_densities = density[cmb_index:]
-        if len(mantle_densities) > 0:
-            mantle_nonzero = mantle_densities[mantle_densities > 0]
-            if len(mantle_nonzero) > 0:
-                max_mantle_rho = np.max(mantle_nonzero)
-                min_mantle_rho = np.min(mantle_nonzero)
-                assert min_mantle_rho >= 2000, (
-                    f'Mantle density {min_mantle_rho:.0f} kg/m3 below MgSiO3 minimum (2000) '
-                    f'for {id_mass} M_earth'
-                )
-                assert max_mantle_rho <= 12000, (
-                    f'Mantle density {max_mantle_rho:.0f} kg/m3 above MgSiO3 maximum (12000) '
-                    f'for {id_mass} M_earth'
-                )
+    """The PALEOS MgSiO3 regression range is 2000 to 12000 kg/m³."""
+    assert_layer_densities(mass, results, mantle_max=12000)
 
 
 @pytest.mark.unit

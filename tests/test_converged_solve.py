@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pytest
 
-from tests._converged_solve import assert_finished, solve_converged
+from tests._converged_solve import assert_finished, assert_layer_densities, solve_converged
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -70,3 +71,32 @@ def test_a_result_without_one_of_the_flags_is_unfinished(key):
     del res[key]
     with pytest.raises(AssertionError, match='unfinished solve'):
         assert_finished(res)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('mantle_max', [12000, 15000])
+def test_density_limits_include_the_centre_and_the_mantle_side_of_the_cmb(mantle_max):
+    """At the core mass the density belongs to MgSiO3. All limits are inclusive."""
+    result = {
+        'converged': True,
+        'accepted_on': 'strict',
+        'stopped_on_wall_clock': False,
+        'radii': np.arange(4) * 2e6,
+        'mass_enclosed': np.array([0, 1, 2, 6]) * 1e24,
+        'cmb_mass': 2e24,
+        'density': np.array([50000, 8000, mantle_max, 2000]),
+    }
+    rows = [(1, True, result)]
+    assert_layer_densities(1, rows, mantle_max=mantle_max)
+    for index, value in enumerate((50001, 7999, mantle_max + 1, 1999)):
+        damaged = result['density'].copy()
+        damaged[index] = value
+        with pytest.raises(AssertionError, match='density'):
+            assert_layer_densities(
+                1, [(1, True, dict(result, density=damaged))], mantle_max=mantle_max
+            )
+    for missing in ([], rows * 2):
+        with pytest.raises(AssertionError, match='one structure'):
+            assert_layer_densities(1, missing, mantle_max=mantle_max)
+    with pytest.raises(AssertionError, match='5 M_earth'):
+        assert_layer_densities(5, rows, mantle_max=mantle_max)

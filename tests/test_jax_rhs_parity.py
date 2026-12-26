@@ -224,13 +224,15 @@ def test_coupled_odes_jax_parity():
     # OR jax returned zeros; compare only where both produced non-zero
     both_nonzero = (np.abs(numpy_dydr).max(axis=1) > 0) & (np.abs(jax_dydr).max(axis=1) > 0)
     n_both = int(both_nonzero.sum())
+    in_core = np.array([info[-1] for info in query_info])
+    assert 0 < in_core[both_nonzero].sum() < n_both, 'need derivatives in both layers'
 
     with np.errstate(divide='ignore', invalid='ignore'):
         rel = np.abs(numpy_dydr[both_nonzero] - jax_dydr[both_nonzero]) / np.maximum(
             np.abs(numpy_dydr[both_nonzero]),
             1e-30,
         )
-    max_rel = float(rel.max()) if rel.size > 0 else 0.0
+    max_rel = float(rel.max())
     print(f'n_both={n_both}/200, max_rel={max_rel:.3e}')
 
     # Diagnostic for bad points

@@ -186,6 +186,7 @@ class TestSpiderCouplingConvergence:
         # shells with P==0 from the surface-pressure boundary condition).
         valid = P > 0
         P_valid = P[valid]
+        assert P_valid.size >= 2, 'need two interior pressures for a difference'
         assert np.all(np.diff(P_valid) <= 0), (
             'pressure must be monotonically decreasing in the interior'
         )
@@ -213,10 +214,11 @@ class TestSpiderCouplingConvergence:
 
         T = np.asarray(result['temperature'])
         P = np.asarray(result['pressure'])
+        assert T.shape == P.shape == (config['num_layers'],)
         assert np.all(T > 0)
         assert np.all(P >= 0)
         # T should be ~constant 4400 K (small variation from interp on radii grid).
-        np.testing.assert_allclose(T[T > 0], 4400.0, rtol=0, atol=1.0)
+        np.testing.assert_allclose(T, 4400.0, rtol=0, atol=1.0)
 
     def test_density_seeding_accelerates_second_call(self, materials):
         """Second Zalmoxis call seeded with first-call density must
@@ -262,9 +264,9 @@ class TestSpiderCouplingConvergence:
         assert result_warm['converged'] is True
         # Same converged structure (within solver tolerance).
         rho_warm = np.asarray(result_warm['density'])
-        # Density valid where positive in both runs.
-        valid = (rho_cold > 0) & (rho_warm > 0)
-        rel_drift = np.abs(rho_cold[valid] - rho_warm[valid]) / rho_cold[valid]
+        assert rho_cold.shape == rho_warm.shape == (config['num_layers'],)
+        assert np.all(rho_cold > 0) and np.all(rho_warm > 0)
+        rel_drift = np.abs(rho_cold - rho_warm) / rho_cold
         assert np.all(rel_drift < 1.0e-2), (
             f'seeded run differs from cold-start by max {rel_drift.max():.3e} '
             '(>1e-2); density seeding altered the converged answer.'

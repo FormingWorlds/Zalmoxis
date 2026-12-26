@@ -70,6 +70,11 @@ def test_rocky_1Mearth_vs_zeng_and_seager(cached_solver):
     # Drop solver vacuum-padding shells (density=0 outside the converged solution)
     mask &= model_densities > 100.0
 
+    assert mask.sum() > 0, 'no rocky density nodes outside the jump masks'
+    for idx in jump_indices:
+        if model_densities[idx + 1] > 100.0:
+            assert mask[: idx + 1].any() and mask[idx + 1 :].any(), 'missing side of the CMB'
+
     assert np.allclose(
         model_densities[mask], seager_density_interp[mask], rtol=0.10, atol=300
     ), (

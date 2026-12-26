@@ -409,6 +409,7 @@ class TestUniformDensitySphere:
         _, _, P_exact = _analytic_uniform_sphere(self.RHO, self.R, self.P_CENTER, radii)
         # Only compare where P > 0 (terminal event may truncate)
         valid = pressure > 0
+        assert valid.sum() > 0, 'no positive pressures in the uniform sphere'
         np.testing.assert_allclose(
             pressure[valid],
             P_exact[valid],
@@ -1125,6 +1126,7 @@ class TestConservationLaws:
         # Skip first few points near origin where ratios are noisy
         idx = np.where(valid)[0]
         idx = idx[idx > 5]
+        assert idx.size > 0, 'no interior nodes outside the central region'
 
         g_gauss = G * mass[idx] / radii[idx] ** 2
         np.testing.assert_allclose(

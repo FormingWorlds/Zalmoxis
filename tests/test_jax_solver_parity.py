@@ -100,11 +100,10 @@ def test_solve_structure_jax_parity_vs_scipy():
 
     # Also check profiles at intermediate nodes (skip any frozen zero-P trailing)
     valid = (pressure_np > 0) & (pressure_jax > 0)
-    max_rel_mass = float(rel(mass_np[valid], mass_jax[valid]).max()) if valid.any() else 0.0
-    max_rel_g = float(rel(gravity_np[valid], gravity_jax[valid]).max()) if valid.any() else 0.0
-    max_rel_P = (
-        float(rel(pressure_np[valid], pressure_jax[valid]).max()) if valid.any() else 0.0
-    )
+    assert valid.sum() > 0, 'no common positive pressures in the two profiles'
+    max_rel_mass = float(rel(mass_np[valid], mass_jax[valid]).max())
+    max_rel_g = float(rel(gravity_np[valid], gravity_jax[valid]).max())
+    max_rel_P = float(rel(pressure_np[valid], pressure_jax[valid]).max())
 
     print(f'profile max_rel: M={max_rel_mass:.3e}  g={max_rel_g:.3e}  P={max_rel_P:.3e}')
 

@@ -16,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tests._converged_solve import assert_finished
+from tests._converged_solve import assert_layer_densities
 from tools.setup.setup_tests import run_zalmoxis_RTPress100TPa
 from zalmoxis.solver import StructureSolveError
 
@@ -60,56 +60,9 @@ def test_RTPress100TPa_converges(mass):
     (docs/Explanations/process_flow.md). The planet itself lies inside the table: 2.0e12 Pa
     at the centre, 7863 K and 6.45e11 Pa at the base of the mantle.
     """
-    print(f'Running RTPress100TPa test for mass = {mass}')
-
-    # Run Zalmoxis with RTPress100TPa EOS
+    # The RTPress cases allow compressed MgSiO3 up to 15000 kg/m³.
     results = run_zalmoxis_RTPress100TPa(mass)
-
-    # Check density profiles for physical correctness
-    for id_mass, converged, model_results in results:
-        assert_finished(model_results)
-        assert converged, f'mass={id_mass:.2f} of {mass} did not converge'
-
-        density = model_results['density']
-        mass_enclosed = model_results['mass_enclosed']
-        cmb_mass = model_results['cmb_mass']
-
-        # Find core-mantle boundary index
-        cmb_index = np.argmax(mass_enclosed >= cmb_mass)
-        if cmb_index == 0:
-            cmb_index = 1  # Ensure at least one core point
-
-        # Iron core density check (8000-50000 kg/m3)
-        core_densities = density[1:cmb_index]  # Skip r=0 (may be zero initially)
-        if len(core_densities) > 0:
-            max_core_rho = np.max(core_densities)
-            min_core_rho = np.min(core_densities[core_densities > 0])
-            assert min_core_rho >= 8000, (
-                f'Core density {min_core_rho:.0f} kg/m3 below iron minimum (8000) '
-                f'for {id_mass} M_earth'
-            )
-            assert max_core_rho <= 50000, (
-                f'Core density {max_core_rho:.0f} kg/m3 above iron maximum (50000) '
-                f'for {id_mass} M_earth'
-            )
-
-        # MgSiO3 mantle density check (2000-15000 kg/m3)
-        # Upper bound higher than WB2018 because RTPress100TPa covers higher
-        # pressures, yielding denser mantle material at depth for larger planets.
-        mantle_densities = density[cmb_index:]
-        if len(mantle_densities) > 0:
-            mantle_nonzero = mantle_densities[mantle_densities > 0]
-            if len(mantle_nonzero) > 0:
-                max_mantle_rho = np.max(mantle_nonzero)
-                min_mantle_rho = np.min(mantle_nonzero)
-                assert min_mantle_rho >= 2000, (
-                    f'Mantle density {min_mantle_rho:.0f} kg/m3 below MgSiO3 minimum (2000) '
-                    f'for {id_mass} M_earth'
-                )
-                assert max_mantle_rho <= 15000, (
-                    f'Mantle density {max_mantle_rho:.0f} kg/m3 above MgSiO3 maximum (15000) '
-                    f'for {id_mass} M_earth'
-                )
+    assert_layer_densities(mass, results, mantle_max=15000)
 
 
 @pytest.mark.unit

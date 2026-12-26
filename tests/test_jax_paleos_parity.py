@@ -139,13 +139,14 @@ def test_get_paleos_unified_density_parity_vs_numpy():
         # port to JAX. Record them as a count; expect low.
         nan_mismatch = np.isfinite(numpy_vals) ^ np.isfinite(jax_vals)
         nan_mismatch_count = int(np.sum(nan_mismatch))
+        assert both_finite.sum() > 0, f'no finite density pairs at mzf={mzf}'
 
         with np.errstate(divide='ignore', invalid='ignore'):
             rel = np.abs(numpy_vals[both_finite] - jax_vals[both_finite]) / np.maximum(
                 np.abs(numpy_vals[both_finite]),
                 1e-30,
             )
-        max_rel = float(rel.max()) if rel.size > 0 else 0.0
+        max_rel = float(rel.max())
         max_rel_observed = max(max_rel_observed, max_rel)
         print(
             f'  mzf={mzf}: n_pts={both_finite.sum()}, max_rel={max_rel:.3e}, '

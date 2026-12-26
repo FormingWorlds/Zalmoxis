@@ -521,6 +521,9 @@ def test_a_given_inner_core_mass_sets_the_icb(setup, frac):
     core = res['core']
     assert core['M_ic'] == float(frac) * res['cmb_mass'] and isinstance(core['M_ic'], float)
     inner = core['phase'] == 1
+    assert inner.shape == core['m'].shape and inner.size > 0
+    assert (inner.sum() > 0) == (frac > 0)
+    assert ((~inner).sum() > 0) == (frac < 1)
     if frac == 1.0:  # the node at the core mass takes the core side, here the inner core
         assert inner.all() and core['P_icb'] == core['P'][-1]  # a full inner core: the CMB node
         return
@@ -576,6 +579,7 @@ def test_the_core_arrays_of_a_two_layer_core(setup, fe_s_iso):
     assert core['r'][0] == 0.0 and np.all(np.diff(core['r']) > 0)
     assert core['m'][-1] == pytest.approx(res['cmb_mass'], rel=1e-10)
     inner = core['phase'] == 1
+    assert 0 < inner.sum() < inner.size, 'need both core phases for the sulphur profile'
     assert np.all(core['w_S'][inner] == 0.0) and np.all(core['w_S'][~inner] == 0.1385)
     assert core['R_icb'] > 0.0 and core['P_icb'] > core['P'][-1]
     # the node at the core mass takes the outer-core EOS, not the mantle one
