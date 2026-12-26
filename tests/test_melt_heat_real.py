@@ -679,6 +679,30 @@ def _read_ps(folder, name):
 
 
 @pytest.mark.physics_invariant
+def test_exact_liquidus_reads_back_the_melting_curve(melts):
+    """The P-S table of the calculated melt gives the PALEOS liquidus back within 1 K at the exact
+    liquidus up to 350 GPa. At the flat one it is more than 100 K too hot at 350 GPa, because the
+    entropy of the melt on the liquidus has its maximum between 135 and 145 GPa."""
+    paths, P_range = _tables(), (1e5, 350e9)
+    files = {'solid_eos_file': paths['solid'], 'liquid_eos_file': paths['liquid']}
+    curves = derive_solidus_from_liquidus(paleos_liquidus, 0.8), paleos_liquidus
+    melt.set_melt_heat('twostate')
+    error = {}
+    for form in ('flat', 'exact'):
+        out = generate_spider_eos_tables(
+            paths['solid'], *curves, P_range, 350, 280, None, **files, liquidus_curve=form
+        )
+        P, T = out['P_Pa'], out['melt']['temperature']
+        at_curve = [np.interp(s, out['S_melt'], t) for s, t in zip(out['S_curve']['melt'], T.T)]
+        error[form] = at_curve - paleos_liquidus(P)
+    assert np.abs(error['exact']).max() < 1.0
+    assert error['flat'][-1] > 100.0
+    P = np.linspace(100e9, 200e9, 401)
+    peak = P[np.argmax(_at(melts['twostate'], 's', P, paleos_liquidus(P)))]
+    assert 135e9 < peak < 145e9
+
+
+@pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_ps_tables_read_back(tmp_path, melts, validation_plot):
     """The P-S tables of the calculated melt give the P-T table back at every valid cell: the

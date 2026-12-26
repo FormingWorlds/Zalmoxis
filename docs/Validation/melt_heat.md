@@ -204,6 +204,7 @@ None of these values entered the fit.
     - Reference: the inversion $s(P, T(P, s)) = s$.
     - Tolerance: 0.01 J kg$^{-1}$ K$^{-1}$ in entropy, relative $10^{-4}$ in density and heat capacity. The PALEOS melt must miss the entropies by more than 100 J kg$^{-1}$ K$^{-1}$ (median).
     - Test id: `tests/test_melt_heat_real.py::test_ps_tables_read_back` (slow tier)
+    - Related test in the same file: `test_exact_liquidus_reads_back_the_melting_curve`, the melt table at the exact and at the level [form of the liquidus](../Explanations/ps_tables.md#liquidus-entropy-plateau).
     - Command: `pytest -o "addopts=" tests/test_melt_heat_real.py`
 
 ## The melt of the files stays as it is

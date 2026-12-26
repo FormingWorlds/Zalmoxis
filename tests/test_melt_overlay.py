@@ -583,6 +583,22 @@ def test_export_reads_the_melt_from_the_2_phase_tables_only(tmp_path, name):
     assert abs(file(states) / calculated(states) - 1.0).max() > 0.02
 
 
+@pytest.mark.physics_invariant
+def test_exact_liquidus_follows_the_calculated_melt(tmp_path):
+    """The entropy of the calculated melt falls with pressure at 2400 K. The exact liquidus follows
+    it at each pressure, and the flat one stays at the value of the lowest pressure."""
+    solid = _table(tmp_path, 'solid.dat', label='solid-lpcen', shift=-900.0)
+    files = {'solid_eos_file': solid, 'liquid_eos_file': _table(tmp_path)}
+    overlay.set_melt_heat('twostate')
+    entropy = _entropy(files['liquid_eos_file'])
+    for form in eos_export.LIQUIDUS_CURVES:
+        out = _EXPORTS['phase boundaries'](solid, **files, liquidus_curve=form)
+        want = entropy(np.log10(np.column_stack([out['P_Pa'], np.full(30, 2400.0)])))
+        assert (np.diff(want) < 0.0).all() and want[0] - want[-1] > 100.0
+        want = want if form == 'exact' else want[0]
+        np.testing.assert_allclose(out['S_liquidus'], want, rtol=1e-9, err_msg=form)
+
+
 def test_other_exports_refuse_the_unified_table(tmp_path):
     """Without both melting curves the entropy functions read the unified table at every state,
     also when the 2 phase tables are given, so 'twostate' stops them, and it stops a unified table
