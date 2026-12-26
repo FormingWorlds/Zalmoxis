@@ -174,7 +174,7 @@ def test_only_the_flat_liquidus_is_smoothed(tmp_path, caplog):
     """The log names the smoothed liquidus of the flat form and none for the exact form."""
     caplog.set_level(logging.INFO, logger=eos_export.logger.name)
     _build(tmp_path, 'flat')
-    assert 'liquidus dS/dP sign changes' in caplog.text
+    assert 'liquidus dS/dP sign changes 1 -> 1' in caplog.text
     caplog.clear()
     _build(tmp_path, 'exact', liquidus_curve='exact')
     assert 'Phase boundary conversion' in caplog.text
@@ -262,11 +262,13 @@ def test_the_exact_liquidus_is_finite_and_above_the_solidus(solidus, liquidus):
 
 
 def test_tables_without_any_melt_stop_only_the_exact_form(tmp_path):
-    """Without a liquid entropy the flat form returns no tables and the exact form stops."""
+    """Without a liquid entropy the flat form returns no tables and both exact calls stop."""
     nothing = {'liquid_fn': lambda P, T: np.nan}
     assert _build(tmp_path, 'flat', **nothing) == {'first_files': {}}
+    with pytest.raises(ValueError, match='60 of 60 have none'):
+        _build(tmp_path, 'exact', liquidus_curve='exact', **nothing)
     with pytest.raises(ValueError, match='Cannot determine entropy ranges'):
-        _build(tmp_path, 'exact', first='flat', liquidus_curve='exact', **nothing)
+        _build(tmp_path, 'second', first='flat', liquidus_curve='exact', **nothing)
 
 
 def test_a_table_column_without_melt_stops_the_exact_form(tmp_path):
@@ -315,8 +317,8 @@ def _reading(read_K, liquidus_K, pressure_GPa):
         pytest.param(0, 0.0, {}, None, id='equal'),
         pytest.param(0, -1e-10, {}, None, id='rounding'),  # rounding below the axis
         pytest.param(0, 20.0, {}, None, id='at_the_limit'),  # 1 %
-        pytest.param(0, 20.5, {}, _reading(2020, 2000, 1), id='over_the_limit'),
-        pytest.param(4, -43.0, {}, None, id='below_the_limit'),
+        pytest.param(0, 20.3, {}, _reading(2020, 2000, 1), id='over_the_limit'),
+        pytest.param(4, -43.8, {}, None, id='below_the_limit'),
         pytest.param(4, -45.0, {}, _reading(4355, 4400, 5), id='too_cold'),
         pytest.param(0, -10.0, {}, _reading('nan', 2000, 1), id='below_the_axis'),
         pytest.param(0, 0.0, {4.0e9: 1.03}, _reading(3800, 3914, 4), id='only_at_a_column'),
@@ -334,7 +336,8 @@ def test_the_melt_table_is_read_at_the_whole_exact_liquidus(point, dS, wrong, me
     relative error."""
     P, S = np.linspace(1e9, 5e9, 5), np.linspace(2000.0, 4000.0, 101)
     T = S[:, None] + 100.0 * (P / 1e9 - 1.0)
-    P_curve = np.array([1.0, 1.6, 2.4, 3.6, 5.0]) * 1e9
+    # The ends of the curve miss those of the table by rounding.
+    P_curve = np.array([1.0 - 1e-12, 1.6, 2.4, 3.6, 5.0 + 1e-12]) * 1e9
     S_curve = 2000.0 + 500.0 * (P_curve / 1e9 - 1.0)
     S_curve[point] += dS
 
