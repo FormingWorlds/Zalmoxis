@@ -48,7 +48,8 @@ The energies equal those of Fig. 1 of White & Li (2025). The CMB temperatures do
 - **Core mass fraction outside 0 to 1:** `ValueError`.
 - **Negative or not finite retained heat:** `ValueError`.
 - **No temperature balances the heat:** `RuntimeError`. This happens when the heat capacity jumps at the balance, or falls too fast with temperature.
-- **Not included:** the energy of compression, radioactive heat during growth, latent heat outside the heat capacity table, and heat lost between impacts. $f_a$ and $f_d$ stand for these losses.
+- **Not included:** the energy of compression, radioactive heat during growth, and heat lost between impacts. $f_a$ and $f_d$ stand for these losses.
+- **The heat of melting is not counted.** The heat capacity of a table leaves out the jump at the melting curve, and so does the slope of the adiabat. For a mantle that is partly molten, as at 1 Earth mass with the PALEOS tables, the entropy therefore falls along the profile where it crosses the melting curve.
 
 **Where this is checked.** [Binding energies of White and Li (2025)](../Validation/thermal_state.md#binding-energies-of-white-and-li-2025) and [Start temperature against planet mass](../Validation/thermal_state.md#start-temperature-against-planet-mass).
 
