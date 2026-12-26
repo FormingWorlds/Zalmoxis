@@ -43,7 +43,7 @@ without `ZALMOXIS_ROOT` being set.
 | `unit` | ~1.5 min | EOS helpers, config validation, mixing, binodal, melting curves, PALEOS loaders, JAX parity, structure-model branches, mocked-solver branch coverage. No real solver call (a handful of analytic-EOS smoke tests excepted). |
 | `smoke` | ~5 to 10 min | Single 1 $M_\oplus$ full-solver runs that exercise the whole code path under relaxed cost. |
 | `integration` | ~10 to 20 min | PALEOS rocky 1 + 5 $M_\oplus$ against published references. |
-| `slow` | minutes each (2 ice-layer solves: ~150 s and ~250 s), time limit up to 130 min | Composition grid sweeps, grid/tolerance convergence studies and long single solves. The nightly job `slow` runs them, except those with a second mark, which run in the job of that mark ([CI tiers](#ci-tiers)). |
+| `slow` | minutes each (2 ice-layer solves: ~150 s and ~250 s), time limit up to 130 min | Composition grid sweeps, grid/tolerance convergence studies and long single solves. The nightly job `slow` runs them unless a dedicated job does ([CI tiers](#ci-tiers)). |
 
 The badges at the top of this page give the number of tests on `main` in the
 [public scheme](#public-2-category-scheme);
@@ -78,8 +78,8 @@ and the 4-marker internal scheme are part, is documented at
 pytest -m unit                       # Fast feedback during development
 pytest -m smoke                      # Single-mass full-solver smoke
 pytest -m integration                # Published-reference comparisons
-pytest -m "(unit or smoke or integration) and not slow"   # Full nightly tier
-pytest -m slow                       # Pre-release composition sweeps
+pytest -m "(unit or smoke or integration) and not slow"   # All tiers except slow
+pytest -m slow                       # Composition sweeps and long solves
 ```
 
 ### Single test
@@ -106,8 +106,25 @@ matrix runs the unit tier without xdist contention on small runners.
 | Trigger | Markers | Budget | Coverage |
 |---|---|---|---|
 | Push / PR (`CI.yml`) | `unit and not slow and not skip` | < 10 min | None (gate pre-flight only) |
-| Nightly cron (`nightly.yml`, 02:00 UTC) | `(unit or smoke or integration) and not slow` in `main`, and every test with its mark in the special jobs (slow ones included), in jobs that select disjoint sets: `wolfbower` (the full solves on the Wolf & Bower tables), `paleos_adiabat` (the adiabatic PALEOS solves at 5 $M_\oplus$), `slow` (every test with the `slow` mark and no special mark), one `accept_solves` job each for `tests/test_invariants.py`, `tests/test_accepted_on.py` and `tests/test_pressure_root_solves.py`, `accept_solves_long` (every test with the `accept_solves_long` mark and none of `accept_solves_newton_setups`, `wolfbower` and `paleos_adiabat`, from the whole test tree), `accept_solves_reference` (every test with the `accept_solves_reference` mark: the solve of the stored grid start-up reference and the first solve at a planet mass $2 \times 10^{-12}$ higher), four `accept_solves_newton_setups` jobs (every test with the `accept_solves_newton_setups` mark and neither `wolfbower` nor `paleos_adiabat`, from the whole test tree, split by test id with `-k`: the sweep over every Newton setup and the PALEOS Newton solve within the cap, both in `tests/test_pressure_root_solves.py`), and `main` (the rest) | 90 min ceiling per job, 170 min for `main`, `wolfbower`, `slow` and each `accept_solves_newton_setups` job, 150 min for `accept_solves_long` and `accept_solves_reference` | Yes; `main` fails below 90%, all upload to Codecov with the `nightly` flag |
+| Nightly cron (`nightly.yml`, 02:00 UTC) | all tiers, each test in one of the jobs below | see below | Yes; `main` fails below 90%, all upload to Codecov with the `nightly` flag |
 | Manual `workflow_dispatch` | as above | as above | Yes |
+
+A nightly test runs in the job of its dedicated mark. Without such a mark it runs in `slow` when it
+has the `slow` mark, and in `main` otherwise.
+
+| Nightly job | Tests | Limit |
+|---|---|---|
+| `main` | `unit`, `smoke` and `integration` tests without `slow` | 170 min |
+| `slow` | `slow` tests; `test_anderson_is_faster` compares run times and skips itself in CI | 170 min |
+| `wolfbower` | full solves on the Wolf & Bower tables | 170 min |
+| `paleos_adiabat` | adiabatic PALEOS solves at 5 $M_\oplus$ | 90 min |
+| `accept_solves_*`, 3 jobs with a test file each | real solves in `tests/test_invariants.py`, `tests/test_accepted_on.py` and `tests/test_pressure_root_solves.py` | 90 min |
+| `accept_solves_long` | the longest of these solves, from the whole test tree | 150 min |
+| `accept_solves_newton_setups`, 4 jobs split by test id | the sweep over every Newton setup and the PALEOS Newton solve within the cap | 170 min |
+| `accept_solves_reference` | the solve of the stored grid start-up reference and the first solve at a planet mass $2 \times 10^{-12}$ higher | 150 min |
+| `core_two_phase` | solves of the two-layer core | 170 min |
+| `core_two_phase_icb_cross` | the two-layer core test whose adiabat crosses the inner-core boundary | 120 min |
+| `default_invariance` | the default solve against its stored bit-identical reference | 90 min |
 
 Push CI is intentionally unit-only because each smoke or integration test
 runs a full Zalmoxis solver call (5 to 10 min on a 2-vCPU runner under
