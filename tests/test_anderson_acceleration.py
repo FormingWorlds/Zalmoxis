@@ -23,7 +23,7 @@ import numpy as np
 import pytest
 
 from tests._converged_solve import solve_converged
-from zalmoxis.solver import _anderson_mix
+from zalmoxis.solver import _anderson_mix, _default_solver_params
 
 # Tier markers are applied per class so that the unit-tier helper class
 # (``TestAndersonMixHelper``) and the slow-tier full-solve class
@@ -196,21 +196,31 @@ def _assert_endpoints_agree(config_params, base, accelerated):
         Solver parameters of both solves; ``planet_mass`` in kg.
     base, accelerated : dict
         Results of the solves without and with Anderson acceleration, in SI units.
+
+    Notes
+    -----
+    Each solve stops within ``tolerance_outer`` of the planet mass, so the 2 masses can be
+    twice as far apart. R grows at most as M^(1/3), the law at uniform density.
     """
+    target = config_params['planet_mass']
+    tolerance = config_params.get(
+        'tolerance_outer', _default_solver_params(target)['tolerance_outer']
+    )
     R_b, R_c = float(base['radii'][-1]), float(accelerated['radii'][-1])
     M_b, M_c = float(base['mass_enclosed'][-1]), float(accelerated['mass_enclosed'][-1])
     cmb_b, cmb_c = float(base['cmb_mass']), float(accelerated['cmb_mass'])
 
     R_drift = abs(R_b - R_c) / abs(R_b)
-    M_drift = abs(M_b - M_c) / abs(M_b)
+    M_errors = [abs(M / target - 1) for M in (M_b, M_c)]
     cmb_drift = abs(cmb_b - cmb_c) / abs(cmb_b)
 
     print(f'R_planet: base={R_b:.6e}  anderson={R_c:.6e}  rel={R_drift:.3e}')
-    print(f'M_planet: base={M_b:.6e}  anderson={M_c:.6e}  rel={M_drift:.3e}')
+    print(f'M_planet: base={M_b:.6e}  anderson={M_c:.6e}  off target={M_errors}')
     print(f'cmb_mass: base={cmb_b:.6e}  anderson={cmb_c:.6e}  rel={cmb_drift:.3e}')
 
-    assert R_drift <= 1.5e-2, f'R_planet drift {R_drift:.3e} > 1.5e-2'
-    assert M_drift <= 1e-3, f'M_planet drift {M_drift:.3e} > 1e-3'
+    for M_error in M_errors:
+        assert M_error <= tolerance, f'M_planet {M_error:.3e} off target > {tolerance}'
+    assert R_drift <= 2 / 3 * tolerance, f'R_planet drift {R_drift:.3e} > 2/3 {tolerance}'
     assert cmb_drift <= 1e-2, f'cmb_mass drift {cmb_drift:.3e} > 1e-2'
 
 
