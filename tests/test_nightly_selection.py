@@ -459,6 +459,7 @@ def test_a_suite_that_is_in_the_matrix_twice_is_found(entry):
         pytest.param(
             '        include:\n', '        suite: [again]\n        include:\n', id='key'
         ),
+        pytest.param('        include:\n', '        exclude:\n', id='exclude'),
         pytest.param('=xml \\\n', '=xml --deselect=tests/test_eos.py \\\n', id='deselect'),
         pytest.param('=xml \\\n', '=xml -k ternary \\\n', id='keyword'),
         pytest.param('=xml \\\n', '=xml -m slow \\\n', id='second_select'),
@@ -467,7 +468,7 @@ def test_a_suite_that_is_in_the_matrix_twice_is_found(entry):
     ],
 )
 def test_a_change_of_the_selection_outside_the_matrix_entries_is_found(old, new):
-    """A suite behind a comment, a second key of the matrix, and an argument on the pytest
+    """A suite behind a comment, another key of the matrix, and an argument on the pytest
     command that all jobs share."""
     workflow = WORKFLOW.read_text()
     assert workflow.count(old) == 1
