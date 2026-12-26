@@ -53,6 +53,7 @@ The first-principles cases of these 3 steps are in [`tests/test_first_principles
 | [Thermal state](thermal_state.md) | Temperature at the CMB and the centre | `tests/test_adiabat_centre.py::test_the_adiabat_meets_independent_integrations_at_the_cmb_and_the_centre` | `scipy.integrate.solve_ivp` DOP853 on the returned structure (cross-code check) | nightly job `main`; plot pair |
 | [Thermal state](thermal_state.md) | Centre temperature over round-off starts | `tests/test_adiabat_start_spread.py::test_round_off_starts_keep_the_centre_temperature_within_17_k` | the 4 starts against each other (reproducibility) | nightly job `paleos_adiabat`; plot pair, made only with `--validation-plots` |
 | [Thermal state](thermal_state.md) | [Binding energies of White and Li (2025)](thermal_state.md#binding-energies-of-white-and-li-2025) | `tests/test_energetics.py::test_energies_match_figure_1_of_white_and_li` | White & Li (2025)[^cite-white2025], Fig. 1 (published data) | unit tier; plot pair |
+| [Thermal state](thermal_state.md) | [Heat of rock and iron at 1 bar](thermal_state.md#heat-of-rock-and-iron-at-1-bar) | `tests/test_energetics_heat.py::test_the_heat_of_rock_and_iron_against_the_janaf_tables` | Chase (1998)[^cite-chase1998], NIST-JANAF tables (published table) | integration tier; plot pair |
 | [Thermal state](thermal_state.md) | [Start temperature against planet mass](thermal_state.md#start-temperature-against-planet-mass) | `tests/test_energetics.py::test_start_temperatures_of_the_planets_of_figure_2` | scaling with the mass to the power 2/3 (analytical) | integration tier; plot pair |
 | [Thermal state](thermal_state.md) | Initial thermal state | none | named in the script docstrings | script figure, no test, not run in CI |
 
@@ -112,3 +113,5 @@ Script figures appear too. The sweep over 26 setups and the Newton and Picard co
 [^cite-dziewonski1981]: A. M. Dziewonski, D. L. Anderson, *[Preliminary reference Earth model](https://doi.org/10.1016/0031-9201(81)90046-7)*, Physics of the Earth and Planetary Interiors, 25, 297-356, 1981. [SciX](https://scixplorer.org/abs/1981PEPI...25..297D/abstract).
 
 [^cite-white2025]: N. I. White, J. Li, *[Initial thermal states of super-Earth exoplanets and implications for early dynamos](https://doi.org/10.1029/2024JE008550)*, Journal of Geophysical Research: Planets, 130, e2024JE008550, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008550W/abstract).
+
+[^cite-chase1998]: M. W. Chase, *[NIST-JANAF Thermochemical Tables, 4th edition](https://janaf.nist.gov)*, Journal of Physical and Chemical Reference Data, Monograph 9, 1998.

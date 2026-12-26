@@ -1,8 +1,12 @@
 # The temperature of a planet after accretion
 
-How hot is a rocky planet at the end of its growth? The falling material turns gravitational energy into heat, and a second part of the heat comes from the iron that sinks to form the core. The planet keeps a share of both. Zalmoxis computes the start temperature from these 2 heats with `zalmoxis.energetics.initial_thermal_state`, after White & Li (2025)[^cite-white2025].
+How hot is a rocky planet at the end of its growth? The falling material turns gravitational energy into heat, and a second part of the heat comes from the iron that sinks to form the core. The planet keeps a share of both, as in White & Li (2025)[^cite-white2025]. This heat first warms the rock and the iron and then melts them.
 
-For a planet of 1 Earth mass with an Earth-like core, constant heat capacities and the default shares, the heat warms the planet by about 2500 K above the temperature from star light. PROTEUS uses this state with `planet.temperature_mode = "accretion"`.
+For a planet of 1 Earth mass with an Earth-like core and the default shares, the heat gives a surface temperature of 1897 K from 278 K. `zalmoxis.energetics` computes it in 3 steps, and PROTEUS uses them with `planet.temperature_mode = "accretion"`:
+
+1. `retained_heat` gives the heat that the planet keeps.
+2. `isobaric_heat_curve` gives the heat that rock and iron need to reach each temperature.
+3. `warmed_temperature` reads the temperature at which the 2 heats are equal.
 
 ## The 2 energies
 
@@ -19,38 +23,50 @@ The heat of accretion is a share of $U_u$. The heat of core formation is a share
 
 **Both planets are incompressible**, as in White & Li (2025). Iron has 7758.75 kg/m$^3$ and MgSiO$_3$ 4164.59 kg/m$^3$ at every depth. These 2 densities are fitted to the energies that the paper published with its Fig. 1; its main text does not give them. A real planet is compressed, and its compression also releases energy. That energy is not heat of core formation: a planet without iron has none, however strongly it is compressed.
 
-## From energy to temperature
+## From heat to temperature
 
-The planet starts at $T_\mathrm{eq}$, the temperature that star light alone would give it. The retained heat warms it to the surface temperature
+The planet starts at $T_\mathrm{eq}$, the temperature that star light alone would give it. The retained heat raises its enthalpy, the heat content at constant pressure. With the retained shares $f_a$ (default 0.04) and $f_d$ (default 0.50), the surface temperature $T_\mathrm{surf}$ follows from
 
-$$T_\mathrm{surf} = T_\mathrm{eq} + \frac{f_a\, U_u + f_d\, (U_d - U_u)}{M\, C} ,$$
+$$H(T_\mathrm{surf}) - H(T_\mathrm{eq}) = \frac{f_a\, U_u + f_d\, (U_d - U_u)}{M} , \qquad H(T) = x\, h_\mathrm{Fe}(T) + (1 - x)\, h_\mathrm{rock}(T) .$$
 
-with the retained shares $f_a$ (default 0.04) and $f_d$ (default 0.50) and the mean heat capacity $C$ in J kg$^{-1}$ K$^{-1}$. $C$ is the mean of the heat capacities of iron and of silicate, weighted by mass:
+Here $x$ is the core mass fraction, and $h$ the enthalpy of each material in J/kg. The pressure is 1 bar. This is a choice: the material takes up the heat near the surface, and the compression at depth follows at constant entropy.
 
-$$C = x\, C_\mathrm{Fe} + (1 - x)\, C_\mathrm{sil} ,$$
+**The rock.** Below the solidus the enthalpy is that of the solid PALEOS table, above the liquidus that of the liquid table. Between them it is the mixture of both, with a melt fraction that rises linearly with temperature. So the heat of melting, 0.77 MJ/kg at the liquidus of 1831 K, is part of the balance.
 
-with $x$ the core mass fraction. An adiabat, the temperature profile at constant entropy, then leads from the surface down to the core-mantle boundary (CMB).
+**The iron.** The enthalpy is the integral of $T\,\mathrm{d}s$, with the entropy $s$ of the PALEOS table. At constant pressure this equals the change of the enthalpy. The enthalpy column of the iron table does not keep this rule at the melting point: it rises by 1.45 MJ/kg there, and the integral by 0.50 MJ/kg.
 
-**The heat capacity belongs to the final temperature.** With tables, $C$ depends on the temperature that it helps to set. The code solves both together, so that $C$ times the warming is the retained heat. A heat capacity from a first guess of the temperature changed the CMB temperature by up to 32 % on 3 test planets of 1 to 1.5 Earth radii.
+**Worked example.** A planet of 1 Earth mass with $x$ = 0.32 and $T_\mathrm{eq}$ = 278 K keeps 1.44 MJ/kg of accretion and 1.03 MJ/kg of core formation. At 1897 K the rock holds 2.88 MJ/kg and the iron 1.60 MJ/kg, and their mean by mass is 2.47 MJ/kg. The surface is 66 K above the liquidus.
 
-**Worked example.** The [tutorial](../Tutorials/accretion_start.md) solves 1 Earth mass with $x$ = 0.32 and $T_\mathrm{eq}$ = 278 K. Accretion gives 1.44 MJ/kg and core formation 1.03 MJ/kg. With 994 J kg$^{-1}$ K$^{-1}$ these are 1451 K and 1033 K, so the surface starts at 2762 K.
+## With a constant heat capacity
+
+`initial_thermal_state` is the shorter way of the paper. It divides the heat by a mean heat capacity $C$ and does not count the heat of melting:
+
+$$T_\mathrm{surf} = T_\mathrm{eq} + \frac{f_a\, U_u + f_d\, (U_d - U_u)}{M\, C} , \qquad C = x\, C_\mathrm{Fe} + (1 - x)\, C_\mathrm{sil} .$$
+
+It needs no table: with 450 and 1250 J kg$^{-1}$ K$^{-1}$ for iron and silicate, $C$ is 994 J kg$^{-1}$ K$^{-1}$, and the planet of the example starts at 2762 K. The function then follows an adiabat, the profile at constant entropy, down to the core-mantle boundary (CMB). The [tutorial](../Tutorials/accretion_start.md) computes both start temperatures. PROTEUS does not use this function.
+
+A heat capacity can also come from tables, as a function of pressure and temperature. The code then solves for the temperature and the heat capacity together, so that $C$ times the warming is the retained heat.
 
 ## How this compares with the paper
 
 The energies equal those of Fig. 1 of White & Li (2025). The CMB temperatures do not equal those of their Fig. 2:
 
 - **Compare planets of the same mass.** The energy depends on the mass. A hot planet has a larger radius than a cold one of the same mass, so planets of the same radius can differ in mass and in energy.
-- **The heat capacity explains the gap only at 1 and 1.25 Earth radii.** There the paper lies between the code with 994 J kg$^{-1}$ K$^{-1}$ and the code with 706 J kg$^{-1}$ K$^{-1}$, the mean that follows when the values of iron and silicate are exchanged. At 1.5 Earth radii and above, the paper lies below both. The main text of the paper does not give the numbers behind the adiabat of the mantle, so the rest of the gap is not explained.
+- **The heat of melting.** The paper uses constant heat capacities, and its main text does not name the heat of melting. With this heat the start is colder. The PROTEUS documentation compares its starts with the paper.
+- **The heat capacity explains the gap only at 1 and 1.25 Earth radii.** With constant values, the paper lies there between the code with 994 J kg$^{-1}$ K$^{-1}$ and the code with 706 J kg$^{-1}$ K$^{-1}$, the mean that follows when the values of iron and silicate are exchanged. At 1.5 Earth radii and above, the paper lies below both. The main text does not give the numbers behind the adiabat of the mantle, so the rest of the gap is not explained.
 
 ## Limits
 
-- **$T_\mathrm{eq}$ not finite or not above 0 K:** `ValueError`.
+- **The heat of the melts.** The PALEOS tables give molten rock and iron more heat than the NIST-JANAF tables, for example 9 % and 16 % at 1900 K. With the JANAF heats, the planet of the example would start at 2082 K, 185 K hotter.
+- **The pressure of the heating.** The balance takes 1 bar. Rock that takes up its heat at depth would start colder.
+- **$T_\mathrm{eq}$:** `ValueError` when it is not finite or not above 0 K. `warmed_temperature` counts a value below 100 K, the start of the tables, as 100 K.
 - **Core mass fraction outside 0 to 1:** `ValueError`.
 - **Negative or not finite retained heat:** `ValueError`.
-- **No temperature balances the heat:** `RuntimeError`. This happens when the heat capacity jumps at the balance, or falls too fast with temperature.
+- **A heat beyond the tables:** `warmed_temperature` raises `ValueError`. The liquid rock table ends at 5248 K at 1 bar.
+- **A melting curve outside the tables:** `isobaric_heat_curve` raises `ValueError`.
+- **`initial_thermal_state`, no balance:** `RuntimeError` when the heat capacity jumps at the balance, or falls too fast with temperature. With tables, the entropy of its profile falls where it crosses the melting curve, because the heat of melting is left out.
 - **Not included:** the energy of compression, radioactive heat during growth, and heat lost between impacts. $f_a$ and $f_d$ stand for these losses.
-- **The heat of melting is not counted.** The heat capacity of a table leaves out the jump at the melting curve, and so does the slope of the adiabat. For a mantle that is partly molten, as at 1 Earth mass with the PALEOS tables, the entropy therefore falls along the profile where it crosses the melting curve.
 
-**Where this is checked.** [Binding energies of White and Li (2025)](../Validation/thermal_state.md#binding-energies-of-white-and-li-2025) and [Start temperature against planet mass](../Validation/thermal_state.md#start-temperature-against-planet-mass).
+**Where this is checked.** [Binding energies of White and Li (2025)](../Validation/thermal_state.md#binding-energies-of-white-and-li-2025), [Heat of rock and iron at 1 bar](../Validation/thermal_state.md#heat-of-rock-and-iron-at-1-bar) and [Start temperature against planet mass](../Validation/thermal_state.md#start-temperature-against-planet-mass).
 
 [^cite-white2025]: N. I. White, J. Li, *[Initial thermal states of super-Earth exoplanets and implications for early dynamos](https://doi.org/10.1029/2024JE008550)*, Journal of Geophysical Research: Planets, 130, e2024JE008550, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008550W/abstract).

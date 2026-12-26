@@ -150,7 +150,7 @@ After one round-trip through Zalmoxis the converged $P_\mathrm{cmb}$ replaces th
 
 The other modes (`adiabatic`, `adiabatic_from_cmb`, `accretion`, `isentropic`) follow analogous strategies.
 `adiabatic` is surface-anchored from `tsurf_init`.
-`accretion` solves the structure adiabatically and then overlays White & Li (2025)[^cite-white2025] accretion thermal state with `f_accretion`, `f_differentiation` partitioning, populating `T_surf_accr`, `DeltaT_accretion`, `DeltaT_differentiation`, `DeltaT_adiabat`, and the `_initial_T_profile` array consumed by Aragog's `_set_entropy_ic`.
+`accretion` computes the surface temperature from the retained heat of White & Li (2025)[^cite-white2025] with `retained_heat`, `isobaric_heat_curve` and `warmed_temperature` ([how it works](accretion_start.md)). PROTEUS then solves the structure on the isentrope through this temperature and writes `T_surface_initial`, `T_surf_accr`, `DeltaT_accretion`, `DeltaT_differentiation` and `DeltaT_adiabat`.
 `isentropic` (CHILI protocol) means the energetics solver consumes `ini_entropy` directly, decoupling the structure-solve T(r) from the entropy IC.
 
 ## Initial-condition equilibration loop

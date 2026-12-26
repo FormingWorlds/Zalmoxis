@@ -1,10 +1,12 @@
 """Heat that a planet takes up at 1 bar while it warms and melts (``zalmoxis.energetics``).
 
 The unit tests build iron and rock with constant heat capacities, for which the heat has a closed
-form. The pinned test reads the PALEOS tables and checks them against the first law.
+form. The pinned test compares the heat from the PALEOS tables with the NIST-JANAF tables.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -241,3 +243,81 @@ class TestWarmedTemperature:
         """No temperature belongs to such a heat."""
         with pytest.raises(ValueError, match='heat'):
             warmed_temperature(300.0, heat, _curve(tables))
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(300)
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_the_heat_of_rock_and_iron_against_the_janaf_tables(validation_plot):
+    """Heat of MgSiO3 and iron at 1 bar from 298 K: PALEOS tables against NIST-JANAF.
+
+    Reference: Chase (1998), NIST-JANAF Thermochemical Tables, 4th edition, tables Fe-007 and
+    Mg-014. Solid iron agrees within 6 %, solid rock within 8 % and the heat of melting of the rock
+    within 5 %. The melts take more heat than in JANAF, up to 35 % for the rock at 3000 K.
+    The enthalpy column of the iron table is outside the limit for liquid iron.
+    """
+    from zalmoxis.config import load_material_dictionaries
+    from zalmoxis.energetics import _isobar
+    from zalmoxis.melting_curves import paleos_liquidus
+
+    registry = load_material_dictionaries()
+    pair = registry['PALEOS-2phase:MgSiO3']
+    files = [registry['PALEOS:iron'], pair['solid_mantle'], pair['melted_mantle']]
+    files = [entry['eos_file'] for entry in files]
+    if not all(Path(f).is_file() for f in files):
+        pytest.skip('PALEOS tables are not on this machine')
+
+    data = Path(__file__).parent / 'validation' / 'data' / 'janaf1998_heat_fe_mgsio3.csv'
+    names, *columns = np.loadtxt(data, delimiter=',', skiprows=5, dtype=str, unpack=True)
+    T_ref, H_ref = (c.astype(float) for c in columns)
+    janaf, code = {}, {}
+    for name, molar_mass, cmf in (('Fe', 55.847e-3, 1.0), ('MgSiO3', 100.3887e-3, 0.0)):
+        rows = names == name
+        janaf[name] = T_ref[rows], H_ref[rows] * 1e3 / molar_mass
+        # Rock that melts at 1 temperature, as in JANAF
+        T, h = isobaric_heat_curve(*files, paleos_liquidus, paleos_liquidus, cmf)
+        code[name] = T, h - np.interp(298.15, T, h)
+
+    def ratio(name, low, high):
+        T, h = janaf[name]
+        keep = (T >= low) & (T <= high)
+        return np.interp(T[keep], *code[name]) / h[keep]
+
+    T_liq = float(paleos_liquidus(P0))
+    np.testing.assert_allclose(ratio('Fe', 400.0, 1800.0), 1.0, atol=0.06)
+    np.testing.assert_allclose(ratio('MgSiO3', 400.0, 1800.0), 1.0, atol=0.08)
+    melting = np.diff(np.interp([T_liq - 1.0, T_liq + 1.0], *code['MgSiO3']))[0]
+    assert melting == pytest.approx((256.529 - 181.217) * 1e3 / 100.3887e-3, rel=0.05)
+    for name, limit in (('Fe', 1.2), ('MgSiO3', 1.35)):
+        hot = ratio(name, 1900.0, 3000.0)
+        assert np.all((hot > 0.95) & (hot < limit)), (name, hot)
+    T, h_column, _ = _isobar(files[0], P0)
+    h_column = h_column - np.interp(298.15, T, h_column)
+    assert np.interp(1900.0, T, h_column) / np.interp(1900.0, *janaf['Fe']) > 1.8
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        from ._plot_checks import assert_text_clear, legend_below
+
+        fig, axes = plt.subplots(1, 2, figsize=(8, 4.2), sharex=True, sharey=True)
+        titles = {'MgSiO3': '(a) Rock', 'Fe': '(b) Iron'}
+        for ax, (name, title) in zip(axes, titles.items()):
+            T_code, h = code[name]
+            keep = np.flatnonzero((T_code > 298.15) & (T_code < 3000.0))[::2]
+            ax.plot(T_code[keep], h[keep] / 1e6, '-', color='C0')
+            T_dot, h_dot = (column[::3] for column in janaf[name])
+            ax.plot(T_dot, h_dot / 1e6, 'o', ms=4, mfc='none', color='C1')
+            ax.set(xlabel='Temperature [K]', xticks=[1000, 2000, 3000])
+            ax.set_title(title, loc='left', fontsize='medium')
+        axes[0].set(ylabel='Heat from 298 K [MJ/kg]')
+        keep = (T > 298.15) & (T < 3000.0)
+        axes[1].plot(T[keep], h_column[keep] / 1e6, ':', color='C2')
+        axes[0].plot([], [], '-', color='C0', label='code')
+        axes[0].plot([], [], ':', color='C2', label='iron table, enthalpy')
+        axes[0].plot([], [], 'o', ms=4, mfc='none', color='C1', label='NIST-JANAF')
+        legend_below(fig, ncol=3)
+        return assert_text_clear(fig)
+
+    validation_plot(figure, 'energetics_heat_at_1_bar')

@@ -5,7 +5,7 @@
 This page checks the temperature profile of a planet. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. The page has 3 parts:
 
 - **Adiabat integration (7 tested cases).** Zalmoxis integrates the adiabat, the temperature profile along which the entropy is constant. Every adiabatic structure of Zalmoxis takes its temperature from this integration, and so does the first structure solve of a PROTEUS start-up with Zalmoxis in an adiabatic temperature mode. A test runs each case, and each case has a plot pair. [How the adiabat is integrated](../Explanations/adiabat_integration.md) explains the method.
-- **Heat of accretion (2 tested cases).** The energies that a growing planet releases and the start temperature that they give, from `zalmoxis.energetics`. [The temperature of a planet after accretion](../Explanations/accretion_start.md) explains the method.
+- **Heat of accretion (3 tested cases).** The energies that a growing planet releases, the heat that rock and iron take up, and the start temperature, from `zalmoxis.energetics`. [The temperature of a planet after accretion](../Explanations/accretion_start.md) explains the method.
 - **Initial thermal state (3 script cases).** The temperature at the core-mantle boundary (CMB) and at the surface right after accretion, as a function of the planet mass and the material properties. These figures come from scripts: no test asserts them and CI does not run the scripts.
 
 Each tested case says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". Each script case has the same parts for a comparison and ends with a box "Script details". The [overview](index.md) lists every case of the tab.
@@ -352,6 +352,30 @@ We round this estimate up to 1 K for the second check.
     - Test id: `tests/test_energetics.py::test_energies_match_figure_1_of_white_and_li`. The unit tests in `TestIncompressibleEnergies`, `TestHeatBalance` and `TestInputRange` of the same file check the closed form against a sum over thin shells, the heat balance and the range of each input.
     - Command: `pytest -o "addopts=" tests/test_energetics.py -k "figure_1" --validation-plots`.
 
+## Heat of rock and iron at 1 bar
+
+**Why this check exists.** The retained heat becomes a temperature through the enthalpy of rock and iron at 1 bar. If the heat of melting is missing, or counted 3 times as in the enthalpy column of the iron table, the planet starts too hot or too cold.
+
+**What it tests.** `isobaric_heat_curve` gives the heat that each material takes up from 298 K, from the PALEOS tables. The test compares it with a published table up to 3000 K, for a planet of rock only and for a planet of iron only. The rock melts at 1 temperature here, as in the published table.
+
+**How we know the right answer.** The NIST-JANAF tables[^cite-chase1998] list the enthalpy of iron and of MgSiO$_3$, crystal and liquid, at 1 bar.
+
+**Why it matters.** This heat sets the start temperature of every PROTEUS run with `planet.temperature_mode = "accretion"`.
+
+**Known limit.** The melts of the PALEOS tables take more heat than those of JANAF. For the rock the excess is 9 % at 1900 K and 33 % at 3000 K. For iron it is 16 % at 1900 K, because the heat of melting is 0.50 MJ/kg against 0.25 MJ/kg. With the JANAF heats, a planet of 1 Earth mass would start at 2082 K and not at 1897 K.
+
+![Heat of rock and of iron from 298 K against temperature, from the code and from the NIST-JANAF tables](../assets/validation/energetics_heat_at_1_bar.svg#only-light){ width="80%" }
+![Heat of rock and of iron from 298 K against temperature, from the code and from the NIST-JANAF tables](../assets/validation/energetics_heat_at_1_bar_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the temperature in K and the y-axis the heat from 298 K in MJ/kg, for rock (a) and iron (b). The solid line is the code. The circles are every third value of the published table. The dotted line is the enthalpy column of the iron table, which the code does not use. The steps near 1830 K are the heat of melting. A pass means that the circles lie on the line for the solids; above the melting point the line may lie higher, within the limits below.
+
+??? info "Test details"
+    - Reference: Chase (1998), NIST-JANAF tables Fe-007 and Mg-014.
+    - Tolerance: solid iron 6 %, solid rock 8 %, heat of melting of the rock 5 %; from 1900 to 3000 K the ratio of code to table lies between 0.95 and 1.20 for iron and 1.35 for rock. The enthalpy column of the iron table must be more than 80 % too large at 1900 K.
+    - Data: `tests/validation/data/janaf1998_heat_fe_mgsio3.csv`.
+    - Test id: `tests/test_energetics_heat.py::test_the_heat_of_rock_and_iron_against_the_janaf_tables`. The unit tests of the same file check the balance on materials with constant heat capacities, for which the heat has a closed form.
+    - Command: `pytest -o "addopts=" tests/test_energetics_heat.py -k "janaf" --validation-plots`.
+
 ## Start temperature against planet mass
 
 **Why this check exists.** The start temperature must grow with the planet mass as the energy does. An energy with another power of the mass, or a heat capacity that changes with the mass by mistake, gives super-Earths a wrong start.
@@ -362,7 +386,7 @@ We round this estimate up to 1 K for the second check.
 
 **Why it matters.** The warming decides whether a planet starts molten, partly molten or solid.
 
-**Known limit.** The test does not assert the core temperatures of Fig. 2 of White & Li (2025), because the code does not reproduce them. The masses of the 5 planets come from the structure model of the paper at its 5 radii, 1 to 2 Earth radii.
+**Known limit.** This case uses `initial_thermal_state`, which does not count the heat of melting. The test does not assert the core temperatures of Fig. 2 of White & Li (2025), because the code does not reproduce them. The masses of the 5 planets come from the structure model of the paper at its 5 radii, 1 to 2 Earth radii.
 
 ![Temperature at the core-mantle boundary against planet mass for 2 mean heat capacities, with the values of White and Li (2025)](../assets/validation/energetics_white2025_temperatures.svg#only-light){ width="80%" }
 ![Temperature at the core-mantle boundary against planet mass for 2 mean heat capacities, with the values of White and Li (2025)](../assets/validation/energetics_white2025_temperatures_dark.svg#only-dark){ width="80%" }
@@ -456,3 +480,5 @@ The script also highlights the surface temperature issue: for 1 $M_\oplus$ plane
 [^cite-seager2007]: S. Seager, M. Kuchner, C. A. Hier-Majumder, B. Militzer, *[Mass-radius relationships for solid exoplanets](https://doi.org/10.1086/521346)*, The Astrophysical Journal, 669, 1279-1297, 2007. [SciX](https://scixplorer.org/abs/2007ApJ...669.1279S/abstract).
 
 [^cite-white2025]: N. I. White, J. Li, *[Initial thermal states of super-Earth exoplanets and implications for early dynamos](https://doi.org/10.1029/2024JE008550)*, Journal of Geophysical Research: Planets, 130, e2024JE008550, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008550W/abstract).
+
+[^cite-chase1998]: M. W. Chase, *[NIST-JANAF Thermochemical Tables, 4th edition](https://janaf.nist.gov)*, Journal of Physical and Chemical Reference Data, Monograph 9, 1998.
