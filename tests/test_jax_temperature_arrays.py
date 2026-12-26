@@ -113,8 +113,14 @@ def test_parity_numpy_function_vs_jax_arrays():
     equivalent (r, T) arrays. The stored ``temperature`` profile is
     intentionally not compared because the two paths populate it via
     different internal helpers (post-hoc label, not a physics output).
+
+    A solve stops when its mass is within ``tolerance_outer`` of the planet
+    mass, and the central pressure follows the mass. At the default of 1e-3
+    the 2 paths can stop on opposite sides, 1.2e-3 apart in mass, so each
+    path gets 1e-4 here.
     """
     cp, mat, mf = _load_fixtures()
+    cp['tolerance_outer'] = 1e-4
 
     r_arr, T_arr, r_cmb, T_cmb = _chili_like_profile()
 
