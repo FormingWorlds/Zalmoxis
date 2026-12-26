@@ -24,6 +24,7 @@ from .constants import (
 )
 from .eos import get_solidus_liquidus_functions
 from .eos.core_alloy import ALLOY_PREFIX, IRON_SIDES, is_alloy_mixture, split_alloy
+from .eos.mantle_melting_curve import get_mantle_melting_curve
 from .eos.temperature import _T_MAX, _T_MIN_CMB, _is_real
 from .eos_analytic import USER_SELECTABLE_MATERIALS
 from .eos_properties import EOS_REGISTRY
@@ -1058,13 +1059,27 @@ def load_solidus_liquidus_functions(
     -------
     tuple or None
         (solidus_func, liquidus_func) if needed, else None.
+
+    Raises
+    ------
+    ValueError
+        When ``mantle_melting_curve`` is not ``'paleos'`` and the layers or ``liquidus_id`` do
+        not use it, or the selected tables do not fit it
+        (:func:`zalmoxis.eos.mantle_melting_curve.check_mantle_melting_curve`).
     """
     all_comps = set()
     for v in layer_eos_config.values():
         if v:
             m = parse_layer_components(v)
             all_comps.update(m.components)
-    if all_comps & _PALEOS_2PHASE_NAMES and liquidus_id == _PALEOS_LIQUIDUS_ID:
+    on_paleos_liquidus = all_comps & _PALEOS_2PHASE_NAMES and liquidus_id == _PALEOS_LIQUIDUS_ID
+    if get_mantle_melting_curve() != 'paleos' and not on_paleos_liquidus:
+        raise ValueError(
+            f"mantle_melting_curve = '{get_mantle_melting_curve()}' needs a mantle of the 2-phase "
+            f"PALEOS tables ('PALEOS-2phase:MgSiO3') with rock_liquidus = '{_PALEOS_LIQUIDUS_ID}', "
+            f'not the layers {layer_eos_config} with rock_liquidus = {liquidus_id!r}'
+        )
+    if on_paleos_liquidus:
         if solidus_id != 'Stixrude14-solidus':
             logger.warning(
                 'rock_solidus=%r is not used for a PALEOS 2-phase mantle with '

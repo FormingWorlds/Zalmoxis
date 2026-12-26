@@ -26,9 +26,10 @@ Liquidus:
     ``'Stixrude14-liquidus'``
         Stixrude (2014) Eq. 1.9: pure MgSiO3 Simon-like power law.
     ``'PALEOS-liquidus'``
-        PALEOS MgSiO3 melting curve: Belonoshko+2005 (P < 2.55 GPa) /
-        Fei+2021 (P >= 2.55 GPa). The unified PALEOS lookups do not use it;
-        they take each table's own extracted liquidus.
+        Liquidus of a PALEOS MgSiO3 mantle, the curve that
+        :func:`zalmoxis.eos.mantle_melting_curve.set_mantle_melting_curve` selects. Default:
+        Belonoshko+2005 (P < 2.55 GPa) / Fei+2021 (P >= 2.55 GPa). The unified PALEOS lookups
+        do not use it; they take each table's own extracted liquidus.
     ``'Monteux600-liquidus-tabulated'``
         Tabulated: ``melting_curves_Monteux-600/liquidus.dat``.
 
@@ -49,6 +50,7 @@ from scipy.interpolate import interp1d
 
 from . import get_zalmoxis_root
 from .eos.interpolation import require_eos_file
+from .eos.mantle_melting_curve import check_mantle_melting_curve, get_mantle_melting_curve
 
 logger = logging.getLogger('fwl.' + __name__)
 
@@ -249,8 +251,9 @@ def paleos_liquidus(P):
     - P < 2.55 GPa: T = 1831 * (1 + P/4.6)^0.33  (Belonoshko+2005)
     - P >= 2.55 GPa: T = 6000 * (P/140)^0.26      (Fei+2021)
 
-    It is the ``'PALEOS-liquidus'`` melting curve. The unified PALEOS lookups do
-    not use it; they take each table's own extracted liquidus.
+    It is the ``'PALEOS-liquidus'`` melting curve unless another one is selected
+    (:func:`mantle_liquidus`). The unified PALEOS lookups do not use it; they take
+    each table's own extracted liquidus.
 
     Parameters
     ----------
@@ -286,6 +289,93 @@ def paleos_liquidus(P):
     # Guard P=0: avoid 0^0.26 = NaN
     T = np.where(P_arr > 0, T, 0.0)
     return T
+
+
+# ── MgSiO3 liquidus from equal Gibbs energies ─────────────────────────
+# Low pressure: T = shift + 1831 K (1 + P/a)^(1/c), a fit to 13 measured melting points below
+# 17 GPa; the shift gives the value of paleos_liquidus at 1 bar.
+_EQ_LOW_A_GPA = 2.6125606
+_EQ_LOW_C = 5.4778399
+_EQ_LOW_SHIFT = 0.00034135  # K
+# Above the joint: ln(T / T150) = a1 x + a2 x^2 + a3 x^3 + a4 x^4 with x = ln(P / 150 GPa)
+_EQ_COEFFS = (0.273855, -0.0362974, 0.0167075, -0.000749866)
+_EQ_JOINT_GPA = 21.6393084037  # crossing of the 2 laws
+_EQ_REF_GPA = 150.0  # paleos_liquidus holds from here on
+_EQ_REF_T = paleos_liquidus(_EQ_REF_GPA * 1e9)  # 6108.6 K
+
+
+def _equilibrium_low(p):
+    """Liquidus [K] at ``p`` [GPa] below the joint: Simon-Glatzel law of the measured points."""
+    return _EQ_LOW_SHIFT + 1831.0 * (1.0 + p / _EQ_LOW_A_GPA) ** (1.0 / _EQ_LOW_C)
+
+
+def _equilibrium_high(p):
+    """Liquidus [K] at ``p`` [GPa] from the joint to 150 GPa: one Gibbs energy of the 2 phases."""
+    x = np.log(p / _EQ_REF_GPA)
+    a1, a2, a3, a4 = _EQ_COEFFS
+    return _EQ_REF_T * np.exp(x * (a1 + x * (a2 + x * (a3 + x * a4))))
+
+
+def equilibrium_liquidus(P):
+    """MgSiO3 liquidus at which the melt and the solid of the tables have one Gibbs energy.
+
+    - P < 21.64 GPa: a fit to measured melting points (Boyd et al. 1964, Presnall and Gasparik
+      1990, Shen and Lazor 1995). It does not follow from the tables, whose solid is
+      bridgmanite from 12 GPa on, where nature has other phases.
+    - 21.64 to 150 GPa: the temperature at which G(melt) - G(bridgmanite) is 2.2984 MJ/kg,
+      its value at 150 GPa and 6108.6 K; the 2 tables have different zeros of the energy.
+      The polynomial is within 0.28 K of that temperature. Melt: ``melt_heat = 'twostate'``;
+      bridgmanite: ``brg_entropy = 'debye893'``.
+    - P > 150 GPa: :func:`paleos_liquidus`.
+
+    Parameters
+    ----------
+    P : float or array-like
+        Pressure [Pa].
+
+    Returns
+    -------
+    float or ndarray
+        Liquidus temperature [K]; 0 for P <= 0, as in :func:`paleos_liquidus`.
+    """
+    # Scalar path: the solvers call the curve once per cell, so it takes 1 branch only.
+    if np.ndim(P) == 0:
+        p = float(P) * 1e-9
+        if not 0.0 < p <= _EQ_REF_GPA:
+            return paleos_liquidus(float(P))
+        law = _equilibrium_low if p < _EQ_JOINT_GPA else _equilibrium_high
+        return float(law(p))
+
+    P_arr = np.atleast_1d(np.asarray(P, dtype=float))
+    p = P_arr * 1e-9
+    T = paleos_liquidus(P_arr)
+    low = (p > 0.0) & (p < _EQ_JOINT_GPA)
+    high = (p >= _EQ_JOINT_GPA) & (p <= _EQ_REF_GPA)
+    T[low] = _equilibrium_low(p[low])
+    T[high] = _equilibrium_high(p[high])
+    return T
+
+
+def mantle_liquidus():
+    """The liquidus function of a PALEOS MgSiO3 mantle that the process has selected.
+
+    Every reader takes the curve from here or from the identifier ``'PALEOS-liquidus'``.
+
+    Returns
+    -------
+    callable
+        :func:`paleos_liquidus` or :func:`equilibrium_liquidus`, pressure [Pa] to
+        temperature [K].
+
+    Raises
+    ------
+    ValueError
+        When the selected curve does not belong to the selected melt and bridgmanite
+        (:func:`zalmoxis.eos.mantle_melting_curve.check_mantle_melting_curve`).
+    """
+    check_mantle_melting_curve()
+    curves = {'paleos': paleos_liquidus, 'equilibrium': equilibrium_liquidus}
+    return curves[get_mantle_melting_curve()]
 
 
 # ── Iron melting curves ────────────────────────────────────────────────
@@ -441,7 +531,7 @@ def get_melting_curve_function(curve_id):
         return stixrude14_liquidus
 
     elif curve_id == 'PALEOS-liquidus':
-        return paleos_liquidus
+        return mantle_liquidus()
 
     elif curve_id == 'Monteux600-solidus-tabulated':
         return _load_tabulated_curve(

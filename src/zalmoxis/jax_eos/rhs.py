@@ -142,8 +142,8 @@ def coupled_odes_jax(
     # power law in cost while keeping full liquidus generality. The
     # pattern mirrors paleos.get_paleos_unified_density_jax which uses
     # the same (log_p_min, dlog_p, n) trick. Linear interp on
-    # (log_P, log_T) is bit-exact for any single power law T = A*P^B
-    # and ≤1e-7 off the piecewise PALEOS-liquidus at the kink.
+    # (log_P, log_T) is bit-exact for any single power law T = A*P^B;
+    # the wrapper picks the number of points for curves with a kink.
     # Tabulating BOTH curves (vs T_sol = T_liq * mzf) supports
     # independently-defined solidus/liquidus pairs.
     melt_log_p_min: float = 8.0,  # log10(P_min)

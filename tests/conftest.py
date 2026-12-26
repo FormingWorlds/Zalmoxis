@@ -51,6 +51,14 @@ def _default_melt_heat(monkeypatch):
     monkeypatch.setattr(melt_overlay, '_selected', melt_overlay._selected)
 
 
+@pytest.fixture(autouse=True)
+def _default_mantle_melting_curve(monkeypatch):
+    """After each test the mantle liquidus is the one that was selected before it."""
+    from zalmoxis.eos import mantle_melting_curve
+
+    monkeypatch.setattr(mantle_melting_curve, '_selected', mantle_melting_curve._selected)
+
+
 @pytest.fixture(scope='session')
 def zalmoxis_root():
     """Root directory of the Zalmoxis repository.
