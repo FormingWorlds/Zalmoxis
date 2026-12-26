@@ -14,6 +14,7 @@ from scipy.optimize import curve_fit
 
 import zalmoxis.eos.mantle_melting_curve as option
 from tests._plot_checks import assert_text_clear, legend_below
+from zalmoxis import solver
 from zalmoxis.config import load_solidus_liquidus_functions
 from zalmoxis.eos.melt_overlay import set_melt_heat
 from zalmoxis.eos.paleos_overlay import set_brg_entropy
@@ -23,6 +24,7 @@ from zalmoxis.melting_curves import (
     _EQ_JOINT_GPA,
     _EQ_LOW_A_GPA,
     _EQ_LOW_C,
+    derive_solidus_from_liquidus,
     equilibrium_liquidus,
     get_melting_curve_function,
     mantle_liquidus,
@@ -32,6 +34,8 @@ from zalmoxis.melting_curves import (
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
 
 _TWO_PHASE = {'core': 'PALEOS:iron', 'mantle': 'PALEOS-2phase:MgSiO3'}
+_CURVES = (equilibrium_liquidus, paleos_liquidus)
+_JOINTS_GPA = (2.551686137257537, _EQ_JOINT_GPA)
 _POINTS = Path(__file__).parent / 'validation/data/mgsio3_melting_points.csv'
 
 
@@ -57,13 +61,17 @@ def _joined(P):
 
 @given(value=st.one_of(st.none(), st.booleans(), st.integers(), st.floats(), st.text()))
 def test_an_unknown_value_is_refused_and_changes_nothing(value):
-    """Any value but the 2 names, of any type, raises ValueError and keeps the selection."""
-    before = option.get_mantle_melting_curve()
+    """The default is ``'paleos'``. Any value but the 2 names, of any type, raises ValueError and
+    keeps the selection."""
+    assert option.get_mantle_melting_curve() == 'paleos'
+    assert option.MANTLE_MELTING_CURVE_OPTIONS == ('paleos', 'equilibrium')
     if value in option.MANTLE_MELTING_CURVE_OPTIONS:
         return
-    with pytest.raises(ValueError, match='mantle_melting_curve must be one of'):
-        option.set_mantle_melting_curve(value)
-    assert option.get_mantle_melting_curve() == before == 'paleos'
+    for before in ('equilibrium', 'paleos'):
+        option.set_mantle_melting_curve(before)
+        with pytest.raises(ValueError, match='mantle_melting_curve must be one of'):
+            option.set_mantle_melting_curve(value)
+        assert option.get_mantle_melting_curve() == before
 
 
 @pytest.mark.parametrize('melt', ['paleos', 'twostate'])
@@ -113,12 +121,15 @@ def test_the_solidus_follows_the_selected_liquidus(equilibrium, factor):
         ('PALEOS-2phase:MgSiO3', 'Stixrude14-liquidus'),
         ('WolfBower2018:MgSiO3', 'PALEOS-liquidus'),
         ('Seager2007:MgSiO3', 'PALEOS-liquidus'),
+        ('PALEOS-2phase:MgSiO3:0.5+PALEOS:MgSiO3:0.5', 'PALEOS-liquidus'),
+        ('WolfBower2018:MgSiO3:1.0+PALEOS-2phase:MgSiO3:0.0', 'PALEOS-liquidus'),
     ],
 )
-def test_a_mantle_that_does_not_use_the_curve_is_refused(equilibrium, mantle, liquidus):
-    """The unified table, another curve and other mantles name the 2 fields that must change;
-    with ``'paleos'`` the same layers load."""
-    layers = {'core': 'PALEOS:iron', 'mantle': mantle}
+@pytest.mark.parametrize('core', ['PALEOS:iron', 'PALEOS-2phase:MgSiO3'])
+def test_a_mantle_that_does_not_use_the_curve_is_refused(equilibrium, core, mantle, liquidus):
+    """The unified table, also as a part of the mantle, another curve and other mantles name the
+    2 fields that must change, whatever the core is; with ``'paleos'`` the same layers load."""
+    layers = {'core': core, 'mantle': mantle}
     with pytest.raises(ValueError, match="'PALEOS-2phase:MgSiO3'.*rock_liquidus = ") as error:
         load_solidus_liquidus_functions(layers, liquidus_id=liquidus)
     assert mantle in str(error.value) and liquidus in str(error.value)
@@ -130,17 +141,53 @@ def test_a_mantle_that_does_not_use_the_curve_is_refused(equilibrium, mantle, li
 @pytest.mark.parametrize(
     'export', [generate_spider_eos_tables, generate_spider_phase_boundaries]
 )
-def test_the_export_refuses_the_flat_liquidus(equilibrium, export, tmp_path):
-    """The P-S tables of ``'equilibrium'`` need the exact liquidus and the right melt; both
-    refusals come before a file is read or written."""
-    args = (paleos_liquidus, paleos_liquidus, 'no_table.dat')
+def test_the_export_refuses_what_the_curve_does_not_allow(equilibrium, export, tmp_path):
+    """The P-S tables of ``'equilibrium'`` need the exact liquidus, the curve itself and its melt
+    and bridgmanite; each refusal comes before a file is read or written. ``'paleos'`` allows
+    all of them, so the export goes on to the files."""
     files = {'solid_eos_file': 'no_solid.dat', 'liquid_eos_file': 'no_liquid.dat'}
+
+    def run(curve, liquidus_curve):
+        table = {'eos_file': 'no_table.dat', 'output_dir': tmp_path, **files}
+        export(lambda P: 0.8 * curve(P), curve, liquidus_curve=liquidus_curve, **table)
+
     with pytest.raises(ValueError, match="needs liquidus_curve = 'exact'"):
-        export(*args, output_dir=tmp_path, **files)
-    set_melt_heat('paleos')
-    with pytest.raises(ValueError, match="needs melt_heat = 'twostate'"):
-        export(*args, output_dir=tmp_path, liquidus_curve='exact', **files)
+        run(equilibrium_liquidus, 'flat')
+    with pytest.raises(ValueError, match='gives 3833.* K at 25 GPa, not 3000'):
+        run(paleos_liquidus, 'exact')
+    with pytest.raises(FileNotFoundError):
+        run(equilibrium_liquidus, 'exact')
+    for change, back in ((set_melt_heat, 'twostate'), (set_brg_entropy, 'debye893')):
+        change('paleos')
+        with pytest.raises(ValueError, match="needs melt_heat = 'twostate' and brg_entropy = "):
+            run(equilibrium_liquidus, 'exact')
+        change(back)
+    option.set_mantle_melting_curve('paleos')
+    for liquidus_curve in ('flat', 'exact'):
+        with pytest.raises(FileNotFoundError):
+            run(paleos_liquidus, liquidus_curve)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ('curve', 'melt', 'match'),
+    [
+        (paleos_liquidus, 'twostate', 'gives 3833.* K at 25 GPa, not 3000'),
+        (lambda P: equilibrium_liquidus(P) + 0.02, 'twostate', 'K at 25 GPa, not 3000'),
+        (lambda P: np.full(np.shape(P), np.nan), 'twostate', 'gives nan K at 25 GPa'),
+        (equilibrium_liquidus, 'paleos', "needs melt_heat = 'twostate'"),
+    ],
+)
+def test_the_structure_solver_refuses_another_curve(equilibrium, curve, melt, match):
+    """``main`` stops before it solves when the liquidus of the caller is not the selected one,
+    also after a later change of the melt; with ``'paleos'`` any curve passes this check."""
+    set_melt_heat(melt)
+    config = {'layer_eos_config': {'core': 'PALEOS:iron', 'mantle': 'PALEOS-2phase:MgSiO3'}}
+    with pytest.raises(ValueError, match=match):
+        solver.main(config, {}, (curve, curve), None)
+    option.set_mantle_melting_curve('paleos')
+    with pytest.raises(KeyError):  # the next step of main reads a field that is not here
+        solver.main(config, {}, (curve, curve), None)
 
 
 # The law
@@ -159,7 +206,7 @@ def _law_in_use(P):
 def test_the_default_is_bit_for_bit_the_law_in_use():
     """20,007 pressures give the same bits as the law written in this file, as an array and one
     by one; a last digit of the exponent changes them."""
-    kink = 2.551686137257537e9
+    kink = _JOINTS_GPA[0] * 1e9
     near = [np.nextafter(kink, 0.0), kink, np.nextafter(kink, 1e12)]
     P = np.r_[0.0, 1.0, 1e5, np.geomspace(1e5, 2e12, 20001), near]
     curve = mantle_liquidus()
@@ -179,6 +226,10 @@ def test_the_curve_is_continuous_and_rises():
             joint * (1 - 1e-9)
         )
         assert abs(step) < 1e-3
+        for P in (np.nextafter(joint, 0.0), joint, np.nextafter(joint, 1e12)):
+            assert equilibrium_liquidus(np.array([P]))[0] == pytest.approx(
+                equilibrium_liquidus(P), abs=1e-6
+            )
     assert equilibrium_liquidus(1e5) == pytest.approx(paleos_liquidus(1e5), abs=1e-6)
     high = np.geomspace(150.0001e9, 2e12, 5000)
     assert np.array_equal(equilibrium_liquidus(high), paleos_liquidus(high))
@@ -186,7 +237,12 @@ def test_the_curve_is_continuous_and_rises():
     T = equilibrium_liquidus(P)
     assert (np.diff(T) > 0).all() and T[0] > 1830.0
     # The 2 curves are different things below 150 GPa.
-    assert equilibrium_liquidus(25e9) == pytest.approx(paleos_liquidus(25e9) - 833.9, abs=1.0)
+    colder = paleos_liquidus(P) - T
+    assert colder.max() == pytest.approx(942.4, abs=0.2)
+    assert P[colder.argmax()] == pytest.approx(_EQ_JOINT_GPA * 1e9, rel=1e-3)
+    pressures = np.array([5.0, 25.0, 135.0]) * 1e9
+    found = paleos_liquidus(pressures) - equilibrium_liquidus(pressures)
+    np.testing.assert_allclose(found, (297.0, 833.6, 11.4), atol=0.3)
 
 
 @given(P=st.floats(allow_nan=True, allow_infinity=True))
@@ -195,11 +251,13 @@ def test_every_number_as_a_pressure(P):
     default, a finite positive temperature at each finite pressure above it."""
     one = equilibrium_liquidus(P)
     assert isinstance(one, float)
+    with np.errstate(invalid='raise'):
+        array = equilibrium_liquidus(np.array([P, 25e9, -1.0]))
+    np.testing.assert_allclose(array, (one, 3000.0, 0.0), rtol=1e-3, atol=0)
+    np.testing.assert_allclose(array[0], one, rtol=1e-14)
     if np.isnan(P):
         assert np.isnan(one)
-        return
-    np.testing.assert_allclose(equilibrium_liquidus(np.array([P]))[0], one, rtol=1e-14)
-    if P <= 0:
+    elif P <= 0:
         assert one == paleos_liquidus(P) == 0
     elif P <= 1e15:
         assert 1830.0 < one < 1e6
@@ -211,9 +269,10 @@ def test_the_structure_grid_follows_the_curve(equilibrium, monkeypatch):
     them."""
     monkeypatch.setattr(wrapper, '_MELT_TABLE_CACHE', {})
     P = np.linspace(8.0, np.log10(5e12), 20001)
+    solidi = {f: derive_solidus_from_liquidus(f, 0.8) for f in _CURVES}
 
     def worst(curve):
-        table = wrapper._melt_curve_tables(lambda p: 0.8 * curve(p), curve)
+        table = wrapper._melt_curve_tables(solidi[curve], curve)
         axis = table['melt_log_p_min'] + table['melt_dlog_p'] * np.arange(table['melt_n'])
         errors = [
             np.abs(10.0 ** np.interp(P, axis, table[name]) - factor * curve(10.0**P)).max()
@@ -224,7 +283,7 @@ def test_the_structure_grid_follows_the_curve(equilibrium, monkeypatch):
     n, liquidus, solidus = worst(equilibrium_liquidus)
     assert n == 4096 and liquidus < 1.0 and solidus < 1.0
     option.set_mantle_melting_curve('paleos')
-    n, liquidus, solidus = worst(equilibrium_liquidus)  # the cache has no table of this size
+    n, liquidus, solidus = worst(equilibrium_liquidus)  # the same functions, another size
     assert n == 256 and liquidus > 10.0
     n, liquidus, solidus = worst(paleos_liquidus)
     assert n == 256 and liquidus == pytest.approx(2.9, abs=0.1)
@@ -248,7 +307,7 @@ def _rms(x):
     return float(np.sqrt(np.mean(np.square(x))))
 
 
-def _figure(points, start, stop, ncol):
+def _figure(points, start, stop):
     """The 2 curves and the measurements between 2 pressures [GPa]."""
     import matplotlib.pyplot as plt
 
@@ -258,7 +317,8 @@ def _figure(points, start, stop, ncol):
     pierru = source == 'Pierru et al. (2022)'
     fig, ax = plt.subplots(figsize=(6.5, 5.0))
     ink = plt.rcParams['text.color']
-    x = np.linspace(start, stop, 50)
+    x = np.union1d(np.linspace(start, stop, 50), _JOINTS_GPA)
+    x = x[(x >= start) & (x <= stop)]
     ax.plot(x, equilibrium_liquidus(x * 1e9), color='C1', label="'equilibrium'")
     ax.plot(x, paleos_liquidus(x * 1e9), color='C2', ls='--', label="'paleos'")
     for name, kind, mark in (
@@ -275,7 +335,7 @@ def _figure(points, start, stop, ncol):
             ax.errorbar(P[held], y[held], bars, color=ink, label=name, **style)
     ax.set_xlabel('Pressure [GPa]')
     ax.set_ylabel('Melting temperature [K]')
-    legend_below(fig, ncol=ncol)
+    legend_below(fig, ncol=2)
     return assert_text_clear(fig)
 
 
@@ -306,10 +366,7 @@ def test_melting_points_at_low_pressure(points, validation_plot):
     p = np.linspace(0.0001, _EQ_JOINT_GPA - 1e-6, 200)
     np.testing.assert_allclose(equilibrium_liquidus(p * 1e9), law(p, *fit), atol=1.0)
 
-    def figure():
-        return _figure(points, 1e-4, 26.0, 2)
-
-    validation_plot(figure, 'mantle_melting_curve_low_pressure')
+    validation_plot(lambda: _figure(points, 1e-4, 26.0), 'mantle_melting_curve_low_pressure')
 
 
 @pytest.mark.physics_invariant
@@ -362,7 +419,4 @@ def test_melting_points_of_the_lower_mantle(points, validation_plot):
     above = equilibrium_liquidus(P[liquid] * 1e9) - high[liquid]
     assert (above > 0).sum() == 7 and above.max() == pytest.approx(556.0, abs=1.0)
 
-    def figure():
-        return _figure(points, 20.0, 145.0, 2)
-
-    validation_plot(figure, 'mantle_melting_curve_points')
+    validation_plot(lambda: _figure(points, 20.0, 145.0), 'mantle_melting_curve_points')
