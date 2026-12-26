@@ -394,7 +394,7 @@ _RUN_STEP = r"""
 """
 # Each entry starts with its suite, and each other line is a comment or one key with its value.
 _MATRIX_LINE = re.compile(
-    r' {10}- suite: \w+| *#.*| {12}(?:(?:select|args|split): .*|(?:\w+_timeout|threads): \d+)'
+    r' {10}- suite: \w+| *#.*| {12}(?:(?:select|args|split): .*|(?:job_timeout|test_timeout|threads): \d+)'
 )
 
 

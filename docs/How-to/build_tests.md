@@ -24,7 +24,7 @@ sweep over every Newton setup and the PALEOS Newton solve within the cap get
 tests are split over several jobs by test id. A solve of a stored reference gets `slow` and
 `accept_solves_reference`, without `accept_solves`, which would move it to a job with a
 shorter limit. A full solve of the two-layer core gets `core_two_phase` (2 jobs), and the
-solve that is compared with its stored result gets `default_invariance`.
+solve of the default config that is compared with its stored result gets `default_invariance`.
 
 | Use ... | When ... |
 |---|---|

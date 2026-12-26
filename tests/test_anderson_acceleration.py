@@ -210,11 +210,11 @@ def _assert_endpoints_agree(config_params, base, accelerated):
     Notes
     -----
     Each solve stops within ``tolerance_outer`` of the planet mass, so the 2 masses can be
-    twice as far apart. Both cores have the same mass, so the difference is mantle rock. On top of
-    the planet it raises R by dR/R = dM/M rho_mean/(3 rho_surface), about 0.45 dM/M, less the
-    compression: ``tolerance_outer`` bounds the radius difference. The core only follows the
-    pressure, dR/R = -dP/(3 K) with the bulk modulus K, about -0.05 dM/M at 1 Earth mass, so a
-    quarter of the tolerance leaves room for the error of the grid.
+    twice as far apart. Both cores have the same mass, so the difference is mantle rock. For a
+    core of 0.325 Earth masses in a planet of 1 Earth mass (Vinet equations of state for iron and
+    MgSiO3) the radius then follows M^0.38 and the core radius M^-0.05, so the solves can differ by
+    0.76 and 0.11 of the tolerance. The limits are the tolerance and a quarter of it: the rest is
+    room for the error of the grid.
     """
     target = config_params['planet_mass']
     tolerance = config_params.get(
@@ -232,6 +232,7 @@ def _assert_endpoints_agree(config_params, base, accelerated):
     print(f'M_planet: base={M_b:.6e}  anderson={M_c:.6e}  off target={M_errors}')
     print(f'R_core: base={cmb_b:.6e}  anderson={cmb_c:.6e}  rel={cmb_drift:.3e}')
 
+    assert base['cmb_mass'] == pytest.approx(accelerated['cmb_mass'], rel=1e-12)
     for M_error in M_errors:
         assert M_error <= tolerance, f'M_planet {M_error:.3e} off target > {tolerance}'
     assert R_drift <= tolerance, f'R_planet drift {R_drift:.3e} > {tolerance}'
@@ -278,8 +279,9 @@ def _run_main_once(use_anderson):
 
 
 def _endpoints(mass=1.0, radius=1.0, core=1.0):
-    """Return the endpoints of a solve, each as a factor on the bench planet. Its uniform core
-    of 3500 km ends between the nodes at 3400 and 3600 km."""
+    """Return the endpoints of a solve, each as a factor on the bench planet. Its core of
+    3500 km ends between the nodes at 3400 and 3600 km; the density at the centre is another one, so
+    a read at the wrong node shows."""
     planet_mass = _bench_config()['planet_mass']  # kg
     density = 0.325 * planet_mass / (4 / 3 * np.pi * (3.5e6 * core) ** 3)  # kg/m^3
     return {
