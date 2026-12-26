@@ -264,9 +264,10 @@ def isobaric_heat_curve(
     """Enthalpy of a planet of rock and iron at 1 pressure, with the heat of melting of both.
 
     The rock is solid below the solidus and liquid above the liquidus, with the enthalpy
-    h = u + P / rho of its 2 tables. Between them its melt fraction and its enthalpy are linear in
-    temperature. The iron takes the integral of T ds (dh = T ds at constant pressure): the
-    enthalpy of the PALEOS iron table jumps at melting by 1.45 MJ/kg, T ds by 0.50 MJ/kg.
+    h = u + P / rho of its 2 tables. Between them it is the mixture of the 2 phases at the same
+    temperature, with a melt fraction linear in temperature. The iron takes the integral of T ds
+    (dh = T ds at constant pressure): the enthalpy of the PALEOS iron table jumps at melting by
+    1.45 MJ/kg, T ds by 0.50 MJ/kg.
 
     Parameters
     ----------
@@ -289,7 +290,7 @@ def isobaric_heat_curve(
     ------
     ValueError
         If ``core_mass_fraction`` is not in 0 to 1, a table has no row at ``pressure``, a melting
-        temperature is not in the table of its phase, or the enthalpy does not rise.
+        temperature is not in both tables of the rock, or the enthalpy does not rise.
     """
     if not 0.0 <= core_mass_fraction <= 1.0:
         raise ValueError(f'core_mass_fraction must be in 0 to 1, got {core_mass_fraction}')
@@ -300,29 +301,26 @@ def isobaric_heat_curve(
     T_liquid, h_liquid, _ = _isobar(liquid_file, pressure)
     solidus, liquidus = float(solidus_func(pressure)), float(liquidus_func(pressure))
     if not (
-        T_solid[0] < solidus <= min(liquidus, T_solid[-1])
-        and T_liquid[0] <= liquidus < T_liquid[-1]
+        max(T_solid[0], T_liquid[0]) <= solidus <= liquidus <= min(T_solid[-1], T_liquid[-1])
     ):
         raise ValueError(
             f'The solidus {solidus:.0f} K and the liquidus {liquidus:.0f} K at {pressure:.4g} Pa '
-            f'are not in the tables: solid {T_solid[0]:.0f} to {T_solid[-1]:.0f} K, liquid '
+            f'are not in both tables: solid {T_solid[0]:.0f} to {T_solid[-1]:.0f} K, liquid '
             f'{T_liquid[0]:.0f} to {T_liquid[-1]:.0f} K'
         )
     # Equal curves melt the rock over a finite interval, so that the enthalpy stays a function of T
     solidus = min(solidus, liquidus * (1.0 - 1e-9))
-    below, above = T_solid < solidus, T_liquid > liquidus
-    T_rock = np.r_[T_solid[below], solidus, liquidus, T_liquid[above]]
-    h_rock = np.r_[
-        h_solid[below],
-        np.interp(solidus, T_solid, h_solid),
-        np.interp(liquidus, T_liquid, h_liquid),
-        h_liquid[above],
-    ]
 
-    T = np.union1d(T_iron, T_rock)
-    T = T[(T >= max(T_iron[0], T_rock[0])) & (T <= min(T_iron[-1], T_rock[-1]))]
-    enthalpy = core_mass_fraction * np.interp(T, T_iron, h_iron)
-    enthalpy += (1.0 - core_mass_fraction) * np.interp(T, T_rock, h_rock)
+    T = np.unique(np.r_[T_iron, T_solid, T_liquid, solidus, liquidus])
+    T = T[(T >= max(T_iron[0], T_solid[0])) & (T <= min(T_iron[-1], T_liquid[-1]))]
+    melt = np.clip((T - solidus) / (liquidus - solidus), 0.0, 1.0)
+    # The weight of a phase is 0 at each temperature outside of its table
+    rock = (1.0 - melt) * np.interp(T, T_solid, h_solid) + melt * np.interp(
+        T, T_liquid, h_liquid
+    )
+    enthalpy = (
+        core_mass_fraction * np.interp(T, T_iron, h_iron) + (1.0 - core_mass_fraction) * rock
+    )
     if not np.all(np.diff(enthalpy) > 0.0):
         raise ValueError(f'The enthalpy at {pressure:.4g} Pa does not rise with temperature')
     return T, enthalpy
