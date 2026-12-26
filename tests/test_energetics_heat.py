@@ -275,6 +275,16 @@ class TestWarmedTemperature:
             warmed_temperature(40.0, heat, _curve(tables), T_end=T_end)
         assert f'at {T_end:.0f} K' in str(err.value)
 
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('heat', [0.0, 1e-9])
+    def test_no_heat_leaves_the_planet_colder_than_its_start(self, tables, heat):
+        """The round-off of the 2 interpolations stays above the start temperature."""
+        curve = _curve(tables)
+        starts = np.linspace(110.0, 4000.0, 3000)
+        warmed = np.array([warmed_temperature(T, heat, curve) for T in starts])
+        assert np.all(warmed >= starts)
+        np.testing.assert_allclose(warmed, starts, rtol=1e-10)
+
     @pytest.mark.parametrize('T_start', [0.0, -3.0, float('nan'), float('inf')])
     def test_a_start_that_is_no_temperature_is_refused(self, tables, T_start):
         """Zero, a negative value, NaN and infinity stop with their value."""
