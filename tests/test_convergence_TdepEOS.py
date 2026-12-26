@@ -99,3 +99,30 @@ def test_TdepEOS_converges_high_mass(mass):
     """High-mass T-dependent EOS convergence (5 and 7 M_earth), minutes per solve."""
     results = run_zalmoxis_TdepEOS(mass)
     _check_TdepEOS_results(mass, results)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    'density',
+    [
+        [0, 10000, 5000, 3500],
+        [12000, 0, 5000, 3500],
+        [12000, 10000, 0, 0],
+        [12000, 10000, np.nan, 3500],
+        [12000, 10000, 5000, -1],
+        [12000, 10000, 5000],
+    ],
+)
+def test_TdepEOS_rejects_missing_or_invalid_densities(density):
+    """The centre, the first mantle node and the surface all need a density in kg/m³."""
+    result = {
+        'converged': True,
+        'accepted_on': 'strict',
+        'stopped_on_wall_clock': False,
+        'radii': np.arange(4) * 2e6,
+        'mass_enclosed': np.array([0, 1, 3, 6]) * 1e24,
+        'cmb_mass': 1.95e24,
+        'density': np.asarray(density),
+    }
+    with pytest.raises(AssertionError, match='density'):
+        _check_TdepEOS_results(1, [(1, True, result)])

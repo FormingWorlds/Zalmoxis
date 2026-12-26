@@ -149,3 +149,22 @@ def test_an_unfinished_RTPress100TPa_solve_is_named_as_such(monkeypatch, converg
     )
     with pytest.raises(AssertionError, match='unfinished solve'):
         test_RTPress100TPa_converges(1)
+
+
+@pytest.mark.unit
+def test_RTPress100TPa_rejects_a_mantle_of_zero_density(monkeypatch):
+    """Both mantle nodes have mass but neither has a positive density."""
+    result = {
+        'converged': True,
+        'accepted_on': 'strict',
+        'stopped_on_wall_clock': False,
+        'radii': np.arange(4) * 2e6,
+        'mass_enclosed': np.array([0, 1, 3, 6]) * 1e24,
+        'cmb_mass': 1.95e24,
+        'density': np.array([12000, 10000, 0, 0]),
+    }
+    monkeypatch.setitem(
+        globals(), 'run_zalmoxis_RTPress100TPa', lambda mass: [(mass, True, result)]
+    )
+    with pytest.raises(AssertionError, match='mantle density'):
+        test_RTPress100TPa_converges(1)
