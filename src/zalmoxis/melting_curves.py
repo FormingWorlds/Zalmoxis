@@ -341,7 +341,7 @@ def equilibrium_liquidus(P):
     # Scalar path: the solvers call the curve once per cell, so it takes 1 branch only.
     if np.ndim(P) == 0:
         P_GPa = float(P) * 1e-9
-        if not 0.0 < P_GPa <= _EQ_REF_GPA:
+        if not (P > 0.0 and P_GPa <= _EQ_REF_GPA):
             return paleos_liquidus(float(P))
         law = _equilibrium_low if P_GPa < _EQ_JOINT_GPA else _equilibrium_high
         return float(law(P_GPa))
@@ -349,7 +349,7 @@ def equilibrium_liquidus(P):
     P_arr = np.atleast_1d(np.asarray(P, dtype=float))
     P_GPa = P_arr * 1e-9
     T = np.where(np.isnan(P_GPa), np.nan, 0.0)
-    low = (P_GPa > 0.0) & (P_GPa < _EQ_JOINT_GPA)
+    low = (P_arr > 0.0) & (P_GPa < _EQ_JOINT_GPA)
     high = (P_GPa >= _EQ_JOINT_GPA) & (P_GPa <= _EQ_REF_GPA)
     above = P_GPa > _EQ_REF_GPA
     T[low] = _equilibrium_low(P_GPa[low])
