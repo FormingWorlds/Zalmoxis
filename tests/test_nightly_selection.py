@@ -375,7 +375,8 @@ _KNOWN_ARGS = (
 )
 # The options of the pytest command that all jobs share.
 _COMMAND_OPTIONS = (
-    '-m -n -o -rs --timeout --timeout-method --durations --cov --cov-report --cov-report'
+    '-m -n -o -rs --max-worker-restart --timeout --timeout-method --durations'
+    ' --cov --cov-report --cov-report'
 )
 # Each entry starts with its suite, and each other line is a comment or one key with its value.
 _MATRIX_LINE = re.compile(
@@ -671,6 +672,18 @@ def test_only_the_newton_setup_sweep_carries_its_mark():
     assert _marked(ROOT / 'tests', 'accept_solves_newton_setups') == {
         'test_pressure_root_solves.py'
     }
+
+
+@pytest.mark.unit
+def test_a_dead_test_process_ends_each_nightly_job():
+    """xdist starts the test of a dead process again, without a limit on the time of the job.
+    Without a restart the job ends after the tests that run already and names the test; with
+    ``-v`` the ``slow`` job names it in its log at once."""
+    workflow = WORKFLOW.read_text()
+    command = re.search(r'\n +pytest (.*?[^\\])\n', workflow, re.S).group(1)
+    assert re.findall(r'--max-worker-restart=(\S+)', command) == ['0']
+    args = re.search(r'args:(.*)', _suites(workflow)['slow']).group(1).split()
+    assert '-v' in args
 
 
 @pytest.mark.unit
