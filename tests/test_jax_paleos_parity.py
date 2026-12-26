@@ -134,7 +134,7 @@ def test_get_paleos_unified_density_parity_vs_numpy():
 
         valid = np.isfinite(numpy_vals)
         # At seed 17 the PALEOS v2 melt grid needs nearest neighbours for 151 of 600 points.
-        assert valid.sum() >= 449, f'too few bilinear density pairs at mzf={mzf}'
+        assert valid.sum() >= 449, f'{valid.sum()} of 600 bilinear pairs at mzf={mzf}'
         np.testing.assert_array_equal(np.isnan(jax_vals), ~valid)
 
         with np.errstate(divide='ignore', invalid='ignore'):

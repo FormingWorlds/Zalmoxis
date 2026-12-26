@@ -1123,7 +1123,7 @@ class TestConservationLaws:
             'no interior nodes outside the central region'
         )
         # Omit the six central nodes where ratios are noisy. Gauss's law also holds at the surface.
-        assert np.all(radii[6:] > 0)
+        assert np.all(radii[6:] > 0) and np.all(mass[6:] > 0)
         g_gauss = G * mass[6:] / radii[6:] ** 2
         np.testing.assert_allclose(
             gravity[6:],

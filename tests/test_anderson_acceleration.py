@@ -200,7 +200,8 @@ def _assert_endpoints_agree(config_params, base, accelerated):
     Notes
     -----
     Each solve stops within ``tolerance_outer`` of the planet mass, so the 2 masses can be
-    twice as far apart. R grows at most as M^(1/3), the law at uniform density.
+    twice as far apart. Compression keeps the growth of R with mass below M^(1/3), the law
+    at uniform density, so 2/3 of this tolerance bounds the radius difference.
     """
     target = config_params['planet_mass']
     tolerance = config_params.get(
@@ -281,33 +282,41 @@ class TestEndpointComparison:
     def test_masses_on_opposite_sides_of_the_target_agree(self):
         """Each solve stops within 0.1 % of the planet mass, so the pair can be 0.18 % apart."""
         _assert_endpoints_agree(
-            _bench_config(), _endpoints(mass=1.0009, radius=1.0003), _endpoints(mass=0.9991)
+            _bench_config(), _endpoints(mass=1.0009, radius=1.0006), _endpoints(mass=0.9991)
         )
 
     @pytest.mark.parametrize(
         'base, accelerated, named',
         [
             ({}, {'mass': 1.01}, 'M_planet'),
+            ({'mass': 1.01}, {}, 'M_planet'),
+            ({'mass': 0.99}, {}, 'M_planet'),
             ({'mass': 1.01}, {'mass': 1.01}, 'M_planet'),
             ({}, {'mass': 0.9985}, 'M_planet'),
             ({}, {'mass': float('nan')}, 'M_planet'),
             ({}, {'radius': 1.005}, 'R_planet'),
             ({'radius': 1.0008}, {}, 'R_planet'),
+            ({}, {'radius': float('nan')}, 'R_planet'),
             ({}, {'core': 1.02}, 'cmb_mass'),
+            ({'core': 1.02}, {}, 'cmb_mass'),
+            ({}, {'core': float('nan')}, 'cmb_mass'),
         ],
     )
     def test_a_wrong_planet_is_refused(self, base, accelerated, named):
-        """A wrong mass, radius or core mass of one or both solves fails the comparison."""
+        """A wrong mass of one or both solves fails, as does a different radius or core mass."""
         with pytest.raises(AssertionError, match=named):
             _assert_endpoints_agree(
                 _bench_config(), _endpoints(**base), _endpoints(**accelerated)
             )
 
-    def test_the_mass_limit_follows_the_config(self):
+    @pytest.mark.parametrize(
+        'change, named', [({'mass': 1.0009}, 'M_planet'), ({'radius': 1.0005}, 'R_planet')]
+    )
+    def test_the_limits_follow_the_config(self, change, named):
         """A pair within the default tolerance fails with a tolerance of 0.01 %."""
-        pair = _endpoints(), _endpoints(mass=1.0009)
+        pair = _endpoints(), _endpoints(**change)
         _assert_endpoints_agree(_bench_config(), *pair)
-        with pytest.raises(AssertionError, match='M_planet'):
+        with pytest.raises(AssertionError, match=named):
             _assert_endpoints_agree({**_bench_config(), 'tolerance_outer': 1e-4}, *pair)
 
 
