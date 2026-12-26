@@ -17,12 +17,15 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from scipy.constants import G
 
 from zalmoxis.energetics import (
     differentiation_energy,
     gravitational_binding_energy,
     gravitational_binding_energy_uniform,
+    incompressible_binding_energies,
     initial_thermal_state,
 )
 from zalmoxis.melting_curves import iron_melting_anzellini13, iron_melting_sinmyo19
@@ -757,8 +760,6 @@ class TestIncompressibleEnergies:
     @pytest.mark.parametrize('cmf', [0.1, 0.32, 0.7])
     def test_layered_energy_is_the_integral_over_shells(self, cmf):
         """The closed form equals the sum of G m dm / r over thin shells of the 2 layers."""
-        from zalmoxis.energetics import incompressible_binding_energies
-
         mixed, layered = incompressible_binding_energies(6e24, cmf, 8000.0, 4000.0)
         assert layered == pytest.approx(_shell_energy(6e24, cmf, 8000.0, 4000.0), rel=1e-8)
         assert layered > 1.01 * mixed
@@ -768,7 +769,6 @@ class TestIncompressibleEnergies:
     def test_one_material_releases_no_heat_of_differentiation(self, cmf):
         """A planet of 1 material has nothing to separate: both energies are 3 G M^2 / (5 R)."""
         from zalmoxis.constants import G as G_code
-        from zalmoxis.energetics import incompressible_binding_energies
 
         rho = 8000.0 if cmf else 4000.0
         mixed, layered = incompressible_binding_energies(6e24, cmf, 8000.0, 4000.0)
@@ -779,8 +779,6 @@ class TestIncompressibleEnergies:
     @pytest.mark.parametrize('cmf', [-0.01, 1.01, float('nan')])
     def test_core_fraction_outside_0_to_1_is_refused(self, cmf):
         """A core mass fraction outside 0 to 1 has no layered planet; the message names it."""
-        from zalmoxis.energetics import incompressible_binding_energies
-
         with pytest.raises(ValueError, match='core_mass_fraction') as err:
             incompressible_binding_energies(6e24, cmf)
         assert str(cmf) in str(err.value)
@@ -876,6 +874,16 @@ class TestHeatBalance:
             initial_thermal_state(model, 0.32, T_radiative_eq=T_eq)
         assert str(T_eq) in str(err.value)
 
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('f_accretion', [1e-160, 1e-13, 1e-9])
+    def test_a_heat_below_the_rounding_of_the_temperature_is_no_error(self, f_accretion):
+        """A retained heat that warms the planet by far less than 1 K leaves it near T_eq."""
+        model = _make_synthetic_model_results(n_points=60, cmf=0.32)
+        res = initial_thermal_state(model, 0.32, 278.0, f_accretion, 0.0)
+        warming = f_accretion * res['U_undifferentiated'] / model['mass_enclosed'][-1] / 994.0
+        assert res['T_surf_accr'] == pytest.approx(278.0 + warming, rel=1e-12)
+        assert res['Delta_T_accretion'] == pytest.approx(warming, rel=1e-9)
+
     @pytest.mark.parametrize('jump', [1.0, 2.0], ids=['continuous', 'jump'])
     def test_a_jump_in_the_heat_capacity_at_the_balance_is_refused(self, jump):
         """No temperature balances the heat when the heat capacity doubles there: it stops.
@@ -904,6 +912,94 @@ class TestHeatBalance:
 
 
 # ============================================================================
+# Properties over the whole range of the inputs
+# ============================================================================
+
+_MODEL = _make_synthetic_model_results(n_points=60, cmf=0.32)
+_MASSES = st.floats(1e-3, 20.0).map(lambda m: m * 5.9724e24)
+_CORE_FRACTIONS = st.one_of(st.sampled_from([0.0, 1.0]), st.floats(0.0, 1.0))
+_NOT_A_TEMPERATURE = st.one_of(
+    st.floats(max_value=0.0), st.just(float('nan')), st.just(float('inf'))
+)
+
+
+@pytest.mark.unit
+class TestInputRange:
+    """The energies and the start temperature keep their bounds for every valid input."""
+
+    @pytest.mark.physics_invariant
+    @settings(max_examples=200, deadline=None)
+    @given(_MASSES, _CORE_FRACTIONS, st.floats(1000.0, 8000.0), st.floats(1.0, 4.0))
+    def test_a_dense_core_binds_the_planet_more_and_energy_grows_as_mass_to_5_3(
+        self, mass, cmf, rho_silicate, contrast
+    ):
+        """Iron in the centre lowers the energy, and U / M^(5/3) does not depend on the mass."""
+        densities = contrast * rho_silicate, rho_silicate
+        mixed, layered = incompressible_binding_energies(mass, cmf, *densities)
+        assert 0.0 < mixed <= layered * (1 + 1e-12)
+        double = np.array(incompressible_binding_energies(2 * mass, cmf, *densities))
+        np.testing.assert_allclose(
+            double, 2 ** (5 / 3) * np.array([mixed, layered]), rtol=1e-12
+        )
+        assert layered <= contrast ** (1 / 3) * mixed * (1 + 1e-12)
+
+    @pytest.mark.physics_invariant
+    @settings(max_examples=60, deadline=None)
+    @given(st.floats(1.0, 5000.0), _CORE_FRACTIONS, st.floats(0.0, 1.0), st.floats(0.0, 1.0))
+    def test_the_retained_heat_is_the_heat_that_warms_the_planet(self, T_eq, cmf, f_a, f_d):
+        """C (T_surf - T_eq) is the retained heat, and no result lies below T_eq."""
+        res = initial_thermal_state(
+            _MODEL, cmf, T_eq, f_a, f_d, nabla_ad_func=_toy_nabla_ad, cp_iron_func=_toy_cp_iron
+        )
+        mass = _MODEL['mass_enclosed'][-1]
+        mixed, layered = incompressible_binding_energies(mass, cmf)
+        heat = f_a * mixed + f_d * (layered - mixed)
+        taken = res['C_avg'] * (res['T_surf_accr'] - T_eq) * mass
+        assert taken == pytest.approx(heat, rel=1e-6, abs=1e-12 * mixed)
+        assert res['T_cmb'] >= res['T_surf_accr'] >= T_eq
+        assert min(res['Delta_T_accretion'], res['Delta_T_differentiation']) >= 0.0
+
+    @settings(max_examples=60, deadline=None)
+    @given(_NOT_A_TEMPERATURE)
+    def test_every_number_that_is_no_temperature_is_refused(self, T_eq):
+        """Zero, a negative value, NaN and infinity stop before any result."""
+        with pytest.raises(ValueError, match='T_radiative_eq must be finite and above 0 K'):
+            initial_thermal_state(_MODEL, 0.32, T_radiative_eq=T_eq)
+
+    @pytest.mark.parametrize('T_eq', ['278', None, [278.0]], ids=['text', 'none', 'list'])
+    def test_a_temperature_of_the_wrong_type_is_refused(self, T_eq):
+        """A value that is no number stops with a type or value error, not with a result."""
+        with pytest.raises((TypeError, ValueError)):
+            initial_thermal_state(_MODEL, 0.32, T_radiative_eq=T_eq)
+
+    @settings(max_examples=60, deadline=None)
+    @given(
+        st.one_of(
+            st.floats(max_value=0.0, exclude_max=True),
+            st.floats(min_value=1.0, exclude_min=True),
+            st.just(float('nan')),
+        )
+    )
+    def test_every_core_fraction_outside_0_to_1_is_refused(self, cmf):
+        """No layered planet exists outside 0 to 1; the state stops with the same message."""
+        for call in (
+            lambda: incompressible_binding_energies(6e24, cmf),
+            lambda: initial_thermal_state(_MODEL, cmf, 278.0),
+        ):
+            with pytest.raises(ValueError, match='core_mass_fraction must be in 0 to 1'):
+                call()
+
+    @settings(max_examples=40, deadline=None)
+    @given(
+        st.sampled_from([(-1.0, 0.0), (0.0, -1.0), (float('nan'), 0.5), (0.04, float('inf'))])
+    )
+    def test_a_retained_fraction_without_a_heat_is_refused(self, fractions):
+        """A negative or not finite retained fraction gives no heat to balance."""
+        with pytest.raises(ValueError, match='retained heat must be finite and not negative'):
+            initial_thermal_state(_MODEL, 0.32, 278.0, *fractions)
+
+
+# ============================================================================
 # Published energies of White & Li (2025)
 # ============================================================================
 
@@ -924,7 +1020,6 @@ def test_energies_match_figure_1_of_white_and_li(validation_plot):
     from pathlib import Path
 
     from zalmoxis.constants import G as G_code
-    from zalmoxis.energetics import incompressible_binding_energies
 
     path = Path(__file__).parent / 'validation' / 'data' / 'white2025_fig1_energies.csv'
     mass, cmf, mixed, layered = np.loadtxt(path, delimiter=',', skiprows=5, unpack=True)
