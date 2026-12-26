@@ -355,18 +355,18 @@ def warmed_temperature(T_start, heat, curve, T_end=np.inf):
     Raises
     ------
     ValueError
-        If ``T_start`` is not finite and positive, ``heat`` is negative or not finite, or the
-        start or the result is above ``T_end``. The message then gives the result, past the
-        curve with its last slope.
+        If ``T_start`` is not finite and positive, ``heat`` is negative or not finite,
+        ``T_end`` is NaN, or the start or the result is above ``T_end``. The message for the
+        result gives its temperature, past the curve with its last slope.
     """
     if not (np.isfinite(T_start) and T_start > 0.0):
         raise ValueError(f'The start temperature must be finite and above 0 K, got {T_start}')
     if not 0.0 <= heat < np.inf:
         raise ValueError(f'The heat must be finite and not negative, got {heat} J/kg')
     T, enthalpy = curve
-    T_end = min(T_end, T[-1])
+    T_start, T_end = max(T_start, T[0]), min(T_end, T[-1])
     end = f'above the end of the tables at {T_end:.0f} K'
-    if T_start > T_end:
+    if not T_start <= T_end:
         raise ValueError(f'The start temperature of {T_start:.0f} K is {end}')
     target = np.interp(T_start, T, enthalpy) + heat
     if target > np.interp(T_end, T, enthalpy):
