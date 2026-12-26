@@ -186,6 +186,7 @@ def test_the_slope_needs_the_heat_of_the_tables(tables, validation_plot):
 
         T_ref = [paleos_liquidus(_P_REF)]
         end = solve_ivp(slope_of_the_tables, (_P_REF, 25e9), T_ref, rtol=1e-6, max_step=2e9)
+        assert end.t[-1] == 25e9
         assert end.y[0, -1] - equilibrium_liquidus(25e9) == pytest.approx(shift, abs=2.0)
 
     bar = np.array([1e5])

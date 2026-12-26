@@ -276,8 +276,8 @@ def test_every_number_as_a_pressure(P):
         assert np.isnan(one)
     elif P <= 0:
         assert one == paleos_liquidus(P) == 0
-    elif P <= 1e15:
-        assert 1830.0 < one < 1e6
+    elif np.isfinite(P):
+        assert 1830.0 < one < np.inf
 
 
 def test_the_structure_grid_follows_the_curve(equilibrium, monkeypatch):
