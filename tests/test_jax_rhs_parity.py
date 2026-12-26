@@ -220,28 +220,21 @@ def test_coupled_odes_jax_parity():
     numpy_dydr = np.asarray(numpy_dydr, dtype=float)
     jax_dydr = np.asarray(jax_dydr, dtype=float)
 
-    # Filter rows where numpy returned zeros (pressure_zero / NaN branch)
-    # OR jax returned zeros; compare only where both produced non-zero
-    both_nonzero = (np.abs(numpy_dydr).max(axis=1) > 0) & (np.abs(jax_dydr).max(axis=1) > 0)
-    n_both = int(both_nonzero.sum())
     in_core = np.array([info[-1] for info in query_info])
-    assert 0 < in_core[both_nonzero].sum() < n_both, 'need derivatives in both layers'
+    assert in_core.any() and not in_core.all(), 'need derivatives in both layers'
+    for derivatives in (numpy_dydr, jax_dydr):
+        assert derivatives.shape == (len(query_info), 3)
+        assert np.all(np.abs(derivatives).max(axis=1) > 0), 'zero or invalid derivative vector'
 
     with np.errstate(divide='ignore', invalid='ignore'):
-        rel = np.abs(numpy_dydr[both_nonzero] - jax_dydr[both_nonzero]) / np.maximum(
-            np.abs(numpy_dydr[both_nonzero]),
-            1e-30,
-        )
+        rel = np.abs(numpy_dydr - jax_dydr) / np.maximum(np.abs(numpy_dydr), 1e-30)
     max_rel = float(rel.max())
-    print(f'n_both={n_both}/200, max_rel={max_rel:.3e}')
+    print(f'n_pts={len(query_info)}, max_rel={max_rel:.3e}')
 
     # Diagnostic for bad points
     if max_rel > 1e-6:
         row_max = rel.max(axis=1)
-        worst_idx = int(np.argmax(row_max))
-        # Re-map back to the original 200 queries (both_nonzero mask selection)
-        orig_indices = np.where(both_nonzero)[0]
-        orig_i = int(orig_indices[worst_idx])
+        orig_i = int(np.argmax(row_max))
         r_, M_, g_, P_, T_, is_core = query_info[orig_i]
         print(f'  worst original idx={orig_i}')
         print(
@@ -249,6 +242,6 @@ def test_coupled_odes_jax_parity():
         )
         print(f'    numpy_dydr={numpy_dydr[orig_i]}')
         print(f'    jax_dydr={jax_dydr[orig_i]}')
-        print(f'    rel={rel[worst_idx]}')
+        print(f'    rel={rel[orig_i]}')
 
     assert max_rel <= 1e-6, f'RHS parity failed: max_rel={max_rel:.3e} (want <=1e-6)'

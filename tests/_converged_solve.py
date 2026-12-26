@@ -34,6 +34,25 @@ def solve_converged(config_params, *args, **kwargs):
     return res
 
 
+def density_profile(density):
+    """Return a test profile with the third node at the core boundary.
+
+    Parameters
+    ----------
+    density : array_like
+        Core and mantle densities in kg/m³, in order of increasing radius.
+    """
+    return {
+        'converged': True,
+        'accepted_on': 'strict',
+        'stopped_on_wall_clock': False,
+        'radii': np.arange(4) * 2e6,
+        'mass_enclosed': np.array([0, 1, 2, 6]) * 1e24,
+        'cmb_mass': 2e24,
+        'density': np.asarray(density),
+    }
+
+
 def assert_layer_densities(mass, results, *, mantle_max):
     """Check one iron and MgSiO3 profile, including the centre and surface.
 
@@ -63,16 +82,22 @@ def assert_layer_densities(mass, results, *, mantle_max):
     assert density.ndim == 1 and density.shape == enclosed.shape == radii.shape, (
         'density and enclosed mass must cover the radial grid'
     )
-    assert np.all(np.isfinite(enclosed)) and np.all(np.diff(enclosed) >= 0)
-    assert radii.size and radii[0] == 0 and np.all(np.diff(radii) > 0)
+    assert np.all(np.isfinite(enclosed)) and np.all(np.diff(enclosed) >= 0), (
+        'enclosed mass must be finite and nondecreasing'
+    )
+    assert (
+        radii.size
+        and radii[0] == 0
+        and np.all(np.isfinite(radii))
+        and np.all(np.diff(radii) > 0)
+    ), 'radii must be finite and increase from zero'
     core = is_core(enclosed, model['cmb_mass'])
     for layer, values, lower, upper in (
         ('core', density[core], 8000, 50000),
         ('mantle', density[~core], 2000, mantle_max),
     ):
         assert values.size, f'no {layer} density nodes at {mass} M_earth'
-        valid = (values >= lower) & (values <= upper)
-        invalid = values[~valid]
+        invalid = values[~((values >= lower) & (values <= upper))]
         assert not invalid.size, (
             f'{layer} density at {mass} M_earth outside [{lower}, {upper}] kg/m³: {invalid}'
         )

@@ -98,12 +98,12 @@ def test_solve_structure_jax_parity_vs_scipy():
         f'P(R)  numpy={pressure_np[-1]:.4e}  jax={pressure_jax[-1]:.4e}  rel={rel(pressure_np[-1], pressure_jax[-1]):.3e}'
     )
 
-    # Also check profiles at intermediate nodes (skip any frozen zero-P trailing)
-    valid = (pressure_np > 0) & (pressure_jax > 0)
-    assert valid.sum() > 0, 'no common positive pressures in the two profiles'
-    max_rel_mass = float(rel(mass_np[valid], mass_jax[valid]).max())
-    max_rel_g = float(rel(gravity_np[valid], gravity_jax[valid]).max())
-    max_rel_P = float(rel(pressure_np[valid], pressure_jax[valid]).max())
+    # Both solutions reach the outer radius at positive pressure in this case.
+    assert pressure_np.shape == pressure_jax.shape == radii.shape
+    assert np.all(pressure_np > 0) and np.all(pressure_jax > 0)
+    max_rel_mass = float(rel(mass_np, mass_jax).max())
+    max_rel_g = float(rel(gravity_np, gravity_jax).max())
+    max_rel_P = float(rel(pressure_np, pressure_jax).max())
 
     print(f'profile max_rel: M={max_rel_mass:.3e}  g={max_rel_g:.3e}  P={max_rel_P:.3e}')
 

@@ -407,12 +407,11 @@ class TestUniformDensitySphere:
         """P(r) must match P_c - (2/3) pi G rho^2 r^2."""
         radii, _, _, pressure = _solve_uniform_sphere(self.RHO, self.R, self.P_CENTER, self.N)
         _, _, P_exact = _analytic_uniform_sphere(self.RHO, self.R, self.P_CENTER, radii)
-        # Only compare where P > 0 (terminal event may truncate)
-        valid = pressure > 0
-        assert valid.sum() > 0, 'no positive pressures in the uniform sphere'
+        assert pressure.shape == radii.shape == (self.N,)
+        assert np.all(pressure > 0), 'the uniform sphere has positive surface pressure'
         np.testing.assert_allclose(
-            pressure[valid],
-            P_exact[valid],
+            pressure,
+            P_exact,
             rtol=1e-6,
             err_msg='Pressure deviates from P_c - (2/3) pi G rho^2 r^2',
         )
@@ -1119,18 +1118,15 @@ class TestConservationLaws:
         radii = results['radii']
         mass = results['mass_enclosed']
         gravity = results['gravity']
-        pressure = results['pressure']
-
-        # Only check where pressure is positive and r > 0
-        valid = (pressure > 0) & (radii > 0)
-        # Skip first few points near origin where ratios are noisy
-        idx = np.where(valid)[0]
-        idx = idx[idx > 5]
-        assert idx.size > 0, 'no interior nodes outside the central region'
-
-        g_gauss = G * mass[idx] / radii[idx] ** 2
+        assert radii.shape == mass.shape == gravity.shape == results['pressure'].shape == (200,)
+        assert np.any(results['pressure'][6:] > 0), (
+            'no interior nodes outside the central region'
+        )
+        # Omit the six central nodes where ratios are noisy. Gauss's law also holds at the surface.
+        assert np.all(radii[6:] > 0)
+        g_gauss = G * mass[6:] / radii[6:] ** 2
         np.testing.assert_allclose(
-            gravity[idx],
+            gravity[6:],
             g_gauss,
             rtol=1e-3,
             err_msg='Gauss law violation in full solver output',

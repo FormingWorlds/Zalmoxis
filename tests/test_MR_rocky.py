@@ -58,22 +58,16 @@ def test_rocky_1Mearth_vs_zeng_and_seager(cached_solver):
     )
     seager_density_interp = interp_func(model_radii)
 
-    # Mask radius points around large jumps in modelled density (CMB
-    # discontinuity); the CMB may fall between reference grid points,
-    # so a +/-3-index mask avoids spurious failures from interpolation
-    # across the sharp jump.
-    density_jumps = np.abs(np.diff(model_densities))
-    jump_indices = np.where(density_jumps > 2000)[0]
-    mask = np.ones_like(model_densities, dtype=bool)
-    for idx in jump_indices:
-        mask[max(0, idx - 3) : min(len(mask), idx + 4)] = False
-    # Drop solver vacuum-padding shells (density=0 outside the converged solution)
-    mask &= model_densities > 100.0
-
-    assert mask.sum() > 0, 'no rocky density nodes outside the jump masks'
-    for idx in jump_indices:
-        if model_densities[idx + 1] > 100.0:
-            assert mask[: idx + 1].any() and mask[idx + 1 :].any(), 'missing side of the CMB'
+    assert model_densities.shape == model_radii.shape
+    assert np.all(np.isfinite(model_densities) & (model_densities > 100.0)), (
+        'invalid rocky density in kg/m³'
+    )
+    # Exclude three nodes either side of the jump index to avoid interpolation across the CMB.
+    jumps = np.flatnonzero(np.abs(np.diff(model_densities)) > 2000)
+    assert jumps.size == 1, 'expected one core-mantle density jump'
+    mask = np.abs(np.arange(model_densities.size) - jumps[0]) > 3
+    assert np.count_nonzero(~mask) == 7
+    assert mask[: jumps[0]].any() and mask[jumps[0] + 1 :].any(), 'missing side of the CMB'
 
     assert np.allclose(
         model_densities[mask], seager_density_interp[mask], rtol=0.10, atol=300

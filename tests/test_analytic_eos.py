@@ -159,7 +159,7 @@ class TestAnalyticVsTabulated:
 
         # Compare at pressures from 1 GPa to 100 TPa
         mask = (pressures_tab >= 1e9) & (pressures_tab <= 1e14)
-        assert mask.sum() > 0, f'no {material_key} data from 1 GPa to 100 TPa'
+        assert mask.any(), f'no {material_key} data from 1 GPa to 100 TPa'
         pressures_test = pressures_tab[mask]
         densities_test = densities_tab[mask]
 

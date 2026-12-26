@@ -522,10 +522,10 @@ def test_a_given_inner_core_mass_sets_the_icb(setup, frac):
     assert core['M_ic'] == float(frac) * res['cmb_mass'] and isinstance(core['M_ic'], float)
     inner = core['phase'] == 1
     assert inner.shape == core['m'].shape and inner.size > 0
-    assert (inner.sum() > 0) == (frac > 0)
-    assert ((~inner).sum() > 0) == (frac < 1)
-    if frac == 1.0:  # the node at the core mass takes the core side, here the inner core
-        assert inner.all() and core['P_icb'] == core['P'][-1]  # a full inner core: the CMB node
+    assert inner.any() == (frac > 0)
+    assert inner.all() == (frac == 1)
+    if frac == 1.0:
+        assert core['P_icb'] == core['P'][-1]
         return
     assert np.all(core['m'][inner] < core['M_ic'])
     assert np.all(core['m'][~inner] >= core['M_ic'] * (1 - 1e-12))

@@ -7,7 +7,12 @@ import math
 import numpy as np
 import pytest
 
-from tests._converged_solve import assert_finished, assert_layer_densities, solve_converged
+from tests._converged_solve import (
+    assert_finished,
+    assert_layer_densities,
+    density_profile,
+    solve_converged,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
@@ -77,15 +82,7 @@ def test_a_result_without_one_of_the_flags_is_unfinished(key):
 @pytest.mark.parametrize('mantle_max', [12000, 15000])
 def test_density_limits_include_the_centre_and_the_mantle_side_of_the_cmb(mantle_max):
     """At the core mass the density belongs to MgSiO3. All limits are inclusive."""
-    result = {
-        'converged': True,
-        'accepted_on': 'strict',
-        'stopped_on_wall_clock': False,
-        'radii': np.arange(4) * 2e6,
-        'mass_enclosed': np.array([0, 1, 2, 6]) * 1e24,
-        'cmb_mass': 2e24,
-        'density': np.array([50000, 8000, mantle_max, 2000]),
-    }
+    result = density_profile([50000, 8000, mantle_max, 2000])
     rows = [(1, True, result)]
     assert_layer_densities(1, rows, mantle_max=mantle_max)
     for index, value in enumerate((50001, 7999, mantle_max + 1, 1999)):
@@ -115,16 +112,9 @@ def test_density_limits_include_the_centre_and_the_mantle_side_of_the_cmb(mantle
 )
 def test_density_requires_both_layers_on_an_ordered_grid(change, reason):
     """The core boundary must leave nodes on both sides of a finite radial grid."""
-    result = {
-        'converged': True,
-        'accepted_on': 'strict',
-        'stopped_on_wall_clock': False,
-        'radii': [0, 2e6, 4e6, 6e6],
-        'mass_enclosed': [0, 1e24, 2e24 * (1 - 1e-13), 6e24],
-        'cmb_mass': 2e24,
-        'density': [12000, 10000, 5000, 3500],
-    }
-    # The third node lies within the mass tolerance on the mantle side of the CMB.
+    result = density_profile([12000, 10000, 5000, 3500])
+    # A mass just below the boundary still lies on its mantle side within the tolerance.
+    result['mass_enclosed'][2] *= 1 - 1e-13
     assert_layer_densities(1, [(1, True, result)], mantle_max=12000)
     with pytest.raises(AssertionError, match=reason):
         assert_layer_densities(1, [(1, True, result | change)], mantle_max=12000)

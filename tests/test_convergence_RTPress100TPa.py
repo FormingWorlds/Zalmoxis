@@ -13,10 +13,9 @@ guard is still ``unit`` so it runs in the default CI suite.
 
 from __future__ import annotations
 
-import numpy as np
 import pytest
 
-from tests._converged_solve import assert_layer_densities
+from tests._converged_solve import assert_layer_densities, density_profile
 from tools.setup.setup_tests import run_zalmoxis_RTPress100TPa
 from zalmoxis.solver import StructureSolveError
 
@@ -105,17 +104,10 @@ def test_an_unfinished_RTPress100TPa_solve_is_named_as_such(monkeypatch, converg
 
 
 @pytest.mark.unit
+@pytest.mark.timeout(30)
 def test_RTPress100TPa_rejects_a_mantle_of_zero_density(monkeypatch):
     """Both mantle nodes have mass but neither has a positive density."""
-    result = {
-        'converged': True,
-        'accepted_on': 'strict',
-        'stopped_on_wall_clock': False,
-        'radii': np.arange(4) * 2e6,
-        'mass_enclosed': np.array([0, 1, 3, 6]) * 1e24,
-        'cmb_mass': 1.95e24,
-        'density': np.array([12000, 10000, 0, 0]),
-    }
+    result = density_profile([12000, 10000, 0, 0])
     monkeypatch.setitem(
         globals(), 'run_zalmoxis_RTPress100TPa', lambda mass: [(mass, True, result)]
     )

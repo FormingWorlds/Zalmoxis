@@ -12,7 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tests._converged_solve import assert_layer_densities
+from tests._converged_solve import assert_layer_densities, density_profile
 from tools.setup.setup_tests import run_zalmoxis_TdepEOS
 
 
@@ -52,6 +52,7 @@ def test_TdepEOS_converges_high_mass(mass):
 
 
 @pytest.mark.unit
+@pytest.mark.timeout(30)
 @pytest.mark.parametrize(
     'density',
     [
@@ -65,14 +66,6 @@ def test_TdepEOS_converges_high_mass(mass):
 )
 def test_TdepEOS_rejects_missing_or_invalid_densities(density):
     """The centre, the first mantle node and the surface all need a density in kg/m³."""
-    result = {
-        'converged': True,
-        'accepted_on': 'strict',
-        'stopped_on_wall_clock': False,
-        'radii': np.arange(4) * 2e6,
-        'mass_enclosed': np.array([0, 1, 3, 6]) * 1e24,
-        'cmb_mass': 1.95e24,
-        'density': np.asarray(density),
-    }
+    result = density_profile(density)
     with pytest.raises(AssertionError, match='density'):
         _check_TdepEOS_results(1, [(1, True, result)])

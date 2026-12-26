@@ -88,7 +88,8 @@ def test_get_paleos_unified_density_parity_vs_numpy():
     # Synthetic material_dict shim for the numpy version (only needs 'eos_file').
     # We pass the already-populated interp cache with this eos_file key.
     mat_dict = {'eos_file': '__dummy__', 'format': 'paleos_unified'}
-    interp_cache = {'__dummy__': cached}
+    # Compare bilinear interpolation alone. The raw JAX grid has no nearest-neighbour fallback.
+    interp_cache = {'__dummy__': dict(cached, density_nn=lambda point: np.nan)}
 
     rng = np.random.default_rng(17)
 
@@ -131,26 +132,21 @@ def test_get_paleos_unified_density_parity_vs_numpy():
             ]
         )
 
-        # Only compare where both are finite (numpy may return None for
-        # edge cases; jax returns NaN in the same spots).
-        both_finite = np.isfinite(numpy_vals) & np.isfinite(jax_vals)
-        # Also skip cases where one is finite and the other isn't —
-        # those are the density_nn fallback points we explicitly don't
-        # port to JAX. Record them as a count; expect low.
-        nan_mismatch = np.isfinite(numpy_vals) ^ np.isfinite(jax_vals)
-        nan_mismatch_count = int(np.sum(nan_mismatch))
-        assert both_finite.sum() > 0, f'no finite density pairs at mzf={mzf}'
+        valid = np.isfinite(numpy_vals)
+        # At seed 17 the PALEOS v2 melt grid needs nearest neighbours for 151 of 600 points.
+        assert valid.sum() >= 449, f'too few bilinear density pairs at mzf={mzf}'
+        np.testing.assert_array_equal(np.isnan(jax_vals), ~valid)
 
         with np.errstate(divide='ignore', invalid='ignore'):
-            rel = np.abs(numpy_vals[both_finite] - jax_vals[both_finite]) / np.maximum(
-                np.abs(numpy_vals[both_finite]),
+            rel = np.abs(numpy_vals[valid] - jax_vals[valid]) / np.maximum(
+                np.abs(numpy_vals[valid]),
                 1e-30,
             )
         max_rel = float(rel.max())
         max_rel_observed = max(max_rel_observed, max_rel)
         print(
-            f'  mzf={mzf}: n_pts={both_finite.sum()}, max_rel={max_rel:.3e}, '
-            f'nan_mismatch={nan_mismatch_count}/600'
+            f'  mzf={mzf}: n_pts={valid.sum()}, max_rel={max_rel:.3e}, '
+            f'no bilinear density={(~valid).sum()}/600'
         )
 
     assert max_rel_observed <= 1e-8, (
