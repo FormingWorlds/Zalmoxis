@@ -57,6 +57,7 @@ def test_each_composition_gets_the_layers_that_have_mass(mass, step):
             'isothermal',
             300,
         )
+        assert config['wall_timeout'] == math.inf
 
 
 @pytest.mark.unit

@@ -432,6 +432,35 @@ def test_a_suite_that_is_in_the_matrix_twice_is_found(entry):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    'old, new',
+    [
+        pytest.param(
+            '\n    # 90 min',
+            '\n    # note\n          - suite: again\n            select: slow\n'
+            '            args: --dist load\n    # 90 min',
+            id='suite_after_a_comment',
+        ),
+        pytest.param(
+            '        include:\n', '        suite: [again]\n        include:\n', id='key'
+        ),
+        pytest.param('=xml \\\n', '=xml --deselect=tests/test_eos.py \\\n', id='deselect'),
+        pytest.param('=xml \\\n', '=xml -k ternary \\\n', id='keyword'),
+        pytest.param('=xml \\\n', '=xml -m slow \\\n', id='second_select'),
+        pytest.param('=xml \\\n', '=xml tests/test_eos.py \\\n', id='file'),
+        pytest.param('=xml \\\n', '=xml --dist each \\\n', id='dist'),
+    ],
+)
+def test_a_change_of_the_selection_outside_the_matrix_entries_is_found(old, new):
+    """A suite behind a comment, a second key of the matrix, and an argument on the pytest
+    command that all jobs share."""
+    workflow = WORKFLOW.read_text()
+    assert workflow.count(old) == 1
+    changed = workflow.replace(old, new)
+    assert _argument_faults(changed) or _partition_faults(changed)
+
+
+@pytest.mark.unit
 def test_every_file_with_the_accept_solves_mark_is_named_in_the_workflow():
     """A text scan with no collection: each test file that uses the accept_solves mark appears
     in nightly.yml, so a renamed or new file is not left out of the accept jobs."""
