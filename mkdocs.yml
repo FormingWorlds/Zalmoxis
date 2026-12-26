@@ -22,6 +22,7 @@ nav:
       - First run: Tutorials/firstrun.md
       - Surface pressure check: Tutorials/surface_pressure.md
       - Two-layer Earth core: Tutorials/two_layer_core.md
+      - Start temperature after accretion: Tutorials/accretion_start.md
       - Adiabat integration: Tutorials/adiabat_integration.md
       - SPIDER P-S tables: Tutorials/spider_tables.md
 
@@ -29,6 +30,7 @@ nav:
       - Model overview: Explanations/model.md
       - Equations of state: Explanations/eos_physics.md
       - Adiabat integration: Explanations/adiabat_integration.md
+      - Temperature after accretion: Explanations/accretion_start.md
       - Multi-material mixing: Explanations/mixing.md
       - Binodal suppression: Explanations/binodal.md
       - Process flow: Explanations/process_flow.md

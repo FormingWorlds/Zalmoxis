@@ -89,7 +89,7 @@ See [`zalmoxis.core_profile`](../Reference/api/zalmoxis.core_profile.md).
 
 #### `energetics.py`
 
-Computes gravitational binding energies (full integrand and the uniform-sphere reference $U = 3GM^2/5R$), the differentiation energy $U_d - U_u$, and the initial CMB temperature following White & Li (2025)[^cite-white2025] Eq. 2: $T_{\mathrm{CMB}} = T_{\mathrm{eq}} + \Delta T_G + \Delta T_D + \Delta T_{\mathrm{ad}}$. Used by PROTEUS to seed a self-consistent post-accretion thermal state. See [`zalmoxis.energetics`](../Reference/api/zalmoxis.energetics.md).
+Computes the gravitational binding energies of a mixed and of a layered planet of incompressible iron and silicate, the differentiation energy $U_d - U_u$, and the initial CMB temperature following White & Li (2025)[^cite-white2025] Eq. 2: $T_{\mathrm{CMB}} = T_{\mathrm{eq}} + \Delta T_G + \Delta T_D + \Delta T_{\mathrm{ad}}$. Used by PROTEUS for its accretion start ([The temperature of a planet after accretion](accretion_start.md)). See [`zalmoxis.energetics`](../Reference/api/zalmoxis.energetics.md).
 
 #### `mixing.py`
 

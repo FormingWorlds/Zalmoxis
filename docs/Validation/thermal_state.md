@@ -2,10 +2,11 @@
 
 ## What this page checks
 
-This page checks the temperature profile of a planet. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. The page has 2 parts:
+This page checks the temperature profile of a planet. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. The page has 3 parts:
 
 - **Adiabat integration (7 tested cases).** Zalmoxis integrates the adiabat, the temperature profile along which the entropy is constant. Every adiabatic structure of Zalmoxis takes its temperature from this integration, and so does the first structure solve of a PROTEUS start-up with Zalmoxis in an adiabatic temperature mode. A test runs each case, and each case has a plot pair. [How the adiabat is integrated](../Explanations/adiabat_integration.md) explains the method.
-- **Initial thermal state (3 script cases).** The temperature at the core-mantle boundary (CMB) and at the surface right after accretion, which `zalmoxis.energetics.initial_thermal_state` computes, as a function of the planet mass and the material properties. These figures come from scripts: no test asserts them and CI does not run the scripts.
+- **Heat of accretion (2 tested cases).** The energies that a growing planet releases and the start temperature that they give, from `zalmoxis.energetics`. [The temperature of a planet after accretion](../Explanations/accretion_start.md) explains the method.
+- **Initial thermal state (3 script cases).** The temperature at the core-mantle boundary (CMB) and at the surface right after accretion, as a function of the planet mass and the material properties. These figures come from scripts: no test asserts them and CI does not run the scripts.
 
 Each tested case says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". Each script case has the same parts for a comparison and ends with a box "Script details". The [overview](index.md) lists every case of the tab.
 
@@ -326,6 +327,54 @@ We round this estimate up to 1 K for the second check.
     - Test id: `tests/test_adiabat_start_spread.py::test_round_off_starts_keep_the_centre_temperature_within_17_k` (markers `slow`, `paleos_adiabat` and `physics_invariant`; nightly job `paleos_adiabat`).
     - Control: `test_centre_temperature_spread_at_fixed_pressures` runs in the unit tier. A 0.5 GPa rise in central pressure explains a 3 K rise in temperature. A 0.1 GPa rise in CMB pressure explains a 5.5 K drop. The test rejects both temperature changes at fixed pressures. It also rejects a corrected spread of 1 K and a raw spread of 18 K with zero corrected spread.
     - Command: `pytest -o "addopts=" tests/test_adiabat_start_spread.py -s`; add `--validation-plots` to write the plot.
+
+## Binding energies of White and Li (2025)
+
+**Why this check exists.** The heat of accretion and of core formation comes from 2 binding energies. An energy taken from the radius of the compressed planet counts the heat of compression as heat of core formation, and the planet starts too hot. At 2.23 Earth masses and 1.25 Earth radii that energy is more than 8 % too large, and the test checks this.
+
+**What it tests.** `incompressible_binding_energies` gives the binding energy of a planet of iron and MgSiO$_3$ that do not compress, once mixed and once in 2 layers. The test compares both energies per kilogram at 190 points: 1 to 10 Earth masses at a core mass fraction of 0.32, and core mass fractions from 0 to 1 at 1, 2 and 4 Earth masses.
+
+**How we know the right answer.** White & Li (2025)[^cite-white2025] published the numbers behind their Fig. 1 ([data file](https://doi.org/10.5281/zenodo.13899084), licence CC-BY 4.0).
+
+**Why it matters.** The 2 energies set the start temperature of every PROTEUS run with `planet.temperature_mode = "accretion"`.
+
+**Known limit.** The 2 densities of the code are fitted to the same data. So the test checks the formula, with its dependence on mass and on core mass fraction, and not the densities.
+
+![Binding energy of the mixed and the layered planet against mass, and their difference against core mass fraction](../assets/validation/energetics_white2025_energies.svg#only-light){ width="80%" }
+![Binding energy of the mixed and the layered planet against mass, and their difference against core mass fraction](../assets/validation/energetics_white2025_energies_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Left: the energy in MJ/kg against the mass in Earth masses, for the mixed and the layered planet. Right: the difference of the 2 energies against the core mass fraction, for 1, 2 and 4 Earth masses. The lines are the code. The circles are a part of the published points that the test compares, to a relative $10^{-6}$. The difference is 0 at a core mass fraction of 0 and of 1, because a planet of 1 material has nothing to separate. A pass means that the circles lie on the lines.
+
+??? info "Test details"
+    - Reference: White & Li (2025), Fig. 1a and 1b, data file of the paper.
+    - Tolerance: relative $10^{-6}$ on both energies at the gravitational constant of the paper; the energy with the compressed radius must be more than 8 % larger.
+    - Data: `tests/validation/data/white2025_fig1_energies.csv`.
+    - Test id: `tests/test_energetics.py::test_energies_match_figure_1_of_white_and_li`. The unit tests in `TestIncompressibleEnergies`, `TestHeatBalance` and `TestInputRange` of the same file check the closed form against a sum over thin shells, the heat balance and the range of each input.
+    - Command: `pytest -o "addopts=" tests/test_energetics.py -k "figure_1" --validation-plots`.
+
+## Start temperature against planet mass
+
+**Why this check exists.** The start temperature must grow with the planet mass as the energy does. An energy with another power of the mass, or a heat capacity that changes with the mass by mistake, gives super-Earths a wrong start.
+
+**What it tests.** Zalmoxis solves 5 planets of 1.04 to 13.6 Earth masses with a core mass fraction of 0.32 and the analytic equation of state, and computes the start temperature of each with constant heat capacities. Between neighbour masses, the warming of the surface must grow as the mass to the power 2/3.
+
+**How we know the right answer.** The energy per kilogram of an incompressible planet grows as $M/R$, and $R$ as $M^{1/3}$. With a constant heat capacity the warming follows it.
+
+**Why it matters.** The warming decides whether a planet starts molten, partly molten or solid.
+
+**Known limit.** The test does not assert the core temperatures of Fig. 2 of White & Li (2025), because the code does not reproduce them. The masses of the 5 planets come from the structure model of the paper at its 5 radii, 1 to 2 Earth radii.
+
+![Temperature at the core-mantle boundary against planet mass for 2 mean heat capacities, with the values of White and Li (2025)](../assets/validation/energetics_white2025_temperatures.svg#only-light){ width="80%" }
+![Temperature at the core-mantle boundary against planet mass for 2 mean heat capacities, with the values of White and Li (2025)](../assets/validation/energetics_white2025_temperatures_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the planet mass in Earth masses and the y-axis the temperature at the core-mantle boundary in 1000 K. The solid line is the code with 994 J/kg/K, the mean of iron (450) and MgSiO$_3$ (1250). The dashed line is the code with 706 J/kg/K, which follows when the 2 values are exchanged. The circles are the published values for the same shares of retained heat, 4 % and 50 %. All are context: the plot shows that the paper lies between the 2 lines for the 2 smallest planets and below both for the others.
+
+??? info "Test details"
+    - Reference: the scaling $U/M \propto M^{2/3}$ of an incompressible planet (analytical); White & Li (2025), Fig. 2, shown and not asserted.
+    - Tolerance: relative $10^{-9}$ on the power between neighbour masses, at the mass of each solved structure.
+    - Data: `tests/validation/data/white2025_fig2_temperatures.csv`.
+    - Test id: `tests/test_energetics.py::test_start_temperatures_of_the_planets_of_figure_2`.
+    - Command: `pytest -o "addopts=" tests/test_energetics.py -k "figure_2" --validation-plots`.
 
 ## Mass dependence with the Seager et al. (2007) EOS
 

@@ -1130,7 +1130,7 @@ def test_start_temperatures_of_the_planets_of_figure_2(validation_plot, tmp_path
             label = f'code, mean heat capacity {mean[name]} J/kg/K'
             ax.plot(masses, np.array(T_cmb[name]) / 1e3, style, color=f'C{k}', label=label)
         ax.plot(masses, published / 1e3, 'o', mfc='none', color='C2', label='White & Li (2025)')
-        ax.set(xlabel=r'Mass [$M_\oplus$]', ylabel='Temperature at the core boundary [1000 K]')
+        ax.set(xlabel=r'Mass [$M_\oplus$]', ylabel='Core boundary\ntemperature [1000 K]')
         legend_below(fig, ncol=1)
         return assert_text_clear(fig)
 

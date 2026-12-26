@@ -1,6 +1,6 @@
 # Energetics
 
-Gravitational binding energies and the initial post-accretion thermal state of a rocky planet, following White & Li (2025, JGRP). Computes $U_u = 3GM^2/5R$ for an undifferentiated reference, the differentiated binding energy from the actual $\rho(r)$, the differentiation energy $U_d - U_u$, and assembles the initial CMB temperature $T_{\mathrm{CMB}} = T_{\mathrm{eq}} + \Delta T_G + \Delta T_D + \Delta T_{\mathrm{ad}}$. Used by PROTEUS to seed a self-consistent post-accretion state before the atmosphere module equilibrates the surface.
+Gravitational binding energies and the initial thermal state of a rocky planet after accretion, following White & Li (2025)[^cite-white2025]. The energies are those of a mixed and of a layered planet of incompressible iron and silicate. [The temperature of a planet after accretion](../../Explanations/accretion_start.md) explains the method and its limits.
 
 ::: zalmoxis.energetics
     options:
@@ -9,5 +9,8 @@ Gravitational binding energies and the initial post-accretion thermal state of a
       members:
         - gravitational_binding_energy
         - gravitational_binding_energy_uniform
+        - incompressible_binding_energies
         - differentiation_energy
         - initial_thermal_state
+
+[^cite-white2025]: N. I. White, J. Li, *[Initial thermal states of super-Earth exoplanets and implications for early dynamos](https://doi.org/10.1029/2024JE008550)*, Journal of Geophysical Research: Planets, 130, e2024JE008550, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008550W/abstract).
