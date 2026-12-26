@@ -122,8 +122,7 @@ max_band_excess            = 200.0
 #   Monteux16-liquidus-A-chondritic      Monteux+2016 Eq. 11/13, A-chondritic composition
 #   Monteux16-liquidus-F-peridotitic     Monteux+2016 Eq. 11/13, F-peridotitic composition
 #   Stixrude14-liquidus                  Stixrude 2014 Eq. 1.9 (power law, valid at all P)
-#   PALEOS-liquidus                      Belonoshko+2005/Fei+2021 piecewise Simon-Glatzel, or the
-#                                        curve that set_mantle_melting_curve() selects in Python
+#   PALEOS-liquidus                      Belonoshko+2005/Fei+2021 piecewise Simon-Glatzel
 #   Monteux600-liquidus-tabulated        Legacy tabulated (P <= 999 GPa, NaN outside)
 rock_solidus               = "Monteux16-solidus"
 rock_liquidus              = "Monteux16-liquidus-A-chondritic"

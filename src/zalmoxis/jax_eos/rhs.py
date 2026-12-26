@@ -133,19 +133,9 @@ def coupled_odes_jax(
     mun_liquidus_min_log_p: float = 0.0,
     mun_liquidus_max_log_p: float = 0.0,
     mun_has_liquidus_f: jnp.ndarray = None,  # type: ignore[assignment]
-    # Mantle liquidus and solidus tabulated on a UNIFORM log10(P [Pa])
-    # axis as ``log10(T)`` values. The wrapper samples
-    # ``log10(liquidus_func(P))`` and ``log10(solidus_func(P))`` on the
-    # same regular grid (log_p_min + i * dlog_p, i = 0..N-1) and passes
-    # the index parameters here so the RHS does an O(1) regular-grid
-    # lookup (no binary search) — matches the pre-fix Stix14 inlined
-    # power law in cost while keeping full liquidus generality. The
-    # pattern mirrors paleos.get_paleos_unified_density_jax which uses
-    # the same (log_p_min, dlog_p, n) trick. Linear interp on
-    # (log_P, log_T) is bit-exact for any single power law T = A*P^B;
-    # the wrapper picks the number of points for curves with a kink.
-    # Tabulating BOTH curves (vs T_sol = T_liq * mzf) supports
-    # independently-defined solidus/liquidus pairs.
+    # log10(T [K]) of the mantle liquidus and solidus on a uniform log10(P [Pa]) axis, so that a
+    # lookup needs no search. The interpolation is exact for a power law; the wrapper picks the
+    # number of points for a curve with a kink.
     melt_log_p_min: float = 8.0,  # log10(P_min)
     melt_dlog_p: float = 0.0,  # log10(P) sample spacing
     melt_n: int = 0,  # number of samples
