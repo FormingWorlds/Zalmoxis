@@ -181,10 +181,10 @@ The table gives the largest error of the exact liquidus, the pressure where it o
 
 | Planet mass \[Earth masses\] | Table top \[GPa\] | Largest error, exact \[K\] | At \[GPa\] | Error at the top, flat \[K\] |
 |---:|---:|---:|---:|---:|
-| 0.7 | 305 | 0.53 | 2.55 | 93 |
-| 1 | 350 | 0.79 | 2.55 | 133 |
-| 2 | 500 | 0.80 | 2.55 | 242 |
-| 3 | 650 | 0.78 | 2.55 | 418 |
+| 0.7 | 305 | 0.55 | 2.55 | 93 |
+| 1 | 350 | 0.81 | 2.55 | 133 |
+| 2 | 500 | 0.82 | 2.55 | 242 |
+| 3 | 650 | 0.82 | 2.55 | 418 |
 | 5 | 950 | 0.19 | 837 | 696 |
 | 10 | 1700 | 0.59 | 0.489 | 1320 |
 
