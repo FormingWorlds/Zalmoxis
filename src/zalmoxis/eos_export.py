@@ -278,7 +278,7 @@ _LIQUIDUS_RTOL = 0.01
 
 def _check_liquidus_curve(liquidus_curve, solid_eos_file, liquid_eos_file):
     """Raise ValueError unless ``liquidus_curve`` is an option that the given tables allow."""
-    if not (isinstance(liquidus_curve, str) and liquidus_curve in LIQUIDUS_CURVES):
+    if liquidus_curve not in LIQUIDUS_CURVES:
         raise ValueError(
             f'liquidus_curve must be one of {LIQUIDUS_CURVES}, not {liquidus_curve!r}'
         )
@@ -1722,12 +1722,8 @@ def generate_spider_eos_tables(
             )
         )
         if liquidus_curve == 'exact':
-            P_all = np.union1d(P_sol, c['P_Pa'])  # both curves are linear between their points
-            _check_exact_liquidus(
-                P_all,
-                np.interp(P_all, P_sol, S_sol),
-                np.interp(P_all, c['P_Pa'], c['S_liquidus']),
-            )
+            # The solidus also has the points of the liquidus, and both are linear between them.
+            _check_exact_liquidus(P_sol, S_sol, np.interp(P_sol, c['P_Pa'], c['S_liquidus']))
             T_held = np.where(held['melt'].any(axis=0), melt_grids['temperature'], np.nan)
             _check_melt_at_liquidus(
                 c['P_Pa'], c['S_liquidus'], P_out, S_melt_grid, T_held, liquidus_func
