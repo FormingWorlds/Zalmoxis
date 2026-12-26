@@ -14,8 +14,8 @@
 #   near another phase change, so it is no lower bound of use.
 # Shen & Lazor (1995, https://doi.org/10.1029/95JB01864), Table 4, p. 17707: Tm and its
 #   fluctuation, without the random error of 50 to 100 K and without the error of the emissivity
-#   at high pressure of less than 200 K (p. 17701); pressure after
-#   heating plus 7 % thermal pressure (p. 17701 and Fig. 12, p. 17708), not before heating.
+#   at high pressure of at most 200 K (p. 17701); pressure after heating plus 7 % thermal
+#   pressure (p. 17701 and Fig. 12, p. 17708), not before heating.
 # Pierru et al. (2022, https://doi.org/10.1016/j.epsl.2022.117770), Table 2, column MgSiO3:
 #   one temperature per run, here with the mean of the quoted error of 50 to 150 K (p. 4).
 # Akins et al. (2004, https://doi.org/10.1029/2004GL020237), p. 2: calculated shock temperature.
