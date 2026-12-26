@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import itertools
 import logging
+import math
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import matplotlib.pyplot as plt
-import numpy as np
 from ternary import figure
 from tqdm import tqdm
 
@@ -17,6 +16,7 @@ from zalmoxis.config import (
     load_material_dictionaries,
     load_solidus_liquidus_functions,
     load_zalmoxis_config,
+    validate_config,
 )
 from zalmoxis.constants import earth_mass, earth_radius
 from zalmoxis.solver import main as zalmoxis_main
@@ -25,36 +25,49 @@ from zalmoxis.solver import main as zalmoxis_main
 logger = logging.getLogger(__name__)
 
 
-def run_zalmoxis_for_ternary(args):
+def ternary_config(id_mass, core_frac, mantle_frac, water_frac):
     """
-    Runs the zalmoxis main function for a given set of core and mantle fractions,
-    and returns the core fraction, mantle fraction, and planet radius.
+    Validated configuration of a cold planet of iron, MgSiO3 and water at 300 K (Seager et al.
+    2007 tables, which hold no temperature). A material without mass gets no layer; the
+    second layer of a planet of pure iron is iron too.
     Parameters:
-        args (tuple): A tuple containing the planet mass, core fraction, and mantle fraction.
+        id_mass (float): Mass of the planet in Earth masses.
+        core_frac, mantle_frac, water_frac (float): Mass fractions, with a sum of 1.
     Returns:
-        tuple: A tuple containing the core fraction, mantle fraction, and planet radius.
+        dict: The configuration parameters for zalmoxis.solver.main, without a wall clock.
     """
-    id_mass, core_frac, mantle_frac = args
-    core_frac = float(core_frac)
-    mantle_frac = float(mantle_frac)
-    water_frac = 1.0 - core_frac - mantle_frac
+    total = core_frac + mantle_frac + water_frac
+    if not (core_frac > 0 and min(mantle_frac, water_frac) >= 0 and math.isclose(total, 1)):
+        raise ValueError(
+            f'mass fractions {core_frac}, {mantle_frac}, {water_frac}: need a core, none below 0 and a sum of 1'
+        )
+    config_params = load_zalmoxis_config(
+        os.path.join(get_zalmoxis_root(), 'input', 'default.toml')
+    )
+    layers = {'core': 'Seager2007:iron'}
+    if mantle_frac > 0:
+        layers['mantle'] = 'Seager2007:MgSiO3'
+    if water_frac > 0:
+        layers['ice_layer' if 'mantle' in layers else 'mantle'] = 'Seager2007:H2O'
+    layers.setdefault('mantle', layers['core'])
+    config_params.update(
+        planet_mass=id_mass * earth_mass,
+        core_mass_fraction=core_frac,
+        # with 2 layers the outer one takes all mass outside the core
+        mantle_mass_fraction=mantle_frac if 'ice_layer' in layers else 0.0,
+        layer_eos_config=layers,
+        temperature_mode='isothermal',
+        surface_temperature=300.0,
+        wall_timeout=math.inf,
+    )
+    validate_config(config_params)
+    return config_params
 
-    # Path to the default configuration file
-    default_config_path = os.path.join(get_zalmoxis_root(), 'input', 'default.toml')
-    config_params = load_zalmoxis_config(default_config_path)
 
-    # Modify the configuration parameters as needed
-    config_params['planet_mass'] = id_mass * earth_mass
-    config_params['core_mass_fraction'] = core_frac
-    config_params['mantle_mass_fraction'] = mantle_frac
-    config_params['layer_eos_config'] = {
-        'core': 'Seager2007:iron',
-        'mantle': 'Seager2007:MgSiO3',
-        'ice_layer': 'Seager2007:H2O',
-    }
-
-    # Unpack outputs directly from Zalmoxis
-    model_results = zalmoxis_main(
+def solve_ternary(id_mass, core_frac, mantle_frac, water_frac):
+    """Results of zalmoxis.solver.main for the planet of ternary_config."""
+    config_params = ternary_config(id_mass, core_frac, mantle_frac, water_frac)
+    return zalmoxis_main(
         config_params,
         material_dictionaries=load_material_dictionaries(),
         melting_curves_functions=load_solidus_liquidus_functions(
@@ -63,7 +76,19 @@ def run_zalmoxis_for_ternary(args):
         ),
         input_dir=os.path.join(get_zalmoxis_root(), 'input'),
     )
-    converged = model_results.get('converged', False)
+
+
+def run_zalmoxis_for_ternary(args):
+    """
+    Solve one composition and log its radius when mass, density and pressure converged.
+    Parameters:
+        args (tuple): Planet mass [Earth masses], core, mantle and water mass fractions.
+    Returns:
+        tuple: Core fraction, mantle fraction, water fraction and the converged flag.
+    """
+    id_mass, core_frac, mantle_frac, water_frac = args
+    model_results = solve_ternary(id_mass, core_frac, mantle_frac, water_frac)
+    converged = model_results['converged'] and model_results['accepted_on'] == 'strict'
 
     # Check if model converged before proceeding
     if not converged:
@@ -88,17 +113,19 @@ def run_zalmoxis_for_ternary(args):
 
 def generate_composition_grid(step=0.05):
     """
-    Generates a list of valid (core_frac, mantle_frac) combinations where:
-    core_frac + mantle_frac <= 1
+    Generates a list of (core_frac, mantle_frac, water_frac) mass fractions with a sum of 1.
+    Zalmoxis needs a core, so core_frac starts at ``step``.
     Parameters:
-        step (float): Step size for generating fractions, controls the resolution of the grid.
+        step (float): Step size for generating fractions; 1 / step is a whole number.
     """
-    grid = []
-    fractions = np.arange(0.0, 1.01, step)
-    for core, mantle in itertools.product(fractions, repeat=2):
-        if core + mantle <= 1.0:
-            grid.append((core, mantle))
-    return grid
+    n = round(1 / step)
+    if n < 1 or not math.isclose(n * step, 1):
+        raise ValueError(f'1 / step must be a whole number above 0, got step = {step}')
+    return [
+        (core / n, mantle / n, (n - core - mantle) / n)
+        for core in range(1, n + 1)
+        for mantle in range(n - core + 1)
+    ]
 
 
 def run_ternary_grid_for_mass(id_mass=None, step=0.05):
@@ -112,7 +139,7 @@ def run_ternary_grid_for_mass(id_mass=None, step=0.05):
         list: A list of results from the zalmoxis runs.
     """
     grid = generate_composition_grid(step=step)
-    args_list = [(id_mass, core, mantle) for (core, mantle) in grid]
+    args_list = [(id_mass, *fractions) for fractions in grid]
 
     with ProcessPoolExecutor() as executor:
         futures = [executor.submit(run_zalmoxis_for_ternary, args) for args in args_list]

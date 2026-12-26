@@ -12,6 +12,7 @@ import re
 import shlex
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -22,11 +23,16 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'nightly.yml'
 
 
+def _matrix(workflow):
+    """The job matrix, up to the first line that is no comment and has 6 spaces or less."""
+    start = workflow.index('      matrix:\n') + 6
+    return re.split(r'\n {0,6}[^ #\n]', workflow[start:], maxsplit=1)[0]
+
+
 def _suites(workflow):
-    """Matrix entry of each nightly suite, by suite name; the matrix ends at the first line
-    indented by 4 spaces or less after ``include:``."""
-    matrix = re.split(r'\n {0,4}\S', workflow[workflow.index('include:') :], maxsplit=1)[0]
-    return {j.split('\n', 1)[0].strip(): j for j in re.split(r'\n\s*- suite:', matrix)[1:]}
+    """Matrix entry of each nightly suite, by suite name."""
+    entries = re.split(r'\n\s*- suite:', _matrix(workflow))[1:]
+    return {entry.split('\n', 1)[0].strip(): entry for entry in entries}
 
 
 def _job_limit(job):
@@ -158,6 +164,39 @@ def test_every_accept_solves_file_runs_in_a_nightly_job():
     assert _unselected(marked, workflow) == []
 
 
+def _in_no_job(tests_dir, workflow):
+    """Files under ``tests_dir`` with a test that the select of no nightly job takes; a test
+    with the skip mark runs in no job on purpose (tests/AGENTS.md)."""
+    selects = {sel for sel, _ in _jobs(workflow)}
+    return _marked(
+        tests_dir, ' and '.join(['not skip'] + [f'not ({sel})' for sel in sorted(selects)])
+    )
+
+
+@pytest.mark.smoke
+def test_every_collected_test_runs_in_a_nightly_job():
+    """No test of the tree is outside the selects of all nightly jobs, a test without a tier
+    mark included; the file arguments of the accept jobs are checked above."""
+    assert _in_no_job(ROOT / 'tests', WORKFLOW.read_text()) == set()
+
+
+@pytest.mark.unit
+def test_a_test_in_no_nightly_job_is_found(tmp_path):
+    """A test without a mark is in no job; one with only the slow mark is in no job as soon as
+    the workflow drops the slow job."""
+    workflow = WORKFLOW.read_text()
+    (tmp_path / 'test_slow.py').write_text(
+        'import pytest\n\n\n@pytest.mark.slow\ndef test_x():\n    pass\n'
+    )
+    (tmp_path / 'test_plain.py').write_text('def test_y():\n    pass\n')
+    (tmp_path / 'test_skipped.py').write_text(
+        'import pytest\n\n\n@pytest.mark.skip\ndef test_z():\n    pass\n'
+    )
+    assert _in_no_job(tmp_path, workflow) == {'test_plain.py'}
+    dropped = workflow.replace('select: slow and', 'select: unit and slow and')
+    assert _in_no_job(tmp_path, dropped) == {'test_plain.py', 'test_slow.py'}
+
+
 @pytest.mark.unit
 def test_a_marked_file_outside_the_named_jobs_is_found(tmp_path):
     workflow = WORKFLOW.read_text()
@@ -245,14 +284,12 @@ _MARKS = (
     'default_invariance',
     'accept_solves_reference',
 )
-_SPECIAL = set(_MARKS) - {'unit', 'smoke', 'integration', 'slow'}
 
 
 def _partition_faults(workflow):
     """Marker sets, with each named file and an unnamed one, that no job or more than one job
-    selects. A set counts when it has a special mark, or unit, smoke or integration without
-    slow. In an unnamed file, a set that the per-file accept jobs take runs in no job; the
-    collection tests above cover that case."""
+    selects. Every set with a mark counts. In an unnamed file, a set that the per-file accept
+    jobs take runs in no job; the collection tests above cover that case."""
     from _pytest.mark.expression import Expression
 
     jobs = [(Expression.compile(sel), files) for sel, files in _jobs(workflow)]
@@ -261,10 +298,7 @@ def _partition_faults(workflow):
     faults = []
     for bits in itertools.product((False, True), repeat=len(_MARKS)):
         marks = {m for m, on in zip(_MARKS, bits) if on}
-        if not (
-            marks & _SPECIAL
-            or (marks & {'unit', 'smoke', 'integration'} and 'slow' not in marks)
-        ):
+        if not marks:
             continue
         for f in named + ['other.py']:
             n = sum(
@@ -323,6 +357,7 @@ def test_the_nightly_jobs_select_each_marked_test_once():
             id='long_takes_newton',
         ),
         pytest.param('            split: only\n', '', id='split_job_runs_the_whole_tier'),
+        pytest.param('select: slow and', 'select: slow and unit and', id='plain_slow'),
     ],
 )
 def test_a_gap_in_the_nightly_partition_is_found(old, new):
@@ -331,6 +366,114 @@ def test_a_gap_in_the_nightly_partition_is_found(old, new):
     workflow = WORKFLOW.read_text()
     assert old in workflow
     assert _partition_faults(workflow.replace(old, new))
+
+
+# The arguments of the matrix entries that this file reads or that select no tests.
+_KNOWN_ARGS = (
+    r'--dist load(?:group|file|scope)?|--loadscope-reorder|--cov-fail-under=\d+|--durations=\d+'
+    r'|-v|-rP|-n \d+|-k "[^"]*"|tests/\w+\.py'
+)
+# The options of the pytest command that all jobs share.
+_COMMAND_OPTIONS = (
+    '-m -n -o -rs --timeout --timeout-method --durations --cov --cov-report --cov-report'
+)
+# Each entry starts with its suite, and each other line is a comment or one key with its value.
+_MATRIX_LINE = re.compile(
+    r' {10}- suite: \w+| *#.*| {12}(?:select|args|job_timeout|test_timeout|threads|split): .*'
+)
+
+
+def _argument_faults(workflow):
+    """Matrix lines that this file would misread (a line that YAML joins to the one above),
+    suites named twice, suites with an argument outside ``_KNOWN_ARGS``, and a pytest command
+    with a test file or with other options than ``_COMMAND_OPTIONS``."""
+    matrix = _matrix(workflow)
+    header, *lines = matrix.split('\n')[1:]
+    faults = [line for line in lines if not _MATRIX_LINE.fullmatch(line)]
+    faults += [header] * (header != '        include:')
+    command = re.search(r'\n +pytest (.*?[^\\])\n', workflow, re.S).group(1)
+    if re.findall(r'(?<!\S)--?[\w-]+', command) != _COMMAND_OPTIONS.split() or '.py' in command:
+        faults.append(command)
+    counts = Counter(re.findall(r'- suite: (\w+)', matrix))
+    faults += sorted(name for name, count in counts.items() if count > 1)
+    for name, job in _suites(workflow).items():
+        args = re.search(r'^\s*args:(.*)$', job, re.M)
+        if not args or not re.fullmatch(rf'(\s+({_KNOWN_ARGS}))*\s*', args.group(1)):
+            faults.append(name)
+    return faults
+
+
+@pytest.mark.unit
+def test_the_nightly_jobs_take_no_other_selection_argument():
+    assert _argument_faults(WORKFLOW.read_text()) == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('fold', ['', '\n              ', '\n            '])
+@pytest.mark.parametrize(
+    'added',
+    [
+        '--deselect=tests/test_convergence.py',
+        "--ignore-glob='*convergence*'",
+        '-m slow',
+        '--dist each',
+    ],
+)
+def test_an_argument_that_changes_the_tests_is_found(added, fold):
+    """The slow job is named with an argument that drops, repeats or replaces its tests, also
+    on a line of its own, which YAML joins to the arguments."""
+    workflow = WORKFLOW.read_text()
+    job = _suites(workflow)['slow']
+    assert workflow.count(job) == 1 and '--durations=0' in job
+    changed = job.replace('--durations=0', f'--durations=0 {fold}{added}')
+    assert _argument_faults(workflow.replace(job, changed))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    'entry',
+    [
+        '- suite: slow\n            select: slow',
+        '- select: slow\n            suite: slow',
+        '- "suite": slow\n            select: slow',
+        '- suite: "slow"\n            select: slow',
+    ],
+)
+def test_a_suite_that_is_in_the_matrix_twice_is_found(entry):
+    workflow = WORKFLOW.read_text()
+    first = '          - suite: main\n'
+    assert workflow.count(first) == 1
+    assert _argument_faults(workflow.replace(first, f'          {entry}\n{first}'))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    'old, new',
+    [
+        pytest.param(
+            '\n    # 90 min',
+            '\n    # note\n          - suite: again\n            select: slow\n'
+            '            args: --dist load\n    # 90 min',
+            id='suite_after_a_comment',
+        ),
+        pytest.param(
+            '        include:\n', '        suite: [again]\n        include:\n', id='key'
+        ),
+        pytest.param('        include:\n', '        exclude:\n', id='exclude'),
+        pytest.param('=xml \\\n', '=xml --deselect=tests/test_eos.py \\\n', id='deselect'),
+        pytest.param('=xml \\\n', '=xml -k ternary \\\n', id='keyword'),
+        pytest.param('=xml \\\n', '=xml -m slow \\\n', id='second_select'),
+        pytest.param('=xml \\\n', '=xml tests/test_eos.py \\\n', id='file'),
+        pytest.param('=xml \\\n', '=xml --dist each \\\n', id='dist'),
+    ],
+)
+def test_a_change_of_the_selection_outside_the_matrix_entries_is_found(old, new):
+    """A suite behind a comment, another key of the matrix, and an argument on the pytest
+    command that all jobs share."""
+    workflow = WORKFLOW.read_text()
+    assert workflow.count(old) == 1
+    changed = workflow.replace(old, new)
+    assert _argument_faults(changed) or _partition_faults(changed)
 
 
 @pytest.mark.unit
