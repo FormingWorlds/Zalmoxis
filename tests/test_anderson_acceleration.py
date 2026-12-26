@@ -187,6 +187,16 @@ def _bench_config():
     return load_zalmoxis_config(cfg_path)
 
 
+def _core_radius(result):
+    """Return the radius [m] that encloses ``cmb_mass``: the last node inside the core plus a
+    shell of the density at that node. A linear read of r(M) over the density step at the
+    boundary would follow the position of the nodes."""
+    mass, radius = result['mass_enclosed'], result['radii']
+    i = np.searchsorted(mass, result['cmb_mass'], side='right') - 1
+    shell = 3 * (result['cmb_mass'] - mass[i]) / (4 * np.pi * result['density'][i])
+    return float(np.cbrt(radius[i] ** 3 + shell))
+
+
 def _assert_endpoints_agree(config_params, base, accelerated):
     """Compare the planet mass, radius and core radius of the Picard and Anderson solves.
 
@@ -202,8 +212,9 @@ def _assert_endpoints_agree(config_params, base, accelerated):
     Each solve stops within ``tolerance_outer`` of the planet mass, so the 2 masses can be
     twice as far apart. Compression keeps the growth of R with mass below M^(1/3), the law
     at uniform density, so 2/3 of this tolerance bounds the radius difference. The core has the
-    same mass in both solves and only its density follows the pressure, so its radius differs by
-    less than that.
+    same mass in both solves. Its radius follows only the pressure, dR/R = -dP/(3 K) with the
+    bulk modulus K > P, and dP/P is at most 4/3 of the tolerance (P ~ M^2/R^4), so the same limit
+    is a bound with room for the error of the grid.
     """
     target = config_params['planet_mass']
     tolerance = config_params.get(
@@ -211,10 +222,7 @@ def _assert_endpoints_agree(config_params, base, accelerated):
     )
     R_b, R_c = float(base['radii'][-1]), float(accelerated['radii'][-1])
     M_b, M_c = float(base['mass_enclosed'][-1]), float(accelerated['mass_enclosed'][-1])
-    cmb_b, cmb_c = (
-        float(np.interp(r['cmb_mass'], r['mass_enclosed'], r['radii']))
-        for r in (base, accelerated)
-    )
+    cmb_b, cmb_c = _core_radius(base), _core_radius(accelerated)
 
     R_drift = abs(R_b - R_c) / abs(R_b)
     M_errors = [abs(M / target - 1) for M in (M_b, M_c)]
@@ -270,11 +278,19 @@ def _run_main_once(use_anderson):
 
 
 def _endpoints(mass=1.0, radius=1.0, core=1.0):
-    """Return the endpoints of a solve, each as a factor on the bench planet."""
+    """Return the endpoints of a solve, each as a factor on the bench planet. Its uniform core
+    of 3500 km ends between the nodes at 3400 and 3600 km."""
     planet_mass = _bench_config()['planet_mass']  # kg
+    density = 0.325 * planet_mass / (4 / 3 * np.pi * (3.5e6 * core) ** 3)  # kg/m^3
     return {
-        'radii': [0.0, 3.5e6 * core, 6.7e6 * radius],
-        'mass_enclosed': [0.0, 0.325 * planet_mass, planet_mass * mass],
+        'radii': [0.0, 3.4e6, 3.6e6, 6.7e6 * radius],
+        'mass_enclosed': [
+            0.0,
+            4 / 3 * np.pi * 3.4e6**3 * density,
+            0.34 * planet_mass,
+            planet_mass * mass,
+        ],
+        'density': [density, density, 5e3, 3e3],
         'cmb_mass': 0.325 * planet_mass,
     }
 
@@ -283,6 +299,9 @@ def _endpoints(mass=1.0, radius=1.0, core=1.0):
 @pytest.mark.timeout(30)
 class TestEndpointComparison:
     """The comparison of the full solves follows the mass tolerance of the config."""
+
+    def test_the_core_radius_does_not_follow_the_nodes(self):
+        assert _core_radius(_endpoints()) == pytest.approx(3.5e6, rel=1e-12)
 
     def test_masses_on_opposite_sides_of_the_target_agree(self):
         """Each solve stops within 0.1 % of the planet mass, so the pair can be 0.18 % apart."""
@@ -385,7 +404,7 @@ class TestFullSolveAnderson:
         assert result.get('converged_mass') is True, 'mass conservation check failed'
 
     def test_scalar_endpoints_match_solver_tolerance(self, baseline, anderson):
-        """Planet mass, radius and core mass agree between Picard and Anderson."""
+        """Planet mass, radius and core radius agree between Picard and Anderson."""
         _assert_endpoints_agree(_bench_config(), baseline[0], anderson[0])
 
     def test_temperature_profile_bounded(self, anderson):

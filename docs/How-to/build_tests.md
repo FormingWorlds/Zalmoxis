@@ -12,7 +12,7 @@ the existing suite see [Testing suite](../Explanations/testing.md).
 
 The marker is the load-bearing decision. CI runs `-m unit` on every push and
 all tiers nightly: one job for the unit, smoke and integration tests, one for the slow tests, and
-own jobs for the tests with a mark of the list below; an unmarked test
+separate jobs for the special marks that this section names; an unmarked test
 runs in no job and fails the nightly check of the selection. Pick the strictest marker the test fits. A full solve on the Wolf &
 Bower tables also gets `wolfbower`, an adiabatic PALEOS solve (at 5 $M_\oplus$, or for the
 ice layer, the top shell or the round-off starts at 1 $M_\oplus$) without a
@@ -23,7 +23,8 @@ sweep over every Newton setup and the PALEOS Newton solve within the cap get
 `accept_solves_newton_setups`; each of these runs in its own job too, and the Newton setup
 tests are split over several jobs by test id. A solve of a stored reference gets `slow` and
 `accept_solves_reference`, without `accept_solves`, which would move it to a job with a
-shorter limit.
+shorter limit. A full solve of the two-layer core gets `core_two_phase` (2 jobs), and the
+solve that must keep its bits gets `default_invariance`.
 
 | Use ... | When ... |
 |---|---|
@@ -237,7 +238,8 @@ MARKERS (mandatory; an unmarked test fails the nightly selection check):
   job runs them.
 Pick the strictest marker the test fits. Give a test one tier marker only;
 `wolfbower`, `paleos_adiabat`, `accept_solves`, `accept_solves_long`,
-`accept_solves_newton_setups`, `accept_solves_reference`, `physics_invariant` and
+`accept_solves_newton_setups`, `accept_solves_reference`, `core_two_phase`,
+`default_invariance`, `physics_invariant` and
 `reference_pinned` go beside it.
 
 FLOAT COMPARISONS:

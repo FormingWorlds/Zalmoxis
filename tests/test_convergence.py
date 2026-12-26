@@ -10,6 +10,7 @@ from tests._converged_solve import assert_finished
 from tools.plots import plot_ternary
 from tools.plots.plot_ternary import generate_composition_grid, solve_ternary, ternary_config
 from zalmoxis.constants import earth_mass
+from zalmoxis.solver import _default_solver_params
 
 
 @pytest.mark.unit
@@ -121,19 +122,23 @@ def test_only_a_finished_planet_gives_a_radius_to_the_figure(
 @pytest.mark.unit
 @pytest.mark.timeout(30)
 def test_the_grid_of_a_mass_solves_each_composition_once(monkeypatch, tmp_path):
-    """The run over a grid asks for each composition with the planet mass and logs each radius."""
+    """The run over a grid solves each composition at the planet mass, and logs the radius of each
+    one but the planet of pure iron, which does not converge here."""
     (tmp_path / 'output').mkdir()
     asked = []
     monkeypatch.setattr(plot_ternary, 'ProcessPoolExecutor', ThreadPoolExecutor)
     monkeypatch.setattr(plot_ternary, 'get_zalmoxis_root', lambda: str(tmp_path))
     monkeypatch.setattr(
-        plot_ternary, 'solve_ternary', lambda *args: asked.append(args) or _result()
+        plot_ternary,
+        'solve_ternary',
+        lambda *args: asked.append(args) or _result(converged=args[1] < 1),
     )
-    results = plot_ternary.run_ternary_grid_for_mass(5, step=0.5)
-    grid = [(0.5, 0.0, 0.5), (0.5, 0.5, 0.0), (1.0, 0.0, 0.0)]
+    results = plot_ternary.run_ternary_grid_for_mass(5, step=0.25)
+    grid = [(c / 4, m / 4, (4 - c - m) / 4) for c in range(1, 5) for m in range(5 - c)]
     assert sorted(asked) == [(5, *fractions) for fractions in grid]
-    assert sorted(results) == [(*fractions, True) for fractions in grid]
-    assert sorted(row[:3] for row in plot_ternary.read_results(5)) == grid
+    assert sorted(results) == [(*fractions, fractions[0] < 1) for fractions in grid]
+    logged = [(*fractions, 6.0e6, 1.0) for fractions in grid[:-1]]
+    assert sorted(plot_ternary.read_results(5)) == logged
 
 
 @pytest.mark.slow
@@ -146,6 +151,9 @@ def test_each_composition_converges(mass, core, mantle, water):
     result = solve_ternary(mass, core, mantle, water)
     assert_finished(result)
     assert result['accepted_on'] == 'strict'
-    tolerance = ternary_config(mass, core, mantle, water)['tolerance_outer']
+    config = _default_solver_params(mass * earth_mass) | ternary_config(
+        mass, core, mantle, water
+    )
+    tolerance = config['tolerance_outer']
     assert result['mass_enclosed'][-1] == pytest.approx(mass * earth_mass, rel=tolerance)
     assert np.all(np.isfinite(result['density']))

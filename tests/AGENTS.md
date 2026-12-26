@@ -45,8 +45,8 @@ This repository has no `tools/check_test_quality.py`; the marker check is `bash 
 - The limits in the table above are defaults: a test that needs more gets at least 3 times its longest time on a GitHub runner, setup included.
 - Unit tier: `pytest -o "addopts=" -m unit` (~1.5 min on the dev machine,
   ~1m54s ubuntu / ~2m29s macOS in CI).
-- Nightly tier: `pytest -o "addopts=" -m "(unit or smoke or integration) and not slow" -n auto`
-  with coverage; on ubuntu CI it runs as parallel jobs, the `wolfbower` solves, the
+- Nightly tier: locally `pytest -o "addopts=" -m "(unit or smoke or integration) and not slow" -n auto`;
+  on ubuntu CI all 4 tiers run with coverage as parallel jobs, the `wolfbower` solves, the
   `paleos_adiabat` solves (5 M_earth, and the ice layer, the top shell and the round-off starts
   at 1 M_earth, with no reachable wall clock), the `slow` tests
   without a special mark, the `accept_solves`
