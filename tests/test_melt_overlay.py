@@ -474,7 +474,7 @@ def test_reference_state_that_is_no_node_is_refused(log_p, log_t):
         s[np.argmin(abs(_LOG_P - np.log10(P))), np.argmin(abs(_LOG_T - np.log10(T)))] = s_file
     overlay.set_melt_heat('twostate')
     grids = overlay.melt_grids(_LOG_P, _LOG_T, s, ['', 'liquid', 'out-of-range'], 'x')
-    assert np.isfinite(grids['rho'][:, 0]).all()
+    assert grids is not None and np.isfinite(grids['rho'][:, 0]).all()
     assert not any(grid.flags.writeable for grid in grids.values())
     with pytest.raises(StaleTableError, match='x: .*nan'):
         overlay.melt_grids(_LOG_P + log_p, _LOG_T + log_t, s, ['liquid'], 'x')
@@ -604,22 +604,28 @@ def test_other_exports_refuse_the_unified_table(tmp_path):
         want = _entropy(eos_file)(np.column_stack([np.log10(P), log_t]))
         np.testing.assert_allclose(s, want, rtol=1e-6, err_msg=name)
     solid, liquid = pair.values()
-    swapped = [pair | {key: path} for key in pair]
-    for call in (
+    calls = [
         lambda: eos_export.compute_surface_entropy(path, 2500.0, 1e9, **pair),
         lambda: eos_export.compute_surface_entropy(path, 2500.0, 1e9, _solidus, **pair),
-        lambda: eos_export.compute_surface_entropy(solid, 2000.0, 1e9, **swapped[0]),
-        lambda: eos_export.compute_surface_entropy(solid, 2000.0, 1e9, **swapped[1]),
         lambda: eos_export.compute_entropy_adiabat(path, 2500.0, 1e9, 1e11, 5, **pair),
         lambda: eos_export.compute_entropy_adiabat(
             path, 2500.0, 1e9, 1e11, 5, liquidus_func=_liquidus, **pair
         ),
-        lambda: eos_export.compute_entropy_adiabat(solid, 2000.0, 1e9, 1e11, 5, **swapped[0]),
-        lambda: eos_export.compute_entropy_adiabat(solid, 2000.0, 1e9, 1e11, 5, **swapped[1]),
         lambda: eos_export.generate_aragog_pt_tables(path, **grid),
-        lambda: two_files(pair['solid_eos_file'], path, **grid),
-        lambda: two_files(path, pair['liquid_eos_file'], **grid),
-    ):
+        lambda: two_files(solid, path, **grid),
+        lambda: two_files(path, liquid, **grid),
+    ]
+    for unread in (pair | {'solid_eos_file': path}, pair | {'liquid_eos_file': path}):
+        calls += [
+            lambda f=unread: eos_export.compute_surface_entropy(solid, 2000.0, 1e9, **f),
+            lambda f=unread: eos_export.compute_entropy_adiabat(
+                solid, 2000.0, 1e9, 1e11, 5, **f
+            ),
+            lambda f=unread: eos_export.generate_spider_eos_tables(
+                solid, *_CURVES, P_range=(1e13, 2e13), n_P=5, n_S=12, **f
+            ),
+        ]
+    for call in calls:
         with pytest.raises(StaleTableError, match='unified.dat'):
             call()
 
@@ -680,10 +686,10 @@ def test_state_beside_the_temperatures_or_in_a_hole_is_outside_a_table(tmp_path)
 
 
 def test_iron_node_outside_its_side_table_is_found(tmp_path):
-    """Of the materials in a core mixture only the iron side table is checked, and a node at
-    10000 K and 1 bar, which that table does not hold, is outside."""
+    """A node at 10000 K and 1 bar, which the table does not hold, is outside for a core mixture
+    with an iron side table, and is not checked for the unified iron table."""
     side, unified = core_profile.IRON_SIDES[-1], 'PALEOS:iron'
-    files = {side: {'eos_file': _table(tmp_path)}, unified: {'eos_file': 'no file'}}
+    files = dict.fromkeys((side, unified), {'eos_file': _table(tmp_path)})
     for names, want in (((side, unified), [False, True]), ((unified,), [False, False])):
         mixture = LayerMixture(list(names), [1.0 / len(names)] * len(names))
         found = core_profile.outside_side_tables([1e10, 1e5], [3e3, 1e4], mixture, files, {})
