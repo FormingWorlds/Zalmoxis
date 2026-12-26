@@ -6,9 +6,6 @@ form. The pinned test reads the PALEOS tables and checks them against the first 
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-
 import numpy as np
 import pytest
 from hypothesis import example, given, settings

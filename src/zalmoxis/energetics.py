@@ -198,6 +198,178 @@ def differentiation_energy(U_differentiated, U_undifferentiated):
     return U_differentiated - U_undifferentiated
 
 
+def retained_heat(
+    total_mass, core_mass_fraction, f_accretion=0.04, f_differentiation=0.50
+) -> tuple[float, float]:
+    """Heat of accretion and of core formation that a planet keeps, per unit mass.
+
+    The planet keeps the share ``f_accretion`` of the binding energy of its mixed state and the
+    share ``f_differentiation`` of the energy that core formation adds (White & Li 2025,
+    section 2.1), both of incompressible materials (``incompressible_binding_energies``).
+
+    Parameters
+    ----------
+    total_mass : float
+        Mass of rock and iron [kg].
+    core_mass_fraction : float
+        Mass fraction of iron [1], 0 to 1.
+    f_accretion, f_differentiation : float
+        Retained shares of the 2 energies [1], not negative.
+
+    Returns
+    -------
+    tuple of float
+        Heat of accretion and heat of core formation [J/kg of planet], both not negative.
+
+    Raises
+    ------
+    ValueError
+        If a heat is not finite or is negative, or ``core_mass_fraction`` is not in 0 to 1.
+    """
+    mixed, layered = incompressible_binding_energies(total_mass, core_mass_fraction)
+    # Rounding can leave the difference of equal energies below 0
+    growth = f_accretion * mixed / total_mass
+    core = f_differentiation * max(differentiation_energy(layered, mixed), 0.0) / total_mass
+    if not (0.0 <= growth < np.inf and 0.0 <= core < np.inf):
+        raise ValueError(
+            f'The retained heat must be finite and not negative, got {growth:.3g} J/kg of '
+            f'accretion and {core:.3g} J/kg of differentiation'
+        )
+    return growth, core
+
+
+def _isobar(eos_file, pressure):
+    """Rows of a PALEOS table at ``pressure`` [Pa]: T [K], h = u + P / rho [J/kg], s [J/kg/K]."""
+    from .eos_export import load_paleos_all_properties
+
+    table = load_paleos_all_properties(eos_file)
+    offset = np.abs(table['unique_log_p'] - np.log10(pressure))
+    row = int(np.argmin(offset))
+    if offset[row] > 1e-6:
+        raise ValueError(f'{eos_file} has no row at {pressure:.4g} Pa')
+    h, s = table['u'][row] + pressure / table['rho'][row], table['s'][row]
+    valid = np.isfinite(h) & np.isfinite(s)
+    return 10.0 ** table['unique_log_t'][valid], h[valid], s[valid]
+
+
+def isobaric_heat_curve(
+    iron_file,
+    solid_file,
+    liquid_file,
+    solidus_func,
+    liquidus_func,
+    core_mass_fraction,
+    pressure=1.0e5,
+):
+    """Enthalpy of a planet of rock and iron at 1 pressure, with the heat of melting of both.
+
+    The rock is solid below the solidus and liquid above the liquidus, with the enthalpy
+    h = u + P / rho of its 2 tables. Between them its melt fraction and its enthalpy are linear in
+    temperature. The iron takes the integral of T ds (dh = T ds at constant pressure): the
+    enthalpy of the PALEOS iron table jumps at melting by 1.45 MJ/kg, T ds by 0.50 MJ/kg.
+
+    Parameters
+    ----------
+    iron_file, solid_file, liquid_file : str
+        PALEOS tables of iron, solid MgSiO3 and liquid MgSiO3 with a row at ``pressure``.
+    solidus_func, liquidus_func : callable
+        f(P [Pa]) -> T [K], the melting curves of the rock.
+    core_mass_fraction : float
+        Mass fraction of iron [1], 0 to 1.
+    pressure : float
+        Pressure [Pa] at which the material takes up the heat. Default 1 bar.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        Temperature [K] and enthalpy [J/kg of planet, arbitrary zero], both rising. The enthalpy
+        is linear between the points.
+
+    Raises
+    ------
+    ValueError
+        If ``core_mass_fraction`` is not in 0 to 1, a table has no row at ``pressure``, a melting
+        temperature is not in the table of its phase, or the enthalpy does not rise.
+    """
+    if not 0.0 <= core_mass_fraction <= 1.0:
+        raise ValueError(f'core_mass_fraction must be in 0 to 1, got {core_mass_fraction}')
+    T_iron, _, s_iron = _isobar(iron_file, pressure)
+    h_iron = np.r_[0.0, np.cumsum(np.diff(s_iron) * (T_iron[1:] + T_iron[:-1]) / 2.0)]
+
+    T_solid, h_solid, _ = _isobar(solid_file, pressure)
+    T_liquid, h_liquid, _ = _isobar(liquid_file, pressure)
+    solidus, liquidus = float(solidus_func(pressure)), float(liquidus_func(pressure))
+    if not (
+        T_solid[0] < solidus <= min(liquidus, T_solid[-1])
+        and T_liquid[0] <= liquidus < T_liquid[-1]
+    ):
+        raise ValueError(
+            f'The solidus {solidus:.0f} K and the liquidus {liquidus:.0f} K at {pressure:.4g} Pa '
+            f'are not in the tables: solid {T_solid[0]:.0f} to {T_solid[-1]:.0f} K, liquid '
+            f'{T_liquid[0]:.0f} to {T_liquid[-1]:.0f} K'
+        )
+    # Equal curves melt the rock over a finite interval, so that the enthalpy stays a function of T
+    solidus = min(solidus, liquidus * (1.0 - 1e-9))
+    below, above = T_solid < solidus, T_liquid > liquidus
+    T_rock = np.r_[T_solid[below], solidus, liquidus, T_liquid[above]]
+    h_rock = np.r_[
+        h_solid[below],
+        np.interp(solidus, T_solid, h_solid),
+        np.interp(liquidus, T_liquid, h_liquid),
+        h_liquid[above],
+    ]
+
+    T = np.union1d(T_iron, T_rock)
+    T = T[(T >= max(T_iron[0], T_rock[0])) & (T <= min(T_iron[-1], T_rock[-1]))]
+    enthalpy = core_mass_fraction * np.interp(T, T_iron, h_iron)
+    enthalpy += (1.0 - core_mass_fraction) * np.interp(T, T_rock, h_rock)
+    if not np.all(np.diff(enthalpy) > 0.0):
+        raise ValueError(f'The enthalpy at {pressure:.4g} Pa does not rise with temperature')
+    return T, enthalpy
+
+
+def warmed_temperature(T_start, heat, curve, T_end=np.inf):
+    """Temperature of a planet at ``T_start`` after it has taken up ``heat``.
+
+    Parameters
+    ----------
+    T_start : float
+        Temperature before the heating [K]. A value below the curve counts as its lowest one.
+    heat : float
+        Heat [J/kg of planet], not negative.
+    curve : tuple of numpy.ndarray
+        Temperature [K] and enthalpy [J/kg] of ``isobaric_heat_curve``.
+    T_end : float
+        Highest temperature to accept [K]; the end of the curve when that is lower.
+
+    Returns
+    -------
+    float
+        Temperature [K].
+
+    Raises
+    ------
+    ValueError
+        If ``T_start`` is not finite and positive, ``heat`` is negative or not finite, or the
+        result is above ``T_end``; the message then gives the result with the slope of the end.
+    """
+    if not (np.isfinite(T_start) and T_start > 0.0):
+        raise ValueError(f'The start temperature must be finite and above 0 K, got {T_start}')
+    if not 0.0 <= heat < np.inf:
+        raise ValueError(f'The heat must be finite and not negative, got {heat} J/kg')
+    T, enthalpy = curve
+    T_end = min(T_end, T[-1])
+    target = np.interp(T_start, T, enthalpy) + heat
+    beyond = target - np.interp(T_end, T, enthalpy)
+    if beyond > 0.0:
+        slope = (enthalpy[-1] - enthalpy[-2]) / (T[-1] - T[-2])
+        raise ValueError(
+            f'{heat / 1e6:.3g} MJ/kg heat the planet to {T_end + beyond / slope:.0f} K, above the '
+            f'end of the tables at {T_end:.0f} K'
+        )
+    return float(np.interp(target, enthalpy, T))
+
+
 def _gruneisen_adiabat_step(P_curr, P_next, T, gamma=1.3, K0=250e9, Kprime=4.0):
     """Single step of the Gruneisen adiabat: dT/dP = gamma * T / K(P).
 
@@ -487,14 +659,9 @@ def initial_thermal_state(
     total_mass = float(mass_enclosed[-1])
 
     U_u, U_d = incompressible_binding_energies(total_mass, core_mass_fraction)
-    # Heat per unit mass; rounding can leave the difference of equal energies below 0
-    heat_G = f_accretion * U_u / total_mass
-    heat_D = f_differentiation * max(differentiation_energy(U_d, U_u), 0.0) / total_mass
-    if not (0.0 <= heat_G < np.inf and 0.0 <= heat_D < np.inf):
-        raise ValueError(
-            f'The retained heat must be finite and not negative, got {heat_G:.3g} J/kg of '
-            f'accretion and {heat_D:.3g} J/kg of differentiation'
-        )
+    heat_G, heat_D = retained_heat(
+        total_mass, core_mass_fraction, f_accretion, f_differentiation
+    )
 
     # Find CMB index (closest mass_enclosed to cmb_mass)
     cmb_mass = float(model_results['cmb_mass'])
