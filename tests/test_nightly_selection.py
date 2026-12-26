@@ -345,6 +345,7 @@ def test_the_nightly_jobs_select_each_marked_test_once():
             id='long_takes_newton',
         ),
         pytest.param('            split: only\n', '', id='split_job_runs_the_whole_tier'),
+        pytest.param('select: slow and', 'select: slow and unit and', id='plain_slow'),
     ],
 )
 def test_a_gap_in_the_nightly_partition_is_found(old, new):
