@@ -107,7 +107,7 @@ None of these values entered the fit.
 **Known limit.** Two limits remain:
 
 - The values of Deng et al. (2023) are lower. At their own pressures and temperatures the calculated melt is 0.12 to $0.51\,R$ per atom above them, at the 8 of 11 points where the PALEOS solid is the phase of that study.
-- The dashed line is the entropy of melting that the slope of `PALEOS-liquidus` and the densities need (Clausius-Clapeyron relation). The calculated melt is 36 % below it at 25 GPa and 8 % at 135 GPa, and the test pins both. The melt of `'paleos'` is 3 % and 52 % above it. So the calculated melt and this curve do not belong together below about 80 GPa.
+- The dashed line is the entropy of melting that the slope of `PALEOS-liquidus` and the densities need (Clausius-Clapeyron relation). The calculated melt is 36 % below it at 25 GPa and 8 % at 135 GPa, and the test pins both. The melt of `'paleos'` is 3 % and 52 % above it. So the calculated melt and this curve do not belong together below about 80 GPa. The [colder melting curve](mantle_melting_curve.md#slope-of-the-curve-and-heat-of-melting) fits the calculated melt.
 
 ??? info "Test details"
     - Reference: Stixrude & Karki (2005), the equations of state of Figs. 2 and 3 and Eq. 3; De Koker & Stixrude (2009), Table 12; Deng et al. (2023), Table I.

@@ -66,7 +66,7 @@ The files hold the entropy of PALEOS. The correction of [bridgmanite and post-pe
 | `Monteux16-liquidus-F-peridotitic` | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | F-peridotitic liquidus; above the solidus up to about 660 GPa. |
 | `Stixrude14-solidus` | Stixrude (2014)[^cite-stixrude2014] Eqs. 1.9+1.10 | Simon-like power law with cryoscopic depression ($x_0 = 0.79$). Valid at all $P$. |
 | `Stixrude14-liquidus` | Stixrude (2014)[^cite-stixrude2014] Eq. 1.9 | Pure MgSiO$_3$ Simon-like power law. Valid at all $P$. |
-| `PALEOS-liquidus` | Belonoshko et al. (2005)[^cite-belonoshko2005] / Fei et al. (2021)[^cite-fei2021] | Piecewise Simon-Glatzel liquidus matching the unified PALEOS MgSiO$_3$ table. Valid at all $P$. |
+| `PALEOS-liquidus` | Belonoshko et al. (2005)[^cite-belonoshko2005] / Fei et al. (2021)[^cite-fei2021] | Piecewise Simon-Glatzel liquidus matching the unified PALEOS MgSiO$_3$ table. Valid at all $P$. With the option `'equilibrium'` a [colder curve](../Explanations/mantle_melting_curve.md) below 150 GPa. |
 
 See [configuration guide](../How-to/configuration.md#melting-curve-selection) for usage.
 

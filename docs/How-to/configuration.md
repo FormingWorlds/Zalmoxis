@@ -149,7 +149,7 @@ When any T-dependent EOS is assigned to any layer, the `temperature_mode`, `surf
 
 **What the factor does.** In the mushy zone, the density is volume-averaged between the solid-side and the liquid-side table values. A factor of `0.8` gives a mushy zone similar to the Stixrude (2014)[^cite-stixrude2014] cryoscopic depression. Values below 0.7 are rejected, because unphysically wide mushy zones cause solver instabilities.
 
-**Two-phase mantle.** For a two-phase mantle (`PALEOS-2phase:MgSiO3`, `PALEOS-2phase:MgSiO3-highres` or `PALEOS-API-2phase:MgSiO3`) the factor applies only with `rock_liquidus = "PALEOS-liquidus"`, which sets the solidus to `mushy_zone_factor * liquidus`.
+**Two-phase mantle.** For a two-phase mantle (`PALEOS-2phase:MgSiO3`, `PALEOS-2phase:MgSiO3-highres` or `PALEOS-API-2phase:MgSiO3`) the factor applies only with `rock_liquidus = "PALEOS-liquidus"`, which sets the solidus to `mushy_zone_factor * liquidus`. The option for a [colder melting curve](../Explanations/mantle_melting_curve.md) needs this liquidus.
 With any other liquidus a value below 1.0 is rejected, unless a unified PALEOS table (for example a `PALEOS:iron` core) is also configured.
 The two-phase mantle then uses its configured curves, and the factor has no effect on it.
 
@@ -216,7 +216,7 @@ The `rock_solidus` and `rock_liquidus` fields control which melting curves are u
 | `Monteux16-liquidus-A-chondritic` | Analytic | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | Default. A-chondritic composition. Above the solidus up to about 490 GPa. |
 | `Monteux16-liquidus-F-peridotitic` | Analytic | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 | F-peridotitic composition. Above the solidus up to about 660 GPa. |
 | `Stixrude14-liquidus` | Analytic | Stixrude (2014)[^cite-stixrude2014] Eq. 1.9 | Simon-like power law for pure MgSiO$_3$. Valid at all $P$. Liquidus always above solidus (constant ratio). |
-| `PALEOS-liquidus` | Analytic | Belonoshko et al. (2005)[^cite-belonoshko2005] / Fei et al. (2021)[^cite-fei2021] | Piecewise Simon-Glatzel fit: Belonoshko et al. (2005)[^cite-belonoshko2005] ($P < 2.55$ GPa) / Fei et al. (2021)[^cite-fei2021] ($P \geq 2.55$ GPa). This is the melting curve used internally by the PALEOS unified MgSiO$_3$ table. Use it with `PALEOS-2phase:MgSiO3` for consistency with the unified table's phase boundary. Valid at all $P$. |
+| `PALEOS-liquidus` | Analytic | Belonoshko et al. (2005)[^cite-belonoshko2005] / Fei et al. (2021)[^cite-fei2021] | Piecewise Simon-Glatzel fit: Belonoshko et al. (2005)[^cite-belonoshko2005] ($P < 2.55$ GPa) / Fei et al. (2021)[^cite-fei2021] ($P \geq 2.55$ GPa). This is the melting curve used internally by the PALEOS unified MgSiO$_3$ table. Use it with `PALEOS-2phase:MgSiO3` for consistency with the unified table's phase boundary. Valid at all $P$. After `set_mantle_melting_curve('equilibrium')` in Python, this name gives a [colder curve](../Explanations/mantle_melting_curve.md) below 150 GPa. |
 | `Monteux600-solidus-tabulated` | Tabulated | Liquidus of Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 (A-chondritic) minus 600 K | Legacy. Returns NaN outside table range ($P > 999$ GPa). |
 | `Monteux600-liquidus-tabulated` | Tabulated | Monteux et al. (2016)[^cite-monteux2016] Eqs. 11/13 (A-chondritic) | Legacy. Returns NaN outside table range. |
 

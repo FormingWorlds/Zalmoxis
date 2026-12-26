@@ -9,12 +9,13 @@ You will see:
 - that at low pressure the melt table also holds liquid nodes between the solidus and the liquidus;
 - how the entropy of bridgmanite sets the solidus;
 - how hot the default liquidus is at high pressure;
-- how the calculated melt moves the liquidus.
+- how the calculated melt moves the liquidus;
+- how a colder melting curve moves both boundaries.
 
 [Phase tables for SPIDER and Aragog](../Explanations/ps_tables.md#phase-windows-of-the-p-s-tables) explains the method.
 
 You need a working installation with the PALEOS tables under `data/` (see [First run](firstrun.md), Step 1).
-Run every block from the repository root, in one Python session, in the order of the steps; all 7 steps together take about 65 seconds.
+Run every block from the repository root, in one Python session, in the order of the steps; all 8 steps together take about 80 seconds.
 
 ## Step 1: build the tables
 
@@ -248,3 +249,48 @@ At 24.9 and 134.9 GPa the liquidus of the calculated melt lies 412 and 451 J/(kg
 A mantle that cools from the liquidus to the solidus therefore loses less heat.
 At low pressure the 2 melts are close, because both have the same entropy on the liquidus at 1 bar.
 The distance between the 2 written curves is not the entropy of melting: the solidus lies at a lower temperature than the liquidus.
+
+## Step 8: a colder melting curve
+
+The option `'equilibrium'` replaces the liquidus below 150 GPa by a colder one, which fits the heat of melting of the calculated melt ([why](../Explanations/mantle_melting_curve.md)).
+It needs the calculated melt of step 7 and the exact liquidus of step 6; with other options the build stops with a `ValueError`.
+`mantle_liquidus()` returns the curve that the process has selected, and the block builds the solidus from it.
+It then compares the 2 boundaries with those of step 7, in K and in J/(kg K).
+
+```python
+from zalmoxis.eos.mantle_melting_curve import set_mantle_melting_curve
+from zalmoxis.melting_curves import mantle_liquidus
+
+set_melt_heat('twostate')
+set_mantle_melting_curve('equilibrium')
+try:
+    liquidus = mantle_liquidus()
+    curves = derive_solidus_from_liquidus(liquidus, 0.8), liquidus
+    colder = generate_spider_eos_tables(unified, *curves, n_S=280, liquidus_curve='exact', **kw)
+finally:
+    set_mantle_melting_curve('paleos')  # the default
+    set_melt_heat('paleos')
+
+print('            T_liq [K]                S_liq             S_liq - S_sol')
+print('P [GPa]   paleos   equilibrium   paleos   equil.    paleos   equil.')
+cold_liq, cold_sol = colder['S_curve']['melt'], colder['S_curve']['solid']
+for target in (1.0, 25.0, 60.0, 135.0):
+    i = np.argmin(np.abs(P - target * 1e9))
+    T = paleos_liquidus(P[i]), liquidus(P[i])
+    gap = new_liq[i] - new_sol[i], cold_liq[i] - cold_sol[i]
+    print(f'{P[i] / 1e9:7.1f}   {T[0]:6.0f}   {T[1]:11.0f}   {new_liq[i]:6.0f}   {cold_liq[i]:6.0f}', end='')
+    print(f'    {gap[0]:6.0f}   {gap[1]:6.0f}')
+```
+
+```text
+            T_liq [K]                S_liq             S_liq - S_sol
+P [GPa]   paleos   equilibrium   paleos   equil.    paleos   equil.
+    1.0     1958          1946     3288     3279       746      744
+   24.9     3830          2994     4122     3643       951      817
+   59.9     4812          4547     4269     4148       989      947
+  134.9     5943          5931     4309     4307      1001     1001
+```
+
+At 24.9 GPa the liquidus is 836 K colder and its entropy 479 J/(kg K) lower.
+The distance to the solidus is 14 % smaller there, and equal at 134.9 GPa.
+A melt that starts at the old liquidus must therefore lose more heat before it crystallises at these pressures.

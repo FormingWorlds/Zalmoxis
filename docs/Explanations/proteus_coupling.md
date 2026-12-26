@@ -137,7 +137,7 @@ $$
 T_\mathrm{cmb} = T_\mathrm{liq}^\mathrm{Fei2021}(P_\mathrm{cmb}) + \Delta T_\mathrm{super}
 $$
 
-where $T_\mathrm{liq}^\mathrm{Fei2021}$ is the Belonoshko et al. (2005)[^cite-belonoshko2005] / Fei et al. (2021) piecewise Simon-Glatzel liquidus exposed via `zalmoxis.melting_curves.paleos_liquidus`, and `delta_T_super` defaults to 500 K (set to 0 to anchor the IC adiabat exactly at the liquidus).
+where $T_\mathrm{liq}^\mathrm{Fei2021}$ is the Belonoshko et al. (2005)[^cite-belonoshko2005] / Fei et al. (2021) piecewise Simon-Glatzel liquidus exposed via `zalmoxis.melting_curves.paleos_liquidus`, or the [colder melting curve](mantle_melting_curve.md) when PROTEUS selects it, and `delta_T_super` defaults to 500 K (set to 0 to anchor the IC adiabat exactly at the liquidus).
 Zalmoxis then integrates the adiabat *upward* from $(R_\mathrm{cmb}, T_\mathrm{cmb})$ rather than downward from a surface anchor.
 Only the mantle follows this adiabat: the core nodes carry the surface temperature $T_\mathrm{surf}$, because the energetics solver computes the core temperature itself.
 

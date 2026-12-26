@@ -35,6 +35,7 @@ nav:
       - Coupling to PROTEUS: Explanations/proteus_coupling.md
       - Entropy of bridgmanite: Explanations/bridgmanite_entropy.md
       - Heat of the MgSiO3 melt: Explanations/melt_heat.md
+      - Melting curve of a MgSiO3 mantle: Explanations/mantle_melting_curve.md
       - Phase tables for SPIDER and Aragog: Explanations/ps_tables.md
       - Code architecture: Explanations/code_architecture.md
       - Testing suite: Explanations/testing.md
@@ -46,6 +47,7 @@ nav:
       - Equation of state: Validation/equation_of_state.md
       - Entropy of bridgmanite: Validation/bridgmanite_entropy.md
       - Heat of the MgSiO3 melt: Validation/melt_heat.md
+      - Melting curve of a MgSiO3 mantle: Validation/mantle_melting_curve.md
       - Thermal state: Validation/thermal_state.md
 
   - Reference:
@@ -68,6 +70,7 @@ nav:
           - PALEOS tables: Reference/api/zalmoxis.eos.paleos.md
           - Bridgmanite entropy: Reference/api/zalmoxis.eos.paleos_overlay.md
           - Calculated MgSiO3 melt: Reference/api/zalmoxis.eos.melt_overlay.md
+          - Mantle liquidus: Reference/api/zalmoxis.eos.mantle_melting_curve.md
           - PALEOS API: Reference/api/zalmoxis.eos.paleos_api.md
           - PALEOS API cache: Reference/api/zalmoxis.eos.paleos_api_cache.md
           - Seager EOS: Reference/api/zalmoxis.eos.seager.md

@@ -245,7 +245,7 @@ def test_every_state_between_the_curves_is_in_the_tables(tables):
 
 
 @pytest.mark.physics_invariant
-def test_the_ps_tables_hold_the_curve(tmp_path):
+def test_the_ps_tables_hold_the_curve(tmp_path, validation_plot):
     """The P-S tables that SPIDER and Aragog read give the liquidus and the solidus back within
     5 K at each pressure and between them; the default curve is more than 700 K away at 25 GPa.
     The melt entropy stays above the solid entropy, so the melt fraction rises with entropy."""
@@ -264,7 +264,7 @@ def test_the_ps_tables_hold_the_curve(tmp_path):
     }
     generate_spider_phase_boundaries(**common)
     generate_spider_eos_tables(n_S=280, **common)
-    boundary = {}
+    boundary, miss = {}, {}
     for name, phase, factor in (('liquidus', 'melt', 1.0), ('solidus', 'solid', 0.8)):
         with open(tmp_path / f'{name}_P-S.dat') as file:
             scale = [file.readline() for _ in range(5)][4].lstrip('#').split()
@@ -277,7 +277,30 @@ def test_the_ps_tables_hold_the_curve(tmp_path):
         entropy = np.clip(entropy, axes[0][0], axes[0][-1])
         found = read((entropy, x))
         np.testing.assert_allclose(found, factor * equilibrium_liquidus(x), rtol=0, atol=5.0)
+        miss[name] = found - factor * equilibrium_liquidus(x)
         far = np.abs(x - 25e9).argmin()
         assert paleos_liquidus(x[far]) - found[far] / factor > 700.0
         boundary[name] = np.interp(np.geomspace(1e5, 350e9, 2000), *curve.T)
     assert (boundary['liquidus'] - boundary['solidus']).min() > 600.0
+    largest = [np.abs(miss[name]).max() for name in ('liquidus', 'solidus')]
+    np.testing.assert_allclose(largest, (1.9, 1.3), atol=0.1)
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.5, 4.6))
+        for bound, label in ((-5.0, 'limit'), (5.0, None)):
+            ax.axhline(bound, color=plt.rcParams['text.color'], ls=':', lw=1.0, label=label)
+        edges = np.linspace(0.0, 350e9, 141)
+        for (name, y), color, style in zip(miss.items(), ('C1', 'C2'), ('-', '--')):
+            # The largest miss of each 2.5 GPa, so that the drawn line hides none.
+            bins = [(x > a) & (x <= b) for a, b in zip(edges[:-1], edges[1:])]
+            worst = [y[k][np.abs(y[k]).argmax()] for k in bins]
+            ax.plot(0.5e-9 * (edges[:-1] + edges[1:]), worst, color=color, ls=style, label=name)
+        ax.set_ylim(-8.0, 8.0)
+        ax.set_xlabel('Pressure [GPa]')
+        ax.set_ylabel('Tables minus curve [K]')
+        legend_below(fig)
+        return assert_text_clear(fig)
+
+    validation_plot(figure, 'mantle_melting_curve_ps_tables')
