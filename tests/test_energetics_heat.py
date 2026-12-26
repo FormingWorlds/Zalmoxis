@@ -185,13 +185,29 @@ class TestRetainedHeat:
         assert core == pytest.approx(0.0, abs=1e-6 * growth)
         assert core >= 0.0
 
-    @pytest.mark.parametrize('share', [-0.1, float('nan'), float('inf')])
-    def test_a_share_that_gives_no_heat_is_refused(self, share):
-        """A negative or not finite share stops, for each of the 2 heats."""
-        with pytest.raises(ValueError, match='retained heat'):
+    @given(st.floats().filter(lambda share: not 0.0 <= share <= 1.0))
+    @example(1.0000001)
+    @example(-0.1)
+    @example(float('nan'))
+    def test_a_share_outside_0_to_1_is_refused(self, share):
+        """A planet keeps no more heat than its growth and its core formation release."""
+        with pytest.raises(ValueError, match='shares of the retained heat must be in 0 to 1'):
             retained_heat(6e24, 0.32, f_accretion=share)
-        with pytest.raises(ValueError, match='retained heat'):
+        with pytest.raises(ValueError, match='shares of the retained heat must be in 0 to 1'):
             retained_heat(6e24, 0.32, f_differentiation=share)
+
+    @pytest.mark.parametrize('value', [0.0, -6e24, float('nan'), float('inf')])
+    def test_a_planet_without_a_mass_or_a_density_is_refused(self, value):
+        """A negative mass would give a positive heat: both energies grow with its square."""
+        for call in (
+            lambda: retained_heat(value, 0.32),
+            lambda: incompressible_binding_energies(6e24, 0.32, rho_iron=value),
+            lambda: incompressible_binding_energies(6e24, 0.32, rho_silicate=value),
+        ):
+            with pytest.raises(
+                ValueError, match='mass and the densities must be finite and above 0'
+            ):
+                call()
 
 
 @pytest.mark.unit
@@ -224,6 +240,26 @@ class TestWarmedTemperature:
         with pytest.raises(ValueError, match='above the end of the tables at 3000 K'):
             warmed_temperature(300.0, _exact_rock(3100.0), curve, T_end=3000.0)
         assert warmed_temperature(300.0, _exact_rock(2999.0), curve, T_end=3000.0) < 3000.0
+
+    @pytest.mark.physics_invariant
+    def test_the_error_names_the_temperature_of_the_curve_below_its_end(self, tables):
+        """Where only ``T_end`` limits the result, the curve still gives the temperature."""
+        curve = T, H = _curve(tables, 0.0)
+        for T_hot in (1300.0, 3100.0):
+            heat = np.interp(T_hot, T, H) - np.interp(300.0, T, H)
+            with pytest.raises(ValueError, match=f'to {T_hot:.0f} K, above the end'):
+                warmed_temperature(300.0, heat, curve, T_end=1000.0)
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('heat', [0.0, 1e6])
+    def test_a_start_above_the_tables_is_refused(self, tables, heat):
+        """The end of the tables is no temperature that a hotter planet cools to."""
+        curve = _curve(tables)
+        with pytest.raises(ValueError, match='start temperature of 6000 K is above the end'):
+            warmed_temperature(6000.0, heat, curve)
+        with pytest.raises(ValueError, match='above the end of the tables at 2500 K'):
+            warmed_temperature(2600.0, heat, curve, T_end=2500.0)
+        assert warmed_temperature(2500.0, 0.0, curve, T_end=2500.0) == pytest.approx(2500.0)
 
     def test_a_start_below_the_tables_counts_as_their_lowest_temperature(self, tables):
         """At 40 K the planet starts from the 100 K of the tables, and the heat adds to that."""

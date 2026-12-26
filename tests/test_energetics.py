@@ -703,7 +703,7 @@ class TestNablaAdFuncPath:
 class TestNegativeDeltaTAdiabatClamp:
     """When _integrate_adiabat returns T_at_cmb < T_surf_accr, Delta_T_ad clamps to 0."""
 
-    def test_inverted_pressure_profile_triggers_clamp(self):
+    def test_inverted_pressure_profile_triggers_clamp(self, caplog):
         """Pressure profile that decreases inward forces T_at_cmb < T_surf_accr.
 
         Edge case for the L464-470 ``Delta_T_ad < 0`` warning + clamp branch.
@@ -735,6 +735,7 @@ class TestNegativeDeltaTAdiabatClamp:
         # Delta_T_ad must be clamped to >= 0 even with inverted pressure.
         assert result['Delta_T_adiabat'] >= 0.0
         assert np.isfinite(result['T_cmb'])
+        assert 'pressure falls with depth' in caplog.text
 
 
 # ============================================================================
@@ -1023,7 +1024,7 @@ class TestInputRange:
     )
     def test_a_retained_fraction_without_a_heat_is_refused(self, fractions):
         """A negative or not finite retained fraction gives no heat to balance."""
-        with pytest.raises(ValueError, match='retained heat must be finite and not negative'):
+        with pytest.raises(ValueError, match='shares of the retained heat must be in 0 to 1'):
             initial_thermal_state(_MODEL, 0.32, 278.0, *fractions)
 
 
