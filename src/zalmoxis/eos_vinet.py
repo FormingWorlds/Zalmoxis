@@ -12,13 +12,27 @@ modulus, and K_0' is its pressure derivative. Inversion to rho(P) uses
 Brent root-finding.
 
 Material parameters from:
-    - Fe (solid): Smith et al. (2018), with 12.5% thermal+light-element
-      density reduction following White & Li (2025).
-    - Fe (liquid): Wicks et al. (2018), Fe-7Si alloy.
+    - Fe (solid), ``iron_smith2018``: Smith et al. (2018), p. 453, the
+      isentrope of hcp iron from ramp compression at 60 to 1400 GPa.
+    - Fe (solid), ``iron``: Boujibar et al. (2020), Table 1, solid Fe.
+    - Fe (solid), ``iron_whiteli``: the script of White & Li (2025).
+    - Fe (liquid), ``iron_liquid``: Boujibar et al. (2020), Table 1, liquid
+      Fe, a model choice after the ramp data of Wicks et al. (2018) on solid
+      hcp Fe-7Si. It has no density reduction for heat or melting.
     - MgSiO3 perovskite: Fei et al. (2021); the Boujibar et al. (2020) Table 1
       values are the entry ``MgSiO3_boujibar``.
     - MgSiO3 post-perovskite: Sakai et al. (2016).
     - Peridotite: Stixrude & Lithgow-Bertelloni (2005).
+
+Notes
+-----
+The 3 solid iron entries carry the density multiplier 0.875 of White & Li
+(2025), p. 3: 2% for melting, 4% for the thermal expansion from 300 to
+5000 K and 6.5% for light elements. Smith et al. (2018) removed the heat of
+the first shock and of plastic work from their curve. Wicks et al. (2018)
+put the isentrope of iron less than 0.5% in density from the 300 K isotherm
+at 1300 GPa, so at most this part of the 4% is counted twice. Pressures
+above the 1400 GPa of the data are an extrapolation.
 
 References
 ----------
@@ -45,43 +59,36 @@ logger = logging.getLogger('fwl.' + __name__)
 # Each entry: (rho_0 [kg/m³], K_0 [Pa], K_0' [dimensionless],
 #              thermal_correction [dimensionless, multiplied to rho])
 #
-# thermal_correction < 1 reduces density (thermal expansion, light elements).
-# White+Li (2025) p.3: iron gets 12.5% reduction (fusion 2%, thermal 4%,
-# light elements 6.5%). MgSiO3: thermal effects cancel (+3%, -3%).
+# thermal_correction < 1 reduces density for heat, melting and light elements (module Notes).
+# For MgSiO3 the thermal and iron effects cancel (-3%, +3%; White+Li 2025, p. 3).
 
 VINET_MATERIALS: dict[str, dict] = {
-    # Iron (solid, 300 K) - Boujibar+2020 Table 1 (citing Smith+2018)
-    # Note: Boujibar's adopted values (8160/165/4.9) differ from
-    # Smith+2018's own Vinet fit (8219/177.7/4.51).
-    # With White+Li thermal+light-element correction (12.5% reduction)
+    # Solid Fe of Boujibar+2020 Table 1. They cite Smith+2018, whose own fit differs (below).
     'iron': {
         'rho_0': 8160.0,  # kg/m³
         'K_0': 165.0e9,  # Pa
         'K_prime': 4.9,
         'thermal_correction': 0.875,  # (1 - 0.125)
-        'description': 'Fe epsilon (Boujibar+2020 Table 1), '
-        '12.5% thermal correction (White+Li 2025)',
+        'description': 'solid Fe (Boujibar+2020 Table 1), '
+        '12.5% density reduction (White+Li 2025)',
     },
-    # Iron (solid, 300 K) - Smith+2018 original Vinet fit
-    # From Smith et al. (2018) Nature Astronomy 2, 452-458
-    # These are the parameters White+Li likely reference directly.
+    # hcp Fe, Smith+2018 p. 453: Vinet fit to the isentrope, rho_0 fixed from Kerley (1993).
     'iron_smith2018': {
-        'rho_0': 8219.0,  # kg/m³
-        'K_0': 177.7e9,  # Pa
-        'K_prime': 4.51,
+        'rho_0': 8430.0,  # kg/m³
+        'K_0': 177.7e9,  # Pa, +- 0.6 GPa
+        'K_prime': 5.64,  # +- 0.01
         'thermal_correction': 0.875,
-        'description': 'Fe epsilon (Smith+2018 Vinet fit), '
-        '12.5% thermal correction (White+Li 2025)',
+        'description': 'hcp Fe isentrope (Smith+2018 Vinet fit), '
+        '12.5% density reduction (White+Li 2025)',
     },
-    # Iron - White+Li (2025) code (github.com/wnate1373/superEarth)
-    # Uses ambient iron density (7874), K_0=162.5, K'=5.5 with 12.5% correction.
-    # These are the EXACT parameters from their dif_constR.m.
+    # White+Li (2025) script dif_constR.m (github.com/wnate1373/superEarth): K_0 and K_0' of its
+    # iron calls, rho_0 * 0.875 of its line 10. The calls pass 78740.875, without the `*`.
     'iron_whiteli': {
         'rho_0': 7874.0,  # kg/m³ (ambient alpha-iron)
         'K_0': 162.5e9,  # Pa
         'K_prime': 5.5,
         'thermal_correction': 0.875,
-        'description': 'Fe (White+Li 2025 code, dif_constR.m)',
+        'description': 'Fe (White+Li 2025 script, dif_constR.m)',
     },
     # MgSiO3 - White+Li (2025) code (differentiated model)
     # rho_0=4103, K_0=265.5, K'=4.16 from their dif_constR.m
@@ -92,13 +99,14 @@ VINET_MATERIALS: dict[str, dict] = {
         'thermal_correction': 1.0,
         'description': 'MgSiO3 (White+Li 2025 code, dif_constR.m)',
     },
-    # Iron (liquid, Fe-7Si alloy) - Wicks+2018
+    # Liquid Fe of Boujibar+2020 Table 1; the fit of Wicks+2018 to solid Fe-7Si is
+    # 11.658 Å^3 per atom, 136.2 GPa and 5.97.
     'iron_liquid': {
         'rho_0': 7700.0,
         'K_0': 125.0e9,
         'K_prime': 5.5,
-        'thermal_correction': 1.0,  # already liquid properties
-        'description': 'Fe-7Si liquid (Wicks+2018)',
+        'thermal_correction': 1.0,  # Boujibar+2020 apply no reduction
+        'description': 'liquid Fe (Boujibar+2020 Table 1, after Fe-7Si of Wicks+2018)',
     },
     # MgSiO3 perovskite (bridgmanite) - Fei+2021 (Nature Comm. 12:876)
     # Optimized Vinet parameters from shock compression to 1254 GPa.
