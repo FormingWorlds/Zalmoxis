@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -335,9 +336,17 @@ def _fresh_table_cache():
 
 
 def _reference_arrays(path):
-    """The numeric and phase columns read the way the loader read them before it cached."""
-    numeric = np.genfromtxt(path, usecols=range(9), comments='#')
-    phase = np.genfromtxt(path, usecols=(9,), dtype=str, comments='#')
+    """The numeric and phase columns of a table as ``numpy.genfromtxt`` reads them.
+
+    A coverage tracer makes this reader about 80 times slower, so the tracer pauses here.
+    """
+    tracer = sys.gettrace()
+    sys.settrace(None)
+    try:
+        numeric = np.genfromtxt(path, usecols=range(9), comments='#')
+        phase = np.genfromtxt(path, usecols=(9,), dtype=str, comments='#')
+    finally:
+        sys.settrace(tracer)
     return numeric, phase
 
 
@@ -535,6 +544,26 @@ class TestLoadPaleosAllPropertiesCache:
         path.write_text('1.0 2.0 N/A\n4.0 5.0 6.0\n')
         with pytest.raises(ValueError):
             read_table_columns(path, range(3))
+
+    def test_the_reference_reader_runs_without_a_tracer_and_restores_it(self, synthetic_table):
+        """No frame of ``genfromtxt`` reaches the tracer, which is back also after an error."""
+        seen = []
+
+        def tracer(frame, event, arg):
+            seen.append(frame.f_code.co_name)
+
+        before = sys.gettrace()
+        sys.settrace(tracer)
+        try:
+            _reference_arrays(synthetic_table)
+            assert sys.gettrace() is tracer
+            with pytest.raises(FileNotFoundError):
+                _reference_arrays(synthetic_table.with_name('missing.dat'))
+            assert sys.gettrace() is tracer
+        finally:
+            sys.settrace(before)
+
+        assert '_reference_arrays' in seen and 'genfromtxt' not in seen
 
     def test_read_table_columns_is_silent_and_equal_to_genfromtxt(self, synthetic_table):
         """The loaders' reads give the same arrays and no warning about the comment header."""

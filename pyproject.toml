@@ -60,7 +60,7 @@ changelog = "https://github.com/FormingWorlds/Zalmoxis/releases"
 test = [
     "hypothesis",
     "proteus-mpl>=1.5.0",
-    "pytest >= 8.1",
+    "pytest >= 8.4",
     "pytest-cov",
     "pytest-timeout",
     "pytest-xdist",
@@ -129,7 +129,7 @@ exclude_lines = [
 ]
 
 [tool.pytest.ini_options]
-minversion = "6.0"
+minversion = "8.4"
 required_plugins = ["pytest-timeout"]
 addopts = "-ra -v -n auto --dist loadfile --strict-markers --strict-config"
 testpaths = ["tests"]

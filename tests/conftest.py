@@ -29,6 +29,24 @@ def pytest_sessionstart(session):
     from matplotlib import font_manager  # noqa: F401
 
 
+_worker_died = pytest.StashKey[bool]()
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node, error):
+    """Record in this run that a pytest-xdist worker process died."""
+    if error:
+        node.config.stash[_worker_died] = True
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Fail a run with a dead worker: after a crash during collection, xdist reports success or
+    an empty test selection."""
+    passed_or_empty = (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED)
+    if _worker_died in session.config.stash and exitstatus in passed_or_empty:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
 @pytest.fixture(autouse=True)
 def _fresh_paleos_key(monkeypatch):
     """Each test starts as a new process: no PALEOS code key is recorded yet."""

@@ -33,7 +33,7 @@ from zalmoxis.config import (  # noqa: E402
     load_solidus_liquidus_functions,
     load_zalmoxis_config,
 )
-from zalmoxis.solver import main  # noqa: E402
+from zalmoxis.solver import _interpolation_cache, main  # noqa: E402
 
 _CONFIG = os.path.normpath(
     os.path.join(
@@ -102,7 +102,9 @@ def test_jax_anderson_converges_with_temperature_arrays():
 
 
 @pytest.mark.slow
-@pytest.mark.timeout(600)
+@pytest.mark.timeout(3000)
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_parity_numpy_function_vs_jax_arrays():
     """Numpy+temperature_function vs JAX+Anderson+temperature_arrays agree.
 
@@ -113,8 +115,14 @@ def test_parity_numpy_function_vs_jax_arrays():
     equivalent (r, T) arrays. The stored ``temperature`` profile is
     intentionally not compared because the two paths populate it via
     different internal helpers (post-hoc label, not a physics output).
+
+    A solve stops when its mass is within ``tolerance_outer`` of the planet
+    mass, and the central pressure follows the mass. At the default of 1e-3
+    the 2 paths can stop on opposite sides, 1.2e-3 apart in mass, so each
+    path gets 1e-4 here.
     """
     cp, mat, mf = _load_fixtures()
+    cp['tolerance_outer'] = 1e-4
 
     r_arr, T_arr, r_cmb, T_cmb = _chili_like_profile()
 
@@ -136,6 +144,8 @@ def test_parity_numpy_function_vs_jax_arrays():
     cp_jx['use_anderson'] = True
     r_jx = main(cp_jx, mat, mf, _INPUT_DIR, temperature_arrays=(r_arr, T_arr))
     assert_finished(r_jx)
+    # a refused JAX call leaves this mark and repeats the solve with NumPy
+    assert not _interpolation_cache.get('_jax_fell_back')
 
     # Physics-critical quantities.
     R_np = float(r_np['radii'][-1])
