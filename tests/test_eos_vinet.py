@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from tests._plot_checks import assert_text_clear, legend_below
 from zalmoxis.eos import calculate_density, calculate_density_batch
 from zalmoxis.eos_vinet import (
     VINET_MATERIALS,
@@ -455,7 +456,7 @@ class TestIronEntriesFollowTheirSources:
 
     @pytest.mark.physics_invariant
     @pytest.mark.reference_pinned
-    def test_smith_entry_follows_the_measured_isentrope(self):
+    def test_smith_entry_follows_the_measured_isentrope(self, validation_plot):
         """The ``iron_smith2018`` curve without its multiplier passes within 0.5% in density of
         the 24 points of the measured isentrope, from 58 to 1374 GPa.
 
@@ -465,9 +466,61 @@ class TestIronEntriesFollowTheirSources:
         https://doi.org/10.1038/s41550-018-0437-9.
         See ``docs/Validation/equation_of_state.md``.
         """
-        rho, P, _, _ = np.loadtxt(_SMITH_DATA, delimiter=',', skiprows=5, unpack=True)
+        rho, P, sig_rho, _ = np.loadtxt(_SMITH_DATA, delimiter=',', skiprows=6, unpack=True)
         assert len(rho) == 24
         miss = {k: [_code_density(p, k) / 1e3 for p in P] / rho - 1 for k in PRINTED_IRON}
         assert np.abs(miss['iron_smith2018']).max() < 0.005
         for key in set(PRINTED_IRON) - {'iron_smith2018'}:
             assert abs(miss[key][-1]) > 0.02, key
+
+        def figure():
+            import matplotlib.pyplot as plt
+
+            fig, (a, b) = plt.subplots(1, 2, figsize=(7, 4.4))
+            ink = plt.rcParams['text.color']
+            grid = np.geomspace(P[0], P[-1], 25)
+            styles = {
+                'iron_smith2018': '-',
+                'iron': '--',
+                'iron_liquid': '-.',
+                'iron_whiteli': ':',
+            }
+            for i, (key, style) in enumerate(styles.items()):
+                a.plot(
+                    [_code_density(p, key) / 1e3 for p in grid],
+                    grid / 1e3,
+                    style,
+                    color=f'C{i}',
+                    label=key,
+                )
+                b.plot(P / 1e3, 100 * miss[key], style, color=f'C{i}')
+            a.errorbar(
+                rho,
+                P / 1e3,
+                xerr=sig_rho,
+                fmt='o',
+                ms=3,
+                mfc='none',
+                color=ink,
+                lw=0.8,
+                label='data',
+            )
+            sigma = 100 * sig_rho / rho
+            b.fill_between(
+                P / 1e3,
+                -sigma,
+                sigma,
+                color=ink,
+                alpha=0.15,
+                lw=0,
+                label=r'1$\sigma$',
+            )
+            for sign in (-1, 1):
+                b.axhline(0.5 * sign, color=ink, lw=0.8, label='limit' if sign > 0 else None)
+            a.set_xlabel(r'Density [g cm$^{-3}$]')
+            a.set_ylabel('Pressure [TPa]')
+            b.set_xlabel('Pressure [TPa]')
+            b.set_ylabel('Density offset [%]')
+            return assert_text_clear(legend_below(fig, ncol=3))
+
+        validation_plot(figure, 'iron_vinet_isentrope')
