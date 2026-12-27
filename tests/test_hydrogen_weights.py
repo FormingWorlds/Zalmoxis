@@ -44,7 +44,7 @@ def test_mantle_above_the_simulated_pressures():
 @given(FRACTIONS, PRESSURES, st.floats(1, 1e4), st.floats(0, 500))
 def test_hotter_mixture_retains_at_least_as_much_hydrogen(w, p, t, width):
     """The sharp boundary and the smooth weight both increase with temperature."""
-    for fn in (b.h2_silicate_weight,):
+    for fn in (b.h2_silicate_weight, b.gupta2025_suppression_weight):
         cold, hot = (fn(p * 1e9, temp, w, 1 - w, width) for temp in (t, t + 100))
         assert 0 <= cold <= hot <= 1
         if width == 0:
@@ -54,7 +54,7 @@ def test_hotter_mixture_retains_at_least_as_much_hydrogen(w, p, t, width):
 @given(INVALID)
 def test_invalid_inputs(value):
     """Reject invalid inputs even when a partner has zero abundance."""
-    for fn in (b.h2_silicate_weight,):
+    for fn in (b.h2_silicate_weight, b.gupta2025_suppression_weight):
         for i in range(5):
             args = [1e9, 2000.0, 0.0, 1.0, 50.0]
             args[i] = value
@@ -78,3 +78,30 @@ def test_law_and_width_limits():
     assert b.h2_silicate_weight(1e9, t, 0.01, 0.99, 0) == 1
     assert b.h2_silicate_weight(1e9, math.nextafter(t, 0), 0.01, 0.99, 0) == 0
     assert b.h2_silicate_weight(1e9, t, 0.01, 0.99, 50) == pytest.approx(0.5)
+
+
+@pytest.mark.physics_invariant
+@given(FRACTIONS, PRESSURES)
+def test_water_bounds(x, p):
+    """For either pure component there is no boundary. The volume zero bounds mixtures."""
+    t = b.gupta2025_boundary_temperature(x, p)
+    if x in (0, 1):
+        assert t == 0
+        assert b.gupta2025_suppression_weight(p * 1e9, 200, x, 1 - x) == 1
+    else:
+        assert 647 <= t <= 6132
+        assert t <= b.gupta2025_boundary_temperature(x, 2 * p)
+
+
+@pytest.mark.physics_invariant
+@given(st.floats(1000, 5000), st.floats(1.001, 2))
+def test_water_pair_at_positive_volume(t, factor):
+    """Both roots reproduce Eq. A7 and exchange their transformed abundance."""
+    pc = b.gupta2025_critical_pressure(t)
+    p = pc * factor
+    a, c = b.gupta2025_coexistence_compositions(t, p)
+    assert 0 < a < c < 1
+    lam = 2.62 - 0.68 * 1000 / t
+    assert a / (a + lam * (1 - a)) + c / (c + lam * (1 - c)) == pytest.approx(1, abs=1e-12)
+    for x in (a, c):
+        assert b.gupta2025_boundary_temperature(x, p) == pytest.approx(t, abs=1e-5)

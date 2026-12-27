@@ -1,12 +1,4 @@
-"""Branch tests for ``binodal`` paths the existing suite does not cover.
-
-Targets edge cases in:
-- ``gupta2025_gibbs_mixing``: x_H2 boundary returns (lines 310-311 / 320-321).
-- ``gupta2025_critical_pressure``: |W_V| near zero -> +inf return (line 350).
-- ``gupta2025_critical_temperature``: P_GPa <= 0 short-circuit.
-- ``_gupta2025_critical_temperature_brentq``: same-sign endpoints -> None.
-- ``gupta2025_coexistence_compositions``: above-critical single-phase return.
-"""
+"""Pure components and limiting pressures in the hydrogen and water model."""
 
 from __future__ import annotations
 
@@ -86,28 +78,11 @@ def test_critical_pressure_returns_finite_for_typical_T():
     assert np.isfinite(P_c)
 
 
-def test_coexistence_compositions_above_critical_returns_none():
-    """At P >> P_c(T), the system is single-phase: return is None."""
-    # Pick T well below the critical line so the critical pressure exists,
-    # then probe at 5x that pressure -> definitely above critical.
-    T = 1000.0
-    P_c = gupta2025_critical_pressure(T)
-    if not np.isfinite(P_c) or P_c <= 0:
-        pytest.skip('critical pressure non-positive at this T; skip')
-    result = gupta2025_coexistence_compositions(T, P_GPa=5.0 * P_c)
-    assert result is None
-
-
-def test_coexistence_compositions_below_critical_returns_pair():
-    """At P below the critical line, two coexisting compositions are
-    returned with x_lo < x_hi."""
-    T = 500.0  # cool enough to be in the two-phase region
-    P_c = gupta2025_critical_pressure(T)
-    if not np.isfinite(P_c) or P_c <= 0:
-        pytest.skip('critical pressure non-positive; skip')
-    P_test = max(0.5 * P_c, 0.1)  # safely below critical
-    result = gupta2025_coexistence_compositions(T, P_GPa=P_test)
-    if result is None:
-        pytest.skip('binodal evaluation found no two-phase minima for this T,P')
-    x_lo, x_hi = result
-    assert 0.0 < x_lo < x_hi < 1.0
+@pytest.mark.physics_invariant
+def test_water_critical_limit_and_negative_volume():
+    """Above the zero of W_V, increasing pressure cannot split the fluid."""
+    assert gupta2025_critical_pressure(7000) < 0
+    assert gupta2025_coexistence_compositions(7000, 100) is None
+    with pytest.raises(ValueError):
+        gupta2025_coexistence_compositions(200, 1)
+    assert gupta2025_coexistence_compositions(1000, 1e5) == pytest.approx((0, 1))

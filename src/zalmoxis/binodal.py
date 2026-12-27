@@ -214,7 +214,7 @@ def mass_to_mole_fraction(w_1, w_2, mu_1, mu_2):
 # Parameters from Table 1 (median values of posterior)
 _G25_W_H = -599.08  # J/mol, enthalpy of mixing
 _G25_WV1 = -26.12  # J/(mol GPa), volume of mixing (linear in P)
-_G25_WV2 = 981.78  # J/(mol GPa K^2), volume of mixing (T-dependent)
+_G25_WV2 = 981.78  # J/(mol GPa), coefficient of (T_0/T)^2
 _G25_W_S = -16.08  # J/(mol K), entropy of mixing
 _G25_LAMBDA1 = 2.62  # asymmetry parameter (constant)
 _G25_LAMBDA2 = -0.68  # asymmetry parameter (T-dependent)
@@ -330,7 +330,7 @@ def gupta2025_critical_pressure(T):
 
     P_c = [2RT - (W_H - T * W_S)] / W_V(T)
 
-    Above this pressure, the system is in a single phase for all compositions.
+    For positive W_V, two fluids can coexist above this pressure (Eq. A7).
 
     Parameters
     ----------
@@ -440,149 +440,98 @@ def gupta2025_critical_temperature(P_GPa, T_bounds=(300.0, 6000.0)):
     return _gupta2025_critical_temperature_brentq(P_GPa, T_bounds)
 
 
-def gupta2025_coexistence_compositions(T, P_GPa):
-    """Coexisting H2 mole fractions from common-tangent construction (Eq. A7).
+def _water_ratio(z):
+    """Evaluate log((1-y)/y)/(1-2y) at z = log(y/(1-y)), including y = 1/2."""
+    return z / math.tanh(z / 2) if z else 2.0
 
-    At temperatures below the critical curve, the system separates into
-    two phases: an H2-rich phase and an H2O-rich phase. This function
-    finds the compositions of both phases.
+
+def gupta2025_boundary_temperature(x_H2, P_GPa):
+    """Return the H2 and water boundary used in the density weight.
 
     Parameters
     ----------
-    T : float
-        Temperature in K.
+    x_H2 : float
+        Mole fraction of molecular hydrogen in [0, 1].
     P_GPa : float
-        Pressure in GPa.
-
-    Returns
-    -------
-    tuple of (float, float) or None
-        (x_H2O_rich, x_H2_rich) mole fractions of H2 in each phase,
-        or None if the system is single-phase (above critical curve).
-    """
-    P_c = gupta2025_critical_pressure(T)
-    if P_GPa >= P_c:
-        # Above critical pressure: single phase
-        return None
-
-    # Compute Gibbs energy on a fine grid to locate the two minima
-    # of the common tangent
-    n_pts = 500
-    x_arr = np.linspace(0.001, 0.999, n_pts)
-    G_arr = np.array([gupta2025_gibbs_mixing(x, T, P_GPa) for x in x_arr])
-
-    # Find local minima of G
-    minima = []
-    for i in range(1, n_pts - 1):
-        if G_arr[i] < G_arr[i - 1] and G_arr[i] < G_arr[i + 1]:
-            minima.append(i)
-
-    if len(minima) < 2:
-        # No two-phase region
-        return None
-
-    # Refine: find the common tangent between first and last minimum
-    i1, i2 = minima[0], minima[-1]
-    x1, x2 = x_arr[i1], x_arr[i2]
-
-    # Common tangent condition: the line from (x1, G1) to (x2, G2)
-    # must be tangent to G(x) at both endpoints. Use Brent on:
-    # f(x1, x2) = dG/dx(x1) - (G(x2)-G(x1))/(x2-x1) = 0
-    # and similarly for x2.
-
-    def _dG_dx(x):
-        """Numerical derivative of G_mix at x."""
-        dx = 1e-6
-        return (
-            gupta2025_gibbs_mixing(x + dx, T, P_GPa) - gupta2025_gibbs_mixing(x - dx, T, P_GPa)
-        ) / (2 * dx)
-
-    def _tangent_residual(x_pair):
-        """Residual for common tangent: slope at x1 = slope at x2 = chord slope."""
-        xa, xb = x_pair
-        if (
-            xa >= xb or xa <= 0 or xb >= 1
-        ):  # pragma: no cover - fsolve out-of-bounds guard; defensive
-            return [1e10, 1e10]
-        Ga = gupta2025_gibbs_mixing(xa, T, P_GPa)
-        Gb = gupta2025_gibbs_mixing(xb, T, P_GPa)
-        chord = (Gb - Ga) / (xb - xa)
-        return [_dG_dx(xa) - chord, _dG_dx(xb) - chord]
-
-    # Simple iterative refinement from the grid minima
-    from scipy.optimize import fsolve
-
-    try:
-        sol = fsolve(_tangent_residual, [x1, x2], full_output=True)
-        x_sol = sol[0]
-        if x_sol[0] < x_sol[1] and 0 < x_sol[0] < 1 and 0 < x_sol[1] < 1:
-            return (float(x_sol[0]), float(x_sol[1]))
-    except (
-        Exception
-    ):  # pragma: no cover - fsolve numerical failure; falls through to grid-minima
-        pass
-
-    # Fallback: return grid minima
-    if 0 < x1 < x2 < 1:
-        return (float(x1), float(x2))
-
-    return None  # pragma: no cover - degenerate grid minima ordering; defensive
-
-
-def gupta2025_suppression_weight(P_Pa, T_K, w_H2, w_H2O, T_scale=50.0):
-    """Sigmoid suppression weight for H2-H2O miscibility.
-
-    Returns ~1 when the system is above the critical curve (H2 miscible
-    with H2O) and ~0 when below (immiscible, H2 should be suppressed).
-
-    Parameters
-    ----------
-    P_Pa : float
-        Pressure in Pa.
-    T_K : float
-        Temperature in K.
-    w_H2 : float
-        Mass fraction of H2.
-    w_H2O : float
-        Mass fraction of H2O.
-    T_scale : float
-        Sigmoid width in K. Default 50 K.
+        Non-negative pressure in GPa.
 
     Returns
     -------
     float
-        Weight in [0, 1].
+        Temperature in K from Gupta et al. (2025), Eq. A7, with the 647 K
+        water floor. A pure component has no boundary and returns zero.
+
+    Notes
+    -----
+    In Eq. A3, logit(y) = logit(x) - ln(lambda). Solve the undivided
+    equation up to the zero of W_V, where the pressure term vanishes.
     """
-    if w_H2 <= 0 or w_H2O <= 0:
-        return 1.0
-
-    # The Gupta+2025 model is parameterized for T >= 300 K.
-    # At lower T, the W_V and lambda terms diverge (1/T^2 dependence),
-    # producing unphysical critical temperatures. Return 0 (immiscible)
-    # as a safe default: at T < 300 K, H2 and H2O are certainly phase-
-    # separated.
-    if T_K < 300.0:
+    _check_inputs(P_GPa, x_H2)
+    if x_H2 == 0 or x_H2 == 1:
         return 0.0
+    log_ratio = logit(x_H2)
 
-    P_GPa = P_Pa * 1e-9
+    def residual(t):
+        """Return the difference in interaction energies in J/mol."""
+        z = log_ratio - math.log(_gupta2025_lambda(t))
+        return R_GAS * t * _water_ratio(z) - _gupta2025_W(t, P_GPa)
 
-    # The critical temperature at this pressure (fast interpolated lookup)
-    T_crit = gupta2025_critical_temperature(P_GPa)
+    if residual(647.0) >= 0:
+        return 647.0
+    upper = _G25_T0 * math.sqrt(-_G25_WV2 / _G25_WV1)
+    return brentq(residual, 647.0, math.nextafter(upper, math.inf))
 
-    if T_crit is None:
-        # Could not find a critical temperature: assume miscible
-        return 1.0
 
-    # Floor at the H2O critical temperature (647 K). Below this, H2O
-    # condenses to liquid/ice and the Margules Gibbs model (fitted to
-    # supercritical DFT-MD data) is not valid. H2 and condensed H2O
-    # are always immiscible, so the floor ensures correct suppression
-    # for cold sub-Neptune models with condensed water layers.
-    T_crit = max(T_crit, 647.0)
+def gupta2025_coexistence_compositions(T, P_GPa):
+    """Return the H2 mole fractions in the two fluids of Gupta et al. (2025).
 
-    if T_scale <= 0:
-        return 1.0 if T_K >= T_crit else 0.0
+    Parameters
+    ----------
+    T : float
+        Temperature in K, at least 300 K.
+    P_GPa : float
+        Non-negative pressure in GPa.
 
-    arg = (T_K - T_crit) / T_scale
-    arg = max(min(arg, 500.0), -500.0)
-    return 1.0 / (1.0 + math.exp(-arg))
+    Returns
+    -------
+    tuple of float or None
+        H2-poor and H2-rich compositions in [0, 1], or None for one fluid.
+        Eq. A7 has symmetric roots in the transformed fraction y. Their
+        log mole ratios have opposite signs. At large pressure the
+        compositions can round to the pure components.
+    """
+    _check_inputs(P_GPa, 0.0)
+    if not (math.isfinite(T) and T >= 300):
+        raise ValueError('Water coexistence requires a temperature of at least 300 K')
+    if _gupta2025_W_V(T) <= 0 or P_GPa <= gupta2025_critical_pressure(T):
+        return None
+    ratio = _gupta2025_W(T, P_GPa) / (R_GAS * T)
+    if ratio <= 2:
+        return None
+    z = brentq(lambda v: _water_ratio(v) - ratio, 0.0, ratio)
+    centre = math.log(_gupta2025_lambda(T))
+    poor, rich = float(expit(centre - z)), float(expit(centre + z))
+    if not (0 <= poor < rich <= 1 and math.isclose(_water_ratio(z), ratio, rel_tol=1e-10)):
+        raise RuntimeError('Invalid hydrogen and water coexistence pair')
+    return poor, rich
+
+
+def gupta2025_suppression_weight(P_Pa, T_K, w_H2, w_H2O, T_scale=50.0):
+    """Return the miscible weight of H2 in water in [0, 1].
+
+    Parameters
+    ----------
+    P_Pa, T_K : float
+        Non-negative pressure in Pa and positive temperature in K.
+    w_H2, w_H2O : float
+        Local mass fractions in [0, 1]. Only their ratio enters Eq. A7.
+    T_scale : float
+        Logistic width in K, zero for a sharp boundary. A binary mixture
+        below 300 K has zero weight independent of the width.
+    """
+    _check_inputs(P_Pa, w_H2)
+    _check_inputs(P_Pa, w_H2O)
+    x = mass_to_mole_fraction(w_H2, w_H2O, MU_H2, MU_H2 + MOLAR_MASS['O'])
+    boundary = gupta2025_boundary_temperature(x, P_Pa * 1e-9)
+    weight = _weight(T_K, boundary, T_scale)
+    return 0.0 if boundary and T_K < 300 else weight

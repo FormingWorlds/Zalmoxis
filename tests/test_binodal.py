@@ -106,25 +106,17 @@ class TestGupta2025Binodal:
         assert T_10 is not None
         assert T_10 > T_1
 
-    def test_coexistence_below_critical(self):
-        """Below the critical curve, two coexisting compositions should exist."""
-        # At T=1000 K, P_c should be low. Use P = 0.1 GPa (below P_c).
-        T = 1000.0
-        P_c = gupta2025_critical_pressure(T)
-        if P_c > 0.1:
-            result = gupta2025_coexistence_compositions(T, 0.05)
-            if result is not None:
-                x1, x2 = result
-                assert 0 < x1 < x2 < 1
-
-    def test_coexistence_above_critical_returns_none(self):
-        """Above the critical curve, the system is single-phase."""
-        # At T=6000 K, P_c should be quite high. Use a P well below P_c.
-        T = 6000.0
-        P_c = gupta2025_critical_pressure(T)
-        # Use a pressure well above P_c to be in single-phase regime
-        result = gupta2025_coexistence_compositions(T, P_c + 10.0)
-        assert result is None
+    @pytest.mark.physics_invariant
+    def test_water_at_critical_pressure(self):
+        """Two distinct roots exist only above the critical pressure at 1000 K."""
+        pc = gupta2025_critical_pressure(1000)
+        assert gupta2025_coexistence_compositions(1000, pc) is None
+        assert gupta2025_coexistence_compositions(1000, pc / 2) is None
+        poor, rich = gupta2025_coexistence_compositions(1000, pc * 2)
+        assert 0 < poor < rich < 1
+        assert gupta2025_gibbs_mixing(poor, 1000, pc * 2) == pytest.approx(
+            gupta2025_gibbs_mixing(rich, 1000, pc * 2), abs=1e-9
+        )
 
     def test_suppression_above_critical(self):
         """Well above the critical curve, weight should be ~1 (miscible)."""
@@ -484,116 +476,9 @@ class TestGupta2025SuppressionEdge:
         sigma = gupta2025_suppression_weight(1e9, 500.0, 0.1, 0.9, T_scale=0.0)
         assert sigma == 0.0
 
-    def test_T_crit_none_returns_miscible(self):
-        """When critical temperature cannot be found, assume miscible (1.0).
-
-        This exercises the T_crit is None guard.
-        """
-        from unittest.mock import patch
-
-        with patch('zalmoxis.binodal.gupta2025_critical_temperature', return_value=None):
-            sigma = gupta2025_suppression_weight(1e9, 1000.0, 0.1, 0.9)
-        assert sigma == 1.0
-
-    def test_647K_floor_applied(self):
-        """T_crit is floored at 647 K (H2O critical point).
-
-        At low P, T_crit from the model may be below 647 K, but the floor
-        ensures H2 is suppressed when H2O would be liquid/ice.
-        """
-        # At very low P (e.g. 0.001 GPa), T_crit from model is ~700 K
-        # The 647 K floor should ensure suppression at e.g. 600 K
-        sigma = gupta2025_suppression_weight(1e6, 600.0, 0.1, 0.9)
-        assert sigma < 0.5  # Below the floor, so suppressed
-
-
-@pytest.mark.unit
-class TestGupta2025CoexistenceCompositionsDetailed:
-    """Tests for the common-tangent construction in coexistence_compositions.
-
-    The Gupta+2025 Gibbs energy with published parameters always has a
-    single minimum below the critical curve (no two-phase region on the
-    grid), so the internal common-tangent code (lines 487-527) is never
-    reached with real physics. We mock gupta2025_gibbs_mixing to produce
-    a double-well curve to exercise that path.
-    """
-
-    def test_common_tangent_with_double_well(self):
-        """Mock a double-well Gibbs curve to exercise the fsolve path.
-
-        The mock produces G(x) = A*(x - 0.2)^2 * (x - 0.8)^2 - C*x*(1-x)
-        which has two minima at x ~ 0.40 and x ~ 0.60 (the linear term
-        shifts the quartic minima inward from 0.2 and 0.8).
-        """
-        from unittest.mock import patch
-
-        def double_well_gibbs(x, T, P_GPa):
-            """Synthetic double-well Gibbs energy."""
-            if x <= 0 or x >= 1:
-                return 0.0
-            return 5000.0 * (x - 0.2) ** 2 * (x - 0.8) ** 2 - 800.0 * x * (1.0 - x)
-
-        with (
-            patch('zalmoxis.binodal.gupta2025_gibbs_mixing', side_effect=double_well_gibbs),
-            patch('zalmoxis.binodal.gupta2025_critical_pressure', return_value=100.0),
-        ):
-            result = gupta2025_coexistence_compositions(1000.0, 1.0)
-
-        assert result is not None
-        x1, x2 = result
-        assert 0 < x1 < x2 < 1
-        # Grid minima are at ~0.40 and ~0.60; fsolve refines from there
-        assert x1 == pytest.approx(0.4, abs=0.15)
-        assert x2 == pytest.approx(0.6, abs=0.15)
-
-    def test_single_minimum_returns_none(self):
-        """When Gibbs has only one minimum, no coexistence exists.
-
-        This exercises the len(minima) < 2 early return at line 484.
-        """
-        # Real physics: at 1000 K, P well below P_c, only one minimum
-        T = 1000.0
-        P_c = gupta2025_critical_pressure(T)
-        if P_c > 0.1:
-            result = gupta2025_coexistence_compositions(T, 0.05)
-            assert result is None
-
-    def test_above_critical_pressure_returns_none(self):
-        """P >= P_c returns None immediately (single phase)."""
-        T = 2000.0
-        P_c = gupta2025_critical_pressure(T)
-        result = gupta2025_coexistence_compositions(T, P_c + 5.0)
-        assert result is None
-
-    def test_fsolve_invalid_result_falls_back_to_grid(self):
-        """When fsolve returns invalid compositions, fall back to grid minima.
-
-        The function checks 0 < x_sol[0] < x_sol[1] < 1 after fsolve.
-        When fsolve returns reversed or out-of-bounds values, the fallback
-        path (lines 524-525) uses the original grid minima instead.
-        """
-        from unittest.mock import patch
-
-        import numpy as np
-
-        def double_well_gibbs(x, T, P_GPa):
-            """Same double-well as the successful test (minima at ~0.40, ~0.60)."""
-            if x <= 0 or x >= 1:
-                return 0.0
-            return 5000.0 * (x - 0.2) ** 2 * (x - 0.8) ** 2 - 800.0 * x * (1.0 - x)
-
-        # Return reversed x values so x_sol[0] > x_sol[1], triggering fallback
-        def fsolve_bad(*args, **kwargs):
-            return (np.array([0.8, 0.2]), None, None, None)
-
-        with (
-            patch('zalmoxis.binodal.gupta2025_gibbs_mixing', side_effect=double_well_gibbs),
-            patch('zalmoxis.binodal.gupta2025_critical_pressure', return_value=100.0),
-            patch('scipy.optimize.fsolve', side_effect=fsolve_bad),
-        ):
-            result = gupta2025_coexistence_compositions(1000.0, 1.0)
-
-        # Fallback to grid minima: should still return two compositions
-        assert result is not None
-        x1, x2 = result
-        assert 0 < x1 < x2 < 1
+    @pytest.mark.physics_invariant
+    def test_water_floor(self):
+        """The density boundary at low pressure stays at 647 K."""
+        for t, weight in [(646.0, 0), (647.0, 1)]:
+            assert gupta2025_suppression_weight(1e6, t, 0.1, 0.9, 0.0) == weight
+        assert gupta2025_suppression_weight(1e6, 647.0, 0.1, 0.9) == pytest.approx(0.5)

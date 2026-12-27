@@ -372,7 +372,7 @@ def _binodal_factor(eos_name, w_i, mixture, pressure, temperature, T_scale):
     in the mixture:
 
     - H2 + silicate (MgSiO3): Gilmore & Stixrude (2026) binodal
-    - H2 + H2O: Gupta+2025 critical curve
+    - H2 + H2O: Gupta et al. (2025), Eq. A7 at the local composition
 
     Returns the minimum (most restrictive) suppression weight across
     all applicable binodals. For non-H2 components, returns 1.0.
