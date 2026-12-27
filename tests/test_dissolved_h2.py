@@ -518,3 +518,38 @@ def test_the_strong_rule_warns_once_for_its_last_profile(bulk, warned, caplog, m
         )
     assert out['strong_partition_converged'] and out['strong_partition_iterations'] == 2
     assert sum('17 wt%' in r.getMessage() for r in caplog.records) == int(warned)
+
+
+SHARE = st.floats(0.0, 0.3)
+
+
+@pytest.mark.physics_invariant
+@settings(max_examples=60, deadline=None)
+@example(P=1e11, T=3000.0, phi=0.0, water=0.15, melt=0.0, solid=0.0, h2=0.05, miscible=False)
+@example(P=1e11, T=3000.0, phi=1.0, water=0.0, melt=0.15, solid=0.0, h2=0.05, miscible=True)
+@given(
+    P=st.floats(1e9, 2e11),
+    T=st.floats(1500.0, 6000.0),
+    phi=st.floats(0.0, 1.0),
+    water=SHARE,
+    melt=SHARE,
+    solid=SHARE,
+    h2=st.floats(1e-3, 0.1),
+    miscible=st.booleans(),
+)
+def test_hydrogen_separates_at_the_composition_of_its_shell(
+    P, T, phi, water, melt, solid, h2, miscible
+):
+    """A shell with a profile has the density of a uniform mixture with the fractions of the shell,
+    also where the bulk mixture holds water that the shell does not, and the reverse. H2 stands
+    outside the profile, or in a ``global_miscibility`` profile, so the boundaries act on it."""
+    parts = [SIL, H2O, H2]
+    mixture = LayerMixture(parts, [1.0 - water - h2, water, h2])
+    held = {H2: h2} if miscible else {}
+    profile = VolatileProfile(
+        w_liquid={H2O: melt} | held, w_solid={H2O: solid} | held, global_miscibility=miscible
+    )
+    shell = LayerMixture(parts, profile.apply_to_mixture(mixture, phi))
+    with patch.object(mixing, 'compute_melt_fraction', return_value=phi):
+        got = _density(P, T, mixture, profile)
+    assert got == pytest.approx(_density(P, T, shell), rel=1e-12)
