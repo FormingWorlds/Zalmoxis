@@ -95,13 +95,13 @@ Computes gravitational binding energies (full integrand and the uniform-sphere r
 
 #### `mixing.py`
 
-`LayerMixture` (a frozen dataclass of EOS components and their mass fractions) plus the multi-component closure: per-component densities are computed independently, weighted by mass fraction, and combined via harmonic mean (volume-additive). Two physical suppression mechanisms run on top: a per-component sigmoid that suppresses light volatile components below their critical density (auto-overrides `Chabrier:H` to a centre of 30 kg/m$^3$ and `PALEOS:H2O` to 322 kg/m$^3$), and a binodal weight from `binodal.py` that suppresses immiscible H$_2$ below the Rogers et al. (2025)[^cite-rogers2025] / Gupta et al. (2025)[^cite-gupta2025] binodal temperature. See [`zalmoxis.mixing`](../Reference/api/zalmoxis.mixing.md).
+`LayerMixture` (a frozen dataclass of EOS components and their mass fractions) plus the multi-component closure: per-component densities are computed independently, weighted by mass fraction, and combined via harmonic mean (volume-additive). Two physical suppression mechanisms run on top: a per-component sigmoid that suppresses light volatile components below their critical density (auto-overrides `Chabrier:H` to a centre of 30 kg/m$^3$ and `PALEOS:H2O` to 322 kg/m$^3$), and a binodal weight from `binodal.py` that suppresses immiscible H$_2$ below the boundary of Gilmore & Stixrude (2026)[^cite-gilmore2026] for silicate and of Gupta et al. (2025)[^cite-gupta2025] for water. See [`zalmoxis.mixing`](../Reference/api/zalmoxis.mixing.md).
 
 #### `binodal.py`
 
 The [phase boundaries](binodal.md) give the weight of hydrogen in the density calculation.
-For silicate, the default is Gilmore & Stixrude (2026)[^cite-gilmore2026] and the comparison is Rogers et al. (2025)[^cite-rogers2025].
-For water, the model uses Gupta et al. (2025)[^cite-gupta2025] at the local composition.
+For silicate, the default is Gilmore & Stixrude (2026) and the comparison is Rogers et al. (2025)[^cite-rogers2025].
+For water, the model uses Gupta et al. (2025) at the local composition.
 See [`zalmoxis.binodal`](../Reference/api/zalmoxis.binodal.md).
 
 #### `melting_curves.py`

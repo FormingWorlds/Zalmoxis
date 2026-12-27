@@ -120,6 +120,7 @@ def test_hydrogen_silicate_hull(validation_plot):
         np.array([[fn(p, t, law) for p, t in states] for law in LAWS]) for fn in (_hull, _pair)
     )
     np.testing.assert_allclose(got, hull, atol=0.002, rtol=0)
+    assert np.max(abs(got - hull)) < 1e-4  # the hull samples lie 5e-5 apart
     assert np.max(abs(got[0] - hull[1])) > 0.002
     x = np.linspace(0.03, 0.99, 401)
     curve = [_boundary(v, 0, 'rogers2025') for v in x]
@@ -166,15 +167,14 @@ def test_hydrogen_silicate_simulations(validation_plot):
     wrong = [_boundary(u / (2 - u), v, 'gilmore2026') for u, v in zip(poor, p[split])]
     assert np.max(abs(wrong - targets)) > 150
 
-    # Compare both laws on the oxide scale of Extended Data Table 1.
-    for law, expected in [
-        ('gilmore2026', [True, False, False, True]),
-        ('rogers2025', [False] * 4),
-    ]:
-        melt = np.array([_pair(q, temp, law)[0] for q, temp in zip(p[split], targets)])
+    # Compare both fluids of both laws on the oxide scale of Extended Data Table 1.
+    fluids = np.column_stack((poor, ref['x_rich'][split]))
+    rich = [False, False, False, True]
+    for law, melt in [('gilmore2026', [True, False, False, True]), ('rogers2025', [False] * 4)]:
+        pairs = np.array([_pair(q, temp, law) for q, temp in zip(p[split], targets)])
         if law == 'rogers2025':
-            melt = melt / (2 - melt)
-        np.testing.assert_array_equal(abs(melt - poor) <= 0.05, expected)
+            pairs = pairs / (2 - pairs)
+        np.testing.assert_array_equal(abs(pairs - fluids) <= 0.05, np.transpose([melt, rich]))
 
     def figure():
         """Plot the numerical result and the reference values."""

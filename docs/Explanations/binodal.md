@@ -27,7 +27,7 @@ With the default width of 50 K, the weight rises from about 0.02 to 0.98 over 40
 A small weight reduces the hydrogen contribution to the volume and mass in the local density average.
 It does not transfer hydrogen to the atmosphere or calculate the mass that remains in solution.
 
-**Where this is checked.** [Hydrogen in the density calculation](../Validation/equation_of_state.md) and [phase boundaries](../Validation/miscibility.md).
+**Where this is checked.** [Phase boundaries](../Validation/miscibility.md). The [volume of dissolved hydrogen](../Validation/equation_of_state.md#volume-of-h2-dissolved-in-silicate-melt) has no such weight and is checked separately.
 
 ## How much hydrogen does the silicate mixture contain?
 
@@ -56,7 +56,8 @@ The contact points are the hydrogen-poor and hydrogen-rich compositions.
 
 The model uses Eq. 8 of Gilmore & Stixrude (2026) or Eq. 7 of Rogers et al. (2025).
 Let $G$ be the molar Gibbs energy of mixing in J/mol, $R$ the gas constant in J/(mol K) and $P$ pressure in GPa.
-The parameters $A$ and $B$ set the interaction energy and $\tau$ sets its temperature scale.
+The parameters $A$ and $B$ set the interaction energy in J/mol and $\tau$ sets its temperature scale in K.
+The table lists $A$ and $B$ in kJ/mol, so multiply them by 1000 before use.
 
 $$
 G=RT[x\ln x+(1-x)\ln(1-x)]
@@ -111,6 +112,7 @@ The code can evaluate a weight in a cold mantle, but the laws do not predict the
 - The default silicate law holds the value at 10 GPa for larger pressures. The simulations span 1.41 to 10.42 GPa. Below their range the code extrapolates.
 - The comparison law follows the printed pressure term and gives zero boundary temperature at and above 35 GPa.
 - The water weight uses a minimum boundary temperature of 647 K. Below 300 K the weight of a binary water mixture is zero. This prescription does not locate a freezing curve.
+- A negative pressure, a mass fraction outside 0 to 1, a temperature of zero or less, or an unknown law stops the calculation with a `ValueError`. The configuration needs a positive `binodal_T_scale`, while the Python functions also take a width of zero for a sharp boundary.
 - A pure component has no binary separation boundary. Its miscibility weight is one.
 - A water profile without a prescribed hydrogen abundance uses the critical curve to classify water. The density weight for a hydrogen and water pair uses its composition.
 

@@ -13,6 +13,7 @@ Each case explains the test and its plot, with the numerical limits and command 
 
 **What it tests.** We evaluate the comparison law at 1, 5 and 10 GPa.
 The hydrogen mole fraction counts one unit per MgSiO$_3$ formula unit.
+The temperatures must agree with the published curves to 15 K.
 
 **How we know the right answer.** Rogers et al. (2025)[^cite-rogers2025] give numerical solutions as black curves in Fig. A1.
 We read the paths in the figure and the positions of the lines in a raster image separately.
@@ -38,11 +39,13 @@ The test requires agreement to 15 K, less than the symbol size over most of the 
 **Why this check exists.** A root solver can return the same composition twice because each fluid then has the same chemical potentials as itself.
 
 **What it tests.** The code finds a hydrogen-poor and a hydrogen-rich composition for each of 6 pressure and temperature pairs per law.
-We compare both compositions with a separate construction.
+We compare both compositions with a separate construction, which must give the same mole fractions to 0.002.
+For the comparison law we also compare the curve with the fit in the appendix of Rogers et al. (2025), with a tolerance of 30 K.
 
 **How we know the right answer.** The lowest attainable Gibbs energy at a fixed overall composition is the lower convex hull of the energy curve.
 A straight segment between two points on this hull represents a mixture of those fluids.
 We construct the hull from 20,001 samples using Eq. 8 of Gilmore & Stixrude (2026)[^cite-gilmore2026] and Eq. 7 of Rogers et al. (2025).
+The appendix fit of Rogers et al. (2025), Eqs. A1 to A11, describes their own numerical solution.
 
 **Why it matters.** This comparison tests the solution of each equation.
 Both calculations share the same interaction parameters, so agreement alone cannot establish that the parameters describe a real melt.
@@ -57,7 +60,7 @@ Both sets must lie between the dotted lines.
 
 ??? info "Test details"
     - Reference: Gilmore & Stixrude (2026), Eq. 8. Rogers et al. (2025), Eq. 7 and Eqs. A1 to A11.
-    - Tolerance: 0.002 in mole fraction for each endpoint. The separate comparison with the appendix fit allows 30 K between mole fractions 0.03 and 0.99.
+    - Tolerance: 0.002 in mole fraction for each endpoint. A second assertion of 1e-4 holds the solver to the spacing of the hull samples. The separate comparison with the appendix fit allows 30 K between mole fractions 0.03 and 0.99.
     - Test id: `tests/test_hydrogen_silicate.py::test_hydrogen_silicate_hull`
     - Command: `python -m pytest -o addopts= tests/test_hydrogen_silicate.py::test_hydrogen_silicate_hull`
 
@@ -74,9 +77,8 @@ Four contain two fluids.
 For each box, we divide the hydrogen atom count by two and count MgO and SiO$_2$ separately.
 The simulations also constrain the critical temperature near 2 and 10 GPa.
 
-**Why it matters.** The default law gives the observed number of fluids in 13 of 14 boxes.
-At 1.65 GPa it gives a boundary of 3465 K, below the simulation at 3500 K.
-The simulation has two fluids, while the law gives one.
+**Why it matters.** The boundary decides which layers of a mantle lose their hydrogen contribution.
+A wrong count of the silicate units would move it by hundreds of kelvin and change the density of these layers.
 
 ![Temperature differences for the bulk compositions and the four hydrogen-poor fluids](../assets/validation/hydrogen_silicate_simulations.svg#only-light){ width="90%" }
 ![Temperature differences for the bulk compositions and the four hydrogen-poor fluids](../assets/validation/hydrogen_silicate_simulations_dark.svg#only-dark){ width="90%" }
@@ -86,6 +88,11 @@ In (a), circles represent one fluid and triangles two fluids.
 Only the triangle at 1.65 GPa lies on the wrong side of zero.
 The scale is linear near zero and logarithmic beyond 100 K in either direction.
 In (b), crosses mark the hydrogen-poor fluid and must lie between the dotted limits.
+
+**Known limit.** The default law gives the observed number of fluids in 13 of 14 boxes.
+At 1.65 GPa it gives a boundary of 3465 K, below the simulation at 3500 K.
+The simulation has two fluids, while the law gives one.
+The compositions of the two fluids agree less well than the temperatures, as the next section shows.
 
 ??? info "Test details"
     - Reference: Gilmore & Stixrude (2026), p. 61 and Extended Data Table 1. The [source workbook](https://doi.org/10.5281/zenodo.17716049) supplies `tests/validation/data/gilmore2026_phase.csv`.
@@ -97,18 +104,27 @@ In (b), crosses mark the hydrogen-poor fluid and must lie between the dotted lim
 
 Agreement in temperature need not give agreement in composition.
 Where the curve is almost flat, a small temperature difference corresponds to a large difference in hydrogen abundance.
-The table gives the H$_2$ mole fraction in the hydrogen-poor fluid at each central pressure and simulation temperature.
+The table gives the H$_2$ mole fraction in both fluids at each central pressure and simulation temperature.
+The hydrogen-poor fluid is the melt.
 All columns count MgO and SiO$_2$ separately.
 For the comparison law we convert its mole fraction $x$ to $x/(2-x)$ on this scale.
 
-| Pressure (GPa) | Temperature (K) | Simulation | Gilmore & Stixrude | Rogers et al. |
-|---:|---:|---:|---:|---:|
-| 2.05 | 3000 | 0.209 | 0.231 | 0.077 |
-| 1.65 | 3500 | 0.458 | 0.595 | 0.128 |
-| 5.14 | 3000 | 0.587 | 0.398 | 0.107 |
-| 9.58 | 2500 | 0.316 | 0.346 | 0.098 |
+| Pressure (GPa) | Temperature (K) | Fluid | Simulation | Gilmore & Stixrude | Rogers et al. |
+|---:|---:|---|---:|---:|---:|
+| 2.05 | 3000 | H$_2$-poor | 0.209 | 0.231 | 0.077 |
+| 1.65 | 3500 | H$_2$-poor | 0.458 | 0.595 | 0.128 |
+| 5.14 | 3000 | H$_2$-poor | 0.587 | 0.398 | 0.107 |
+| 9.58 | 2500 | H$_2$-poor | 0.316 | 0.346 | 0.098 |
+| 2.05 | 3000 | H$_2$-rich | 0.931 | 0.990 | 1.000 |
+| 1.65 | 3500 | H$_2$-rich | 0.576 | 0.828 | 0.994 |
+| 5.14 | 3000 | H$_2$-rich | 0.706 | 0.941 | 0.998 |
+| 9.58 | 2500 | H$_2$-rich | 0.976 | 0.961 | 0.999 |
 
-Within the reported uncertainty of 0.05 in mole fraction, the default law agrees in 2 of 4 cases and the comparison law in none.
+The reported uncertainty is 0.05 in mole fraction.
+For the melt the default law agrees in 2 of 4 cases and the comparison law in none.
+For the hydrogen-rich fluid each law agrees in 1 of 4 cases.
+There the default law gives up to 0.25 more hydrogen than the simulations, and its boundary at the simulated composition is up to 337 K too hot.
+The test above asserts these counts.
 These values describe equilibrium endpoints.
 The density weight does not set the hydrogen inventory of the melt.
 
