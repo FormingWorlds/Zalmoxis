@@ -35,6 +35,7 @@ Zalmoxis/
       output.py             # Pressure/density profile file writing
       paleos_overlay.py     # Bridgmanite entropy of the PALEOS MgSiO3 tables
       melt_overlay.py       # MgSiO3 melt from the files or from a free energy
+      mantle_melting_curve.py # Liquidus of a PALEOS MgSiO3 mantle
       paleos_api.py         # Live PALEOS-API table generators (PALEOS-API:*)
       paleos_api_cache.py   # SHA-keyed on-disk cache resolver for PALEOS-API:*
     jax_eos/                # JAX ports of the inner kernels (opt-in, default off)
@@ -134,6 +135,7 @@ Converts PALEOS P-T tables into SPIDER P-S format (the entropy-pressure coordina
 | `output.py` | Pressure/density profile file writer | [API](../Reference/api/zalmoxis.eos.output.md) |
 | `paleos_overlay.py` | Selects the entropy of bridgmanite and post-perovskite in the PALEOS MgSiO$_3$ tables for the whole process, and corrects it | [API](../Reference/api/zalmoxis.eos.paleos_overlay.md) |
 | `melt_overlay.py` | Selects the MgSiO$_3$ melt of the 2-phase PALEOS tables for the whole process, and calculates it from a free energy | [API](../Reference/api/zalmoxis.eos.melt_overlay.md) |
+| `mantle_melting_curve.py` | Selects the liquidus of a PALEOS MgSiO$_3$ mantle for the whole process | [API](../Reference/api/zalmoxis.eos.mantle_melting_curve.md) |
 | `paleos_api.py` | Live PALEOS-API producers (write `.dat` files in PALEOS format) | [API](../Reference/api/zalmoxis.eos.paleos_api.md) |
 | `paleos_api_cache.py` | SHA-keyed cache resolver under `$ZALMOXIS_ROOT/data/EOS_PALEOS_API/` | [API](../Reference/api/zalmoxis.eos.paleos_api_cache.md) |
 

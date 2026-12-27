@@ -28,9 +28,11 @@ import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 
 from zalmoxis.eos.interpolation import ROW_DTYPE, read_table_columns, require_eos_file
+from zalmoxis.eos.mantle_melting_curve import get_mantle_melting_curve
 from zalmoxis.eos.melt_overlay import get_melt_heat, melt_grids, refuse_unified_melt
 from zalmoxis.eos.paleos_overlay import as_in_file, shift_table
 from zalmoxis.eos.registry_guard import verify
+from zalmoxis.melting_curves import check_liquidus
 
 logger = logging.getLogger('fwl.' + __name__)
 
@@ -304,8 +306,9 @@ LIQUIDUS_CURVES = ('flat', 'exact')
 _LIQUIDUS_RTOL = 0.01
 
 
-def _check_liquidus_curve(liquidus_curve, solid_eos_file, liquid_eos_file):
-    """Raise ValueError unless ``liquidus_curve`` is an option that the given tables allow."""
+def _check_liquidus_curve(liquidus_curve, liquidus_func, solid_eos_file, liquid_eos_file):
+    """Raise ValueError unless the given tables and the selected melting curve allow
+    ``liquidus_curve`` and ``liquidus_func``."""
     if liquidus_curve not in LIQUIDUS_CURVES:
         raise ValueError(
             f'liquidus_curve must be one of {LIQUIDUS_CURVES}, not {liquidus_curve!r}'
@@ -314,6 +317,12 @@ def _check_liquidus_curve(liquidus_curve, solid_eos_file, liquid_eos_file):
         raise ValueError(
             "liquidus_curve = 'exact' needs the solid and the liquid PALEOS table: the unified "
             'table jumps from the solid to the liquid entropy at the liquidus'
+        )
+    check_liquidus(liquidus_func)
+    if liquidus_curve == 'flat' and get_mantle_melting_curve() == 'equilibrium':
+        raise ValueError(
+            "mantle_melting_curve = 'equilibrium' needs liquidus_curve = 'exact': the 20 points "
+            "of 'flat' do not follow its change of slope at 21.64 GPa"
         )
 
 
@@ -423,7 +432,8 @@ def generate_spider_phase_boundaries(
     ------
     ValueError
         When ``n_P`` is below 2, ``P_range`` does not rise from above 0 Pa to a finite
-        pressure, ``liquidus_curve`` is unknown or ``'exact'`` without both two-phase tables,
+        pressure, ``liquidus_curve`` is unknown, ``'exact'`` without both two-phase tables or
+        ``'flat'`` with ``mantle_melting_curve = 'equilibrium'``,
         or the exact liquidus has a gap or is not above the solid entropy or the solidus that
         is written (:func:`_check_exact_liquidus`); no file is touched.
 
@@ -450,7 +460,7 @@ def generate_spider_phase_boundaries(
     temperature table, and the liquidus again. Call it second when both write to one directory, as PROTEUS does.
     """
     _check_pressure_axis(P_range, n_P)
-    _check_liquidus_curve(liquidus_curve, solid_eos_file, liquid_eos_file)
+    _check_liquidus_curve(liquidus_curve, liquidus_func, solid_eos_file, liquid_eos_file)
     # Load PALEOS table and build entropy interpolators.
     # When 2-phase tables are provided, use phase-specific entropy to
     # avoid interpolation across the melting curve discontinuity.
@@ -1255,7 +1265,7 @@ def generate_spider_eos_tables(
     """
     logger.info('Generating SPIDER P-S EOS tables from %s', eos_file)
     _check_pressure_axis(P_range, n_P)
-    _check_liquidus_curve(liquidus_curve, solid_eos_file, liquid_eos_file)
+    _check_liquidus_curve(liquidus_curve, liquidus_func, solid_eos_file, liquid_eos_file)
     if n_S < 2:
         raise ValueError(f'the tables need at least 2 entropies: n_S = {n_S}')
     table = _load_melt_table(eos_file, other_melt=solid_eos_file and liquid_eos_file)

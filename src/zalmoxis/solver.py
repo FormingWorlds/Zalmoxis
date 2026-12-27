@@ -63,7 +63,7 @@ from .eos.melt_overlay import get_melt_heat
 from .eos.seager import _band_debug_seen
 from .eos.temperature import ADIABAT_P_FLOOR, cmb_point_temperature
 from .invariants import StructureInvariantError, _layer, check_accepted
-from .melting_curves import get_melting_curve_function
+from .melting_curves import check_liquidus, get_melting_curve_function
 from .mixing import (
     _PALEOS_2PHASE_NAMES,
     _PALEOS_UNIFIED_NAMES,
@@ -1188,6 +1188,7 @@ def main(
         if not any_component_is_tdep({k: v for k, v in mixes.items() if k in CORE_LAYERS}):
             logger.info('The core EOS reads no temperature; core_temperature_arrays is unused.')
             core_temperature_arrays = None
+    check_liquidus((melting_curves_functions or (None, None))[1])
     # the layer and ICB checks also for callers that skip validate_config
     _check_two_layer_core(config_params['layer_eos_config'])
     _check_icb_rule(config_params, core_table=table is not None)

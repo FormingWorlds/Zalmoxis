@@ -18,6 +18,7 @@ src/zalmoxis/
 │   ├── paleos.py         # Unified PALEOS density + nabla_ad
 │   ├── paleos_overlay.py # Bridgmanite entropy of the PALEOS tables
 │   ├── melt_overlay.py   # MgSiO3 melt from the files or from a free energy
+│   ├── mantle_melting_curve.py # Liquidus of a PALEOS MgSiO3 mantle
 │   ├── tdep.py           # T-dependent EOS, melting curves, phase routing
 │   ├── dispatch.py       # calculate_density/batch entry points
 │   ├── temperature.py    # Adiabat computation, T profiles
@@ -44,6 +45,7 @@ src/zalmoxis/
 - [`zalmoxis.eos`](zalmoxis.eos.md) - EOS package (dispatch, interpolation, PALEOS, Seager, T-dep, temperature)
 - [`zalmoxis.eos.paleos_overlay`](zalmoxis.eos.paleos_overlay.md) - Choice of the bridgmanite entropy
 - [`zalmoxis.eos.melt_overlay`](zalmoxis.eos.melt_overlay.md) - Choice of the MgSiO$_3$ melt
+- [`zalmoxis.eos.mantle_melting_curve`](zalmoxis.eos.mantle_melting_curve.md) - Choice of the mantle liquidus
 - [`zalmoxis.eos_analytic`](zalmoxis.eos_analytic.md) - Analytic modified polytrope
 - [`zalmoxis.eos_properties`](zalmoxis.eos_properties.md) - EOS registry
 - [`zalmoxis.melting_curves`](zalmoxis.melting_curves.md) - Melting curves

@@ -137,6 +137,7 @@ With `liquidus_curve='exact'` Zalmoxis writes no fit and no plateau: at each of 
 
 - [Entropy of bridgmanite](bridgmanite_entropy.md): the solid entropy above 12 GPa.
 - [Heat of the MgSiO$_3$ melt](melt_heat.md).
+- [Melting curve of a MgSiO$_3$ mantle](mantle_melting_curve.md): the liquidus and the solidus of the tables.
 - [Coupling to PROTEUS](proteus_coupling.md): where these tables enter the PROTEUS run.
 - [EOS export](../Reference/api/zalmoxis.eos_export.md): the pressure grid, the pressure-temperature tables of Aragog and the functions.
 

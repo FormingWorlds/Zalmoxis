@@ -33,6 +33,7 @@ import time as _time
 
 import numpy as np
 
+from ..eos.mantle_melting_curve import get_mantle_melting_curve
 from ..structure_model import pad_after_stop, stop_is_surface
 from .solver import solve_structure_jax
 
@@ -205,6 +206,56 @@ def _validate_wet_mantle(volatile_profile, mantle_lm, material_dictionaries):
     if vol_mat is None:
         raise ValueError(f'JAX wet path: no material entry for {vol_eos!r}')
     return vol_eos, scalars
+
+
+def _melt_curve_tables(solidus_func, liquidus_func):
+    """Both melting curves as log10(T [K]) on a uniform axis of log10(P [Pa]), 1e8 to 5e12 Pa.
+
+    The interpolation is exact for a power law. The slope of the ``'equilibrium'`` liquidus rises
+    4-fold at 21.6 GPa, where 256 points are 11 K off and 4096 points 0.3 K, so that curve takes
+    4096. Without a curve (an all-unified mantle needs none) NaN tables send phi to the same 0.5
+    fallback that the numpy path uses. The last tables are kept in ``_MELT_TABLE_CACHE``.
+
+    Parameters
+    ----------
+    solidus_func, liquidus_func : callable or None
+        Temperature [K] of a pressure [Pa].
+
+    Returns
+    -------
+    dict
+        The arguments ``melt_*`` and ``log_T_*_table`` of the RHS.
+    """
+    if solidus_func is None or liquidus_func is None:
+        nan4 = np.full(4, np.nan)
+        return {
+            'melt_log_p_min': 8.0,
+            'melt_dlog_p': 1.0,
+            'melt_n': 4,
+            'log_T_liq_table': nan4,
+            'log_T_sol_table': nan4,
+        }
+    n_melt = 256 if get_mantle_melting_curve() == 'paleos' else 4096
+    key = (id(solidus_func), id(liquidus_func), n_melt)
+    hit = _MELT_TABLE_CACHE.get(key)
+    if hit is not None and hit[0] is solidus_func and hit[1] is liquidus_func:
+        return hit[2]
+    log_p_axis = np.linspace(np.log10(1e8), np.log10(5e12), n_melt)
+    T_liq, T_sol = (
+        np.array([float(curve(P)) for P in 10.0**log_p_axis], dtype=np.float64)
+        for curve in (liquidus_func, solidus_func)
+    )
+    tables = {
+        'melt_log_p_min': float(log_p_axis[0]),
+        'melt_dlog_p': float(log_p_axis[1] - log_p_axis[0]),
+        'melt_n': n_melt,
+        'log_T_liq_table': np.log10(T_liq),
+        'log_T_sol_table': np.log10(T_sol),
+    }
+    if len(_MELT_TABLE_CACHE) > 64:
+        _MELT_TABLE_CACHE.pop(next(iter(_MELT_TABLE_CACHE)))
+    _MELT_TABLE_CACHE[key] = (solidus_func, liquidus_func, tables)
+    return tables
 
 
 def solve_structure_via_jax(
@@ -474,53 +525,9 @@ def solve_structure_via_jax(
         _PHASE_TIMES['adiabat_tab'] += _time.perf_counter() - _p_t0
         _p_t0 = _time.perf_counter()
 
-    # Both melting curves sampled in log T on a 256-point log-P axis (exact for power laws).
-    # Missing curves are valid for an all-unified mantle: NaN tables send phi to the same
-    # 0.5 fallback numpy uses; a 2-phase Tdep mantle needs the curves.
-    if solidus_func is None or liquidus_func is None:
-        if not mantle_is_unified:
-            raise ValueError(
-                'JAX path needs solidus/liquidus functions for a PALEOS-2phase mantle'
-            )
-        _nan4 = np.full(4, np.nan)
-        melt_curves = {
-            'melt_log_p_min': 8.0,
-            'melt_dlog_p': 1.0,
-            'melt_n': 4,
-            'log_T_liq_table': _nan4,
-            'log_T_sol_table': _nan4,
-        }
-        _entry = melt_curves
-        _key = None
-    else:
-        _key = (id(solidus_func), id(liquidus_func))
-        _hit = _MELT_TABLE_CACHE.get(_key)
-        _same = _hit is not None and _hit[0] is solidus_func and _hit[1] is liquidus_func
-        _entry = _hit[2] if _same else None
-    _melt_cache = _MELT_TABLE_CACHE
-    if _entry is None:
-        n_melt = 256
-        log_p_axis = np.linspace(np.log10(1e8), np.log10(5e12), n_melt)
-        p_axis = 10.0**log_p_axis
-        T_liq_samples = np.array([float(liquidus_func(P)) for P in p_axis], dtype=float)
-        T_sol_samples = np.array([float(solidus_func(P)) for P in p_axis], dtype=float)
-        _entry = {
-            'melt_log_p_min': float(log_p_axis[0]),
-            'melt_dlog_p': float(log_p_axis[1] - log_p_axis[0]),
-            'melt_n': int(n_melt),
-            'log_T_liq_table': np.ascontiguousarray(
-                np.log10(T_liq_samples),
-                dtype=np.float64,
-            ),
-            'log_T_sol_table': np.ascontiguousarray(
-                np.log10(T_sol_samples),
-                dtype=np.float64,
-            ),
-        }
-        if len(_melt_cache) > 64:
-            _melt_cache.pop(next(iter(_melt_cache)))
-        _melt_cache[_key] = (solidus_func, liquidus_func, _entry)
-    melt_curves = _entry
+    if (solidus_func is None or liquidus_func is None) and not mantle_is_unified:
+        raise ValueError('JAX path needs solidus/liquidus functions for a PALEOS-2phase mantle')
+    melt_curves = _melt_curve_tables(solidus_func, liquidus_func)
 
     # Physical constant G matching numpy path
     from ..constants import G
