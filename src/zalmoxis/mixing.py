@@ -365,7 +365,7 @@ def _condensed_weight_batch(rho_arr, rho_min, rho_scale):
     return 1.0 / (1.0 + np.exp(arg))
 
 
-def _binodal_factor(eos_name, w_i, mixture, pressure, temperature, T_scale):
+def _binodal_factor(eos_name, w_i, mixture, pressure, temperature, T_scale, fractions=None):
     """Compute combined binodal suppression for an H2 component.
 
     Checks the H2 component against all relevant partner components
@@ -391,6 +391,8 @@ def _binodal_factor(eos_name, w_i, mixture, pressure, temperature, T_scale):
         Temperature in K.
     T_scale : float
         Binodal sigmoid width in K.
+    fractions : sequence of float, optional
+        Local mass fractions of the components, those of ``mixture`` by default.
 
     Returns
     -------
@@ -401,7 +403,8 @@ def _binodal_factor(eos_name, w_i, mixture, pressure, temperature, T_scale):
         return 1.0
 
     sigma = 1.0
-    for partner, w_p in zip(mixture.components, mixture.fractions):
+    local = mixture.fractions if fractions is None else fractions
+    for partner, w_p in zip(mixture.components, local):
         if w_p <= 0:
             continue
         if partner in _SILICATE_EOS_NAMES:
@@ -680,7 +683,7 @@ def calculate_mixed_density(
         rho_scale_i = _COMPONENT_RHO_SCALE.get(eos_name, condensed_rho_scale)
         sigma_i = _condensed_weight(rho_i, rho_min_i, rho_scale_i)
         sigma_i *= _binodal_factor(
-            eos_name, w_i, mixture, pressure, temperature, binodal_T_scale
+            eos_name, w_i, mixture, pressure, temperature, binodal_T_scale, fractions
         )
         w_eff = w_i * sigma_i
         if w_eff <= 0:
@@ -858,16 +861,20 @@ def calculate_mixed_density_batch(
             if eos_name in _H2_EOS_NAMES:
                 for j in range(n):
                     if not bad[j]:
-                        # w_i is a 1D array when per-shell fractions are
-                        # in use (phi-aware path), else a scalar.
-                        w_ij = w_i[j] if per_shell_fractions is not None else w_i
+                        # Fractions of this shell, or of the bulk mixture without a profile
+                        shell = (
+                            mixture.fractions
+                            if per_shell_fractions is None
+                            else per_shell_fractions[:, j]
+                        )
                         sigma_i[j] *= _binodal_factor(
                             eos_name,
-                            w_ij,
+                            shell[k],
                             mixture,
                             pressures[j],
                             temperatures[j],
                             binodal_T_scale,
+                            shell,
                         )
 
         w_eff = w_i * sigma_i
