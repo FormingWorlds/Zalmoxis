@@ -7,23 +7,49 @@ Tests cover:
 - Specific reference values from the literature
 - Edge cases (NaN, negative pressure)
 - Root-finding convergence at extreme pressures
+- The 4 iron entries against the numbers printed in their sources, and
+  the Smith et al. (2018) entry against the measured isentrope
 
 References:
     Smith, R. F. et al. (2018). Nature Astronomy, 2, 452-458.
     Fei, Y. et al. (2021). Nat. Commun., 12, 876.
     Boujibar, A. et al. (2020). JGRP, 125, e2019JE006124.
+    White, N. I. & Li, J. (2025). JGRP, 130, e2024JE008550.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
+from zalmoxis.eos import calculate_density, calculate_density_batch
 from zalmoxis.eos_vinet import (
     VINET_MATERIALS,
     _vinet_pressure,
     get_vinet_density,
 )
+
+# Iron fits as printed: rho_0 [kg/m^3], K_0 [GPa], K_0' and the density multiplier of the entry.
+PRINTED_IRON = {
+    'iron_smith2018': (8430.0, 177.7, 5.64, 0.875),  # Smith et al. (2018), p. 453
+    'iron': (8160.0, 165.0, 4.9, 0.875),  # Boujibar et al. (2020), Table 1, solid Fe
+    'iron_liquid': (7700.0, 125.0, 5.5, 1.0),  # Boujibar et al. (2020), Table 1, liquid Fe
+    'iron_whiteli': (7874.0, 162.5, 5.5, 0.875),  # White & Li (2025), script dif_constR.m
+}
+_SMITH_DATA = Path(__file__).parent / 'validation' / 'data' / 'smith2018_iron_isentrope.csv'
+
+
+def _printed_pressure(rho, rho_0, K_0, K_prime):
+    """Vinet pressure in GPa at ``rho`` in kg/m^3, in the form of Smith et al. (2018), p. 453."""
+    X = (rho_0 / rho) ** (1 / 3)
+    return 3 * K_0 * X**-2 * (1 - X) * np.exp((1.5 * K_prime - 1.5) * (1 - X))
+
+
+def _code_density(P_GPa, key):
+    """Density in kg/m^3 of the entry ``key`` at ``P_GPa``, without its density multiplier."""
+    return get_vinet_density(P_GPa * 1e9, key) / PRINTED_IRON[key][3]
 
 
 @pytest.mark.unit
@@ -393,3 +419,55 @@ class TestVinetEdgeCases:
         monkeypatch.setattr(eos_vinet, 'brentq', fake_brentq)
         rho = get_vinet_density(1e11, 'iron')
         assert rho is None
+
+
+@pytest.mark.unit
+class TestIronEntriesFollowTheirSources:
+    """The iron entries hold the numbers printed in their sources."""
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.reference_pinned
+    @pytest.mark.parametrize('key', sorted(PRINTED_IRON))
+    def test_density_returns_the_printed_curve(self, key):
+        """At the pressures that the printed fit gives for 12, 16 and 20 g/cm^3 the scalar and
+        the batch route return these densities times the multiplier, to a relative 1e-8.
+
+        The 3 densities span 0.15 to 1.4 TPa for the fit of Smith et al. (2018), the range of
+        the experiment.
+        """
+        *fit, factor = PRINTED_IRON[key]
+        rho = np.array([12e3, 16e3, 20e3])
+        P = _printed_pressure(rho, *fit) * 1e9
+        scalar = [calculate_density(p, {}, f'Vinet:{key}', 300.0, None, None) for p in P]
+        batch = calculate_density_batch(
+            P, np.full(3, 300.0), {}, f'Vinet:{key}', None, None, None
+        )
+        np.testing.assert_allclose(scalar, rho * factor, rtol=1e-8)
+        np.testing.assert_allclose(batch, rho * factor, rtol=1e-8)
+
+    @pytest.mark.parametrize('key', sorted(PRINTED_IRON))
+    def test_entry_holds_the_printed_numbers(self, key):
+        """Each parameter equals the printed number, and the multiplier is the documented one."""
+        mat = VINET_MATERIALS[key]
+        got = (mat['rho_0'], mat['K_0'] / 1e9, mat['K_prime'], mat['thermal_correction'])
+        assert got == pytest.approx(PRINTED_IRON[key], rel=1e-12)
+        assert {k for k in VINET_MATERIALS if k.startswith('iron')} == set(PRINTED_IRON)
+
+    @pytest.mark.physics_invariant
+    @pytest.mark.reference_pinned
+    def test_smith_entry_follows_the_measured_isentrope(self):
+        """The ``iron_smith2018`` curve without its multiplier passes within 0.5% in density of
+        the 24 points of the measured isentrope, from 58 to 1374 GPa.
+
+        The other 3 entries miss the last point by more than 2%.
+
+        Reference: Smith et al. 2018, Nature Astronomy 2, 452, Fig. 2,
+        https://doi.org/10.1038/s41550-018-0437-9.
+        See ``docs/Validation/equation_of_state.md``.
+        """
+        rho, P, _, _ = np.loadtxt(_SMITH_DATA, delimiter=',', skiprows=5, unpack=True)
+        assert len(rho) == 24
+        miss = {k: [_code_density(p, k) / 1e3 for p in P] / rho - 1 for k in PRINTED_IRON}
+        assert np.abs(miss['iron_smith2018']).max() < 0.005
+        for key in set(PRINTED_IRON) - {'iron_smith2018'}:
+            assert abs(miss[key][-1]) > 0.02, key
