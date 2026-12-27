@@ -17,6 +17,7 @@ import pytest
 
 from tests._plot_checks import assert_text_clear, legend_below
 from tools.validation import adiabat_profiles as ap
+from zalmoxis.eos.paleos_overlay import set_brg_entropy
 from zalmoxis.eos.temperature import ADIABAT_P_FLOOR as P_FLOOR  # Pa
 
 pytestmark = [pytest.mark.smoke, pytest.mark.timeout(600)]
@@ -208,15 +209,18 @@ def _hydrostatic(kw):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_midpoint_adiabat_meets_the_reference_on_real_profiles(profiles, validation_plot):
+@pytest.mark.parametrize('brg_entropy', ['debye893', 'paleos'])
+def test_midpoint_adiabat_meets_the_reference_on_real_profiles(profiles, brg_entropy, request):
     """On the 6 stored profiles the default call stays within 1 K of a DOP853 integration of the
     same ODE (rtol 1e-13), which agrees with RK45 at rtol 1e-13 to 0.01 K, at every node on the
     adiabat, with no nabla read that is missing or not positive. The forward Euler step in P per
-    node, from ``forward_euler`` of the profile tool, equals the stored T_euler to a relative
-    1e-12 and is at least 5 times farther and more than 2 K from the reference on every profile.
-    A padded top gives the profile of a top at 1 Pa within 1e-6 K."""
+    node, from ``forward_euler`` of the profile tool, is at least 5 times farther and more than
+    2 K from the reference on every profile. With the bridgmanite entropy of the PALEOS file it
+    equals the stored T_euler to a relative 1e-12. A padded top gives the profile of a top at
+    1 Pa within 1e-6 K."""
     from zalmoxis.eos.temperature import compute_adiabatic_temperature
 
+    set_brg_entropy(brg_entropy)
     kw0 = profiles['default_k0'][1]
     p_cmb = float(np.interp(kw0['cmb_mass'], kw0['mass_enclosed'], kw0['pressure']))
     for case, (rec, kw) in profiles.items():
@@ -226,8 +230,8 @@ def test_midpoint_adiabat_meets_the_reference_on_real_profiles(profiles, validat
         assert float(np.max(np.abs(ref - _reference(kw, 'RK45')[0])[keep])) <= 0.01, case
         err = float(np.max(np.abs(T - ref)[keep]))
         euler = ap.forward_euler(kw)
-        # the stored comparison scheme, to the round-off of the CPU
-        np.testing.assert_allclose(euler, rec['T_euler'], rtol=1e-12, atol=0)
+        if brg_entropy == 'paleos':  # the stored comparison scheme, to the round-off of the CPU
+            np.testing.assert_allclose(euler, rec['T_euler'], rtol=1e-12, atol=0)
         native = float(np.max(np.abs(euler - ref)[keep]))
         assert bad == 0, case
         assert err <= 1.0, (case, err)
@@ -268,7 +272,8 @@ def test_midpoint_adiabat_meets_the_reference_on_real_profiles(profiles, validat
         legend_below(fig, ncol=2)
         return assert_text_clear(fig)
 
-    validation_plot(profile_figure, 'adiabat_real_profile')
+    if brg_entropy == 'debye893':
+        request.getfixturevalue('validation_plot')(profile_figure, 'adiabat_real_profile')
 
 
 @pytest.mark.physics_invariant

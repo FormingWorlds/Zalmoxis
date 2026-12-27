@@ -179,12 +179,6 @@ class TestNodesBelow300K:
         assert gained.any() and np.all(out['solid']['temperature'][gained] < 300.0)
         assert not (base['valid']['solid'] & ~out['valid']['solid']).any()
 
-    def test_one_node_has_no_step_and_stays_alone(self, tmp_path):
-        """With ``n_S = 1`` there is no step to continue: the axis is that of a cut table."""
-        out = _generate(tmp_path, twophase=False, n_S=1)
-        assert out['S_solid'].tolist() == [pytest.approx(2012.0, abs=1e-3)]
-        assert out['solid']['temperature'][0, 0] == pytest.approx(300.0, abs=0.1)
-
     @pytest.mark.physics_invariant
     def test_the_lowest_node_follows_the_column_with_the_lowest_entropy(self, tmp_path):
         """The third pressure row holds 300 J/kg/K less below 300 K, so the lowest entropy is

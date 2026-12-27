@@ -15,6 +15,7 @@ import numpy as np
 from .interpolation import (
     _paleos_clamp_temperature,
     _paleos_clamp_warned,
+    brg_nabla_ad,
     load_paleos_table,
     shared_table,
 )
@@ -306,6 +307,7 @@ def _get_paleos_nabla_ad(pressure, temperature, material_dict, phase, interpolat
             f'at P={pressure:.2e} Pa.'
         )
 
+    cached = brg_nabla_ad(cached, eos_file)
     val = float(cached['nabla_ad_interp']((log_p, log_t_clamped)))
 
     # Nearest-neighbor fallback for ragged boundary
