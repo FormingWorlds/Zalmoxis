@@ -396,11 +396,8 @@ def _gupta2025_critical_temperature_brentq(P_GPa, T_bounds=(300.0, 6000.0)):
 
 
 # ── Precomputed T_crit(P) lookup table ───────────────────────────────
-# gupta2025_critical_temperature classifies the water of each shell in the
-# iterations of a miscible interior.
-# Precompute T_crit on a log-spaced pressure grid at import time and
-# interpolate in the hot path. The table build costs ~2000 brentq calls
-# once; each subsequent lookup is a single np.interp.
+# From about 2000 root searches at import time, for a quick lookup: it classifies the
+# water of each shell in the iterations of a miscible interior.
 _G25_TCRIT_LOG_P = np.linspace(-3.0, 3.5, 2000)  # log10(P/GPa): 1 MPa to ~3 TPa
 _G25_TCRIT_VALS = np.full(2000, np.nan)
 for _i, _logp in enumerate(_G25_TCRIT_LOG_P):
