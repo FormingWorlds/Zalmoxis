@@ -226,6 +226,17 @@ class TestIsAboveBinodal:
         # P near 0, T very high -> deep above critical T.
         assert profile._is_above_binodal('Chabrier:H', 1e8, 1.0e5) is True
 
+    @pytest.mark.parametrize('x', [0.01, 0.10])
+    def test_h2_silicate_class_changes_at_the_boundary_of_its_mixture(self, x):
+        """The class changes at the boundary of x hydrogen in 1 - x silicate."""
+        from zalmoxis.binodal import h2_silicate_binodal_temperature
+
+        at = h2_silicate_binodal_temperature(x, 5.0)
+        assert abs(at - h2_silicate_binodal_temperature(0.5, 5.0)) > 100.0
+        profile = VolatileProfile(x_interior={'Chabrier:H': x})
+        assert profile._is_above_binodal('Chabrier:H', 5e9, at - 1.0) is False
+        assert profile._is_above_binodal('Chabrier:H', 5e9, at + 1.0) is True
+
     def test_h2o_critical_temperature_floor(self):
         """H2O critical temperature is floored at 647 K (water critical point).
 

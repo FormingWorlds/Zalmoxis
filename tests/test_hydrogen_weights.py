@@ -41,6 +41,36 @@ def test_mantle_above_the_simulated_pressures():
 
 
 @pytest.mark.physics_invariant
+def test_the_law_of_2025_ends_at_a_finite_abundance():
+    """Its boundary falls to 0 K at an H2 mole fraction of -A / (2 (B - A)) = 0.00395."""
+    x = 6260 / (2 * (786000 + 6260))
+    end = x * b.MU_H2 / (x * b.MU_H2 + (1 - x) * b.MU_MGSIO3)
+    assert end == pytest.approx(7.96e-5, rel=1e-3)
+    below, at, above = (
+        b.h2_silicate_binodal_temperature(end * f, 0, 'rogers2025')
+        for f in (0.99, 1 + 1e-6, 1.2)
+    )
+    assert below == 0
+    assert 0 <= at < 0.01
+    assert above > 15
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('weight', [b.h2_silicate_weight, b.gupta2025_suppression_weight])
+def test_only_the_ratio_to_the_partner_sets_the_weight(weight):
+    """A third component, or none of the two, does not change the boundary of a pair."""
+    for w, partner in [(0.02, 0.4), (0.1, 0.15)]:
+        both = w + partner
+        # Between the weights 0.02 and 0.98, where the weight shows the boundary
+        t = next(t for t in range(300, 5000, 25) if weight(5e9, t, w, partner) > 0.02)
+        assert weight(5e9, t, w, partner) < 0.98
+        pair = weight(5e9, t, w / both, partner / both)
+        assert weight(5e9, t, w, partner) == pytest.approx(pair, rel=1e-9)
+        assert weight(5e9, t, w, 1 - w) != pytest.approx(pair, rel=0.1)
+    assert weight(5e9, 1000, 0.0, 0.0) == 1
+
+
+@pytest.mark.physics_invariant
 @given(FRACTIONS, PRESSURES, st.floats(1, 1e4), st.floats(0, 500))
 def test_hotter_mixture_retains_at_least_as_much_hydrogen(w, p, t, width):
     """The sharp boundary and the smooth weight both increase with temperature."""
@@ -64,6 +94,8 @@ def test_invalid_inputs(value):
         b.h2_silicate_binodal_temperature(0, value)
     with pytest.raises(ValueError):
         b.h2_silicate_binodal_temperature(value, 0)
+    with pytest.raises(ValueError, match='Fraction must be'):
+        b.gupta2025_boundary_temperature(value, 5)
 
 
 def test_law_and_width_limits():
@@ -91,6 +123,23 @@ def test_water_bounds(x, p):
     else:
         assert 647 <= t <= 6132
         assert t <= b.gupta2025_boundary_temperature(x, 2 * p)
+
+
+@pytest.mark.physics_invariant
+def test_water_limits():
+    """Equal transformed parts give W = 2RT, the limit of the equation beside them. The boundary
+    ends where the volume of mixing is zero, at 1000 K (981.78 / 26.12)^(1/2) = 6130.8 K. The two
+    fluids need the 300 K of the fit."""
+    assert b._water_ratio(0.0) == 2
+    assert b._water_ratio(1e-5) == b._water_ratio(-1e-5) == pytest.approx(2, abs=1e-9)
+    top = 1000 * math.sqrt(981.78 / 26.12)
+    for p in (1e10, 1e300):
+        assert b.gupta2025_boundary_temperature(0.5, p) == pytest.approx(top, abs=1e-3)
+    for t in (299.999, math.nan, math.inf):
+        with pytest.raises(ValueError, match='at least 300 K'):
+            b.gupta2025_coexistence_compositions(t, 10)
+    poor, rich = b.gupta2025_coexistence_compositions(300, 10)
+    assert 0 <= poor < rich <= 1
 
 
 @pytest.mark.physics_invariant

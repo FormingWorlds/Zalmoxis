@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from zalmoxis import mixing, solver
-from zalmoxis.binodal import h2_silicate_weight
+from zalmoxis.binodal import gupta2025_suppression_weight, h2_silicate_weight
 from zalmoxis.mixing import (
     LayerMixture,
     VolatileProfile,
@@ -553,3 +553,39 @@ def test_hydrogen_separates_at_the_composition_of_its_shell(
     with patch.object(mixing, 'compute_melt_fraction', return_value=phi):
         got = _density(P, T, mixture, profile)
     assert got == pytest.approx(_density(P, T, shell), rel=1e-12)
+
+
+@pytest.mark.physics_invariant
+def test_each_shell_of_a_mantle_has_its_own_boundary():
+    """Shells from 1800 to 4000 K whose melt fraction rises from 0 to 1, with other water and
+    hydrogen fractions in each. All shells in 1 call have the density of each shell alone, and of
+    a mean in which hydrogen has the smaller weight of its pairs with silicate and with water."""
+    T, P = np.linspace(1800.0, 4000.0, 23), 5e9
+    phi = (T - 1800.0) / 2200.0
+    mixture = LayerMixture([SIL, H2O, H2], [0.8, 0.1, 0.1])
+    profile = VolatileProfile(
+        w_liquid={H2O: 0.2, H2: 0.06}, w_solid={H2O: 0.01, H2: 0.004}, global_miscibility=True
+    )
+    with patch.object(
+        mixing, 'compute_melt_fraction', side_effect=lambda P, T, *_: (T - 1800.0) / 2200.0
+    ):
+        together = _batch(np.full_like(T, P), T, mixture, profile)
+        alone = [_density(P, t, mixture, profile)[0] for t in T]
+    assert together == pytest.approx(alone, rel=1e-12)
+
+    water, hydrogen = 0.01 + 0.19 * phi, 0.004 + 0.056 * phi
+    silicate = 1.0 - water - hydrogen
+    rho = np.array([[_rho(eos, P, t) for t in T] for eos in (SIL, H2O, H2)])
+    limits = np.array([[322.0, 50.0], [322.0, 50.0], [30.0, 10.0]])
+    kept = 1.0 / (1.0 + np.exp(-(rho - limits[:, :1]) / limits[:, 1:]))
+    pairs = np.array(
+        [
+            [h2_silicate_weight(P, t, h, s), gupta2025_suppression_weight(P, t, h, w)]
+            for t, h, s, w in zip(T, hydrogen, silicate, water)
+        ]
+    )
+    kept[2] *= pairs.min(axis=1)
+    parts = np.array([silicate, water, hydrogen]) * kept
+    assert together == pytest.approx(parts.sum(axis=0) / (parts / rho).sum(axis=0), rel=1e-9)
+    assert pairs[:, 0].min() < 0.01 and pairs[:, 0].max() > 0.99
+    assert np.any((pairs[:, 0] > 0.02) & (pairs[:, 0] < 0.98))
