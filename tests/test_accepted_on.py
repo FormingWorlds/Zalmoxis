@@ -62,8 +62,10 @@ def canned(no_check, monkeypatch):
     monkeypatch.setattr(zs, '_report_table_bands', lambda r, *a: r)
 
 
-def _inner(R, *, pressure=True, density=True, eos=True, accepted_on='max_iter', wall=False):
-    """Inner Picard result at radius R on the linear M(R)."""
+def _inner(
+    R, *, pressure=True, density=True, eos=True, accepted_on='max_iter', wall=False, limit=0.03
+):
+    """Inner Picard result at radius R on the linear M(R), accepted within ``limit`` in mass."""
     M = A * R + B
     return {
         'radii': np.array([0.0, R]),
@@ -73,6 +75,7 @@ def _inner(R, *, pressure=True, density=True, eos=True, accepted_on='max_iter', 
         'converged_density': density,
         'density_from_eos': eos,
         'accepted_on': accepted_on,
+        'accept_mass_limit': limit,
         'mass_error_at_accept': abs(M - M_T) / M_T,
         'stopped_on_wall_clock': wall,
     }
@@ -161,18 +164,32 @@ class TestNewton:
         assert _newton(wall=True, eos=False)['accepted_on'] is None
 
     @pytest.mark.parametrize(
-        'label, count',
-        [('max_iter', 1), ('timeout', 1), ('strict', 0), ('mass_only', 0), (None, 0)],
+        'label, limit, count',
+        [
+            ('max_iter', 0.03, 1),
+            ('timeout', 0.03, 1),
+            ('timeout', 1e-3, 0),
+            ('strict', 1e-3, 0),
+            (None, None, 0),
+        ],
     )
-    def test_a_loose_accept_warns_once_for_the_returned_profile(self, label, count, caplog):
-        """The inner solve of the returned profile stopped on the pass cap or the wall clock:
-        1 warning, however many trial radii ended the same way; none for a refused result."""
-        caplog.set_level(logging.DEBUG, logger='fwl.zalmoxis.solver')
-        r = _newton(accepted_on=label)
+    def test_a_loose_accept_warns_once_for_the_returned_profile(
+        self, label, limit, count, caplog
+    ):
+        """The inner solve of the returned profile was accepted on the loose limit: 1 warning
+        with its label and newton_tol, however many trial radii ended the same way; none for
+        an accept within tolerance_outer or for a refused result."""
+        flags = {'accepted_on': label, 'limit': limit, 'wall': label == 'timeout'}
+        r = _newton(density=False, **flags)
         assert r['converged'] is True and len(r['newton_history']) > 1
-        assert len(_accept_warnings(caplog)) == count
+        warnings = _accept_warnings(caplog)
+        assert len(warnings) == count
+        if count:
+            assert f'Accepting {label} solution: mass error 0.0000%' in warnings[0]
+            assert '(threshold 0.0001%)' in warnings[0]  # newton_tol = 1e-6
+            assert 'density_converged=False, pressure_converged=True' in warnings[0]
         caplog.clear()
-        assert _newton(accepted_on=label, eos=False)['converged'] is False
+        assert _newton(eos=False, **flags)['converged'] is False
         assert _accept_warnings(caplog) == []
 
 
@@ -210,6 +227,24 @@ class TestBrentq:
         r = _brentq(_hist(6.0e6, 8.0e6), boom, 6.0e6)
         assert r['converged'] is False and r['accepted_on'] is None
         assert r['radii'][-1] == 6.0e6
+
+    @pytest.mark.parametrize('root', [True, False])
+    def test_the_warning_reads_the_returned_profile(self, root, caplog):
+        """The root and the best evaluation are accepted on other labels: the 1 warning names
+        the one that is returned, the root or, when brentq raises, the best evaluation."""
+
+        def eval_M(R):
+            if not root:
+                raise ValueError('stale bracket')
+            return A * R + B, _inner(R)
+
+        r = _brentq(_hist(6.0e6, 7.0e6 + 1e-3), eval_M, 7.0e6 + 1e-3, accepted_on='timeout')
+        assert r['converged'] is True
+        assert r['accepted_on'] == ('newton_tol' if root else 'brentq_best')
+        label = 'max_iter' if root else 'timeout'
+        assert [m.split(':')[0] for m in _accept_warnings(caplog)] == [
+            f'Accepting {label} solution'
+        ]
 
     def test_root_on_a_wall_clock_stop_is_timeout(self):
         r = _brentq(_hist(6.0e6, 8.0e6), lambda R: (A * R + B, _inner(R, wall=True)), None)
@@ -825,9 +860,12 @@ class TestRealSolve:
         warnings = _accept_warnings(caplog)
         assert len(warnings) == count
         if count:  # the warning gives the mass error of the returned profile
-            assert f'mass error {100 * r["mass_error_at_accept"]:.4f}%' in warnings[0]
+            limit = 1 if label == 'newton_tol' else 3  # newton_tol or the loose limit [%]
+            error = f'{100 * r["mass_error_at_accept"]:.4f}% (threshold {limit}%)'
+            assert f'Accepting max_iter solution: mass error {error}' in warnings[0]
         else:  # the case has at least 1 such trial
-            assert any(m.startswith('Accepting max_iter') for m in caplog.messages)
+            trials = [x for x in caplog.records if 'Accepting max_iter' in x.getMessage()]
+            assert trials and all(x.levelno == logging.DEBUG for x in trials)
 
     @pytest.mark.parametrize('inner', [2, 3])
     def test_newton_with_unconverged_density_flag(self, inner):
