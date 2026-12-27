@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from zalmoxis import mixing, solver
-from zalmoxis.binodal import rogers2025_suppression_weight
+from zalmoxis.binodal import h2_silicate_weight
 from zalmoxis.mixing import (
     LayerMixture,
     VolatileProfile,
@@ -144,7 +144,7 @@ def test_undissolved_h2_keeps_both_weights(case, P, T):
     w = 0.02 / 1.02 if case == 'outside_the_profile' else 0.02
     rho_h2 = _rho(H2, P, T)
     vapour = 1.0 / (1.0 + np.exp(-(rho_h2 - 30.0) / 10.0))
-    miscible = rogers2025_suppression_weight(P, T, w, mixture.fractions[0], 50.0)
+    miscible = h2_silicate_weight(P, T, w, mixture.fractions[0], 50.0)
     assert miscible < 1e-3 if (P, T) == IMMISCIBLE else (miscible > 0.99 and vapour < 0.5)
     sigma = vapour * miscible
     want = (1 - w + w * sigma) / ((1 - w) / _rho(SIL, P, T) + w * sigma / rho_h2)

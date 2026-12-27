@@ -1,18 +1,4 @@
-"""Tests for binodal (miscibility) models: H2-MgSiO3 and H2-H2O.
-
-Tests cover:
-- Rogers+2025 H2-MgSiO3 binodal: critical temperature, binodal curve shape,
-  suppression weights above/below the binodal.
-- Gupta+2025 H2-H2O binodal: critical pressure/temperature relation,
-  coexistence compositions, suppression weights.
-- Shared utilities: mass-to-mole fraction conversion.
-
-References
-----------
-- Rogers, Young & Schlichting (2025), MNRAS 544, 3496.
-- Gupta, Kovacevic, Mazevet (2025), ApJL 982, L35.
-- Testing guide: docs/How-to/test_infrastructure.md
-"""
+"""Phase equilibria and density weights for hydrogen with silicate or water."""
 
 from __future__ import annotations
 
@@ -24,9 +10,9 @@ from zalmoxis.binodal import (
     gupta2025_critical_temperature,
     gupta2025_gibbs_mixing,
     gupta2025_suppression_weight,
+    h2_silicate_binodal_temperature,
+    h2_silicate_weight,
     mass_to_mole_fraction,
-    rogers2025_binodal_temperature,
-    rogers2025_suppression_weight,
 )
 
 # ═════════════════════════════════════════════════════════════════════
@@ -59,67 +45,25 @@ class TestMassToMoleFraction:
         assert x == pytest.approx(0.3)
 
 
-# ═════════════════════════════════════════════════════════════════════
-# Rogers+2025: H2-MgSiO3
-# ═════════════════════════════════════════════════════════════════════
-
-
 @pytest.mark.unit
-class TestRogers2025Binodal:
-    """Rogers+2025 H2-MgSiO3 binodal fit (MNRAS 544, 3496)."""
+class TestSilicate:
+    """Boundary temperatures and weights at the limits of the two laws."""
 
-    def test_T_decreases_with_P(self):
-        """T_c at 10 GPa should be lower than T_c at 1 GPa.
+    @pytest.mark.physics_invariant
+    def test_rogers_critical_point(self):
+        """Rogers et al. (2025), Eqs. A3 and A4, round the crest to 4223 K."""
+        x = 0.73913
+        w = x * 2.016 / (x * 2.016 + (1 - x) * 100.39)
+        t = h2_silicate_binodal_temperature(w, 5.0, 'rogers2025')
+        assert t == pytest.approx(4223 * 6 / 7, abs=3)
+        assert abs(h2_silicate_binodal_temperature(w, 5.0) - t) > 300
 
-        Higher pressure makes H2-silicate mixing easier, lowering
-        the binodal temperature.
-        """
-        T_1GPa = rogers2025_binodal_temperature(0.739, 1.0)
-        T_10GPa = rogers2025_binodal_temperature(0.739, 10.0)
-        assert T_10GPa < T_1GPa
-
-    def test_binodal_at_critical_composition(self):
-        """At x_c = 0.73913, T_binodal should equal T_c (peak of the curve)."""
-        x_c = 0.73913
-        P = 5.0  # GPa
-        T_b = rogers2025_binodal_temperature(x_c, P)
-        # T_c = 4223 * (1 - P/35) = 4223 * (1 - 5/35) = 4223 * 6/7 = 3619.7 K
-        T_c_expected = 4223.0 * (1.0 - P / 35.0)
-        assert T_b == pytest.approx(T_c_expected, rel=0.03)
-
-    def test_endmembers_return_zero(self):
-        """Pure H2 (x=1) and pure MgSiO3 (x=0) have T_binodal = 0."""
-        assert rogers2025_binodal_temperature(0.0, 5.0) == 0.0
-        assert rogers2025_binodal_temperature(1.0, 5.0) == 0.0
-
-    def test_high_pressure_always_miscible(self):
-        """At P > 35 GPa, T_c < 0, so the system is always miscible."""
-        T = rogers2025_binodal_temperature(0.5, 40.0)
-        assert T == 0.0
-
-    def test_suppression_above_binodal(self):
-        """Well above the binodal, weight should be ~1 (miscible)."""
-        # At 1 GPa, T_c ~ 4223*(1+1/35) ~ 4344 K
-        # T = 6000 K is well above the binodal for any composition
-        sigma = rogers2025_suppression_weight(1e9, 6000.0, 0.03, 0.97)
-        assert sigma > 0.99
-
-    def test_suppression_below_binodal(self):
-        """Well below the binodal, weight should be ~0 (immiscible)."""
-        # At 1 GPa, T_c ~ 4344 K, and at x_H2 ~ 0.6 the binodal is
-        # near T_c. T = 1000 K is well below.
-        sigma = rogers2025_suppression_weight(1e9, 1000.0, 0.03, 0.97)
-        assert sigma < 0.01
-
-    def test_suppression_zero_H2(self):
-        """No H2 in the mixture: weight = 1 (no suppression)."""
-        sigma = rogers2025_suppression_weight(1e9, 3000.0, 0.0, 1.0)
-        assert sigma == 1.0
-
-    def test_suppression_zero_silicate(self):
-        """No silicate in the mixture: weight = 1 (no partner for binodal)."""
-        sigma = rogers2025_suppression_weight(1e9, 3000.0, 1.0, 0.0)
-        assert sigma == 1.0
+    @pytest.mark.physics_invariant
+    def test_endmembers(self):
+        """A missing partner leaves the density contribution unchanged."""
+        for w in (0.0, 1.0):
+            assert h2_silicate_binodal_temperature(w, 5.0) == 0
+            assert h2_silicate_weight(1e9, 3000.0, w, 1 - w) == 1
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -441,34 +385,6 @@ class TestMassToMoleFractionEdge:
     def test_both_zero_mass_fractions(self):
         """Both w_1 = w_2 = 0 should return 0 (guard against division by zero)."""
         assert mass_to_mole_fraction(0.0, 0.0, 2.016e-3, 100.39e-3) == 0.0
-
-
-@pytest.mark.unit
-class TestRogers2025SuppressionEdge:
-    """Edge-case branches in rogers2025_suppression_weight."""
-
-    def test_hard_cutoff_above(self):
-        """T_scale=0 (hard cutoff) with T above binodal returns 1.0."""
-        # At 40 GPa, P > 35 GPa, so T_binodal = 0 and weight is 1.0
-        # regardless of T_scale. Use a moderate P instead.
-        # At 1 GPa, x_c ~ 0.739, T_c ~ 4223*(1 - 1/35) ~ 4102 K
-        # Use T well above T_c so T > T_binodal.
-        sigma = rogers2025_suppression_weight(1e9, 6000.0, 0.03, 0.97, T_scale=0.0)
-        assert sigma == 1.0
-
-    def test_hard_cutoff_below(self):
-        """T_scale=0 (hard cutoff) with T below binodal returns 0.0."""
-        sigma = rogers2025_suppression_weight(1e9, 1000.0, 0.03, 0.97, T_scale=0.0)
-        assert sigma == 0.0
-
-    def test_high_pressure_miscible(self):
-        """At P > 35 GPa, T_binodal = 0, so weight is 1.0 (always miscible).
-
-        Exercises the T_binodal <= 0 early return inside the function,
-        distinct from the w_H2/w_sil <= 0 guards.
-        """
-        sigma = rogers2025_suppression_weight(40e9, 500.0, 0.03, 0.97)
-        assert sigma == 1.0
 
 
 @pytest.mark.unit

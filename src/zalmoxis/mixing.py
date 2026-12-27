@@ -14,7 +14,7 @@ Imports
 -------
 - ``eos``: ``calculate_density``, ``calculate_density_batch``,
   ``_get_paleos_unified_nabla_ad``, ``_compute_paleos_dtdp``, ``get_tabulated_eos``
-- ``binodal``: ``rogers2025_suppression_weight``, ``gupta2025_suppression_weight``
+- ``binodal``: ``h2_silicate_weight``, ``gupta2025_suppression_weight``
 - ``constants``: ``TDEP_EOS_NAMES``
 """
 
@@ -28,7 +28,7 @@ from numbers import Real
 
 import numpy as np
 
-from .binodal import gupta2025_suppression_weight, rogers2025_suppression_weight
+from .binodal import gupta2025_suppression_weight, h2_silicate_weight
 from .constants import CONDENSED_RHO_MIN_DEFAULT, CONDENSED_RHO_SCALE_DEFAULT, TDEP_EOS_NAMES
 from .eos.core_alloy import alloy_density, alloy_density_batch, is_alloy_mixture, split_alloy
 
@@ -371,7 +371,7 @@ def _binodal_factor(eos_name, w_i, mixture, pressure, temperature, T_scale):
     Checks the H2 component against all relevant partner components
     in the mixture:
 
-    - H2 + silicate (MgSiO3): Rogers+2025 binodal
+    - H2 + silicate (MgSiO3): Gilmore & Stixrude (2026) binodal
     - H2 + H2O: Gupta+2025 critical curve
 
     Returns the minimum (most restrictive) suppression weight across
@@ -407,7 +407,7 @@ def _binodal_factor(eos_name, w_i, mixture, pressure, temperature, T_scale):
         if partner in _SILICATE_EOS_NAMES:
             sigma = min(
                 sigma,
-                rogers2025_suppression_weight(pressure, temperature, w_i, w_p, T_scale),
+                h2_silicate_weight(pressure, temperature, w_i, w_p, T_scale),
             )
         if partner in _H2O_EOS_NAMES:
             sigma = min(
@@ -1187,7 +1187,7 @@ class VolatileProfile:
         """
         from .binodal import (
             gupta2025_critical_temperature,
-            rogers2025_suppression_weight,
+            h2_silicate_weight,
         )
 
         if eos_name == 'Chabrier:H':
@@ -1196,9 +1196,7 @@ class VolatileProfile:
             if x_int <= 0:
                 return False
             w_sil = 1.0 - x_int
-            sigma = rogers2025_suppression_weight(
-                pressure, temperature, x_int, w_sil, T_scale=50.0
-            )
+            sigma = h2_silicate_weight(pressure, temperature, x_int, w_sil, T_scale=50.0)
             return sigma > 0.5
 
         if eos_name in ('PALEOS:H2O', 'Seager2007:H2O'):

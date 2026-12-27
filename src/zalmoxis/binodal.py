@@ -1,53 +1,187 @@
-"""Binodal (miscibility) models for H2-silicate and H2-H2O systems.
+"""Hydrogen phase boundaries for silicate melt and water.
 
-Provides thermodynamic suppression weights for multi-component mixtures
-involving molecular hydrogen. Two independent binodal models determine
-whether H2 is miscible with its partner material at given (P, T, x):
-
-- **Rogers+2025** (MNRAS 544, 3496): H2-MgSiO3 miscibility boundary.
-  Analytic fit to the binodal temperature T_b(x_H2, P) from Eqs. A1-A11.
-
-- **Gupta+2025** (ApJL 982, L35): H2-H2O miscibility from a Gibbs free
-  energy model with asymmetric Margules mixing (Eqs. A2-A9).
-
-Both models return a smooth sigmoid weight in [0, 1]:
-- ~1 above the binodal (miscible, H2 participates in the harmonic mean)
-- ~0 below the binodal (immiscible, H2 is suppressed)
-
-This module has no dependencies on the rest of Zalmoxis (pure thermodynamics).
-
-References
-----------
-Rogers, Young & Schlichting (2025), MNRAS 544, 3496.
-    H2-MgSiO3 miscibility: doi:10.1093/mnras/staf1940
-
-Gupta, Stixrude & Schlichting (2025), ApJL 982, L35.
-    H2-H2O miscibility: doi:10.3847/2041-8213/adb631
-
-Gilmore & Stixrude (2026), Nature 650, 60.
-    DFT-MD source for H2-MgSiO3 miscibility and Margules parameters.
+The weights in the mixture density approach one on the hot side of each
+boundary. A weight describes miscibility at the prescribed composition.
+It does not partition the bulk hydrogen between two fluids.
 """
 
 from __future__ import annotations
 
 import math
+from functools import cache
 
 import numpy as np
+from scipy.constants import R as R_GAS
 from scipy.optimize import brentq
+from scipy.special import expit, logit
 
 from .constants import MOLAR_MASS
 
-# ── Molar masses ─────────────────────────────────────────────────────
 MU_H2 = 2 * MOLAR_MASS['H']  # kg/mol
 MU_MGSIO3 = 100.39e-3  # kg/mol
 
-# ── Universal gas constant ───────────────────────────────────────────
-R_GAS = 8.314462  # J/(mol K)
+# A and B in J/mol, tau in K, silicate units per MgSiO3 formula unit.
+_SILICATE = {
+    'gilmore2026': (75000.0, 424000.0, 4400.0, 2),  # Gilmore & Stixrude (2026), Eqs. 1 and 8
+    'rogers2025': (-6260.0, 786000.0, 4670.0, 1),  # Rogers et al. (2025), Eq. 7
+}
 
 
-# ═════════════════════════════════════════════════════════════════════
-# Shared utilities
-# ═════════════════════════════════════════════════════════════════════
+def _coexistence(gap, crest, a, b, tau):
+    """Solve for two log mole ratios and their common temperature at zero pressure.
+
+    Notes
+    -----
+    With x the H2 mole fraction, write G/(RT) as ideal mixing plus q f(x),
+    f = a x + c x² - d x³ (J/mol), q = (1 - T/tau)/(RT) (mol/J).
+    Fix the positive gap in log(x/(1-x)) between the phases. Equal slopes
+    of G give q = gap / (f'(x_poor) - f'(x_rich)). Substitution in the
+    equality of tangent intercepts gives one scalar equation. Log ratios
+    retain the chemical potentials when a mole fraction rounds to unity.
+    """
+    c, d = b - 2 * a, b - a
+
+    def residual(u):
+        """Return the scaled intercept difference in J/mol."""
+        x, y = expit(u), expit(u + gap)
+        log_ratio = np.logaddexp(0.0, u + gap) - np.logaddexp(0.0, u)
+        return (
+            log_ratio * (3 * d * (x + y) - 2 * c) / gap
+            + c * (x + y)
+            - 2 * d * (x * x + x * y + y * y)
+        )
+
+    poor = brentq(residual, crest - gap, crest, xtol=1e-14)
+    rich = poor + gap
+    x, y = expit(poor), expit(rich)
+    q = gap / ((y - x) * (3 * d * (x + y) - 2 * c))
+    temperature = 1 / (1 / tau + R_GAS * q)
+
+    def potentials(u):
+        """Return both partial molar Gibbs energies in units of RT."""
+        x, z = expit(u), expit(-u)
+        f = x * z * (a * z + b * x)
+        slope = (z - x) * (a * z + b * x) + d * x * z
+        if not 1 + x * z * q * (2 * c - 6 * d * x) > 0:
+            raise RuntimeError('Unstable fluid on the silicate binodal')
+        return np.array(
+            [
+                q * (f - x * slope) - np.logaddexp(0.0, u),
+                q * (f + z * slope) - np.logaddexp(0.0, -u),
+            ]
+        )
+
+    if not np.max(abs(potentials(poor) - potentials(rich))) < 1e-10:
+        raise RuntimeError('Unequal chemical potentials on the silicate binodal')
+    return poor, rich, temperature
+
+
+@cache
+def _silicate_curve(law):
+    """Tabulate the zero-pressure boundary in K against log mole ratio.
+
+    The critical point solves G'' = G''' = 0. The grid resolves both the
+    maximum and the dilute tails. The negative A of Rogers et al. gives
+    a finite poor endpoint at zero K from f'(x) = -f(x)/(1-x).
+    """
+    a, b, tau, _ = _SILICATE[law]
+    c, d = b - 2 * a, b - a
+
+    def critical(x):
+        """Eliminate temperature between the two critical conditions."""
+        return (2 * x - 1) * (2 * c - 6 * d * x) + 6 * d * x * (1 - x)
+
+    x = brentq(critical, 0.5, 1)
+    crest = logit(x)
+    top = 1 / (1 / tau - R_GAS / (x * (1 - x) * (2 * c - 6 * d * x)))
+    poor, rich, temp = np.array(
+        [_coexistence(gap, crest, a, b, tau) for gap in np.geomspace(0.04, 6000, 2048)]
+    ).T
+    if a < 0:
+        poor = np.append(poor, logit(-a / (2 * d)))
+    axis = np.r_[poor[::-1], crest, rich]
+    if not (np.all(np.diff(axis) > 0) and np.all(np.diff(np.r_[top, temp, 0]) < 0)):
+        raise RuntimeError('Invalid order of silicate coexistence states')
+    values = np.r_[temp[::-1], top, temp]
+    return axis, np.r_[0.0, values] if a < 0 else values
+
+
+def _check_inputs(pressure, fraction):
+    """Require a non-negative pressure and a fraction in [0, 1]."""
+    if isinstance(pressure, (bool, np.bool_)) or not (
+        math.isfinite(pressure) and pressure >= 0
+    ):
+        raise ValueError('Pressure must be finite and non-negative')
+    if isinstance(fraction, (bool, np.bool_)) or not 0 <= fraction <= 1:
+        raise ValueError('Fraction must be in [0, 1]')
+
+
+def h2_silicate_binodal_temperature(w_H2, P_GPa, law='gilmore2026'):
+    """Return the H2 and MgSiO3 separation temperature in K.
+
+    Parameters
+    ----------
+    w_H2 : float
+        Hydrogen mass fraction in the binary mixture, in [0, 1].
+    P_GPa : float
+        Non-negative pressure in GPa.
+    law : {'gilmore2026', 'rogers2025'}
+        Gilmore & Stixrude (2026), Eq. 8, counts MgO and SiO2 separately.
+        Rogers et al. (2025), Eq. 7, counts MgSiO3 as one unit.
+
+    Returns
+    -------
+    float
+        Temperature in K, zero for pure components. The default law holds
+        the 10 GPa value at higher pressure. The comparison law uses the
+        printed pressure dependence and vanishes at 35 GPa.
+    """
+    _check_inputs(P_GPa, w_H2)
+    if law not in _SILICATE:
+        raise ValueError(f'Unknown hydrogen and silicate law: {law}')
+    if w_H2 == 0 or w_H2 == 1:
+        return 0.0
+    pressure = min(P_GPa, 10.0) if law == 'gilmore2026' else P_GPa
+    ratio = logit(w_H2) + math.log(MU_MGSIO3 / (MU_H2 * _SILICATE[law][3]))
+    axis, temperatures = _silicate_curve(law)
+    # The excess energy divided by RT depends on (1 - P/35)/T alone.
+    return float(np.interp(ratio, axis, temperatures, left=0.0)) * max(0.0, 1 - pressure / 35.0)
+
+
+def _weight(temperature, boundary, width):
+    """Return the miscible weight for a temperature, boundary and width in K."""
+    if isinstance(temperature, (bool, np.bool_)) or not (
+        math.isfinite(temperature) and temperature > 0
+    ):
+        raise ValueError('Temperature must be finite and positive')
+    if isinstance(width, (bool, np.bool_)) or not (math.isfinite(width) and width >= 0):
+        raise ValueError('Transition width must be finite and non-negative')
+    if boundary == 0:
+        return 1.0
+    if width == 0:
+        return float(temperature >= boundary)
+    return float(expit((float(temperature) - boundary) / float(width)))
+
+
+def h2_silicate_weight(P_Pa, T_K, w_H2, w_sil, T_scale=50.0, law='gilmore2026'):
+    """Return the miscible weight of H2 in silicate in [0, 1].
+
+    Parameters
+    ----------
+    P_Pa, T_K : float
+        Non-negative pressure in Pa and positive temperature in K.
+    w_H2, w_sil : float
+        Local mass fractions in [0, 1]. Only their ratio enters the boundary.
+    T_scale : float
+        Logistic width in K, zero for a sharp boundary.
+    law : str
+        Parameter set of :func:`h2_silicate_binodal_temperature`.
+    """
+    _check_inputs(P_Pa, w_H2)
+    _check_inputs(P_Pa, w_sil)
+    w = w_H2 / (w_H2 + w_sil) if w_H2 else 0.0
+    boundary = h2_silicate_binodal_temperature(w, P_Pa * 1e-9, law)
+    return _weight(T_K, boundary, T_scale)
 
 
 def mass_to_mole_fraction(w_1, w_2, mu_1, mu_2):
@@ -76,143 +210,6 @@ def mass_to_mole_fraction(w_1, w_2, mu_1, mu_2):
         return 0.0
     return n1 / total
 
-
-# ═════════════════════════════════════════════════════════════════════
-# Rogers+2025: H2-MgSiO3 binodal (MNRAS 544, 3496, Eqs. A1-A11)
-# ═════════════════════════════════════════════════════════════════════
-
-# Critical mole fraction (Eq. A4)
-_R25_XC = 0.73913
-
-# T_c parameters (Eq. A3): T_c = E * (1 + P/D), where D = -35 GPa.
-# Equivalently T_c = E * (1 - P/35). T_c decreases with P, reaching
-# zero at P = 35 GPa (always miscible above this pressure).
-_R25_E = 4223.0  # K
-_R25_D = -35.0  # GPa
-
-# Generalized logistic parameters for ascending branch (x < x_c)
-# Eq. A7: T_asc(x) = T_c / (1 + alpha_2 * exp(-alpha_3 * (x - alpha_4)))^(1/alpha_5)
-_R25_ALPHA_2 = 1.40299
-_R25_ALPHA_3 = 9.75751
-_R25_ALPHA_4 = 0.42587
-_R25_ALPHA_5 = 2.72591
-
-# Generalized logistic parameters for descending branch (x > x_c)
-# Eq. A10: T_desc(x) = T_c / (1 + beta_2 * exp(-beta_3 * (x - beta_4)))^(1/beta_5)
-_R25_BETA_2 = 0.02653
-_R25_BETA_3 = -39.51206
-_R25_BETA_4 = 0.85862
-_R25_BETA_5 = 1.14413
-
-
-def _rogers2025_T_critical(P_GPa):
-    """Critical temperature for H2-MgSiO3 binodal at pressure P.
-
-    Parameters
-    ----------
-    P_GPa : float
-        Pressure in GPa.
-
-    Returns
-    -------
-    float
-        Critical temperature in K. May be negative at P > 35 GPa
-        (always miscible regime).
-    """
-    return _R25_E * (1.0 + P_GPa / _R25_D)
-
-
-def rogers2025_binodal_temperature(x_H2, P_GPa):
-    """Analytic binodal temperature for the H2-MgSiO3 system.
-
-    Piecewise generalized logistic fit from Rogers+2025 Eqs. A1-A11.
-
-    Parameters
-    ----------
-    x_H2 : float
-        H2 mole fraction in the H2-MgSiO3 binary system.
-    P_GPa : float
-        Pressure in GPa.
-
-    Returns
-    -------
-    float
-        Binodal temperature in K. Returns 0 for x_H2 <= 0 or x_H2 >= 1.
-    """
-    if x_H2 <= 0.0 or x_H2 >= 1.0:
-        return 0.0
-
-    T_c = _rogers2025_T_critical(P_GPa)
-    if T_c <= 0:
-        # At P > 35 GPa, T_c < 0: always miscible
-        return 0.0
-
-    # Evaluate both branches and take the minimum (lower envelope).
-    # The ascending branch rises from x=0 toward T_c; the descending
-    # branch falls from T_c toward x=1. Their natural crossing defines
-    # the binodal peak. Using min() avoids the artificial kink that a
-    # hard if/else cutoff at x_c would produce.
-    arg_asc = _R25_ALPHA_3 * (x_H2 - _R25_ALPHA_4)
-    arg_asc = max(min(arg_asc, 500.0), -500.0)
-    denom_asc = (1.0 + _R25_ALPHA_2 * math.exp(-arg_asc)) ** (1.0 / _R25_ALPHA_5)
-    T_asc = T_c / denom_asc
-
-    arg_desc = _R25_BETA_3 * (x_H2 - _R25_BETA_4)
-    arg_desc = max(min(arg_desc, 500.0), -500.0)
-    denom_desc = (1.0 + _R25_BETA_2 * math.exp(-arg_desc)) ** (1.0 / _R25_BETA_5)
-    T_desc = T_c / denom_desc
-
-    return min(T_asc, T_desc)
-
-
-def rogers2025_suppression_weight(P_Pa, T_K, w_H2, w_sil, T_scale=50.0):
-    """Sigmoid suppression weight for H2-MgSiO3 miscibility.
-
-    Returns ~1 when the system is above the binodal (H2 miscible with
-    silicate) and ~0 when below (H2 immiscible, should be suppressed).
-
-    Parameters
-    ----------
-    P_Pa : float
-        Pressure in Pa.
-    T_K : float
-        Temperature in K.
-    w_H2 : float
-        Mass fraction of H2 in the binary system.
-    w_sil : float
-        Mass fraction of silicate (MgSiO3) in the binary system.
-    T_scale : float
-        Sigmoid width in K. Default 50 K gives a ~200 K transition zone.
-
-    Returns
-    -------
-    float
-        Weight in [0, 1].
-    """
-    if w_H2 <= 0 or w_sil <= 0:
-        return 1.0
-
-    x_H2 = mass_to_mole_fraction(w_H2, w_sil, MU_H2, MU_MGSIO3)
-    P_GPa = P_Pa * 1e-9
-
-    T_binodal = rogers2025_binodal_temperature(x_H2, P_GPa)
-
-    if T_binodal <= 0:
-        # No binodal (pure endmember or P > 35 GPa): always miscible
-        return 1.0
-
-    if T_scale <= 0:
-        # Hard cutoff
-        return 1.0 if T_K >= T_binodal else 0.0
-
-    arg = (T_K - T_binodal) / T_scale
-    arg = max(min(arg, 500.0), -500.0)
-    return 1.0 / (1.0 + math.exp(-arg))
-
-
-# ═════════════════════════════════════════════════════════════════════
-# Gupta+2025: H2-H2O binodal (ApJL 982, L35, Eqs. A2-A9)
-# ═════════════════════════════════════════════════════════════════════
 
 # Parameters from Table 1 (median values of posterior)
 _G25_W_H = -599.08  # J/mol, enthalpy of mixing

@@ -170,12 +170,25 @@ def test_hydrogen_silicate_simulations(validation_plot):
         """Plot the numerical result and the reference values."""
         import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots()
+        fig, (ax, melt) = plt.subplots(1, 2, figsize=(8, 4))
         ax.axhline(0, color=plt.rcParams['text.color'], lw=1, ls=':')
         ax.plot(p[~split], (box - t)[~split], 'o', label='One fluid')
         ax.plot(p[split], (box - t)[split], '^', label='Two fluids')
-        ax.plot(p[split], model - targets, 'x', label='H$_2$-poor fluid')
-        ax.set(xlabel='Pressure [GPa]', ylabel='Boundary minus simulation temperature [K]')
+        ax.set_yscale('symlog', linthresh=100)
+        ax.set(
+            xlabel='Pressure [GPa]',
+            ylabel='Boundary minus simulation [K]',
+            title='(a) Bulk mixture',
+        )
+        for limit in (-150, 150):
+            melt.axhline(limit, color=plt.rcParams['text.color'], lw=1, ls=':')
+        melt.plot(p[split], model - targets, 'x', label='H$_2$-poor fluid')
+        melt.set(
+            xlabel='Pressure [GPa]',
+            ylabel='Boundary minus simulation [K]',
+            title='(b) H$_2$-poor fluid',
+            ylim=(-180, 180),
+        )
         return assert_text_clear(legend_below(fig, ncol=3))
 
     validation_plot(figure, 'hydrogen_silicate_simulations')
