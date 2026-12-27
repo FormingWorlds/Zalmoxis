@@ -562,10 +562,12 @@ def _mass_error(mass_enclosed, planet_mass):
     return float(abs(m[-1] - planet_mass) / planet_mass)
 
 
-def _log_loose_accept(level, label, mass_error, limit, result):
-    """Log that a pass was accepted on its pass cap or the wall clock (``label``).
+def _log_loose_accept(level, label, mass_error, limit, flags):
+    """Log the accept of a pass that met no tighter mass test than the loose one.
 
-    ``mass_error`` is its relative mass error and ``limit`` the mass test that it passed.
+    ``label`` is its ``accepted_on``, ``mass_error`` its relative mass error, ``limit`` the
+    limit to report and ``flags`` a mapping with ``converged_density`` and
+    ``converged_pressure``.
     """
     logger.log(
         level,
@@ -574,8 +576,8 @@ def _log_loose_accept(level, label, mass_error, limit, result):
         label,
         mass_error * 100,
         limit * 100,
-        result.get('converged_density'),
-        result.get('converged_pressure'),
+        flags['converged_density'],
+        flags['converged_pressure'],
     )
 
 
@@ -587,14 +589,15 @@ def _newton_verdict(result, converged, accepted_on, tol):
     ``accepted_on`` is None if not converged, and 'timeout' if the inner solve of the
     returned profile stopped on the wall clock. ``accept_mass_limit`` is ``tol``, the
     newton_tol of the mass test, or None if not converged. A result built without a
-    profile gets the per-profile keys as None or False. The inner solves log their own
-    accepts at DEBUG, so a loose accept of the returned profile is a warning here.
+    profile gets the per-profile keys as None or False. The trial solves log their
+    loose accepts at DEBUG, so that of the returned profile is a warning here.
     """
     inner_ok = result.get('converged_pressure') and result.get('density_from_eos')
     ok = result['converged'] = bool(converged and inner_ok)
-    if ok and (label := result.get('accepted_on')) in ('max_iter', 'timeout'):
-        error = result['mass_error_at_accept']
-        _log_loose_accept(logging.WARNING, label, error, tol, result)
+    label = result.get('accepted_on')
+    loose = result.get('accept_mass_limit') == _TIMEOUT_ACCEPT_MASS_ERR
+    if ok and loose and label in ('max_iter', 'timeout'):
+        _log_loose_accept(logging.WARNING, label, result['mass_error_at_accept'], tol, result)
     wall = result.setdefault('stopped_on_wall_clock', False)
     result['accepted_on'] = ('timeout' if wall else accepted_on) if ok else None
     result['accept_mass_limit'] = tol if ok else None
