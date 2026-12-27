@@ -25,6 +25,8 @@ _SILICATE = {
     'gilmore2026': (75000.0, 424000.0, 4400.0, 2),  # Gilmore & Stixrude (2026), Eqs. 1 and 8
     'rogers2025': (-6260.0, 786000.0, 4670.0, 1),  # Rogers et al. (2025), Eq. 7
 }
+_SILICATE_P0 = 35.0  # GPa, zero of the pressure term in both equations
+_GILMORE_P_MAX = 10.0  # GPa, about the highest pressure of the simulations
 
 
 def _coexistence(gap, crest, a, b, tau):
@@ -43,18 +45,16 @@ def _coexistence(gap, crest, a, b, tau):
 
     def residual(u):
         """Return the scaled intercept difference in J/mol."""
-        x, y = expit(u), expit(u + gap)
+        x_poor, x_rich = expit(u), expit(u + gap)
+        total = x_poor + x_rich
+        squares = x_poor * x_poor + x_poor * x_rich + x_rich * x_rich
         log_ratio = np.logaddexp(0.0, u + gap) - np.logaddexp(0.0, u)
-        return (
-            log_ratio * (3 * d * (x + y) - 2 * c) / gap
-            + c * (x + y)
-            - 2 * d * (x * x + x * y + y * y)
-        )
+        return log_ratio * (3 * d * total - 2 * c) / gap + c * total - 2 * d * squares
 
     poor = brentq(residual, crest - gap, crest, xtol=1e-14)
     rich = poor + gap
-    x, y = expit(poor), expit(rich)
-    q = gap / ((y - x) * (3 * d * (x + y) - 2 * c))
+    x_poor, x_rich = expit(poor), expit(rich)
+    q = gap / ((x_rich - x_poor) * (3 * d * (x_poor + x_rich) - 2 * c))
     temperature = 1 / (1 / tau + R_GAS * q)
 
     def potentials(u):
@@ -94,6 +94,7 @@ def _silicate_curve(law):
     x = brentq(critical, 0.5, 1)
     crest = logit(x)
     top = 1 / (1 / tau - R_GAS / (x * (1 - x) * (2 * c - 6 * d * x)))
+    # From near the crest to below the log ratio of the smallest positive mass fraction
     poor, rich, temp = np.array(
         [_coexistence(gap, crest, a, b, tau) for gap in np.geomspace(0.04, 6000, 2048)]
     ).T
@@ -106,14 +107,15 @@ def _silicate_curve(law):
     return axis, np.r_[0.0, values] if a < 0 else values
 
 
-def _check_inputs(pressure, fraction):
-    """Require a non-negative pressure and a fraction in [0, 1]."""
+def _check_inputs(pressure, *fractions):
+    """Require a non-negative pressure and fractions in [0, 1]."""
     if isinstance(pressure, (bool, np.bool_)) or not (
         math.isfinite(pressure) and pressure >= 0
     ):
         raise ValueError('Pressure must be finite and non-negative')
-    if isinstance(fraction, (bool, np.bool_)) or not 0 <= fraction <= 1:
-        raise ValueError('Fraction must be in [0, 1]')
+    for fraction in fractions:
+        if isinstance(fraction, (bool, np.bool_)) or not 0 <= fraction <= 1:
+            raise ValueError('Fraction must be in [0, 1]')
 
 
 def h2_silicate_binodal_temperature(w_H2, P_GPa, law='gilmore2026'):
@@ -141,11 +143,12 @@ def h2_silicate_binodal_temperature(w_H2, P_GPa, law='gilmore2026'):
         raise ValueError(f'Unknown hydrogen and silicate law: {law}')
     if w_H2 == 0 or w_H2 == 1:
         return 0.0
-    pressure = min(P_GPa, 10.0) if law == 'gilmore2026' else P_GPa
+    pressure = min(P_GPa, _GILMORE_P_MAX) if law == 'gilmore2026' else P_GPa
     ratio = logit(w_H2) + math.log(MU_MGSIO3 / (MU_H2 * _SILICATE[law][3]))
     axis, temperatures = _silicate_curve(law)
-    # The excess energy divided by RT depends on (1 - P/35)/T alone.
-    return float(np.interp(ratio, axis, temperatures, left=0.0)) * max(0.0, 1 - pressure / 35.0)
+    # The excess energy divided by RT depends on (1 - P/P0)/T alone.
+    at_zero_pressure = float(np.interp(ratio, axis, temperatures, left=0.0))
+    return at_zero_pressure * max(0.0, 1 - pressure / _SILICATE_P0)
 
 
 def _weight(temperature, boundary, width):
@@ -176,9 +179,18 @@ def h2_silicate_weight(P_Pa, T_K, w_H2, w_sil, T_scale=50.0, law='gilmore2026'):
         Logistic width in K, zero for a sharp boundary.
     law : str
         Parameter set of :func:`h2_silicate_binodal_temperature`.
+
+    Returns
+    -------
+    float
+        Weight, one half at the boundary and 1 without one.
+
+    Raises
+    ------
+    ValueError
+        If a value is outside the range above or the law is unknown.
     """
-    _check_inputs(P_Pa, w_H2)
-    _check_inputs(P_Pa, w_sil)
+    _check_inputs(P_Pa, w_H2, w_sil)
     w = w_H2 / (w_H2 + w_sil) if w_H2 else 0.0
     boundary = h2_silicate_binodal_temperature(w, P_Pa * 1e-9, law)
     return _weight(T_K, boundary, T_scale)
@@ -219,6 +231,8 @@ _G25_W_S = -16.08  # J/(mol K), entropy of mixing
 _G25_LAMBDA1 = 2.62  # asymmetry parameter (constant)
 _G25_LAMBDA2 = -0.68  # asymmetry parameter (T-dependent)
 _G25_T0 = 1000.0  # K, reference temperature
+_G25_T_MIN = 300.0  # K, lowest temperature of the fit
+_WATER_T_CRIT = 647.0  # K, critical temperature of pure water
 
 
 def _gupta2025_W_V(T):
@@ -382,8 +396,8 @@ def _gupta2025_critical_temperature_brentq(P_GPa, T_bounds=(300.0, 6000.0)):
 
 
 # ── Precomputed T_crit(P) lookup table ───────────────────────────────
-# gupta2025_critical_temperature is called per ODE step (~150,000 times
-# per structure solve). The brentq root finder is too expensive for this.
+# gupta2025_critical_temperature classifies the water of each shell in the
+# iterations of a miscible interior.
 # Precompute T_crit on a log-spaced pressure grid at import time and
 # interpolate in the hot path. The table build costs ~2000 brentq calls
 # once; each subsequent lookup is a single np.interp.
@@ -476,10 +490,10 @@ def gupta2025_boundary_temperature(x_H2, P_GPa):
         z = log_ratio - math.log(_gupta2025_lambda(t))
         return R_GAS * t * _water_ratio(z) - _gupta2025_W(t, P_GPa)
 
-    if residual(647.0) >= 0:
-        return 647.0
+    if residual(_WATER_T_CRIT) >= 0:
+        return _WATER_T_CRIT
     upper = _G25_T0 * math.sqrt(-_G25_WV2 / _G25_WV1)
-    return brentq(residual, 647.0, math.nextafter(upper, math.inf))
+    return brentq(residual, _WATER_T_CRIT, math.nextafter(upper, math.inf))
 
 
 def gupta2025_coexistence_compositions(T, P_GPa):
@@ -500,8 +514,8 @@ def gupta2025_coexistence_compositions(T, P_GPa):
         log mole ratios have opposite signs. At large pressure the
         compositions can round to the pure components.
     """
-    _check_inputs(P_GPa, 0.0)
-    if not (math.isfinite(T) and T >= 300):
+    _check_inputs(P_GPa)
+    if not (math.isfinite(T) and T >= _G25_T_MIN):
         raise ValueError('Water coexistence requires a temperature of at least 300 K')
     if _gupta2025_W_V(T) <= 0 or P_GPa <= gupta2025_critical_pressure(T):
         return None
@@ -528,10 +542,19 @@ def gupta2025_suppression_weight(P_Pa, T_K, w_H2, w_H2O, T_scale=50.0):
     T_scale : float
         Logistic width in K, zero for a sharp boundary. A binary mixture
         below 300 K has zero weight independent of the width.
+
+    Returns
+    -------
+    float
+        Weight, one half at the boundary and 1 for a pure component.
+
+    Raises
+    ------
+    ValueError
+        If a value is outside the range above.
     """
-    _check_inputs(P_Pa, w_H2)
-    _check_inputs(P_Pa, w_H2O)
+    _check_inputs(P_Pa, w_H2, w_H2O)
     x = mass_to_mole_fraction(w_H2, w_H2O, MU_H2, MU_H2 + MOLAR_MASS['O'])
     boundary = gupta2025_boundary_temperature(x, P_Pa * 1e-9)
     weight = _weight(T_K, boundary, T_scale)
-    return 0.0 if boundary and T_K < 300 else weight
+    return 0.0 if boundary and T_K < _G25_T_MIN else weight
