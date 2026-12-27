@@ -563,7 +563,7 @@ def _mass_error(mass_enclosed, planet_mass):
 
 
 def _log_loose_accept(level, label, mass_error, limit, flags):
-    """Log the accept of a pass that met no tighter mass test than the loose one.
+    """Log the accept of a pass that met only the loose mass limit.
 
     ``label`` is its ``accepted_on``, ``mass_error`` its relative mass error, ``limit`` the
     limit to report and ``flags`` a mapping with ``converged_density`` and
@@ -589,8 +589,8 @@ def _newton_verdict(result, converged, accepted_on, tol):
     ``accepted_on`` is None if not converged, and 'timeout' if the inner solve of the
     returned profile stopped on the wall clock. ``accept_mass_limit`` is ``tol``, the
     newton_tol of the mass test, or None if not converged. A result built without a
-    profile gets the per-profile keys as None or False. The trial solves log their
-    loose accepts at DEBUG, so that of the returned profile is a warning here.
+    profile gets the per-profile keys as None or False. The trial solves log a loose
+    accept at DEBUG; the one of the returned profile is logged here as a warning.
     """
     inner_ok = result.get('converged_pressure') and result.get('density_from_eos')
     ok = result['converged'] = bool(converged and inner_ok)

@@ -117,9 +117,10 @@ def _brentq(history, eval_M, best_R, **flags):
 
 
 def _accept_warnings(caplog):
-    """The warnings that say that a solve was accepted on the pass cap or the wall clock."""
-    logs = [x for x in caplog.records if x.levelno >= logging.WARNING]
-    return [m for m in (x.getMessage() for x in logs) if re.match('Accepting .* solution:', m)]
+    """The messages at WARNING that say that a solve was accepted on the pass cap or the
+    wall clock."""
+    messages = [x.getMessage() for x in caplog.records if x.levelno == logging.WARNING]
+    return [m for m in messages if re.match('Accepting .* solution:', m)]
 
 
 def _hist(*radii):
@@ -170,6 +171,7 @@ class TestNewton:
             ('timeout', 0.03, 1),
             ('timeout', 1e-3, 0),
             ('strict', 1e-3, 0),
+            ('strict', 0.03, 0),
             (None, None, 0),
         ],
     )
@@ -231,16 +233,18 @@ class TestBrentq:
     @pytest.mark.parametrize('root', [True, False])
     def test_the_warning_reads_the_returned_profile(self, root, caplog):
         """The root and the best evaluation are accepted on other labels: the 1 warning names
-        the one that is returned, the root or, when brentq raises, the best evaluation."""
+        the one that is returned, the root or, when brentq raises, the best evaluation, which
+        stopped on the wall clock."""
 
         def eval_M(R):
             if not root:
                 raise ValueError('stale bracket')
             return A * R + B, _inner(R)
 
-        r = _brentq(_hist(6.0e6, 7.0e6 + 1e-3), eval_M, 7.0e6 + 1e-3, accepted_on='timeout')
+        history, best = _hist(6.0e6, 7.0e6 + 1e-3), 7.0e6 + 1e-3
+        r = _brentq(history, eval_M, best, accepted_on='timeout', wall=True)
         assert r['converged'] is True
-        assert r['accepted_on'] == ('newton_tol' if root else 'brentq_best')
+        assert r['accepted_on'] == ('newton_tol' if root else 'timeout')
         label = 'max_iter' if root else 'timeout'
         assert [m.split(':')[0] for m in _accept_warnings(caplog)] == [
             f'Accepting {label} solution'
@@ -434,12 +438,19 @@ def test_outer_wall_clock_is_timeout(monkeypatch, caplog):
 @pytest.mark.unit
 @pytest.mark.timeout(60)
 @pytest.mark.usefixtures('no_check')
-def test_outer_wall_clock_above_tolerance_outer_accepts_on_the_loose_limit(monkeypatch):
-    """The same stop, with the mass error above tolerance_outer, accepts on the 3 % limit."""
+@pytest.mark.parametrize('trial', [False, True])
+def test_outer_wall_clock_above_tolerance_outer_accepts_on_the_loose_limit(
+    trial, monkeypatch, caplog
+):
+    """The same stop, with the mass error above tolerance_outer, accepts on the 3 % limit:
+    1 line, a warning for a Picard solve and DEBUG for a trial radius of the Newton loop."""
+    caplog.set_level(logging.DEBUG, logger='fwl.zalmoxis.solver')
     _clock_after_lookup(monkeypatch, outer=1)
-    r = _picard(max_iterations_outer=3, max_iterations_inner=1)
+    r = _picard(max_iterations_outer=3, max_iterations_inner=1, _newton_probe=trial)
     assert r['mass_error_at_accept'] > 1e-3  # above tolerance_outer
     assert r['accepted_on'] == 'timeout' and r['accept_mass_limit'] == 0.03
+    lines = [x for x in caplog.records if 'Accepting timeout solution' in x.getMessage()]
+    assert [x.levelno for x in lines] == [logging.DEBUG if trial else logging.WARNING]
 
 
 @pytest.mark.smoke
