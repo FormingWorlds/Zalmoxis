@@ -109,7 +109,7 @@ from zalmoxis.eos.paleos_overlay import set_brg_entropy
 set_brg_entropy('paleos')   # every table read after this line has the entropy of its file
 ```
 
-The default is `'debye893'`, the corrected entropy. PROTEUS sets the option from `interior_struct.zalmoxis.brg_entropy`. With `debye893`, Zalmoxis reads the entropy of 4 reference states before it corrects a table. If all 4 have the PALEOS v2 entropy, it corrects the table. If all 4 have the higher entropy, it uses the table as it is. Any other table with bridgmanite stops with a `StaleTableError`.
+The default is `'debye893'`, the corrected entropy. PROTEUS uses the default, unless its version has the field `interior_struct.zalmoxis.brg_entropy`, which then sets the option. With `debye893`, Zalmoxis reads the entropy of 4 reference states before it corrects a table. If all 4 have the PALEOS v2 entropy, it corrects the table. If all 4 have the higher entropy, it uses the table as it is. Any other table with bridgmanite stops with a `StaleTableError`.
 
 The 4 states do not prove that a whole table is of one kind. The tables that Zalmoxis downloads are safe, because their checksum is checked. A table of your own that is corrected only in part can pass, and some of its states then get the change twice or not at all.
 
