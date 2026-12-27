@@ -43,30 +43,33 @@ Each tested case says why the check exists, what it tests, how we know the right
 ![Temperature against pressure for default start 0: forward Euler step, midpoint, DOP853 reference and the iron melting curve in the core](../assets/validation/adiabat_real_profile.svg#only-light){ width="80%" }
 ![Temperature against pressure for default start 0: forward Euler step, midpoint, DOP853 reference and the iron melting curve in the core](../assets/validation/adiabat_real_profile_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The plot shows $T$ in K against $P$ for default start 0. The test asserts that the midpoint line lies within 1 K of the dotted DOP853 reference at every node; at this scale the 2 lines lie on each other. The dashed line is a forward Euler step: one first-order step in $P$ per node, from `forward_euler` in `tools/validation/adiabat_profiles.py`, with the padded top shell held isothermal. The test asserts only that it lies at least 5 times, and more than 2 K, farther from the reference than the midpoint line; its largest error is about 300 K with PALEOS v2. The grey line is context: the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013] at core pressures (`zalmoxis.melting_curves.iron_melting_anzellini13`). A pass means that the midpoint line lies on the dotted reference.
+**How to read the plot.** The plot shows $T$ in K against $P$ for default start 0. The test asserts that the midpoint line lies within 1 K of the dotted DOP853 reference at every node; at this scale the 2 lines lie on each other. The dashed line is a forward Euler step: one first-order step in $P$ per node, from `forward_euler` in `tools/validation/adiabat_profiles.py`, with the padded top shell held isothermal. The test asserts only that its largest error is more than 2 K and more than 5 times that of the midpoint line; it is about 300 K with PALEOS v2. The grey line is context: the iron melting curve of Anzellini et al. (2013)[^cite-anzellini2013] at core pressures (`zalmoxis.melting_curves.iron_melting_anzellini13`). A pass means that the midpoint line lies on the dotted reference. The plot uses the default bridgmanite entropy (`debye893`).
 
-The largest difference from the reference on each PALEOS v2 profile, against the test bound of 1 K:
+The largest difference from the reference on each PALEOS v2 profile with the default bridgmanite entropy, against the test bound of 1 K:
 
 | Profile | macOS 26, arm64, Python 3.12 |
 |---|---|
-| default starts 0 to 3 | 0.1580, 0.1670, 0.1486, 0.1981 K |
-| PROTEUS `all_options` | below 0.0001 K |
-| PROTEUS `dummy` | below 0.0001 K |
+| default starts 0 to 3 | 0.0810, 0.0934, 0.0353, 0.0314 K |
+| PROTEUS `all_options` | below 0.0002 K |
+| PROTEUS `dummy` | below 0.0002 K |
 
 The values depend on the platform at the level of round-off, so a plot of them cannot match on every platform; the test asserts the 1 K bound and prints the values.
 
 **Known limits.**
 
 - **What the test covers.** The test integrates on 6 stored structures and runs no structure solve. Their structure solves used a forward Euler adiabat, so they differ a little from the structures that a solve with the midpoint adiabat returns. The Test details box names the source commit.
-- **The Euler line.** It differs from the reference by its first-order step error and by its isothermal top shell, and is a visual comparison only. Where the core meets the iron melting curve, the integration itself departs from a core at constant entropy ([known limits](../Explanations/adiabat_integration.md#known-limits-of-the-integration)).
+- **The Euler line.** It differs from the reference by its first-order step error and by its isothermal top shell, and the test asserts only that this error is large. Where the core meets the iron melting curve, the integration itself departs from a core at constant entropy ([known limits](../Explanations/adiabat_integration.md#known-limits-of-the-integration)).
 
 ??? info "Test details"
     - Reference: `scipy.integrate.solve_ivp` (DOP853), relative tolerance $10^{-13}$, absolute $10^{-15}$, checked against RK45 at the same tolerances to 0.01 K.
-    - Profiles: `tests/data/adiabat_profiles.npz`, written by `python -m tools.validation.adiabat_profiles write` at the commit in its `meta['_source']['commit']` (a JSON string in the `meta` array). The write checks that the stored call gives the temperature of each solve bit for bit, and stores the result of `forward_euler` (same module) as `T_euler`.
-    - Euler line: the test compares `forward_euler` with `T_euler`.
+    - Profiles: `tests/data/adiabat_profiles.npz`, written by `python -m tools.validation.adiabat_profiles write <file>` at the commit in its `meta['_source']['commit']` (a JSON string in the `meta` array). The write checks that the stored call gives the temperature of each solve bit for bit, and stores the result of `forward_euler` (same module) as `T_euler`. The profiles and `T_euler` hold the bridgmanite entropy of the PALEOS file.
+    - Default starts: the surface temperature is 2515 K, and the 4 inputs scale the target mass by $1 + k \times 10^{-12}$ ($k$ = 0 to 3). The mass tolerance is $10^{-3}$, and the range of the 4 integrated masses is about 0.068 % of their mean. On the stored PALEOS v2 structures the pressure is 397.5 to 397.6 GPa at the centre and 139 GPa at the CMB.
+    - Bridgmanite entropy: the test runs with both options, `'debye893'` and `'paleos'` ([Entropy of bridgmanite](../Explanations/bridgmanite_entropy.md)). The 4 default adiabats reach 6682 to 6689 K at the centre with `'debye893'` and 6702 to 6709 K with `'paleos'`.
+    - Iron label: on each default profile the nearest node of the iron table changes between liquid and solid 9 to 11 times from about 309 to 360 GPa with `'debye893'`, and 9 times from about 319 to 360 GPa with `'paleos'`, where the adiabat is hotter. The count interpolates the temperature linearly between pressure nodes and takes the nearest neighbour in log pressure and log temperature.
+    - Euler line: with `'paleos'` the test compares `forward_euler` with `T_euler`.
     - Tolerance: 1 K at every node that the integration sets; no read of a missing or non-positive gradient; the exact read count of a default call.
     - Test id: `tests/test_adiabat_real_profiles.py::test_midpoint_adiabat_meets_the_reference_on_real_profiles`, `tests/test_adiabatic.py::TestMidpointAdiabat::test_default_call_uses_the_0p0025_substeps`.
-    - Command: `pytest -o "addopts=" tests/test_adiabat_real_profiles.py -k reference_on_real_profiles`.
+    - Command: `pytest -o "addopts=" tests/test_adiabat_real_profiles.py -k reference_on_real_profiles` and `pytest -o "addopts=" tests/test_adiabatic.py -k 0p0025_substeps`.
 
 ## Temperature across 1 bar
 

@@ -279,17 +279,19 @@ def test_a_file_of_another_size_with_the_same_mtime_is_hashed_again(tmp_path, pi
 
 
 def test_the_binary_cache_has_its_own_file_name(tmp_path):
-    """The cache is <table>.cache-v2.pkl: the name holds the format, so older versions, which
+    """The cache is <table>.cache-v3.pkl: the name holds the format, so older versions, which
     read <table>.pkl or <table>.cache.pkl, never read or replace it."""
     assert interpolation.cache_path_for(str(tmp_path / NAME)) == str(
-        tmp_path / 'paleos_iron_eos_table_pt.cache-v2.pkl'
+        tmp_path / 'paleos_iron_eos_table_pt.cache-v3.pkl'
     )
     assert f'v{interpolation.CACHE_FORMAT}' in interpolation.cache_path_for('a/b.dat')
 
 
-# Keys of the entry load_paleos_unified_table returns, for CACHE_FORMAT 2.
-_ENTRY_KEYS_FORMAT_2 = set(
+# Keys of the entry load_paleos_unified_table returns, for CACHE_FORMAT 3.
+_ENTRY_KEYS_FORMAT_3 = set(
     [
+        'brg_cells',
+        'cp_grid',
         'density_grid',
         'density_interp',
         'density_nn',
@@ -312,6 +314,7 @@ _ENTRY_KEYS_FORMAT_2 = set(
         'p_min',
         'phase_codes',
         'phase_labels',
+        's_grid',
         't_max',
         't_min',
         'type',
@@ -467,32 +470,31 @@ def test_a_fetcher_that_cannot_be_built_gives_the_stale_error(tmp_path, pinned, 
 
 
 @pytest.mark.parametrize(
-    'stored',
+    'change',
     [
-        {'format': 1, 'source_md5': None, 'entry': {'p_min': -1.0}},
-        {'source_md5': '0' * 32, 'entry': {'p_min': -1.0}},
-        {'entry': {'p_min': -1.0}},
+        {},
+        {'format': interpolation.CACHE_FORMAT - 1},
+        {'source_md5': '0' * 32},
         {'source_md5': None},
+        {'entry': None},
     ],
-    ids=['another format', 'another md5', 'no md5', 'no entry'],
+    ids=['same', 'another format', 'another md5', 'no md5', 'no entry'],
 )
-def test_a_cache_of_another_format_md5_or_without_an_entry_is_rebuilt(tmp_path, pinned, stored):
-    """With the table present, a cache whose format or md5 differs, or that lacks either or its
-    entry, is rebuilt from the text table, not used."""
+def test_a_cache_that_differs_in_one_field_is_rebuilt(tmp_path, pinned, change):
+    """With the table present, a cache with the format, the md5 and an entry is used. A
+    change or a missing value of one field alone gives the table of the text file."""
     path = tmp_path / NAME
     path.write_text(pinned)
-    full = {**stored}
-    if full.get('source_md5') is None and 'source_md5' in full:
-        full['source_md5'] = _md5(pinned.encode())
-    interpolation.write_cache(
-        interpolation.cache_path_for(str(path)),
-        {
-            'format': interpolation.CACHE_FORMAT,
-            'builder': interpolation.cache_builder(),
-            **full,
-        },
-    )
-    assert interpolation._ensure_unified_cache(str(path), {})['p_min'] == pytest.approx(1e9)
+    stored = {
+        'format': interpolation.CACHE_FORMAT,
+        'builder': interpolation.cache_builder(),
+        'source_md5': _md5(pinned.encode()),
+        'entry': {'p_min': -1.0},
+    }
+    stored = {k: v for k, v in (stored | change).items() if v is not None}
+    interpolation.write_cache(interpolation.cache_path_for(str(path)), stored)
+    p_min = interpolation._ensure_unified_cache(str(path), {})['p_min']
+    assert p_min == pytest.approx(1e9 if change else -1.0)
 
 
 def test_a_cache_without_its_table_and_without_an_md5_is_refused(tmp_path, pinned):
@@ -506,7 +508,7 @@ def test_a_cache_without_its_table_and_without_an_md5_is_refused(tmp_path, pinne
             'entry': {'p_min': -1.0},
         },
     )
-    with pytest.raises(StaleTableError, match=r'cache-v2\.pkl'):
+    with pytest.raises(StaleTableError, match=r'cache-v3\.pkl'):
         interpolation._ensure_unified_cache(str(path), {})
 
 
@@ -621,8 +623,8 @@ def test_the_cache_entry_layout_is_that_of_cache_format(tmp_path, pinned):
     path = tmp_path / NAME
     path.write_text(pinned)
     keys = set(interpolation.load_paleos_unified_table(str(path)))
-    assert interpolation.CACHE_FORMAT == 2, 'update the key set below with the new format'
-    assert keys == _ENTRY_KEYS_FORMAT_2, 'the entry keys changed: raise CACHE_FORMAT'
+    assert interpolation.CACHE_FORMAT == 3, 'update the key set below with the new format'
+    assert keys == _ENTRY_KEYS_FORMAT_3, 'the entry keys changed: raise CACHE_FORMAT'
 
 
 def test_without_fwl_data_a_stale_table_is_not_fetched(tmp_path, pinned, monkeypatch):
@@ -769,7 +771,7 @@ def test_a_pinned_name_is_checked_although_its_target_is_held(tmp_path, pinned):
 
 def test_the_unpickled_bytes_are_the_checked_ones(tmp_path, monkeypatch):
     """A cache rewritten in place after its digest was taken does not reach pickle."""
-    path = str(tmp_path / 'x.cache-v2.pkl')
+    path = str(tmp_path / 'x.cache-v3.pkl')
     interpolation.write_cache(path, {'rho': 8000})
     other = interpolation.pickle.dumps({'rho': 9000}, protocol=5)
 
@@ -802,7 +804,7 @@ def test_the_cache_is_written_by_a_rename(tmp_path, pinned, monkeypatch):
     interpolation._ensure_unified_cache(str(path), {})
     assert [b for _, b in renames] == [interpolation.cache_path_for(str(path))]
     assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
-        [NAME, NAME.replace('.dat', '.cache-v2.pkl')]
+        [NAME, NAME.replace('.dat', '.cache-v3.pkl')]
     )
 
 
@@ -923,7 +925,9 @@ def test_the_export_reader_keys_its_parse_by_the_fetched_file(tmp_path, pinned, 
     seen = []
     real = eos_export._parse_paleos_table
     monkeypatch.setattr(
-        eos_export, '_parse_paleos_table', lambda p, fid: seen.append(fid) or real(p, fid)
+        eos_export,
+        '_parse_paleos_table',
+        lambda p, fid, *options: seen.append(fid) or real(p, fid, *options),
     )
     eos_export.load_paleos_all_properties(str(path))
     st = os.stat(path)

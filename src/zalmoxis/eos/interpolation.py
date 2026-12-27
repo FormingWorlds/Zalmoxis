@@ -11,6 +11,7 @@ import functools
 import hashlib
 import inspect
 import logging
+import math
 import os
 import pickle
 import threading
@@ -23,6 +24,8 @@ from scipy.interpolate import (
     RegularGridInterpolator,
 )
 
+from .melt_overlay import get_melt_heat, melt_grids, refuse_unified_melt
+from .paleos_overlay import as_in_file, brg_cells, nabla_ad_factor
 from .registry_guard import StaleTableError, file_md5, verify, verify_digest
 
 logger = logging.getLogger('fwl.' + __name__)
@@ -64,6 +67,10 @@ def require_eos_file(eos_file):
         f'Data file {eos_file} is missing; for a file under data/, run bash '
         'tools/setup/get_zalmoxis.sh, remove any data/ path it lists at the end, and run it again'
     )
+
+
+# One row of a PALEOS table: P, T, rho, u, s, cp, cv, alpha, nabla_ad, phase label.
+ROW_DTYPE = [(f'c{i}', float) for i in range(9)] + [('phase', 'U32')]
 
 
 def read_table_columns(eos_file, usecols, dtype=float):
@@ -108,7 +115,8 @@ def load_paleos_table(eos_file):
     P, T, rho, u, s, cp, cv, alpha, nabla_ad, phase_id(string).
     The grid is log-uniform in both P and T with 150 points per decade.
     Some grid cells are missing (unconverged corners), filled with NaN.
-    A P=0 row may exist and is excluded for log interpolation.
+    A P=0 row may exist and is excluded for log interpolation. A table of MgSiO3 melt gets the
+    melt of the option in :mod:`zalmoxis.eos.melt_overlay`.
 
     Parameters
     ----------
@@ -122,6 +130,8 @@ def load_paleos_table(eos_file):
         - ``'type'``: ``'paleos'``
         - ``'density_interp'``: RegularGridInterpolator for rho(log10P, log10T)
         - ``'nabla_ad_interp'``: RegularGridInterpolator for nabla_ad(log10P, log10T)
+        - ``'s_grid'``, ``'cp_grid'``, ``'brg_cells'``: entropy, heat capacity and the
+          bridgmanite and post-perovskite cells, for :func:`brg_nabla_ad`
         - ``'p_min'``, ``'p_max'``: pressure bounds in Pa
         - ``'t_min'``, ``'t_max'``: temperature bounds in K
 
@@ -131,22 +141,14 @@ def load_paleos_table(eos_file):
         If a data line holds a token that is not a number (``N/A``, ``---``,
         ``1.0D+00``, a byte-order mark, ``1_0``). Every ``#`` line is a
         comment; a header line without ``#`` is such a token.
+    StaleTableError
+        If the option ``'twostate'`` is selected and the melt of the table is unknown, or the
+        table holds solid MgSiO3 as well.
     """
     require_eos_file(eos_file)
-    # Read only numeric columns (0-8), skipping the string phase_id column (9)
-    data = read_table_columns(eos_file, range(9))
-
-    pressures = data[:, 0]
-    temps = data[:, 1]
-    densities = data[:, 2]
-    nabla_ad = data[:, 8]
-
-    # Filter out P=0 rows (log10(0) is undefined)
-    valid = pressures > 0
-    pressures = pressures[valid]
-    temps = temps[valid]
-    densities = densities[valid]
-    nabla_ad = nabla_ad[valid]
+    rows = read_table_columns(eos_file, range(10), dtype=ROW_DTYPE)
+    rows = rows[rows['c0'] > 0]  # log10(0) is undefined
+    pressures, temps = rows['c0'], rows['c1']
 
     # Work in log10 space for the grid axes
     log_p = np.log10(pressures)
@@ -159,8 +161,8 @@ def load_paleos_table(eos_file):
     n_t = len(unique_log_t)
 
     # Build 2D grids filled with NaN for missing cells
-    density_grid = np.full((n_p, n_t), np.nan)
-    nabla_ad_grid = np.full((n_p, n_t), np.nan)
+    density_grid, nabla_ad_grid, s_grid, cp_grid = np.full((4, n_p, n_t), np.nan)
+    is_brg, brg_grid = brg_cells(rows['phase']), np.zeros((n_p, n_t), dtype=bool)
 
     # Map log_p and log_t values to grid indices
     p_idx_map = {v: i for i, v in enumerate(unique_log_p)}
@@ -169,8 +171,18 @@ def load_paleos_table(eos_file):
     for k in range(len(pressures)):
         ip = p_idx_map[log_p[k]]
         it = t_idx_map[log_t[k]]
-        density_grid[ip, it] = densities[k]
-        nabla_ad_grid[ip, it] = nabla_ad[k]
+        density_grid[ip, it] = rows['c2'][k]
+        nabla_ad_grid[ip, it] = rows['c8'][k]
+        s_grid[ip, it] = rows['c4'][k]
+        cp_grid[ip, it] = rows['c5'][k]
+        brg_grid[ip, it] = is_brg[k]
+
+    refuse_unified_melt(rows, 'phase', eos_file)
+    melt = melt_grids(unique_log_p, unique_log_t, s_grid, rows['phase'], eos_file)
+    if melt:  # writable copies, as SciPy evaluates a read-only grid on another path
+        density_grid, nabla_ad_grid, s_grid, cp_grid = (
+            melt[name].copy() for name in ('rho', 'nabla_ad', 's', 'cp')
+        )
 
     density_interp = RegularGridInterpolator(
         (unique_log_p, unique_log_t),
@@ -230,6 +242,9 @@ def load_paleos_table(eos_file):
         # Fast bilinear interpolation data
         'density_grid': density_grid,
         'nabla_ad_grid': nabla_ad_grid,
+        's_grid': s_grid,
+        'cp_grid': cp_grid,
+        'brg_cells': brg_grid,
         'logp_min': unique_log_p[0],
         'logp_max': unique_log_p[-1],
         'logt_min': unique_log_t[0],
@@ -265,6 +280,8 @@ def load_paleos_unified_table(eos_file):
         - ``'type'``: ``'paleos_unified'``
         - ``'density_interp'``: RegularGridInterpolator for rho(log10P, log10T)
         - ``'nabla_ad_interp'``: RegularGridInterpolator for nabla_ad(log10P, log10T)
+        - ``'s_grid'``, ``'cp_grid'``, ``'brg_cells'``: entropy, heat capacity and the
+          bridgmanite and post-perovskite cells, for :func:`brg_nabla_ad`
         - ``'density_nn'``, ``'nabla_ad_nn'``: NearestNDInterpolator fallbacks
         - ``'p_min'``, ``'p_max'``: pressure bounds in Pa
         - ``'t_min'``, ``'t_max'``: temperature bounds in K
@@ -309,14 +326,15 @@ def load_paleos_unified_table(eos_file):
 
     pressures = data_numeric[:, 0]
     temps = data_numeric[:, 1]
-    densities = data_numeric[:, 2]
-    nabla_ad = data_numeric[:, 8]
+    densities, entropies, heat_capacities, nabla_ad = data_numeric[:, [2, 4, 5, 8]].T
 
     # Filter out P=0 rows
     valid = pressures > 0
     pressures = pressures[valid]
     temps = temps[valid]
     densities = densities[valid]
+    entropies = entropies[valid]
+    heat_capacities = heat_capacities[valid]
     nabla_ad = nabla_ad[valid]
     row_codes = np.array(row_codes, dtype=np.int8)[valid]
 
@@ -331,8 +349,7 @@ def load_paleos_unified_table(eos_file):
     n_t = len(unique_log_t)
 
     # Build 2D grids
-    density_grid = np.full((n_p, n_t), np.nan)
-    nabla_ad_grid = np.full((n_p, n_t), np.nan)
+    density_grid, nabla_ad_grid, s_grid, cp_grid = np.full((4, n_p, n_t), np.nan)
     phase_codes = np.zeros((n_p, n_t), dtype=np.int8)
 
     p_idx_map = {v: i for i, v in enumerate(unique_log_p)}
@@ -343,6 +360,8 @@ def load_paleos_unified_table(eos_file):
         it = t_idx_map[log_t[k]]
         density_grid[ip, it] = densities[k]
         nabla_ad_grid[ip, it] = nabla_ad[k]
+        s_grid[ip, it] = entropies[k]
+        cp_grid[ip, it] = heat_capacities[k]
         phase_codes[ip, it] = row_codes[k]
 
     density_interp = RegularGridInterpolator(
@@ -435,6 +454,9 @@ def load_paleos_unified_table(eos_file):
         # Fast bilinear interpolation data
         'density_grid': density_grid,
         'nabla_ad_grid': nabla_ad_grid,
+        's_grid': s_grid,
+        'cp_grid': cp_grid,
+        'brg_cells': brg_cells(np.array(tuple(codes), dtype=object))[phase_codes],
         'logp_min': unique_log_p[0],
         'logp_max': unique_log_p[-1],
         'logt_min': unique_log_t[0],
@@ -518,6 +540,65 @@ def _fast_bilinear(log_p, log_t, grid, cached):
         + grid[ip + 1, it] * dp * omdt
         + grid[ip + 1, it + 1] * dp * dt
     )
+
+
+def brg_nabla_ad(cached, eos_file):
+    """Return the entry of a structure table with nabla_ad for the selected bridgmanite entropy.
+
+    For either PALEOS layout, return ``cached`` itself for ``'paleos'`` or when no node needs a
+    correction. Otherwise make once, and keep in ``cached``, a copy whose nabla_ad grid is
+    corrected before both of its interpolators are built, as in the export tables. ``eos_file``
+    names the table in the error message.
+    """
+    if as_in_file():
+        return cached
+    if 'brg_nabla_ad' not in cached:
+        factor = nabla_ad_factor(cached, eos_file)
+        cached['brg_nabla_ad'] = None if factor is None else _scale_nabla_ad(cached, factor)
+    corrected = cached['brg_nabla_ad']
+    return cached if corrected is None else corrected
+
+
+def _scale_nabla_ad(cached, factor):
+    """Return a copy of a table entry with nabla_ad times ``factor`` at each node.
+
+    Its grid is a read-only view, as the arrays of :func:`shared_table`.
+    """
+    log_p, log_t = cached['unique_log_p'], cached['unique_log_t']
+    grid = cached['nabla_ad_grid'] * factor
+    view = grid.view()
+    view.flags.writeable = False
+    valid = np.isfinite(cached['density_grid']) & np.isfinite(grid)
+    ip, it = np.nonzero(valid)
+    return cached | {  # s_grid and cp_grid stay those of the file
+        'brg_nabla_ad': None,  # needs no correction
+        'nabla_ad_grid': view,
+        'nabla_ad_interp': RegularGridInterpolator(
+            (log_p, log_t), grid, bounds_error=False, fill_value=np.nan
+        ),
+        'nabla_ad_nn': NearestNDInterpolator(
+            np.column_stack([log_p[ip], log_t[it]]), grid[valid]
+        ),
+    }
+
+
+def outside_table(P, T, cached):
+    """Boolean array of the states (``P`` [Pa], ``T`` [K]) that a table entry clamps or cannot read.
+
+    A state is outside where its pressure is outside the table, its temperature outside the
+    valid band of its pressure row (where a read clamps it) or the bilinear density there is
+    not finite (where a read takes the nearest neighbour).
+    """
+
+    def outside(p, t):
+        if not cached['p_min'] <= p <= cached['p_max'] or not 0 < t < math.inf:
+            return True
+        lp, lt = math.log10(p), math.log10(t)
+        clamped = _paleos_clamp_temperature(lp, lt, cached)[1]
+        density = _fast_bilinear(lp, lt, cached['density_grid'], cached)
+        return clamped or not math.isfinite(density)
+
+    return np.array([outside(p, t) for p, t in zip(P, T)], dtype=bool)
 
 
 def fast_bilinear_batch(log_p_arr, log_t_arr, grid, cached):
@@ -644,7 +725,7 @@ def _paleos_clamp_temperature(log_p, log_t, cached):
 
 
 # Layout of the cached entry; a change to load_paleos_unified_table raises it.
-CACHE_FORMAT = 2
+CACHE_FORMAT = 3
 
 
 def _code_text(code):
@@ -669,17 +750,17 @@ def _code_identity(fn):
         return _code_text(fn.__code__) + repr((fn.__defaults__, fn.__kwdefaults__))
 
 
-# The identity of the loader that builds a cache entry, taken once at import
-_CACHE_LOADER_CODE = _code_identity(load_paleos_unified_table) + _code_identity(
-    _nearest_fallbacks
+# The identity of the functions that build a cache entry, taken once at import
+_CACHE_LOADER_CODE = '\n'.join(
+    map(_code_identity, (load_paleos_unified_table, _nearest_fallbacks, brg_cells))
 )
 
 
 @functools.cache
 def cache_builder():
     """Return the identity of the code that builds a cache entry: a digest of the identities of
-    ``load_paleos_unified_table`` and ``_nearest_fallbacks`` at import (:func:`_code_identity`)
-    and the numpy and scipy versions."""
+    ``load_paleos_unified_table``, ``_nearest_fallbacks`` and ``brg_cells`` at import
+    (:func:`_code_identity`) and the numpy and scipy versions."""
     import scipy
 
     text = f'{_CACHE_LOADER_CODE}\nnumpy {np.__version__}\nscipy {scipy.__version__}'
@@ -719,7 +800,7 @@ def read_cache(cache_path):
 
 
 def cache_path_for(eos_file):
-    """Return the binary cache path of a unified PALEOS table: ``x.cache-v2.pkl`` for ``x.dat``.
+    """Return the binary cache path of a unified PALEOS table: ``x.cache-v3.pkl`` for ``x.dat``.
 
     The name holds the format, so installs with different formats can share a data folder and
     each keeps its own cache.
@@ -756,10 +837,11 @@ if hasattr(os, 'register_at_fork'):  # not on Windows
 
 
 def table_version(eos_file):
-    """Return the resolved path and the :func:`_stat_key` of ``eos_file``, and for a table that
-    cannot be read also that of the binary cache that stands in for it."""
+    """Return the resolved path and the :func:`_stat_key` of ``eos_file``, for a table that
+    cannot be read also that of the binary cache that stands in for it, and the selected melt,
+    so a table that was read with another melt counts as changed."""
     cache = None if os.access(eos_file, os.R_OK) else _stat_key(cache_path_for(eos_file))
-    return os.path.realpath(eos_file), _stat_key(eos_file), cache
+    return os.path.realpath(eos_file), _stat_key(eos_file), cache, get_melt_heat()
 
 
 def shared_table(eos_file, read):
@@ -834,9 +916,16 @@ def _ensure_unified_cache(eos_file, interpolation_functions):
     -------
     dict
         The entry for this file.
+
+    Raises
+    ------
+    StaleTableError
+        If the table holds the PALEOS melt of MgSiO3 and another melt is selected.
     """
     if eos_file not in interpolation_functions:
-        interpolation_functions[eos_file] = shared_table(eos_file, _read_unified_table)
+        entry = shared_table(eos_file, _read_unified_table)
+        refuse_unified_melt(entry, 'phase_labels', eos_file)
+        interpolation_functions[eos_file] = entry
     return interpolation_functions[eos_file]
 
 

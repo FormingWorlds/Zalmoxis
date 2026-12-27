@@ -29,7 +29,7 @@ _SOLID_CAP = {'350 GPa': 2.5, '650 GPa': 7.5}
 _GAP_WARNING = {
     label: f'{n} columns have the melt temperature at the written liquidus not above the solid '
     f'temperature at the written solidus, first at P = {P} Pa'
-    for label, n, P in (('350 GPa', 1, '3.632e+09'), ('650 GPa', 1, '8.191e+09'))
+    for label, n, P in (('350 GPa', 5, '3.632e+09'), ('650 GPa', 9, '1.446e+09'))
 }
 
 
@@ -100,13 +100,9 @@ def _boundary_rows(tables, base, P_max, l_interp, s_interp, factor):
     out = eos_export.generate_spider_eos_tables(
         tables[base], sol, paleos_liquidus, n_S=280, **kw
     )
-    P = out['P_Pa']
-    S_c = {
-        ph: np.interp(P, curve['P_Pa'], curve[key])
-        for ph, key in (('melt', 'S_liquidus'), ('solid', 'S_solidus'))
-    }
-    for ph in S_c:  # the generator anchors its windows on the written curves
-        np.testing.assert_allclose(out['S_curve'][ph], S_c[ph], rtol=1e-12)
+    P, S_c = out['P_Pa'], out['S_curve']
+    S_liq = np.interp(P, curve['P_Pa'], curve['S_liquidus'])
+    np.testing.assert_allclose(S_c['melt'], S_liq, rtol=1e-12)
     S, T = out['S_melt'], out['melt']['temperature']
     melt = []
     for ip, p in enumerate(P):
@@ -139,10 +135,18 @@ def _boundary_rows(tables, base, P_max, l_interp, s_interp, factor):
         T_eos = _T_solid(s_interp, p, S_c['solid'][ip], T_tab)
         solid.append((T_tab - T_eos, np.nanmax(mids) if len(mids) > 1 else 0.0))
     pads = {}
-    for ph in ('melt', 'solid'):
-        S, v, c = out[f'S_{ph}'], out['valid'][ph], S_c[ph]
-        lo = np.maximum(np.searchsorted(S, np.minimum(c[:-1], c[1:]), side='right') - 1, 0)
-        hi = np.minimum(np.searchsorted(S, np.maximum(c[:-1], c[1:]), side='right'), S.size - 1)
+    knots = {
+        'melt': (curve['P_Pa'], curve['S_liquidus']),
+        'solid': (out['P_solidus_Pa'], out['S_solidus']),
+    }
+    for ph, (P_k, S_k) in knots.items():
+        S, v = out[f'S_{ph}'], out['valid'][ph]
+        x = np.union1d(P, P_k)  # every point of the curve in each pressure interval
+        c, at = np.interp(x, P_k, S_k), np.searchsorted(x, P)
+        ends = [(c[a : b + 1].min(), c[a : b + 1].max()) for a, b in zip(at[:-1], at[1:])]
+        c_lo, c_hi = np.transpose(ends)
+        lo = np.maximum(np.searchsorted(S, c_lo, side='right') - 1, 0)
+        hi = np.minimum(np.searchsorted(S, c_hi, side='right'), S.size - 1)
         ok = (hi > 0) & (lo < S.size - 1)  # the span overlaps the axis, clipped to its ends
         pads[ph] = sum(not v[lo[i] : hi[i] + 1, i : i + 2].all() for i in np.flatnonzero(ok))
     return P, np.array(melt), np.array(solid), pads, out
@@ -186,9 +190,9 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
     Reference: the PALEOS MgSiO3 liquid and solid tables (Attia et al. 2026, A&A,
     https://doi.org/10.1051/0004-6361/202660790), inverted by root solves.
     A change of phase bends the temperature curve across an entropy cell. At the
-    post-perovskite to bridgmanite transition near 147 GPa the PALEOS v2 error
-    falls from 12.3 K at 280 entropy levels to 3.2 K at 560 and 2.8 K at 1120.
-    At 8.82 GPa the cell samples high-pressure clinoenstatite and orthoenstatite.
+    post-perovskite to bridgmanite transition near 147 GPa the PALEOS v2 error is 4.5 K
+    at 280 and at 560 entropy levels and 2.9 K at 1120. At 9.08 GPa the cell samples
+    high-pressure clinoenstatite and orthoenstatite.
     With the first pass alone, without nodes beyond the phase boundaries, the melt error reaches
     over 40 K with a flat slope, the solid error exceeds its bound in over 80 % of the
     columns, and over 25 % of the reads between columns use a padded node in each phase.
@@ -227,7 +231,8 @@ def test_tables_at_the_written_curves_match_the_phase_eos(validation_plot, caplo
                     table = eos_export.load_paleos_all_properties(tables['solid'])
                     changes = _solid_phase_changes(table, out)
                     np.testing.assert_array_equal(
-                        np.flatnonzero(changes), [34, 35, *range(558, 575)]
+                        np.flatnonzero(changes),
+                        [35, *range(558, 563), *range(564, 575)],
                     )
                     assert errors[changes].max() < 12.5
                     errors = errors[~changes]
