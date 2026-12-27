@@ -19,7 +19,7 @@ Zalmoxis/
     energetics.py           # Gravitational binding energy, initial T_CMB (White & Li 2025)
     mixing.py               # LayerMixture, multi-component density, sigmoid suppression
     melting_curves.py       # Solidus / liquidus loaders (Stixrude+ etc.)
-    binodal.py              # H2-MgSiO3 (Rogers+2025) and H2-H2O (Gupta+2025) miscibility
+    binodal.py              # H2-MgSiO3 and H2-H2O miscibility
     eos_analytic.py         # Seager+2007 modified polytrope (6 materials)
     eos_properties.py       # Lazy EOS_REGISTRY (data file paths)
     eos_vinet.py            # Rose-Vinet EOS (Smith+2018, Wicks+2018, Fei+2021)
@@ -99,7 +99,10 @@ Computes gravitational binding energies (full integrand and the uniform-sphere r
 
 #### `binodal.py`
 
-H$_2$-silicate miscibility model of Rogers et al. (2025)[^cite-rogers2025] and the H$_2$-H$_2$O model of Gupta et al. (2025)[^cite-gupta2025]. Returns sigmoid suppression weights smoothly switched around the binodal temperature. See [`zalmoxis.binodal`](../Reference/api/zalmoxis.binodal.md).
+The [phase boundaries](binodal.md) give the weight of hydrogen in the density calculation.
+For silicate, the default is Gilmore & Stixrude (2026)[^cite-gilmore2026] and the comparison is Rogers et al. (2025)[^cite-rogers2025].
+For water, the model uses Gupta et al. (2025)[^cite-gupta2025] at the local composition.
+See [`zalmoxis.binodal`](../Reference/api/zalmoxis.binodal.md).
 
 #### `melting_curves.py`
 
@@ -248,3 +251,5 @@ Zalmoxis only ever produces a snapshot. The coupling layer in PROTEUS (`proteus/
 [^cite-walker2011]: H. F. Walker, P. Ni, *[Anderson acceleration for fixed-point iterations](https://doi.org/10.1137/10078356X)*, SIAM Journal on Numerical Analysis, 49, 1715-1735, 2011.
 [^cite-white2025]: N. I. White, J. Li, *[Initial thermal states of super-Earth exoplanets and implications for early dynamos](https://doi.org/10.1029/2024JE008550)*, Journal of Geophysical Research: Planets, 130, e2024JE008550, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008550W/abstract).
 [^cite-wicks2018]: J. K. Wicks, R. F. Smith, D. E. Fratanduono, F. Coppari, R. G. Kraus, M. G. Newman, J. R. Rygg, J. H. Eggert, T. S. Duffy, *[Crystal structure and equation of state of Fe-Si alloys at super-Earth core conditions](https://doi.org/10.1126/sciadv.aao5864)*, Science Advances, 4, eaao5864, 2018. [SciX](https://scixplorer.org/abs/2018SciA....4.5864W/abstract).
+
+[^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026. [SciX](https://scixplorer.org/abs/2026Natur.650...60G/abstract).

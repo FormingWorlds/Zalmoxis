@@ -142,7 +142,7 @@ A smooth profile whose density does not fall with pressure at a fixed radius, al
 This also holds across the layer boundaries at fixed enclosed mass.
 A steeper pair whose reached end misses by more than $P_{\mathrm{target}}$ is treated as a jump at the stop or as scatter of $P(R)$ over the pair.
 There a second solve costs structure solves, so the solve skips it.
-Where the density falls with pressure (a mushy zone, the condensed-density or binodal weights of a mixture), a smooth pair can also be steeper than 1, and the same skip applies to it.
+Where the density falls with pressure (a mushy zone, the condensed-density or [binodal weights](binodal.md) of a mixture), a smooth pair can also be steeper than 1, and the same skip applies to it.
 
 In the second step, the solve picks the result from these candidates:
 

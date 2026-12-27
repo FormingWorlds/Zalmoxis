@@ -117,7 +117,7 @@ Zalmoxis reads the current planet state from `hf_row`, runs its structure solve,
 | `_structure_stale` | Flag consumed by `Aragog.setup_or_update_solver` to detect fall-back state |
 | `T_cmb_initial`, `T_surf_accr`, `T_surface_initial` | Accretion-mode thermal-state outputs (only when `temperature_mode = "accretion"`) |
 | `_initial_T_profile`, `_initial_T_radii`, `_initial_T_pressure` | Adiabatic T(r) profile arrays for the energetics solver IC |
-| `R_solvus`, `T_solvus`, `P_solvus`, `X_H2_int` | Global-miscibility binodal outputs (only when `global_miscibility = true`) |
+| `R_solvus`, `T_solvus`, `P_solvus`, `X_H2_int` | Global-miscibility [binodal](binodal.md) outputs (only when `global_miscibility = true`) |
 
 **Padded profiles in a coupled run.** A structure whose integration stops at $P = 0$ before the outer radius is padded: the nodes past the stop hold $P = 0$, and the result has `padded = True` ([Padded accepts](process_flow.md#padded-accepts)).
 PROTEUS does not read `padded`.

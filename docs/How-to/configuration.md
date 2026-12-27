@@ -193,18 +193,16 @@ Both parameters must be positive. The validation rejects non-positive values at 
 H$_2$ that a volatile profile dissolves in the mantle (`partition_rule = "strong"`, or a coupled PROTEUS run) counts in full, without the weights of this section ([Hydrogen dissolved in the mantle](../Explanations/mixing.md#hydrogen-dissolved-in-the-mantle)).
 
 When `Chabrier:H` is mixed with silicate or water components in another way, an additional binodal (miscibility) suppression determines whether H$_2$ participates in the harmonic mean at each $(P, T)$ point.
-Two independent binodal models are evaluated automatically:
+Zalmoxis evaluates each [phase boundary](../Explanations/binodal.md) at the local composition.
 
-- **H$_2$-MgSiO$_3$**: Rogers et al. (2025)[^cite-rogers2025] analytic binodal fit.
-- **H$_2$-H$_2$O**: Gupta et al. (2025)[^cite-gupta2025] Gibbs free energy model.
+- For silicate it uses Gilmore & Stixrude (2026)[^cite-gilmore2026], with the 10 GPa curve at higher pressures. The law of Rogers et al. (2025)[^cite-rogers2025] is available for [comparisons in Python](../Tutorials/hydrogen_boundary.md).
+- For water it uses Eq. A7 of Gupta et al. (2025)[^cite-gupta2025] with a minimum boundary temperature of 647 K.
 
-Above the binodal temperature, H$_2$ is miscible with its partner and participates fully in the density calculation.
-Below the binodal, H$_2$ is suppressed via a smooth sigmoid transition.
-See the [binodal physics documentation](../Explanations/binodal.md) for details.
+When both partners occur in a layer the smaller weight applies.
 
 | Field | Required | Default | Unit | Description |
 |---|---|---|---|---|
-| `binodal_T_scale` | No | `50.0` | K | Sigmoid width for binodal suppression. Controls how sharply H$_2$ is excluded below the miscibility boundary. With the default of 50 K, the sigmoid goes from $\sigma = 0.02$ to $\sigma = 0.98$ over a temperature range of approximately 400 K. Smaller values produce a sharper transition. Has no effect on layers without `Chabrier:H` components. |
+| `binodal_T_scale` | No | `50.0` | K | Positive sigmoid width for binodal suppression. Controls how sharply H$_2$ is excluded below the miscibility boundary. With the default of 50 K, the sigmoid goes from $\sigma = 0.02$ to $\sigma = 0.98$ over a temperature range of approximately 400 K. Smaller values produce a sharper transition. Has no effect on layers without `Chabrier:H` components. |
 
 !!! note "Per-component density suppression"
     When `Chabrier:H` is present in a mixture without a volatile profile, the density-based sigmoid (controlled by `condensed_rho_min` and `condensed_rho_scale`) and the binodal sigmoid are combined multiplicatively: $\sigma_{\mathrm{total}} = \sigma_{\mathrm{density}} \times \sigma_{\mathrm{binodal}}$. H$_2$ uses a per-component `condensed_rho_min` of 30 kg/m$^3$ (near the H$_2$ critical density) and `condensed_rho_scale` of 10 kg/m$^3$ internally, regardless of the global config values. The global `condensed_rho_min` and `condensed_rho_scale` still apply to other volatile components (e.g., H$_2$O at 322 kg/m$^3$) in the same mixture.
@@ -533,3 +531,5 @@ Convergence diagnostics are controlled by the Python logging level. Set `logging
 [^cite-belonoshko2005]: A. B. Belonoshko, N. V. Skorodumova, A. Rosengren, R. Ahuja, B. Johansson, L. Burakovsky, D. L. Preston, *[High-pressure melting of MgSiO$_3$](https://doi.org/10.1103/PhysRevLett.94.195701)*, Physical Review Letters, 94, 195701, 2005. [SciX](https://scixplorer.org/abs/2005PhRvL..94s5701B/abstract).
 [^cite-fei2021]: Y. Fei, C. T. Seagle, J. P. Townsend, C. A. McCoy, A. Boujibar, P. Driscoll, L. Shulenburger, M. D. Furnish, *[Melting and density of MgSiO$_3$ determined by shock compression of bridgmanite to 1254 GPa](https://doi.org/10.1038/s41467-021-21170-y)*, Nature Communications, 12, 876, 2021. [SciX](https://scixplorer.org/abs/2021NatCo..12..876F/abstract).
 [^cite-luo2024]: H. Luo, C. Dorn, J. Deng, *[The interior as the dominant water reservoir in super-Earths and sub-Neptunes](https://doi.org/10.1038/s41550-024-02347-z)*, Nature Astronomy, 8, 1399-1407, 2024. [SciX](https://scixplorer.org/abs/2024NatAs...8.1399L/abstract).
+
+[^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026. [SciX](https://scixplorer.org/abs/2026Natur.650...60G/abstract).

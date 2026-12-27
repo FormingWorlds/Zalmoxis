@@ -166,6 +166,16 @@ def test_hydrogen_silicate_simulations(validation_plot):
     wrong = [_boundary(u / (2 - u), v, 'gilmore2026') for u, v in zip(poor, p[split])]
     assert np.max(abs(wrong - targets)) > 150
 
+    # Compare both laws on the oxide scale of Extended Data Table 1.
+    for law, expected in [
+        ('gilmore2026', [True, False, False, True]),
+        ('rogers2025', [False] * 4),
+    ]:
+        melt = np.array([_pair(q, temp, law)[0] for q, temp in zip(p[split], targets)])
+        if law == 'rogers2025':
+            melt = melt / (2 - melt)
+        np.testing.assert_array_equal(abs(melt - poor) <= 0.05, expected)
+
     def figure():
         """Plot the numerical result and the reference values."""
         import matplotlib.pyplot as plt

@@ -166,34 +166,25 @@ $$
 $$
 
 where $\sigma_{\mathrm{density}}$ is the density-based sigmoid described above, and $\sigma_{\mathrm{binodal}}$ is the binodal (miscibility) sigmoid.
-When the temperature is above the binodal, $\sigma_{\mathrm{binodal}} \approx 1$ and H$_2$ is included.
-When below, $\sigma_{\mathrm{binodal}} \to 0$ and H$_2$ is excluded.
-The transition is smooth, controlled by the `binodal_T_scale` parameter (default 50 K, giving a ~200 K transition zone).
-
-Two independent binodal models are available. Both are evaluated automatically when `Chabrier:H` is present in a mixture and is not dissolved in the mantle. The most restrictive (lowest) suppression weight wins.
-For the full physics, see the [binodal documentation](binodal.md).
+The miscibility weight is one half at the boundary.
+It tends to one at higher temperatures and to zero at lower temperatures.
+The parameter `binodal_T_scale` sets the width in K.
+If both partners are present, Zalmoxis takes the smaller of the two weights.
+See [how the phase boundaries work](binodal.md).
 
 ### H$_2$-MgSiO$_3$ miscibility
 
-The H$_2$-MgSiO$_3$ binodal from Rogers et al. (2025)[^cite-rogers2025] defines the phase boundary between a miscible supercritical fluid (above) and immiscible gas + melt (below).
-The binodal temperature varies with H$_2$ mole fraction and pressure:
-
-- At 1 GPa, the peak binodal temperature is ~4100 K (at the critical mole fraction $x_\mathrm{c} = 0.74$).
-- At 10 GPa, it drops to ~3000 K (higher pressure promotes mixing).
-- Above 35 GPa, H$_2$ and MgSiO$_3$ are always miscible ($T_\mathrm{c} \leq 0$).
-
-This model applies when `Chabrier:H` coexists with any MgSiO$_3$ EOS in the same layer.
+The model of Gilmore & Stixrude (2026)[^cite-gilmore2026] counts MgO and SiO$_2$ separately.
+Its maximum separation temperature falls with pressure.
+At 10 GPa the code holds the curve constant for all higher pressures.
+The Python comparison law of Rogers et al. (2025)[^cite-rogers2025] counts each MgSiO$_3$ once.
 
 ### H$_2$-H$_2$O miscibility
 
-The H$_2$-H$_2$O critical curve from Gupta et al. (2025)[^cite-gupta2025] uses an asymmetric Margules Gibbs free energy model.
-The critical temperature depends on pressure (via the interaction parameter $W(T, P)$).
+Zalmoxis evaluates Eq. A7 of Gupta et al. (2025)[^cite-gupta2025] at the local mole fraction of hydrogen.
+The minimum boundary temperature for the density weight is 647 K.
 
-A floor of 647 K is imposed on the critical temperature.
-Below 647 K, H$_2$O condenses to liquid or ice, and the Margules model (fitted to supercritical DFT-MD data) is not valid.
-H$_2$ and condensed H$_2$O are always immiscible, so the floor ensures correct suppression for cold sub-Neptune models with condensed water layers.
-
-This model applies when `Chabrier:H` coexists with any H$_2$O EOS in the same layer.
+**Where this is checked.** [Hydrogen miscibility](../Validation/miscibility.md).
 
 ---
 

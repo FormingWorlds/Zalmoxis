@@ -1,174 +1,134 @@
-# Binodal (Miscibility) Suppression
+# When hydrogen mixes with silicate or water
 
-This page documents the binodal suppression models used in Zalmoxis for multi-component mixtures involving molecular hydrogen.
-When H$_2$ is mixed with silicate (MgSiO$_3$) or water (H$_2$O) in a mantle layer, the binodal determines whether H$_2$ is thermodynamically miscible with its partner at each local $(P, T)$ condition.
-Below the binodal temperature, H$_2$ is immiscible and should not contribute to the structural density.
-Above the binodal, H$_2$ is miscible and participates in the harmonic mean.
+Which part of a planet can hold hydrogen in one fluid with its neighbours?
+At a given pressure and composition, the binodal is the temperature that separates one fluid from two.
+Above this temperature the mixture is homogeneous.
+Below it, fluids of different compositions can coexist.
 
-This suppression applies to H$_2$ that the configuration mixes into a layer (`partition_rule = "uniform"`), and to a profile with `global_miscibility`. H$_2$ that a `VolatileProfile` places in the melt or the solid is dissolved already: it counts in full, without the weights of this page ([Hydrogen dissolved in the mantle](mixing.md#hydrogen-dissolved-in-the-mantle)).
+Zalmoxis uses this boundary to weight the hydrogen contribution to density.
+A prescribed inventory of [hydrogen dissolved in the mantle](mixing.md#hydrogen-dissolved-in-the-mantle) counts in full.
+The model here applies to a uniform mixture, or to a volatile profile that uses `global_miscibility`.
 
-For configuration syntax, see the [configuration guide](../How-to/configuration.md#binodal-miscibility-suppression-parameters-h2-containing-mixtures-only).
-For the density-based sigmoid suppression (the other half of the total suppression), see the [mixing documentation](mixing.md).
+## How does a phase boundary change density?
 
----
+Hydrogen can have a high density and still separate from silicate.
+Zalmoxis therefore multiplies the [density weight](mixing.md) by a second weight for miscibility.
+If both silicate and water occur in the same layer, the smaller miscibility weight applies.
 
-## Motivation
-
-In sub-Neptune interiors, H$_2$ can be dissolved into the silicate magma at high temperatures and pressures.
-This is a fundamentally different physical regime from the traditional core-envelope structure: instead of a sharp boundary between a rocky interior and a gaseous envelope, the composition varies continuously with depth.
-The binodal (miscibility boundary) defines the $(P, T)$ conditions where the single-phase miscible state becomes thermodynamically unstable and separates into two coexisting phases (H$_2$-rich gas and silicate-rich melt).
-
-Without binodal suppression, the density-based sigmoid alone would include H$_2$ in the harmonic mean whenever its density exceeds the critical density (~31 kg/m$^3$), even at temperatures where H$_2$ and silicate are immiscible and should exist as separate phases.
-The binodal sigmoid adds a physically motivated temperature criterion.
-
----
-
-## Total suppression weight
-
-For an H$_2$ component in a mixture, the total suppression weight is:
+Let $T$ be the local temperature, $T_\mathrm{b}$ the binodal temperature and $\Delta T$ the transition width, all in K.
+The miscibility weight is
 
 $$
-\sigma_{\mathrm{total}} = \sigma_{\mathrm{density}}(\rho_{\mathrm{H_2}}) \times \sigma_{\mathrm{binodal}}(P, T)
+\sigma = \frac{1}{1+\exp[(T_\mathrm{b}-T)/\Delta T]} .
 $$
 
-where:
+At the boundary the weight is one half.
+With the default width of 50 K, the weight rises from about 0.02 to 0.98 over 400 K.
+A small weight reduces the hydrogen contribution to the volume and mass in the local density average.
+It does not transfer hydrogen to the atmosphere or calculate the mass that remains in solution.
 
-- $\sigma_{\mathrm{density}}$ is the density-based sigmoid with per-component parameters (`condensed_rho_min` = 30 kg/m$^3$, `condensed_rho_scale` = 10 kg/m$^3$ for H$_2$).
-- $\sigma_{\mathrm{binodal}}$ is the temperature-based sigmoid centered on the binodal temperature $T_\mathrm{b}(P)$:
+**Where this is checked.** [Hydrogen in the density calculation](../Validation/equation_of_state.md) and [phase boundaries](../Validation/miscibility.md).
 
-$$
-\sigma_{\mathrm{binodal}} = \frac{1}{1 + \exp\!\left( -\frac{T - T_\mathrm{b}}{T_{\mathrm{scale}}} \right)}
-$$
+## How much hydrogen does the silicate mixture contain?
 
-The `binodal_T_scale` parameter (default 50 K) controls the transition width.
+The answer depends on the units used to count silicate.
+Gilmore & Stixrude (2026)[^cite-gilmore2026] count one MgO and one SiO$_2$ per MgSiO$_3$.
+For comparison, Rogers et al. (2025)[^cite-rogers2025] count one MgSiO$_3$.
 
-When multiple binodal models apply (H$_2$ mixed with both silicate and water), the most restrictive suppression weight (the minimum) is used.
-For non-H$_2$ components, $\sigma_{\mathrm{binodal}} = 1$ always.
-
-![Suppression weight behavior](../img/suppression_weights.png)
-
-**Left**: the density-based sigmoid $\sigma_{\mathrm{density}}(\rho)$ for H$_2$ (center at 30 kg/m$^3$). At low density (gas-like), H$_2$ is excluded from the harmonic mean. **Center**: the binodal sigmoid $\sigma_{\mathrm{binodal}}(T)$ at fixed pressure, showing the transition from immiscible (below $T_\mathrm{b}$) to miscible (above $T_\mathrm{b}$) for three `binodal_T_scale` values. **Right**: the combined weight $\sigma_{\mathrm{total}}$ along a representative planetary adiabat. At depth (high P), both conditions are met and H$_2$ participates fully. Near the surface, either low density or the binodal transition suppresses H$_2$.
-
----
-
-## Rogers et al. (2025): H$_2$-MgSiO$_3$ binodal
-
-### Source
-
-Rogers et al. (2025)[^cite-rogers2025] give an analytic fit to the binodal temperature $T_\mathrm{b}(x_{\mathrm{H_2}}, P)$ in Eqs. A1-A11, based on DFT-MD calculations of H$_2$-MgSiO$_3$ miscibility and asymmetric Margules parameters from Gilmore & Stixrude (2026)[^cite-gilmore2026].
-
-### Physics
-
-The binodal defines the phase boundary in $(T, P, x_{\mathrm{H_2}})$ space between:
-
-- **Above the binodal**: a single miscible supercritical phase where H$_2$ and MgSiO$_3$ mix at the molecular level.
-- **Below the binodal**: two immiscible phases (H$_2$-rich gas and silicate-rich melt) that separate gravitationally.
-
-The binodal temperature is computed from two generalized logistic branches: an ascending branch (small $x_{\mathrm{H_2}}$, rising toward $T_\mathrm{c}$) and a descending branch (large $x_{\mathrm{H_2}}$, falling from $T_\mathrm{c}$). Their natural crossing occurs near the critical mole fraction $x_\mathrm{c} \approx 0.739$. The implementation evaluates both branches at every composition and takes the minimum, $T_\mathrm{b} = \min(T_{\mathrm{asc}}, T_{\mathrm{desc}})$, which produces a smooth peak without an artificial kink at $x_\mathrm{c}$.
-
-![Rogers et al. (2025) binodal](../img/rogers2025_binodal.png)
-
-Binodal temperature $T_\mathrm{b}$ as a function of H$_2$ mole fraction at seven pressures (0.5 to 30 GPa). The binodal drops with increasing pressure: at high P, H$_2$ and MgSiO$_3$ are compressed together and miscibility is easier. At P > 35 GPa, $T_\mathrm{c} < 0$ and the system is always miscible. The peak near $x_\mathrm{c} = 0.739$ (5.4% H$_2$ by mass) is the most difficult composition to mix.
-
-### Pressure dependence
-
-The critical temperature $T_\mathrm{c}$ at the binodal peak decreases linearly with pressure:
+Let $w$ be the hydrogen mass fraction in the binary pair.
+The molar masses $M_\mathrm{H_2}$ and $M_\mathrm{sil}$ refer to molecular hydrogen and MgSiO$_3$, in kg/mol.
+For $u$ units per MgSiO$_3$, the hydrogen mole fraction is
 
 $$
-T_\mathrm{c}(P) = 4223 \times \left(1 - \frac{P}{35\,\mathrm{GPa}}\right) \; \mathrm{K}
+x=\frac{w/M_\mathrm{H_2}}{w/M_\mathrm{H_2}+u(1-w)/M_\mathrm{sil}}.
 $$
 
-| Pressure | Peak $T_\mathrm{b}$ | Interpretation |
-|---|---|---|
-| 1 GPa | ~4100 K | Shallow mantle: H$_2$ miscible only at very high $T$ |
-| 10 GPa | ~3020 K | Mid-mantle: miscibility requires moderate $T$ |
-| 35 GPa | 0 K | Always miscible at any temperature |
+At 1% hydrogen by mass, $x$ is about 0.201 for $u=2$ and 0.335 for $u=1$.
+The [Python function](../Reference/api/zalmoxis.binodal.md) takes a mass fraction so the choice of law also selects the composition scale.
 
-Above 35 GPa, the binodal vanishes entirely, and H$_2$ and MgSiO$_3$ are always miscible regardless of temperature. This makes the binodal primarily relevant in the upper mantle of sub-Neptunes.
+**Where this is checked.** [Fluid simulations](../Validation/miscibility.md#one-fluid-or-two-in-the-simulations).
 
-### Composition dependence
+## How does the code find the silicate boundary?
 
-The binodal temperature depends on the H$_2$ mole fraction in the H$_2$-MgSiO$_3$ binary system.
-Mass fractions from the config (e.g., 0.03 for 3% H$_2$ by mass) are converted to mole fractions internally using the molar masses ($\mu_{\mathrm{H_2}} = 2.016$ g/mol, $\mu_{\mathrm{MgSiO_3}} = 100.39$ g/mol).
-A 3% mass fraction of H$_2$ corresponds to a mole fraction of ~0.60.
+Two fluids in equilibrium have equal chemical potentials for both components.
+A straight line tangent to the molar Gibbs energy at two compositions gives this condition.
+The contact points are the hydrogen-poor and hydrogen-rich compositions.
 
-### Implementation
-
-The function `rogers2025_binodal_temperature(x_H2, P_GPa)` returns the binodal temperature for a given composition and pressure. The suppression weight function `rogers2025_suppression_weight(P_Pa, T_K, w_H2, w_sil, T_scale)` converts mass fractions to mole fractions, evaluates the binodal, and returns the sigmoid weight.
-
----
-
-## Gupta et al. (2025): H$_2$-H$_2$O critical curve
-
-### Source
-
-Gupta et al. (2025)[^cite-gupta2025] give a Gibbs free energy model with asymmetric Margules mixing parameters (Eqs. A2-A9, Table 1).
-
-### Physics
-
-The model provides the Gibbs free energy of mixing for the H$_2$-H$_2$O binary system:
+The model uses Eq. 8 of Gilmore & Stixrude (2026) or Eq. 7 of Rogers et al. (2025).
+Let $G$ be the molar Gibbs energy of mixing in J/mol, $R$ the gas constant in J/(mol K) and $P$ pressure in GPa.
+The parameters $A$ and $B$ set the interaction energy and $\tau$ sets its temperature scale.
 
 $$
-G_{\mathrm{mix}} = RT \left[ y \ln y + (1-y) \ln(1-y) \right] + W \cdot y \cdot (1-y)
+G=RT[x\ln x+(1-x)\ln(1-x)]
+  +x(1-x)[A(1-x)+Bx]\left(1-\frac{T}{\tau}-\frac{P}{35\,\mathrm{GPa}}\right).
 $$
 
-where $y$ is a transformed composition variable accounting for asymmetric mixing (Eq. A3), and $W(T, P)$ is the Margules interaction parameter:
+| Law | $u$ | $A$ (kJ/mol) | $B$ (kJ/mol) | $\tau$ (K) |
+|---|---:|---:|---:|---:|
+| `gilmore2026` (default) | 2 | 75 | 424 | 4400 |
+| `rogers2025` | 1 | -6.26 | 786 | 4670 |
+
+For a fixed difference in $\ln[x/(1-x)]$ between fluids, equal slopes give the temperature.
+Equal tangent intercepts then determine the compositions.
+The code checks both chemical potentials and the stability of each fluid.
+At the critical point the two compositions coincide.
+
+Only the combination $(1-P/(35\,\mathrm{GPa}))/T$ varies with pressure and temperature in $G/(RT)$.
+The code can therefore tabulate the boundary at zero pressure and multiply its temperature by $1-P/(35\,\mathrm{GPa})$.
+
+**Where this is checked.** [A second solution from the lower convex hull](../Validation/miscibility.md#two-ways-to-find-the-coexisting-fluids).
+
+## How does water differ from silicate?
+
+For water, pressure can favour separation.
+The critical pressure is the lowest pressure at which two fluids can coexist at a given temperature for positive excess volume.
+Each composition has its own boundary.
+
+Gupta et al. (2025)[^cite-gupta2025] use the H$_2$ mole fraction $x$ in H$_2$ and H$_2$O.
+Their dimensionless asymmetry parameter $\lambda$ sets the transformed fraction $y=x/[x+\lambda(1-x)]$.
+In this variable the two compositions are $y$ and $1-y$.
+
+The interaction energy $W=W_H-TW_S+P W_V(T)$ is in J/mol.
+Here $W_H$ is the enthalpy in J/mol, $W_S$ the entropy in J/(mol K), and $W_V$ the volume coefficient in J/(mol GPa).
+Eq. A7 gives the boundary where
 
 $$
-W = W_H - T \cdot W_S + P \cdot W_V(T)
+W = RT\,\frac{\ln[(1-y)/y]}{1-2y}.
 $$
 
-The critical pressure $P_\mathrm{c}(T)$ above which the system is always single-phase is given by Eq. A8. The critical temperature at a given pressure is obtained by inverting this relationship.
+At $y=1/2$ the ratio tends to 2, which gives the critical curve in Eq. A8.
+At 2000 K the critical pressure is 7.74 GPa.
+For $x=0.6$, separation starts at 9.95 GPa.
+The calculation uses the median parameters in Table 1 and the temperature dependence in Eqs. A5 and A6.
 
-![Gupta et al. (2025) critical curve](../img/gupta2025_critical_curve.png)
+**Where this is checked.** [Water at fixed composition](../Validation/miscibility.md#hydrogen-and-water-at-fixed-composition).
 
-Critical temperature $T_\mathrm{c}(P)$ for the H$_2$-H$_2$O system. Below and to the right of the curve (shaded), the system separates into two immiscible phases. Above and to the left, it forms a single homogeneous fluid. The red dotted line marks the 647 K floor imposed by the H$_2$O critical point. Note the opposite pressure dependence compared to H$_2$-MgSiO$_3$: higher pressure makes H$_2$-H$_2$O mixing *harder*, because the positive volume of mixing favors phase separation under compression.
+## Where do the models apply?
 
-### The 647 K floor
+These laws describe fluids.
+The code can evaluate a weight in a cold mantle, but the laws do not predict the solubility of hydrogen in a solid.
 
-The Gupta et al. (2025) Margules model is fitted to supercritical DFT-MD calculations and is valid only when both H$_2$ and H$_2$O are in supercritical or fluid states. Below 647 K (the critical temperature of pure H$_2$O), water condenses to liquid or ice. In this regime:
+- The default silicate law holds the value at 10 GPa for larger pressures. The simulations span 1.41 to 10.42 GPa. Below their range the code extrapolates.
+- The comparison law follows the printed pressure term and gives zero boundary temperature at and above 35 GPa.
+- The water weight uses a minimum boundary temperature of 647 K. Below 300 K the weight of a binary water mixture is zero. This prescription does not locate a freezing curve.
+- A pure component has no binary separation boundary. Its miscibility weight is one.
+- A water profile without a prescribed hydrogen abundance uses the critical curve to classify water. The density weight for a hydrogen and water pair uses its composition.
 
-- The Margules parameters ($W_V$ and $\lambda$ have $1/T^2$ and $1/T$ dependencies) extrapolate into physically meaningless territory.
-- H$_2$ and condensed H$_2$O are always immiscible, regardless of what the Margules model predicts.
-
-A floor of 647 K is imposed on the critical temperature returned by the model. If the Margules-derived critical temperature falls below 647 K, it is replaced by 647 K. This guarantees that H$_2$ is always suppressed below the H$_2$O condensation temperature.
-
-### Performance
-
-The critical temperature $T_\mathrm{c}(P)$ is needed at every ODE step (~150,000 evaluations per structure solve). Rather than calling the Brent root finder each time, a lookup table of 2000 log-spaced pressure points from 1 MPa to ~3 TPa is precomputed at module import time. Each subsequent evaluation is a single `np.interp` call, falling back to Brent only for out-of-range pressures.
-
-### Implementation
-
-The function `gupta2025_critical_temperature(P_GPa)` returns the critical temperature for a given pressure (with the 647 K floor applied). The suppression weight function `gupta2025_suppression_weight(P_Pa, T_K, w_H2, w_H2O, T_scale)` evaluates the critical temperature, applies the floor, and returns the sigmoid weight.
-
-The function `gupta2025_coexistence_compositions(T, P_GPa)` computes the coexisting H$_2$ mole fractions from a common-tangent construction on the Gibbs energy surface. This is available for diagnostic purposes but is not used in the mixing hot path.
-
----
+**Where this is checked.** [Limits of the measured compositions](../Validation/miscibility.md#hydrogen-content-of-the-melt).
 
 ## Configuration
 
-All binodal suppression is configured in the `[EOS]` section of the TOML file.
-The only user-facing parameter is `binodal_T_scale`:
+Set the positive width in the [equation of state configuration](../How-to/configuration.md#binodal-miscibility-suppression-parameters-h2-containing-mixtures-only).
+The layer composition selects the partners automatically.
 
 ```toml
 [EOS]
-mantle          = "PALEOS:MgSiO3:0.97+Chabrier:H:0.03"
-binodal_T_scale = 50.0    # K, sigmoid width for binodal transition
+mantle = "PALEOS:MgSiO3:0.97+Chabrier:H:0.03"
+binodal_T_scale = 50.0
 ```
 
-The binodal models are activated automatically when `Chabrier:H` coexists with MgSiO$_3$ or H$_2$O in the same layer and is not [dissolved in the mantle](mixing.md#hydrogen-dissolved-in-the-mantle). No additional configuration is needed.
-
-For a sub-Neptune configuration example, see [configuration example 4](../How-to/configuration.md#configuration-examples).
-
----
-
-## Validation
-
-The binodal suppression has been validated against:
-
-- Reproduction of the Rogers et al. (2025) Figure A1 binodal curve.
-- Convergence of the structure solver for 5 $M_\oplus$ planets with 3% H$_2$ by mass in the mantle.
-- Correct behavior at limiting cases: pure endmembers ($x_{\mathrm{H_2}} = 0$ or $1$), high pressure (always miscible above 35 GPa for H$_2$-MgSiO$_3$), and low temperature (always immiscible below 647 K for H$_2$-H$_2$O).
+The [worked profile](../Tutorials/hydrogen_boundary.md) locates the boundary in depth.
+The [validation cases](../Validation/miscibility.md) compare both laws and show the limits of the melt compositions.
 
 [^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026. [SciX](https://scixplorer.org/abs/2026Natur.650...60G/abstract).
 [^cite-gupta2025]: A. Gupta, L. Stixrude, H. E. Schlichting, *[The miscibility of hydrogen and water in planetary atmospheres and interiors](https://doi.org/10.3847/2041-8213/adb631)*, The Astrophysical Journal Letters, 982, L35, 2025. [SciX](https://scixplorer.org/abs/2025ApJ...982L..35G/abstract).

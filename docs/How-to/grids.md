@@ -42,7 +42,7 @@ The available sweep parameter names and their mapping to TOML config sections ar
 | `ice_layer` | `[EOS]` | `ice_layer` |
 | `condensed_rho_min` | `[EOS]` | `condensed_rho_min` |
 | `condensed_rho_scale` | `[EOS]` | `condensed_rho_scale` |
-| `binodal_T_scale` | `[EOS]` | `binodal_T_scale` |
+| [`binodal_T_scale`](../Explanations/binodal.md) | `[EOS]` | `binodal_T_scale` |
 | `mushy_zone_factor` | `[EOS]` | `mushy_zone_factor` |
 | `rock_solidus` | `[EOS]` | `rock_solidus` |
 | `rock_liquidus` | `[EOS]` | `rock_liquidus` |
