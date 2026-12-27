@@ -55,13 +55,9 @@ from scipy.optimize import brentq
 logger = logging.getLogger('fwl.' + __name__)
 
 
-# ── Material parameters ──────────────────────────────────────────────
-# Each entry: (rho_0 [kg/m³], K_0 [Pa], K_0' [dimensionless],
-#              thermal_correction [dimensionless, multiplied to rho])
-#
-# thermal_correction < 1 reduces density for heat, melting and light elements (module Notes).
-# For MgSiO3 the thermal and iron effects cancel (-3%, +3%; White+Li 2025, p. 3).
-
+# Vinet parameters: density rho_0 [kg/m³], bulk modulus K_0 [Pa] and its derivative K_prime at
+# zero pressure, and the density multiplier thermal_correction (module Notes). For MgSiO3 the
+# effects of heat and iron cancel (-3%, +3%; White+Li 2025, p. 3), so the multiplier is 1.
 VINET_MATERIALS: dict[str, dict] = {
     # Solid Fe of Boujibar+2020 Table 1. They cite Smith+2018, whose own fit differs (below).
     'iron': {
