@@ -16,6 +16,7 @@ from tests.test_eos_export_real_tables import (
 
 pytestmark = [
     pytest.mark.slow,
+    pytest.mark.xdist_group('highres'),  # one table at a time: each needs several GB
     pytest.mark.reference_pinned,
     pytest.mark.filterwarnings('error::UserWarning'),
 ]

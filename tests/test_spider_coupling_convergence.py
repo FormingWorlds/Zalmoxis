@@ -160,8 +160,7 @@ class TestSpiderCouplingConvergence:
         Asserts:
           (1) converged is True (mass + pressure + density)
           (2) mass conservation: |dM/M| < 5e-3
-          (3) physical invariants: T > 0 and P > 0 everywhere,
-              P monotonically decreasing centre-to-surface
+          (3) T > 0 and nonincreasing P, with a zero only at the outermost node
           (4) R_planet within Earth-like 5-8 Mm range (sanity)
         """
         config = _make_config(planet_mass_kg=1.0 * _earth_mass_kg())
@@ -182,13 +181,9 @@ class TestSpiderCouplingConvergence:
         assert np.all(T > 0), 'temperature must be positive everywhere'
         assert np.all(P >= 0), 'pressure must be non-negative everywhere'
 
-        # P decreases monotonically centre-to-surface (excluding padded outer
-        # shells with P==0 from the surface-pressure boundary condition).
-        valid = P > 0
-        P_valid = P[valid]
-        assert np.all(np.diff(P_valid) <= 0), (
-            'pressure must be monotonically decreasing in the interior'
-        )
+        assert P.shape == T.shape == (config['num_layers'],)
+        assert np.all(P[:-1] > 0), 'only the outermost node can have zero pressure'
+        assert np.all(np.diff(P) <= 0), 'pressure must not increase outwards'
 
         R_planet = float(result['radii'][-1])
         assert 5.0e6 < R_planet < 8.0e6, (
@@ -213,10 +208,11 @@ class TestSpiderCouplingConvergence:
 
         T = np.asarray(result['temperature'])
         P = np.asarray(result['pressure'])
+        assert T.shape == P.shape == (config['num_layers'],)
         assert np.all(T > 0)
         assert np.all(P >= 0)
         # T should be ~constant 4400 K (small variation from interp on radii grid).
-        np.testing.assert_allclose(T[T > 0], 4400.0, rtol=0, atol=1.0)
+        np.testing.assert_allclose(T, 4400.0, rtol=0, atol=1.0)
 
     def test_density_seeding_accelerates_second_call(self, materials):
         """Second Zalmoxis call seeded with first-call density must
@@ -262,9 +258,9 @@ class TestSpiderCouplingConvergence:
         assert result_warm['converged'] is True
         # Same converged structure (within solver tolerance).
         rho_warm = np.asarray(result_warm['density'])
-        # Density valid where positive in both runs.
-        valid = (rho_cold > 0) & (rho_warm > 0)
-        rel_drift = np.abs(rho_cold[valid] - rho_warm[valid]) / rho_cold[valid]
+        assert rho_cold.shape == rho_warm.shape == (config['num_layers'],)
+        assert np.all(rho_cold > 0) and np.all(rho_warm > 0)
+        rel_drift = np.abs(rho_cold - rho_warm) / rho_cold
         assert np.all(rel_drift < 1.0e-2), (
             f'seeded run differs from cold-start by max {rel_drift.max():.3e} '
             '(>1e-2); density seeding altered the converged answer.'

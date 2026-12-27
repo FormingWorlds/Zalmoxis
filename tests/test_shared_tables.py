@@ -34,7 +34,7 @@ P_AXIS = np.logspace(9, 11, 6)
 T_AXIS = np.logspace(3, 3.6, 5)
 
 
-def _text(rho0=8.0e3, skip=(), label=lambda i, j: 'liquid' if j > 2 else 'solid-brg', bad=()):
+def _text(rho0=8.0e3, skip=(), label=lambda i, j: 'liquid' if j > 2 else 'solid-lpcen', bad=()):
     """A unified-format table on 6 x 5 nodes: rho rises with P and falls with T.
 
     ``skip`` holds nodes without a row, ``bad`` nodes whose nabla_ad is NaN.
@@ -516,7 +516,7 @@ def test_phase_labels_are_held_as_codes(table):
     """Each node gives its label back; the codes take 1 byte per node."""
     entry = interpolation._ensure_unified_cache(table, {})
     labels = [[interpolation.phase_label(entry, i, j) for j in range(5)] for i in range(6)]
-    assert labels == [['solid-brg'] * 3 + ['liquid'] * 2] * 6
+    assert labels == [['solid-lpcen'] * 3 + ['liquid'] * 2] * 6
     assert entry['phase_codes'].dtype == np.int8 and entry['phase_codes'].nbytes == 30
     np.testing.assert_allclose(10.0 ** entry['liquidus_log_t'], [T_AXIS[3]] * 6, rtol=1e-7)
 
@@ -528,7 +528,7 @@ def test_a_row_without_pressure_does_not_shift_the_labels(tmp_path):
     path.write_text(f'{head}\n0.0 {T_AXIS[0]:.8e} 1e3 1 1 1 1 1 0.1 vapour\n{rows}')
     entry = interpolation._ensure_unified_cache(str(path), {})
     labels = [interpolation.phase_label(entry, i, j) for i in (0, 5) for j in (0, 2, 3, 4)]
-    assert labels == ['solid-brg', 'solid-brg', 'liquid', 'liquid'] * 2
+    assert labels == ['solid-lpcen', 'solid-lpcen', 'liquid', 'liquid'] * 2
     assert entry['phase_codes'].shape == (6, 5)
 
 

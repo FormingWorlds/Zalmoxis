@@ -4,10 +4,10 @@
 
 An equation of state (EOS) gives the density and other properties of a material at a given pressure and temperature. This page checks 4 parts of Zalmoxis:
 
-- the reader of the PALEOS EOS tables that Zalmoxis uses to write the tables for Aragog and SPIDER;
-- the solid and melt tables that Zalmoxis writes for Aragog and SPIDER, at the written phase-boundary curves and below 300 K;
-- the density of an iron core that holds light elements;
-- the volume of H$_2$ dissolved in the molten mantle.
+- **Reading PALEOS.** Does the reader return the values of the PALEOS files? Zalmoxis uses it to write the tables for Aragog and SPIDER.
+- **Melting and freezing.** Do the solid and melt tables give the right values at the written solidus and liquidus, and below 300 K? Do the written solidus and the exact liquidus give the intended temperatures?
+- **Core density.** Does an iron core with light elements have the right density?
+- **Hydrogen in the melt.** Does H$_2$ dissolved in the molten mantle have the right volume?
 
 If a phase table is wrong at its curve, Aragog uses a wrong temperature and density in every partly molten mesh cell. If the solid table is wrong below 300 K, a cold surface has a wrong temperature. If the core density or the volume of dissolved H$_2$ is wrong, the radius and the interior profiles of the planet are wrong too.
 
@@ -48,17 +48,17 @@ This case has no plot: it checks that 2 readers give identical arrays, an identi
 - to 350 GPa, as for a 1 Earth-mass planet with the mantle on the unified table (`PALEOS:MgSiO3`): the base table, the first argument, is the unified table;
 - to 650 GPa, as for a 3 Earth-mass planet with the mantle on the two-phase tables (`PALEOS-2phase:MgSiO3`): the base table is the solid table.
 
-Both builds read every property from the solid and liquid tables; the base table sets only the lowest and highest temperature of the windows, and through them the entropy axes. Each runs with a solidus of 0.8 and of 1.0 times the PALEOS liquidus. The written liquidus $S_\mathrm{liq}(P)$ and solidus $S_\mathrm{sol}(P)$ are the curves that `generate_spider_phase_boundaries` writes; the test checks that the table generator uses the same curves. At each pressure column the test interpolates the table temperature linearly in $S$ at the curve, as Aragog does, and compares it with $T_\mathrm{EOS}$, the temperature at which the PALEOS table of the phase has that entropy. The difference is $\Delta T = T_\mathrm{table} - T_\mathrm{EOS}$.
+Both builds read every property from the solid and liquid tables; the base table sets only the lowest and highest temperature of the windows, and through them the entropy axes. Each runs with a solidus of 0.8 and of 1.0 times the PALEOS liquidus. The written liquidus $S_\mathrm{liq}(P)$ is the curve that `generate_spider_phase_boundaries` writes; the test checks that the table generator uses the same curve. The written solidus $S_\mathrm{sol}(P)$ is the curve that the table generator reads back from its solid table ([next case](#solidus-read-back-from-the-solid-table-for-6-planet-masses)). At each pressure column the test interpolates the table temperature linearly in $S$ at the curve, as Aragog does, and compares it with $T_\mathrm{EOS}$, the temperature at which the PALEOS table of the phase has that entropy. The difference is $\Delta T = T_\mathrm{table} - T_\mathrm{EOS}$.
 
 - Melt table at $S_\mathrm{liq}$: $|\Delta T|$ must be below 0.2 K, and the slope $\mathrm{d}T/\mathrm{d}S$ of the cell must agree with that of the liquid table to 2 %, for both solidus factors.
-- Solid table at $S_\mathrm{sol}$, solidus factor 0.8: $|\Delta T|$ must be below twice the largest midpoint error of the 7 valid table cells nearest the curve, plus 0.5 K. The midpoint error is $\Delta T$ at the middle of a cell, the error of the table itself there.
+- Solid table at $S_\mathrm{sol}$, solidus factor 0.8: $|\Delta T|$ must be below twice the largest midpoint error of the valid cells among the 7 table cells nearest the curve, plus 0.5 K. The midpoint error is $\Delta T$ at the middle of a cell, the error of the table itself there.
 - Solid table, solidus factor 1.0: no solid window exists; a warning must count the padded columns.
 - Reads between 2 pressure columns: every node of the cells from the curve at one column to the curve at the next must be valid, in the melt table for both solidus factors and in the solid table for factor 0.8. Between columns the test checks the nodes, not the temperature, because linear interpolation in pressure adds its own error there.
 
-For the 350 GPa table, the test finds the entropy cell that contains the written solidus in each column. It takes the temperature at each end of that cell and finds the PALEOS temperature nodes that bracket the interval at both neighbouring pressures. If the phase IDs change with temperature at either pressure, the error must meet the local midpoint bound and stay below 12.5 K. Every other column must also meet the 2.5 K limit. The PALEOS v2 phase IDs select 19 columns, of which 13 have errors above 2.5 K.
+For the 350 GPa table, the test finds the entropy cell that contains the written solidus in each column. It takes the temperature at each end of that cell and finds the PALEOS temperature nodes that bracket the interval at both neighbouring pressures. If the phase IDs change with temperature at either pressure, the error must meet the local midpoint bound and stay below 12.5 K. Every other column must also meet the 2.5 K limit. The PALEOS v2 phase IDs select 17 columns, of which 9 have errors above 2.5 K.
 
-- At 8.82 GPa the interpolation uses high-pressure clinoenstatite and orthoenstatite. The error is 2.65 K.
-- From 145.55 to 148.41 GPa, 12 columns above 2.5 K sample post-perovskite and bridgmanite. The largest error, at 146.85 GPa, falls from 12.3 K at 280 entropy levels to 3.2 K at 560 and 2.8 K at 1120. The pressure grid stays at 1350 columns.
+- At 9.08 GPa the interpolation uses high-pressure clinoenstatite and orthoenstatite. The error is 3.41 K.
+- From 145.29 to 147.89 GPa, 8 columns above 2.5 K sample post-perovskite and bridgmanite. The largest error in this range is 4.50 K at 280 entropy levels, 4.55 K at 560 and 2.92 K at 1120: it depends on where the entropy nodes fall in the cell that holds the phase change. The pressure grid stays at 1350 columns.
 
 The 650 GPa table must meet both the local bound and the 7.5 K limit at every column.
 
@@ -81,7 +81,7 @@ The 650 GPa table must meet both the local bound and the 7.5 K limit at every co
 
 **How to read the plot.** The x-axis is the pressure in GPa. The y-axis is the melt temperature of the table at the written liquidus minus the PALEOS liquidus $T_\mathrm{liq}$, in K, at every 15th pressure column, with a solidus of 0.8 times the liquidus. Each colour is one build, to 350 GPa and to 650 GPa. The offset comes from the smoothed liquidus curve (Known limit below); it is context, not asserted.
 
-**Known limit.** The liquidus curve is smoothed and held at its running maximum above its peak. With PALEOS v2 the offsets at a solidus factor of 0.8 range from $-23.5$ K at 3.89 GPa to 133 K in the 350 GPa table and from $-7.11$ K at 5.78 GPa to 418 K in the 650 GPa table. The test compares the tables with the phase EOS at the written curves. It does not check the written curves against the PALEOS liquidus.
+**Known limit.** The liquidus curve is smoothed and held at its running maximum above its peak. With PALEOS v2 the offsets at a solidus factor of 0.8 range from $-23.5$ K at 3.89 GPa to 133 K in the 350 GPa table and from $-7.11$ K at 5.78 GPa to 418 K in the 650 GPa table. The test compares the tables with the phase EOS at the written curves. It does not check the written liquidus against the PALEOS liquidus.
 
 **Known limit.** A narrow melting interval can leave the node above the written solidus hotter than the liquidus. The node then stays padded. The warning counts these columns. Each PALEOS v2 table has 1350 columns.
 
@@ -89,24 +89,119 @@ The 650 GPa table must meet both the local bound and the 7.5 K limit at every co
 |---|---:|---:|
 | 0.8 | 0 | 0 |
 | 0.9 | 0 | 0 |
-| 0.95 | 0 | 9 |
-| 1.0 | 1317 | 1325 |
+| 0.95 | 0 | 0 |
+| 1.0 | 1350 | 1350 |
 
-The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the solid temperature errors reach 331 K and 494 K, respectively. The melt temperature at the written liquidus is at or below the solid temperature at the written solidus in 1 column of each table, at 3.632 GPa and 8.191 GPa. The test checks the number and first pressure of these columns at 1.0 and requires no such warning at 0.8.
+The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the solid table does not pass the solidus temperature at any pressure, so the written solidus is the PALEOS solid entropy at that temperature, and a second warning says so. In some columns the melt temperature at the written liquidus is then at or below the solid temperature at the written solidus:
+
+| Table top | Largest error of the solid temperature | Columns with melt at or below solid | First of them |
+|---|---:|---:|---:|
+| 350 GPa | 144 K | 5 | 3.632 GPa |
+| 650 GPa | 206 K | 9 | 1.446 GPa |
+
+The test checks the number and first pressure of these columns at 1.0 and requires no such warning at 0.8.
 
 ??? info "Test details"
     - Reference: the PALEOS MgSiO$_3$ liquid and solid tables, inverted by root solves (cross-code check).
-    - Tolerance: melt $|\Delta T| < 0.2$ K; melt slope within 2 %. Solid (factor 0.8) $|\Delta T|$ at most twice the largest midpoint error of the 7 nearest valid cells plus 0.5 K, with an additional limit of 12.5 K at the phase changes and 2.5 K elsewhere in the 350 GPa table and 7.5 K throughout the 650 GPa table. Reads between columns: every node valid, in the melt table at both factors and in the solid table at 0.8.
-    - With PALEOS v2 and factor 0.8, the largest melt errors are 0.111 K and 0.157 K for the 350 GPa and 650 GPa tables, respectively. The largest solid errors are 12.31 K and 5.81 K.
-    - With the first pass alone, the largest melt errors are 64.3 K and 46.2 K. The solid errors exceed the local bound in 1305 and 1328 columns. Of the 1349 intervals between columns, reads touch padded nodes in 715 (melt) and 1313 (solid) in the 350 GPa table and 489 (melt) and 1338 (solid) in the 650 GPa table.
+    - Tolerance: melt $|\Delta T| < 0.2$ K; melt slope within 2 %. Solid (factor 0.8) $|\Delta T|$ at most twice the largest midpoint error of the valid cells among the 7 nearest, plus 0.5 K, with an additional limit of 12.5 K at the phase changes and 2.5 K elsewhere in the 350 GPa table and 7.5 K throughout the 650 GPa table. Reads between columns: every node valid, in the melt table at both factors and in the solid table at 0.8.
+    - With PALEOS v2 and factor 0.8, the largest melt errors are 0.111 K and 0.157 K for the 350 GPa and 650 GPa tables, respectively. The largest solid errors are 4.50 K and 6.06 K.
+    - With the first pass alone, the largest melt errors are 64.3 K and 46.2 K. The solid errors exceed the local bound in 1341 and 1335 columns. Of the 1349 intervals between columns, reads touch padded nodes in 715 (melt) and 1349 (solid) in the 350 GPa table and 489 (melt) and 1349 (solid) in the 650 GPa table.
     - Reads between columns at factor 0.8: no read uses a padded node. Every valid node of the first pass stays valid, with all 5 properties unchanged. These reads have no plot, because the test asserts a count; the lines above give the counts.
     - Test id: `tests/test_eos_export_melt_window_real.py::test_tables_at_the_written_curves_match_the_phase_eos` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_melt_window_real.py`
     - Related unit tests in `tests/test_eos_export.py`, on synthetic tables (`test_window_starts_on_the_branch_that_reaches_the_liquidus` catches an inversion on the wrong branch of the liquid entropy): `TestMeltBelowLiquidus`, `TestSolidAboveSolidus` and `TestWrittenCurves` (a melting interval narrower than one entropy step, written curves shifted by one entropy step, curves outside the windows), and `TestWindowHelpers` (the window ends and the cell checks on hand-built inputs, with `test_check_warns_for_a_column_without_a_valid_node` for a column without a state of its phase).
 
+### Size of the liquidus plateau
+
+By default the written liquidus is held at its running maximum ([the plateau](../Explanations/ps_tables.md#liquidus-entropy-plateau)). The [exact liquidus](#exact-liquidus-read-back-from-the-melt-table-for-6-planet-masses) has no plateau. Its test checks 2 offsets of the default, at the top of the tables: above 100 K for 1 Earth mass and above 1000 K for 10. The numbers below were measured once, in a scan of 1 to 10 Earth-mass planets in steps of 0.25 Earth masses, with the PALEOS v2 tables, `mushy_zone_factor = 0.8`, the default `lookup_nP = 1350`, and the pressure range $P_\mathrm{max} = \min(10\,\mathrm{TPa},\ 150\,\mathrm{GPa} \cdot M/M_\oplus + 200\,\mathrm{GPa})$. The peak of the smoothed liquidus moves with the table range: it lies between 97 and 224 GPa and can jump between neighbouring masses. The liquidus offsets are:
+
+| Quantity | At 350 GPa | At the table top |
+|---|---|---|
+| Liquidus plateau above the smoothed curve | 25 to 40 J kg$^{-1}$ K$^{-1}$ | 39 (1 Earth mass) to 250 J kg$^{-1}$ K$^{-1}$ (10 Earth masses) |
+| Temperature on the liquid table at the written liquidus, above the PALEOS liquidus | 100 to 135 K | 133 K (1 Earth mass) to 1320 K (10 Earth masses) |
+| Lever-rule melt fraction of material on the PALEOS liquidus | 0.97 to 0.98 | 0.97 (1), 0.90 (5), 0.84 (10 Earth masses) |
+| Written entropy of fusion above that of the PALEOS liquid and the corrected solid | 2.1 to 2.8 % | 2.7 % (1), 11 % (5), 19 % (10 Earth masses) |
+
+Near the peak the smoothing can lower the entropy of fusion instead. The smoothing itself departs from the liquid entropy at the PALEOS liquidus by at most 59 J kg$^{-1}$ K$^{-1}$, near 2.5 GPa.
+
+## Solidus read back from the solid table for 6 planet masses
+
+**Why this check exists.** Aragog and SPIDER do not read the solidus as a temperature. They read an entropy curve $S_\mathrm{sol}(P)$ and take the temperature of the solid table at that entropy. If the curve and the table do not belong together, mantle rock starts to melt, or finishes to freeze, at a temperature that is not the solidus. The solid entropy drops at a phase change of the solid, for example at 12 GPa, where pyroxene changes to bridgmanite. A curve that smooths this drop, or a curve that must not fall with pressure, gives a wrong temperature there: up to 61 K with the [corrected entropy of bridgmanite](../Explanations/bridgmanite_entropy.md), and more than 100 K with the entropy of the PALEOS files, where the drop is larger.
+
+**What it tests.** The test builds the tables and the written solidus as PROTEUS builds them, with 1350 pressures and 280 entropy nodes, for planets of 0.7, 1, 2, 3, 5 and 10 Earth masses, with both options of the bridgmanite entropy. The top pressure of the tables is 200 GPa plus 150 GPa per Earth mass. The solidus temperature $T_\mathrm{sol}$ is 0.8 times the PALEOS liquidus. The test then reads the files as Aragog and SPIDER read them, with linear interpolation, at 40000 pressures from 1 bar to the top of the tables. The temperature $T$ of the solid table at the written solidus must agree with $T_\mathrm{sol}$ within 5 K at every pressure. The written liquidus must lie above the written solidus at every pressure, in entropy and in the temperature of the tables.
+
+**How we know the right answer.** $T_\mathrm{sol}$ is the input of the table generator, a formula in pressure. The test compares the files with this formula.
+
+**Why it matters.** The solidus sets the temperature at which the last melt of the magma ocean freezes, and with it the time at which the mantle becomes solid. An error of the solidus at one pressure goes into every mesh cell near that pressure.
+
+![Difference between the temperature read at the written solidus and the solidus, for 6 planet masses](../assets/validation/eos_export_solidus_masses.svg#only-light){ width="80%" }
+![Difference between the temperature read at the written solidus and the solidus, for 6 planet masses](../assets/validation/eos_export_solidus_masses_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $|T - T_\mathrm{sol}|$ in K, the largest value in each of 20 pressure intervals. Each colour is one planet mass. Solid lines are the written solidus; the test asserts that they stay below the grey line, the limit of 5 K. Dotted lines are a smooth solidus for comparison: a fit through 20 anchor points that is held at its running maximum. The PALEOS solid table converts this fit to a temperature, because the solid window of the test follows the written solidus and does not reach the fit. In tables whose window follows the fit, the largest errors are the same within 4 %. All lines use the default entropy (`debye893`).
+
+The table gives the largest errors with the default entropy. The last column repeats the fit from 10 to 14 GPa with the entropy of the PALEOS files (`paleos`), where the drop at 12 GPa is larger.
+
+| Planet mass \[Earth masses\] | Written solidus \[K\] | At \[GPa\] | Smooth fit, all pressures \[K\] | Smooth fit, 10 to 14 GPa \[K\] | Smooth fit, 10 to 14 GPa, `paleos` \[K\] |
+|---:|---:|---:|---:|---:|---:|
+| 0.7 | 1.68 | 9.20 | 107 | 13 | 236 |
+| 1 | 0.68 | 9.22 | 59 | 22 | 192 |
+| 2 | 0.98 | 9.19 | 181 | 56 | 197 |
+| 3 | 0.65 | 2.55 | 292 | 17 | 231 |
+| 5 | 0.18 | 146.1 | 364 | 15 | 222 |
+| 10 | 0.68 | 145.4 | 787 | 61 | 218 |
+
+The largest errors of the written solidus lie between 2 points of the curve, at kinks of the melting curve (2.55 GPa) and at phase changes of the solid (about 9 and 146 GPa). With the default entropy the smooth fit has its largest errors at the top of the tables, where it is held at its maximum. The 2 written curves are closest at 1 bar, with 731 J/kg/K and 366 K between them for each mass and both entropies.
+
+**Known limits.** The temperature agrees, but the entropy step at 12 GPa is smoothed over the columns: for 5 and 10 Earth masses, with columns 0.70 and 1.26 GPa apart, the written solidus rises by 1.8 and 2.0 J/kg/K where the PALEOS entropy along the solidus falls by 9.1.
+
+The case holds for the 1350 columns of PROTEUS and a `mushy_zone_factor` of 0.8. In a table of 100 columns to 1.7 TPa the first 2 columns lie at 1 bar and 17 GPa. The solidus between them rises above the liquidus at 1 bar, where the solid window ends, so a read there uses padded nodes of the first column. The warning names that column, and the largest error is 8 K.
+
+??? info "Test details"
+    - Reference: 0.8 times the PALEOS liquidus, the solidus that the tables are built for, from Attia et al. (2026)[^cite-attia2026].
+    - Tolerance: $|T - T_\mathrm{sol}| < 5$ K at every pressure, and no read of a padded node. The curve must hold both ends of the pressure range and every column. Between 10 and 14 GPa the smooth fit must miss by more than this limit for each mass, and by more than 120 K with `paleos`; at the highest pressure of the table for 10 Earth masses it must miss by more than 500 K. This shows that the test tells the 2 curves apart.
+    - Test id: `tests/test_eos_export_solidus_real.py::test_solidus_reads_back_the_melting_curve_for_six_planet_masses` (slow tier)
+    - Command: `pytest -o "addopts=" tests/test_eos_export_solidus_real.py`
+    - Related unit tests in `tests/test_eos_export_solidus.py`, on synthetic tables with an entropy step: the written solidus reads back the solidus temperature and falls at the step.
+
+## Exact liquidus read back from the melt table for 6 planet masses
+
+**Why this check exists.** Aragog and SPIDER do not read the liquidus as a temperature. They read an entropy curve $S_\mathrm{liq}(P)$ and take the temperature of the melt table at that entropy. The default curve does not fall with pressure ([the plateau](../Explanations/ps_tables.md#liquidus-entropy-plateau)), but the entropy of the melt along the liquidus falls above about 145 GPa. Deep in a large planet this temperature is then far above the liquidus. The option `liquidus_curve='exact'` writes the falling curve. This check shows how close the exact curve comes to the liquidus.
+
+**What it tests.** The test builds the tables as PROTEUS builds them, with 1350 pressures and 280 entropy nodes, for planets of 0.7, 1, 2, 3, 5 and 10 Earth masses. The top pressure of the tables is 200 GPa plus 150 GPa per Earth mass. The test then reads the written melt table at the written liquidus with linear interpolation, as Aragog and SPIDER do, at 40000 pressures from 1 bar to the top of the tables and at 2.55 GPa, where the slope of the liquidus formula changes. On the exact curve, the temperature $T$ must agree with the PALEOS liquidus $T_\mathrm{liq}$ within 5 K at every pressure, and no read can use a node without a melt state. For comparison, the test reads the same melt table at the flat curve. The exact liquidus must lie above the written solidus at every pressure, in entropy and in the temperature of the tables.
+
+**How we know the right answer.** $T_\mathrm{liq}$ is the input of the table generator, a formula in pressure: Belonoshko et al. (2005)[^cite-belonoshko2005] below 2.55 GPa and the lower bound of Fei et al. (2021)[^cite-fei2021] above, as in Attia et al. (2026)[^cite-attia2026]. The test compares the tables with this formula.
+
+**Why it matters.** The liquidus is the temperature at which the first crystals form in a cooling magma ocean. If it is too high, the deep mantle of a large planet starts to freeze too early, and the melt fraction and the heat of fusion there are wrong.
+
+![Difference between the temperature read at the written liquidus and the liquidus, for 6 planet masses and both curves](../assets/validation/eos_export_liquidus_masses.svg#only-light){ width="80%" }
+![Difference between the temperature read at the written liquidus and the liquidus, for 6 planet masses and both curves](../assets/validation/eos_export_liquidus_masses_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the pressure in GPa. The y-axis is $|T - T_\mathrm{liq}|$ in K, the largest value in each of 12 pressure intervals; the table below gives the pressure of the largest error. The first interval starts at 1 bar. Both scales are logarithmic. Each colour is one planet mass. Solid lines are the exact liquidus; the test asserts that they stay below the grey line, the limit of 5 K. Dotted lines are the default, flat liquidus; the test checks only their values at the highest pressure for 1 and 10 Earth masses. At high pressure they rise, because the flat curve does not fall with the entropy of the melt.
+
+The table gives the largest error of the exact liquidus, the pressure where it occurs, and the error of the flat liquidus at the highest pressure.
+
+| Planet mass \[Earth masses\] | Table top \[GPa\] | Largest error, exact \[K\] | At \[GPa\] | Error at the top, flat \[K\] |
+|---:|---:|---:|---:|---:|
+| 0.7 | 305 | 0.55 | 2.55 | 93 |
+| 1 | 350 | 0.81 | 2.55 | 133 |
+| 2 | 500 | 0.82 | 2.55 | 242 |
+| 3 | 650 | 0.82 | 2.55 | 418 |
+| 5 | 950 | 0.19 | 837 | 696 |
+| 10 | 1700 | 0.59 | 0.489 | 1320 |
+
+**Known limits.** The liquidus formula is the same in the tables and in the reference, so this case does not check the formula. The case does not run a planet: with a liquidus entropy that falls with pressure, the time steps of a coupled run can become short when the mantle starts to freeze, which the flat curve prevents.
+
+??? info "Test details"
+    - Reference: the PALEOS liquidus, the curve that the tables are built for.
+    - Tolerance: $|T - T_\mathrm{liq}| < 5$ K at every pressure, and no read of a padded node. At the highest pressure the flat liquidus must miss by more than 100 K for 1 Earth mass and by more than 1000 K for 10, which shows that the test tells the 2 curves apart.
+    - The generator itself stops with an error when the melt table misses the exact liquidus by more than 1 % at one of [the pressures that it checks](../Reference/api/zalmoxis.eos_export.md#how-to-write-the-phase-tables).
+    - Test id: `tests/test_eos_export_solidus_real.py::test_exact_liquidus_reads_back_the_melting_curve_for_six_planet_masses` (slow tier)
+    - Command: `pytest -o "addopts=" tests/test_eos_export_solidus_real.py`
+    - Related unit tests in `tests/test_eos_export_liquidus.py`, on synthetic tables with an entropy peak: the exact liquidus is the entropy of the melt at the liquidus temperature, the default writes the flat curve, the solidus is the same for both, options that the tables do not allow are refused, and a gap in the liquid entropy, a liquidus below the solidus or a column without melt stops the build.
+
 ## Solid phase table below 300 K
 
-**Why this check exists.** Below its coldest node a pressure column of the solid table holds the temperature of this node. A mantle surface that gets there loses heat but does not cool: at 1 bar at 305 K for a table without the states below 297 K. The cold states must not change the warm part of the table.
+**Why this check exists.** Below its coldest node a pressure column of the solid table holds the temperature of this node. A mantle surface that gets there loses heat but does not cool: at 1 bar at 299 K for a table without the states below 297 K. The cold states must not change the warm part of the table.
 
 **What it tests.** `zalmoxis.eos_export.generate_spider_eos_tables` builds the tables to 350 GPa from the PALEOS v2 tables, with 1350 pressures and `n_S = 280` entropy nodes, to which Zalmoxis adds nodes for the cold states ([solid states below 300 K](../Explanations/ps_tables.md#solid-states-below-300-k)). At every pressure column the test takes the PALEOS solid entropy at each temperature node of the PALEOS table, from the coldest node of the column to 400 K. Linear interpolation of the solid table at this entropy must return the temperature of the node. A second build reads a copy of the PALEOS solid table without the states below 297 K. Both builds must hold the same values, bit for bit, at every solid node from 300 K up, in the melt table and in the phase-boundary curves.
 
@@ -121,21 +216,22 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 
 **Known limits.**
 
-- The planned tolerance below 11.8 GPa was 0.1 K. At the clinoenstatite transition, from 6.6 to 7.2 GPa, the largest error is 0.206 K, because 1 table cell spans the transition. The tolerance there is 0.25 K; it was set after this measurement.
-- The entropy step of 33 J/kg/K is wide for the small cold entropies at high pressure. Above 113 GPa the temperature error therefore reaches 7.4 K. Over one table cell below 200 K, between 2 nodes with a PALEOS state, the heat $\int C_P\,\mathrm{d}T$ then differs from $\int T\,\mathrm{d}S$ by up to 11 %.
-- The test reads the table at its pressure columns. PALEOS changes from pyroxene to bridgmanite at 12 GPa. A read between the columns on the 2 sides mixes the entropies of 2 minerals: at the 2 column midpoints next to the change, at 11.8 and 12.1 GPa, the temperature is wrong by up to 21 K below 300 K, and by up to 61 K from 1000 to 1500 K. At the other midpoints below 300 K the error is at most 7.4 K where both columns have a PALEOS state at this entropy. Where only one of them has it, the read mixes in a padded value and the error reaches 30 K, at 114.3 GPa.
+- The entropy step of 33 J/kg/K is wide for the small cold entropies at high pressure, and the error of a cell depends on where its nodes fall. The tolerance is the largest error for any position of the nodes, calculated from the PALEOS entropies: 0.151 K below 11.8 GPa, 0.257 K from 6.6 to 7.2 GPa, where a cell spans the clinoenstatite transition, 2.15 K from 11.8 to 113 GPa and 2.96 K above.
+- Over one table cell below 200 K, between 2 nodes with a PALEOS state, the heat $\int C_P\,\mathrm{d}T$ differs from $\int T\,\mathrm{d}S$ by up to 2.3 %.
+- The case uses the default [entropy of bridgmanite](../Explanations/bridgmanite_entropy.md). With the entropy of the PALEOS files the cold entropies are smaller and the errors larger: 7.4 K above 113 GPa, and 11 % in the heat of a cell.
+- The test reads the table at its pressure columns. PALEOS changes from pyroxene to bridgmanite at 12 GPa. A read between the columns on the 2 sides mixes the entropies of 2 minerals: at the 2 column midpoints next to the change, at 11.8 and 12.1 GPa, the temperature is wrong by up to 11 K below 300 K, and by up to 18 K from 1000 to 1500 K. At the other midpoints below 300 K the error is at most 1.6 K where both columns have a PALEOS state at this entropy. Where only one of them has it, the read mixes in a padded value and the error reaches 15 K, at 41.1 GPa.
 
 ??? info "Test details"
     - Reference: the PALEOS MgSiO$_3$ solid table, read at its own temperature nodes (cross-code check).
-    - Tolerance: 0.1 K below 11.8 GPa, but 0.25 K from 6.6 to 7.2 GPa, where a cell spans the clinoenstatite transition; 1.7 K from 11.8 to 113 GPa; 7.5 K above. The largest errors are 0.088, 0.206, 1.594 and 7.361 K.
-    - The coldest node must be below 105 K at 1 bar and below 165 K at every pressure. At every pressure it must be the first node of the entropy axis at or above the PALEOS entropy at 100 K.
+    - Tolerance: 0.16 K below 11.8 GPa, but 0.26 K from 6.6 to 7.2 GPa, where a cell spans the clinoenstatite transition; 2.2 K from 11.8 to 113 GPa; 3 K above. The largest errors are 0.104, 0.199, 1.556 and 2.383 K.
+    - The coldest node must be below 105 K at 1 bar and below 140 K at every pressure. At every pressure it must be the first node of the entropy axis at or above the PALEOS entropy at 100 K.
     - Test id: `tests/test_eos_export_cold_solid_real.py::test_cold_nodes_return_the_solid_eos_and_keep_the_warm_table` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_cold_solid_real.py`
     - Related unit tests on synthetic tables: `tests/test_eos_export_cold_solid.py`.
 
 ## Heat capacity of cold pyroxene
 
-**Why this check exists.** The heat capacity of a solid falls fast below 300 K. A table without the states below 297 K keeps its value at 305 K at every lower temperature, which is 93 % above the value measured at 150 K. A cold surface then cools too slowly.
+**Why this check exists.** The heat capacity of a solid falls fast below 300 K. A table without the states below 297 K keeps its value at 299 K at every lower temperature, which is 91 % above the value measured at 150 K. A cold surface then cools too slowly.
 
 **What it tests.** The solid table of the case above at 1 bar, where MgSiO$_3$ is pyroxene. The test reads the heat capacity at constant pressure $C_P$ and the entropy at the temperatures of the measurements:
 
@@ -150,13 +246,13 @@ The test requires zero such columns at 0.8 and at least 90 % at 1.0. At 1.0 the 
 ![Heat capacity of the solid table at 1 bar and the calorimetry of Krupka et al. (1985)](../assets/validation/eos_export_cold_enstatite_cp.svg#only-light){ width="80%" }
 ![Heat capacity of the solid table at 1 bar and the calorimetry of Krupka et al. (1985)](../assets/validation/eos_export_cold_enstatite_cp_dark.svg#only-dark){ width="80%" }
 
-**How to read the plot.** The x-axis is the temperature in K, and the y-axis the heat capacity in J/mol/K. Dots are the values of Krupka et al. (1985). The line is the solid table, from its coldest node at 104 K. A pass means that the line lies within 2 % of the dots from 150 K up. At 110 K the line lies 5 to 8 % above the dot. The plot does not show the entropy.
+**How to read the plot.** The x-axis is the temperature in K, and the y-axis the heat capacity in J/mol/K. Dots are the values of Krupka et al. (1985). The line is the solid table, from its coldest node at 101 K. A pass means that the line lies within 2 % of the dots from 150 K up. At 110 K the line lies 5 to 8 % above the dot. The plot does not show the entropy.
 
-**Known limits.** The sample is orthoenstatite, while PALEOS holds low-pressure clinoenstatite, another crystal form, at 1 bar below 300 K. The planned tolerance on $C_P$ from 150 to 300 K was 1 %. The largest difference is 1.68 %, and the tolerance of 2 % was set after this measurement, because of the other crystal form. At 110 K the table is 6.4 % above the calorimetry. The test does not cover bridgmanite ([known limits](../Explanations/ps_tables.md#solid-states-below-300-k)).
+**Known limits.** The sample is orthoenstatite, while PALEOS holds low-pressure clinoenstatite, another crystal form, at 1 bar below 300 K. The planned tolerance on $C_P$ from 150 to 300 K was 1 %. The largest difference is 1.69 %, and the tolerance of 2 % was set after this measurement, because of the other crystal form. At 110 K the table is 6.4 % above the calorimetry. The test does not cover bridgmanite ([known limits](../Explanations/ps_tables.md#solid-states-below-300-k)).
 
 ??? info "Test details"
     - Reference: Krupka et al. (1985), Table 12 (published table), in `tests/validation/data/krupka1985_enstatite_cp.csv`.
-    - Tolerance: $C_P$ 2 % from 150 to 300 K; the largest difference is 1.68 %, at 190 and 200 K. At 110 K $C_P$ is 5 to 8 % above the measurement. In the table without the states below 297 K, $C_P$ below its coldest node is 93.4 % above the value measured at 150 K, within 0.5 percentage points. Entropy 0.5 J/mol/K; the largest difference is 0.46 J/mol/K, at 150 K.
+    - Tolerance: $C_P$ 2 % from 150 to 300 K; the largest difference is 1.69 %, at 190 and 200 K. At 110 K $C_P$ is 5 to 8 % above the measurement. In the table without the states below 297 K, $C_P$ below its coldest node is 91.0 % above the value measured at 150 K, within 0.5 percentage points. Entropy 0.5 J/mol/K; the largest difference is 0.46 J/mol/K, at 150 K.
     - Test id: `tests/test_eos_export_cold_solid_real.py::test_cold_pyroxene_heat_capacity_matches_calorimetry` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_eos_export_cold_solid_real.py`
 
@@ -332,6 +428,8 @@ The dotted line is 10.6 cm$^3$/mol, the volume in basalt melt that Hirschmann et
 
 The other tests in `tests/test_core_alloy.py` pin the linear law at 1 wt% against the $\beta$ values of the [mixing page](../Explanations/mixing.md#light-element-core), the effective $\beta_\mathrm{H}$ of the Fe-H-O carrier, its continuity where the O rest changes sign and across the faces of the Luo fit box, and the composition and density bounds, the warning where S, O and C together need more Fe than the core holds in the units of the alloy liquidus (Fe$_3$S, FeO, Fe$_3$C, Fe$_7$C$_3$), and, on the PALEOS iron table, that the density falls with H for Si-bearing cores down to the linear-factor bound, up to 16000 K at every pressure and up to 59000 K above 20 GPa, and that without the bound it can rise. `tests/test_core_alloy_solve.py` (integration tier) solves a 1 $M_\oplus$ planet with 1 wt% H as the carrier (`CoreAlloy:H-Luo`) in the core, whose first trials sample the outer core below the Luo fit range; it converges, passes the accepted-structure checks and keeps the core 10 to 17 % lighter than iron at every core node. The same planet with 1 wt% of the default `CoreAlloy:H` has a core of $1 - 0.07/0.975$ of the iron density at every core node, which the Luo law misses by up to 8.2 %.
 
+[^cite-belonoshko2005]: A. B. Belonoshko, N. V. Skorodumova, A. Rosengren, R. Ahuja, B. Johansson, L. Burakovsky, D. L. Preston, *[High-pressure melting of MgSiO$_3$](https://doi.org/10.1103/PhysRevLett.94.195701)*, Physical Review Letters, 94, 195701, 2005. [SciX](https://scixplorer.org/abs/2005PhRvL..94s5701B/abstract).
+[^cite-fei2021]: Y. Fei, C. T. Seagle, J. P. Townsend, C. A. McCoy, A. Boujibar, P. Driscoll, L. Shulenburger, M. D. Furnish, *[Melting and density of MgSiO$_3$ determined by shock compression of bridgmanite to 1254 GPa](https://doi.org/10.1038/s41467-021-21170-y)*, Nature Communications, 12, 876, 2021. [SciX](https://scixplorer.org/abs/2021NatCo..12..876F/abstract).
 [^cite-hirose2021]: K. Hirose, B. Wood, L. Vočadlo, *[Light elements in the Earth's core](https://doi.org/10.1038/s43017-021-00203-6)*, Nature Reviews Earth & Environment, 2, 645-658, 2021. [SciX](https://scixplorer.org/abs/2021NRvEE...2..645H/abstract).
 [^cite-luo2024]: H. Luo, C. Dorn, J. Deng, *[The interior as the dominant water reservoir in super-Earths and sub-Neptunes](https://doi.org/10.1038/s41550-024-02347-z)*, Nature Astronomy, 8, 1399-1407, 2024. [SciX](https://scixplorer.org/abs/2024NatAs...8.1399L/abstract).
 [^cite-li2019]: J. Li, B. Chen, M. Mookherjee, G. Morard, *[Carbon versus Other Light Elements in Earth's Core](https://doi.org/10.1017/9781108677950.003)*, in Deep Carbon: Past to Present, eds. B. N. Orcutt, I. Daniel, R. Dasgupta, Cambridge University Press, 40-65, 2019.

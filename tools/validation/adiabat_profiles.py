@@ -194,7 +194,21 @@ def forward_euler(kw):
 
 
 def write(path):
-    """Solve every case, check the rebuilt call against each solve, write ``path``."""
+    """Solve every case with the bridgmanite entropy of the PALEOS files, check the rebuilt call
+    against each solve, write ``path``."""
+    from zalmoxis.eos.paleos_overlay import get_brg_entropy, set_brg_entropy
+
+    selected = get_brg_entropy()
+    set_brg_entropy('paleos')
+    try:
+        arrays, meta = _solve_all()
+    finally:
+        set_brg_entropy(selected)
+    np.savez_compressed(path, meta=np.array(json.dumps(meta, separators=(',', ':'))), **arrays)
+
+
+def _solve_all():
+    """(arrays, meta) of every case and of the source commit, as ``write`` stores them."""
     from zalmoxis.eos.temperature import compute_adiabatic_temperature
 
     arrays, meta = {}, {}
@@ -216,7 +230,7 @@ def write(path):
         ['git', 'rev-parse', 'HEAD'], capture_output=True, text=True, check=False
     ).stdout.strip()
     meta['_source'] = {'commit': commit}
-    np.savez_compressed(path, meta=np.array(json.dumps(meta, separators=(',', ':'))), **arrays)
+    return arrays, meta
 
 
 ARRAYS = ('radii', 'pressure', 'mass_enclosed', 'T_euler')

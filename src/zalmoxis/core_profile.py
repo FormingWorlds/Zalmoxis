@@ -306,22 +306,11 @@ def outside_side_tables(P, T, mixture, material_dictionaries, cache):
     not finite (where the read takes the nearest neighbour). Mixtures without a side table give
     no node.
     """
-    from .eos.interpolation import (
-        _ensure_unified_cache,
-        _fast_bilinear,
-        _paleos_clamp_temperature,
-    )
+    from .eos.interpolation import _ensure_unified_cache, outside_table
 
     out = np.zeros(len(P), dtype=bool)
     for comp in mixture.components:
-        if comp not in IRON_SIDES:
-            continue
-        c = _ensure_unified_cache(material_dictionaries[comp]['eos_file'], cache)
-        for i, (p, t) in enumerate(zip(P, T)):
-            if not c['p_min'] <= p <= c['p_max'] or not t > 0:
-                out[i] = True
-                continue
-            lp, lt = math.log10(p), math.log10(t)
-            clamped = _paleos_clamp_temperature(lp, lt, c)[1]
-            out[i] |= clamped or not math.isfinite(_fast_bilinear(lp, lt, c['density_grid'], c))
+        if comp in IRON_SIDES:
+            eos_file = material_dictionaries[comp]['eos_file']
+            out |= outside_table(P, T, _ensure_unified_cache(eos_file, cache))
     return out
