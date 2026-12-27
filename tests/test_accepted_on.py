@@ -113,6 +113,12 @@ def _brentq(history, eval_M, best_R, **flags):
     )
 
 
+def _accept_warnings(caplog):
+    """The warnings that say that a solve was accepted on the pass cap or the wall clock."""
+    logs = [x for x in caplog.records if x.levelno >= logging.WARNING]
+    return [m for m in (x.getMessage() for x in logs) if re.match('Accepting .* solution:', m)]
+
+
 def _hist(*radii):
     return [(R, A * R + B, abs(A * R + B - M_T) / M_T) for R in radii]
 
@@ -153,6 +159,21 @@ class TestNewton:
         r = _newton(wall=True)
         assert r['accepted_on'] == 'timeout' and r['accept_mass_limit'] == 1e-6
         assert _newton(wall=True, eos=False)['accepted_on'] is None
+
+    @pytest.mark.parametrize(
+        'label, count',
+        [('max_iter', 1), ('timeout', 1), ('strict', 0), ('mass_only', 0), (None, 0)],
+    )
+    def test_a_loose_accept_warns_once_for_the_returned_profile(self, label, count, caplog):
+        """The inner solve of the returned profile stopped on the pass cap or the wall clock:
+        1 warning, however many trial radii ended the same way; none for a refused result."""
+        caplog.set_level(logging.DEBUG, logger='fwl.zalmoxis.solver')
+        r = _newton(accepted_on=label)
+        assert r['converged'] is True and len(r['newton_history']) > 1
+        assert len(_accept_warnings(caplog)) == count
+        caplog.clear()
+        assert _newton(accepted_on=label, eos=False)['converged'] is False
+        assert _accept_warnings(caplog) == []
 
 
 @pytest.mark.unit
@@ -782,6 +803,31 @@ class TestRealSolve:
         assert r['converged'] is True and r['accepted_on'] == 'newton_tol'
         assert r['mass_error_at_accept'] < 1e-4  # newton_tol
         _assert_eos_density(r)
+
+    @pytest.mark.parametrize(
+        'over, label, count',
+        [
+            ({'outer_solver': 'newton'}, 'newton_tol', 0),
+            ({'outer_solver': 'newton', 'newton_tol': 1e-2}, 'newton_tol', 1),
+            ({'max_iterations_outer': 3, 'max_iterations_inner': 1}, 'max_iter', 1),
+        ],
+        ids=['trials-only', 'returned-pass', 'picard-cap'],
+    )
+    def test_only_the_returned_structure_warns_of_a_max_iter_accept(
+        self, over, label, count, caplog
+    ):
+        """A trial radius of the Newton loop that ends on the pass cap is a DEBUG line. The
+        warning is for the returned structure: a Newton root within newton_tol but not within
+        tolerance_outer, or a Picard solve that ends on its own cap."""
+        caplog.set_level(logging.DEBUG, logger='fwl.zalmoxis.solver')
+        r = _run(_cfg(**{'max_iterations_inner': 8, 'tolerance_outer': 1e-3, **over}))
+        assert r['converged'] is True and r['accepted_on'] == label
+        warnings = _accept_warnings(caplog)
+        assert len(warnings) == count
+        if count:  # the warning gives the mass error of the returned profile
+            assert f'mass error {100 * r["mass_error_at_accept"]:.4f}%' in warnings[0]
+        else:  # the case has at least 1 such trial
+            assert any(m.startswith('Accepting max_iter') for m in caplog.messages)
 
     @pytest.mark.parametrize('inner', [2, 3])
     def test_newton_with_unconverged_density_flag(self, inner):
