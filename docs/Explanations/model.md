@@ -17,6 +17,7 @@ Several EOS families are supported (see [Equations of State](eos_physics.md) for
 - [RTPress100TPa](eos_physics.md#rtpress100tpa-extended-melt-eos): extended melt table to 100 TPa
 - [Chabrier H/He](eos_physics.md#chabrier-hhe-pure-h_2): pure H$_2$ EOS for sub-Neptune interiors (use as mixing component)
 - [Analytic polytrope](eos_physics.md#analytic-modified-polytrope-seager-et-al-2007): fast closed-form approximation, no data files
+- [Vinet fits](eos_physics.md#vinet-fits-to-compression-experiments): iron and silicate fits to compression experiments, no data files, no temperature
 
 Layers can contain [multiple materials mixed by volume additivity](mixing.md), with phase-aware suppression of non-condensed volatiles.
 
@@ -115,6 +116,7 @@ See [Equations of State](eos_physics.md) for detailed physics of each EOS family
 | `PALEOS:H2O` | 0.1 Pa to 100 TPa | 100 to 100,000 K | 50 $M_\oplus$ | Unified 7-EOS H$_2$O with $\nabla_{\mathrm{ad}}$ |
 | `Chabrier:H` | 1 Pa to $10^{22}$ Pa | 100 to $10^8$ K | -- | Pure H$_2$; use as mixing component only |
 | `Analytic:*` | 0 to $10^{16}$ Pa | 300 K (fixed) | ~50 $M_\oplus$ | 2 to 12% accuracy vs. tabulated |
+| `Vinet:iron_smith2018` | data to 1.4 TPa; extrapolated above, clamped at $10^{16}$ Pa | none | about 4 $M_\oplus$ inside the data | see [Vinet fits](eos_physics.md#vinet-fits-to-compression-experiments) for the other iron options |
 
 ### General limits
 

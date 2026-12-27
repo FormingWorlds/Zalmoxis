@@ -206,6 +206,40 @@ Six materials are available:
 The analytic EOS assumes 300 K and no phase transitions.
 It is useful for quick exploration, testing, and exotic compositions (graphite, SiC, MgFeSiO$_3$) that have no tabulated counterpart.
 
+### Vinet fits to compression experiments
+
+Which iron density does a `Vinet:` core use, and how far do the experiments support it?
+Of the 4 iron fits, `Vinet:iron_smith2018` follows the iron measured up to 1.4 TPa. All 4 ignore temperature; 3 of them lower the density by a constant 12.5% for a hot core with light elements.
+
+A fit gives the pressure $P$ at a compression $f = (\rho_0/\rho)^{1/3}$, where $\rho$ is the density and $\rho_0$ the density at zero pressure:
+
+$$
+P(f) = 3 K_0 f^{-2} (1 - f) \exp\left[\tfrac{3}{2}(K_0' - 1)(1 - f)\right]
+$$
+
+$K_0$ is the bulk modulus at zero pressure, the resistance to compression, and $K_0'$ is its change with pressure. Zalmoxis solves this equation for $\rho$ and multiplies the result by the constant of the last column but one:
+
+| Option | $\rho_0$ (kg/m$^3$) | $K_0$ (GPa) | $K_0'$ | Multiplier | Source |
+|---|---|---|---|---|---|
+| `Vinet:iron_smith2018` | 8430 | 177.7 | 5.64 | 0.875 | Smith et al. (2018)[^cite-smith2018], p. 453: solid iron in its hexagonal close-packed (hcp) form, compressed to 1.4 TPa |
+| `Vinet:iron` | 8160 | 165 | 4.9 | 0.875 | Boujibar et al. (2020)[^cite-boujibar2020], Table 1, solid Fe |
+| `Vinet:iron_whiteli` | 7874 | 162.5 | 5.5 | 0.875 | the published script `dif_constR.m` of White & Li (2025)[^cite-white2025] |
+| `Vinet:iron_liquid` | 7700 | 125 | 5.5 | 1 | Boujibar et al. (2020), Table 1, liquid Fe |
+
+**The multiplier.** White & Li (2025) (p. 3) lower the density of cold solid iron by 12.5%: about 2% for melting, 4% for the expansion from 300 to 5000 K and 6.5% for light elements. For example, at 365 GPa, about the pressure at the centre of the Earth, the fit of Smith et al. (2018) gives 14195 kg/m$^3$, and the code uses 12421 kg/m$^3$.
+
+A small part of the heat is counted twice. The curve of Smith et al. (2018) is an isentrope: iron that is compressed without heat exchange warms up a little. Wicks et al. (2018)[^cite-wicks2018] (p. 3) give 650 K at 1300 GPa and a density less than 0.5% below that at 300 K. This makes the radius of a 1 $M_\oplus$ planet at most 3 km too large.
+
+**Limits.**
+
+- *Above 1.4 TPa the fit is an extrapolation*, without a warning. With a core of 32.5% of the mass and a `Vinet:MgSiO3` mantle, the centre is at 1.8 TPa for 5 $M_\oplus$ and at 3.8 TPa for 10 $M_\oplus$.
+- *`Vinet:iron` does not follow the measured isentrope.* Without the multiplier it is 9% too dense at 1.4 TPa.
+- *`Vinet:iron_liquid` is a model choice, not a measured liquid.* Boujibar et al. (2020) start from a solid alloy of iron with 7 wt% silicon (Wicks et al., 2018) and lower $\rho_0$ until solid and liquid iron differ about as in the core of the Earth.
+- *Do not compare `Vinet:iron_liquid` with the other 3 as liquid with solid.* It has no multiplier. At 365 GPa it is 11% denser than `Vinet:iron` in the code, but 3% less dense than the same solid without the multiplier.
+- *`Vinet:iron_whiteli` starts from the density of iron at room conditions*, not from that of the hcp form.
+
+**Where this is checked.** [Iron fits against the measured isentrope](../Validation/equation_of_state.md#iron-fits-against-the-measured-isentrope). The [iron core tutorial](../Tutorials/iron_core.md) compares the 4 options in a planet.
+
 [^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).
 [^cite-belonoshko2005]: A. B. Belonoshko, N. V. Skorodumova, A. Rosengren, R. Ahuja, B. Johansson, L. Burakovsky, D. L. Preston, *[High-pressure melting of MgSiO$_3$](https://doi.org/10.1103/PhysRevLett.94.195701)*, Physical Review Letters, 94, 195701, 2005. [SciX](https://scixplorer.org/abs/2005PhRvL..94s5701B/abstract).
 [^cite-chabrier2019]: G. Chabrier, S. Mazevet, F. Soubiran, *[A new equation of state for dense hydrogen-helium mixtures](https://doi.org/10.3847/1538-4357/aaf99f)*, The Astrophysical Journal, 872, 51, 2019. [SciX](https://scixplorer.org/abs/2019ApJ...872...51C/abstract).
@@ -215,3 +249,7 @@ It is useful for quick exploration, testing, and exotic compositions (graphite, 
 [^cite-mosenfelder2009]: J. L. Mosenfelder, P. D. Asimow, D. J. Frost, D. C. Rubie, T. J. Ahrens, *[The MgSiO$_3$ system at high pressure: Thermodynamic properties of perovskite, postperovskite, and melt from global inversion of shock and static compression data](https://doi.org/10.1029/2008JB005900)*, Journal of Geophysical Research: Solid Earth, 114, B01203, 2009. [SciX](https://scixplorer.org/abs/2009JGRB..114.1203M/abstract).
 [^cite-seager2007]: S. Seager, M. Kuchner, C. A. Hier-Majumder, B. Militzer, *[Mass-radius relationships for solid exoplanets](https://doi.org/10.1086/521346)*, The Astrophysical Journal, 669, 1279-1297, 2007. [SciX](https://scixplorer.org/abs/2007ApJ...669.1279S/abstract).
 [^cite-wolf2018]: A. S. Wolf, D. J. Bower, *[An equation of state for high pressure-temperature liquids (RTpress) with application to MgSiO$_3$ melt](https://doi.org/10.1016/j.pepi.2018.02.004)*, Physics of the Earth and Planetary Interiors, 278, 59-74, 2018. [SciX](https://scixplorer.org/abs/2018PEPI..278...59W/abstract).
+[^cite-boujibar2020]: A. Boujibar, P. Driscoll, Y. Fei, *[Super-Earth internal structures and initial thermal states](https://doi.org/10.1029/2019JE006124)*, Journal of Geophysical Research: Planets, 125, e2019JE006124, 2020. [SciX](https://scixplorer.org/abs/2020JGRE..12506124B/abstract).
+[^cite-smith2018]: R. F. Smith, D. E. Fratanduono, D. G. Braun, T. S. Duffy, J. K. Wicks, P. M. Celliers, S. J. Ali, A. Fernandez-Pañella, R. G. Kraus, D. C. Swift, G. W. Collins, J. H. Eggert, *[Equation of state of iron under core conditions of large rocky exoplanets](https://doi.org/10.1038/s41550-018-0437-9)*, Nature Astronomy, 2, 452-458, 2018. [SciX](https://scixplorer.org/abs/2018NatAs...2..452S/abstract).
+[^cite-white2025]: N. I. White, J. Li, *[Initial thermal states of super-Earth exoplanets and implications for early dynamos](https://doi.org/10.1029/2024JE008550)*, Journal of Geophysical Research: Planets, 130, e2024JE008550, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008550W/abstract).
+[^cite-wicks2018]: J. K. Wicks, R. F. Smith, D. E. Fratanduono, F. Coppari, R. G. Kraus, M. G. Newman, J. R. Rygg, J. H. Eggert, T. S. Duffy, *[Crystal structure and equation of state of Fe-Si alloys at super-Earth core conditions](https://doi.org/10.1126/sciadv.aao5864)*, Science Advances, 4, eaao5864, 2018. [SciX](https://scixplorer.org/abs/2018SciA....4.5864W/abstract).
