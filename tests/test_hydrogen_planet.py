@@ -467,6 +467,24 @@ def test_planets_without_a_gas():
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('top', [1e6, 2e9, 3e9])
+def test_gas_that_starts_near_its_top(top):
+    """A gas can end at the pressure of the simulations. The melt below 2 or 3 GPa then holds
+    0.5 % H2 without a gas, and 3 % H2 needs a gas whose base lies a little deeper."""
+    trace, more = (_planet(1, 3000.0, h2, top_pressure=top) for h2 in (1e-6, 0.03))
+    assert (trace.status, more.status) == ('undersaturated', 'saturated')
+    assert trace.pressure == top and trace.gas_mass == 0
+    assert more.pressure > top and 0 < more.share < 1
+    fluids = coexisting_fluids(more.pressure, 3000.0)
+    assert (more.w_melt, more.w_fluid) == pytest.approx((fluids.w_melt, fluids.w_fluid))
+    if top > 1e6:
+        half = _planet(1, 3000.0, 0.005, top_pressure=top)
+        assert half.status == 'undersaturated' and half.share == pytest.approx(1, rel=1e-6)
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
 def test_gas_that_is_not_bound():
     """A hot planet of 0.1 Earth masses with 10 % H2 cannot hold its gas: no share is given."""
     got = _planet(0.1, 3400.0, 0.10)
