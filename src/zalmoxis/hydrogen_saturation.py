@@ -137,6 +137,8 @@ def _critical_point(law):
     Both the slope of ln(activity) and its derivative vanish there. With c = b - 2 a and
     d = b - a this gives 9 d x^2 - (6 d + 2 c) x + c = 0, of which the larger root is stable.
     """
+    if not 4 * law.b > 5 * law.a:
+        raise ValueError(f'The law must have 4 b > 5 a, got {law}')
     c, d = law.b - 2 * law.a, law.b - law.a
     x = (3 * d + c + math.sqrt((3 * d + c) ** 2 - 9 * c * d)) / (9 * d)
     return 1 / (x * (1 - x) * (6 * d * x - 2 * c)), x
@@ -275,7 +277,7 @@ def coexisting_fluids(P_Pa, T_K, h2_share=1.0, law=GILMORE2026):
     P_Pa : float
         Pressure of the interface in Pa, non-negative.
     T_K : float
-        Temperature of the interface in K, positive.
+        Temperature of the interface in K, at least 100.
     h2_share : float
         Mole fraction of H2 in the gas, in [0, 1]; the other gases do not dissolve. It acts
         on the melt only.
@@ -294,8 +296,8 @@ def coexisting_fluids(P_Pa, T_K, h2_share=1.0, law=GILMORE2026):
         If a pressure, a temperature or a share is outside its range or not a number.
     """
     _check_inputs(P_Pa, h2_share)
-    if isinstance(T_K, (bool, np.bool_)) or not (math.isfinite(T_K) and T_K > 0):
-        raise ValueError('Temperature must be finite and positive')
+    if isinstance(T_K, (bool, np.bool_)) or not (math.isfinite(T_K) and T_K >= 100):
+        raise ValueError('Temperature must be finite and at least 100 K')
     P_GPa, T_K = float(P_Pa) * 1e-9, float(T_K)
     k = float(_interaction(P_GPa, T_K, law))
     k_crit, x_crit = _critical_point(law)

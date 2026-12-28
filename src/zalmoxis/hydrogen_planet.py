@@ -1,8 +1,8 @@
 """Closed planet of iron, silicate and hydrogen with one boundary between melt and gas.
 
 :func:`solve_closed_planet` takes the masses of the planet, its core and its hydrogen. It
-finds the base of the gas at which the hydrogen of the melt and of the gas adds up to the
-prescribed mass, with the contents of :mod:`zalmoxis.hydrogen_saturation`. No configuration
+finds the mass of the gas at which the hydrogen of the melt and of the gas adds up to the
+prescribed one, with the contents of :mod:`zalmoxis.hydrogen_saturation`. No configuration
 key selects this solver, and the loop of :mod:`zalmoxis.solver` does not call it.
 
 Notes
@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass, field
+from functools import cache
 
 import numpy as np
 from scipy.optimize import brentq
@@ -44,12 +45,12 @@ logger = logging.getLogger(__name__)
 
 IRON, SILICATE, HYDROGEN = 'PALEOS:iron', 'PALEOS:MgSiO3', 'Chabrier:H'
 _GAS_STEPS = 300  # Runge-Kutta steps in ln P from the base of the gas to its top
-_HOTTEST = 5000.0  # K, end of the fit of the H2 fugacity
+_COLDEST, _HOTTEST = 100.0, 5000.0  # K, ends of the law and of the fit of the H2 fugacity
 _MAX_EXTENT = 20.0  # interface radii: a gas that reaches further is not bound
 
 
 class _NoStructure(Exception):
-    """No planet has its base at a trial pressure; the argument is the status that says why."""
+    """No planet has its base at a trial pressure: the status that says why, and the pressure."""
 
 
 class _Tables:
@@ -133,7 +134,7 @@ class ClosedPlanet:
         exchanges H2 with it.
         ``'second_interface'``: deeper melt cannot hold the H2 content of the interface.
         ``'unbound_gas'``: the gas would reach 20 interface radii before its top pressure, or
-        weigh more than the mantle.
+        take 99 % of the mass outside the core.
     pressure, temperature : float
         Interface in Pa and K. For ``'second_interface'`` the uppermost melt that cannot hold
         the content. For ``'one_fluid'`` and ``'unbound_gas'`` the limit of the bases that have
@@ -179,7 +180,9 @@ class ClosedPlanet:
         Returns
         -------
         VolatileProfile
-            Content of the melt with ``global_miscibility`` off, crystals without H2.
+            Content of the melt with ``global_miscibility`` off, crystals without H2. Its blend
+            takes the melt fraction with the H2 included and this module takes that of the
+            silicate, so a partly molten mantle holds up to ``w_melt`` relative less H2 there.
 
         Raises
         ------
@@ -208,11 +211,14 @@ class _Problem:
     law: object
     tables: _Tables
     start: tuple | None = None  # mass coordinate, pressure, temperature of an interior
+    base: float = 0.0  # Pa, of the last structure
 
     def interface_temperature(self, P_b):
         """Return the temperature of an interface at ``P_b`` in Pa."""
         T_b = self.temperature(P_b) if callable(self.temperature) else self.temperature
-        _require('Temperature of the interface', T_b, 0, _HOTTEST, include_low=False)
+        _require('Temperature of the interface', T_b, _COLDEST)
+        if T_b > _HOTTEST:
+            raise _NoStructure('too_hot', P_b)
         return float(T_b)
 
     def fluids(self, P_b):
@@ -340,12 +346,13 @@ class _Problem:
         P, pv, w = gas.pressure.tolist(), (gas.pressure * gas.volume).tolist(), gas.h2.tolist()
 
         def slope(i, r, m):
-            """Return dr, dm and dm of H2 per ln P at the node ``i``."""
-            dm = -4 * math.pi * r**4 * P[i] / (G * m)
-            return -r * r * pv[i] / (G * m), dm, dm * w[i]
+            """Return dr, dm and dm of H2 per ln P at node ``i``, with ``m`` counted from the base."""
+            below = G * (m_b + m)
+            dm = -4 * math.pi * r**4 * P[i] / below
+            return -r * r * pv[i] / below, dm, dm * w[i]
 
-        r, m, hydrogen = R_b, m_b, 0.0
-        radius, mass = [r], [0.0]
+        r, m, hydrogen = R_b, 0.0, 0.0
+        radius, mass = [r], [m]
         for i in range(0, 2 * _GAS_STEPS, 2):
             a = slope(i, r, m)
             b = slope(i + 1, r + h / 2 * a[0], m + h / 2 * a[1])
@@ -353,81 +360,65 @@ class _Problem:
             d = slope(i + 2, r + h * c[0], m + h * c[1])
             dr, dm, dh = (h / 6 * (a[j] + 2 * b[j] + 2 * c[j] + d[j]) for j in range(3))
             if not 0 <= dr < _MAX_EXTENT * R_b - r:
-                raise _NoStructure('unbound_gas')
+                raise _NoStructure('unbound_gas', gas.pressure[0])
             r, m, hydrogen = r + dr, m + dm, hydrogen + dh
             radius.append(r)
-            mass.append(m - m_b)
+            mass.append(m)
         state = (y[::2] for y in (gas.pressure, gas.temperature, gas.h2, gas.volume))
         return _Gas(*state, np.array(radius), np.array(mass), hydrogen)
 
-    def structure(self, P_b):
-        """Return the contents, the interior and the gas of the planet with its base at ``P_b``.
+    def layers(self, P_b, gas_mass):
+        """Return the contents, the interior and the gas with its base at ``P_b`` in Pa.
 
-        The mass m below the base solves f(m) = M - m - gas(m) = 0. The gas gets heavier as m
-        falls, so f is concave and secants from m = M reach the largest root from above. A
-        rising secant means that no root exists: the gas is not bound.
+        The interior has the mass that ``gas_mass`` in kg leaves. The gas reaches from ``P_b``
+        to the top pressure, so its own mass is ``gas_mass`` only for one base pressure.
         """
         T_b, fluids = self.interface_temperature(P_b), self.fluids(P_b)
         if fluids.one_fluid:
-            raise _NoStructure('one_fluid')
-        state = self.gas_state(P_b, T_b)
-        m, last = self.planet_mass, None
-        for _ in range(60):
-            inner = self.solve_interior(P_b, T_b, m, fluids.w_melt)
-            gas = self.lift(state, float(inner.radius[-1]), m)
-            miss = self.planet_mass - m - gas.mass[-1]
-            if abs(miss) < 1e-9 * gas.mass[-1] + 1e-13 * self.planet_mass:
-                return fluids, inner, gas
-            slope = -1.0 if last is None else (miss - last[1]) / (m - last[0])
-            if slope >= 0:
-                raise _NoStructure('unbound_gas')
-            m, last = m - miss / slope, (m, miss)
-            if m <= self.core_mass + 0.02 * self.planet_mass:
-                raise _NoStructure('unbound_gas')
-        raise RuntimeError(f'Interface not converged at a base of {P_b:.4g} Pa')
+            raise _NoStructure('one_fluid', P_b)
+        m_b = self.planet_mass - gas_mass
+        inner = self.solve_interior(P_b, T_b, m_b, fluids.w_melt)
+        return fluids, inner, self.lift(self.gas_state(P_b, T_b), float(inner.radius[-1]), m_b)
 
-    def excess(self, P_b):
-        """Return H2 of the planet with its base at ``P_b``, relative to the prescribed, less 1."""
-        _, inner, gas = self.structure(P_b)
-        return (inner.hydrogen + gas.hydrogen) / self.hydrogen_mass - 1
+    def structure(self, gas_mass):
+        """Return the pressure of the base in Pa and the layers of the planet with ``gas_mass``.
 
-    def _bracket(self):
-        """Return a base with too little H2 and one with too much, or None and a status.
-
-        The search starts at the pressure of a thin layer of all H2 and steps up or down. A
-        base without a structure is an upper end, moved down until it has one.
+        The gas gets heavier as its base gets deeper, so the pressure is the root of a rising
+        function.
         """
-        radius = 6.4e6 * (self.planet_mass / earth_mass) ** 0.27  # m, for the thin layer
-        thin = G * self.planet_mass * self.hydrogen_mass / (4 * math.pi * radius**4)
-        P = max(thin, 2 * self.top_pressure)
-        low = high = reason = None
-        while low is None or high is None or reason:
-            try:
-                too_much, reason_here = self.excess(P) >= 0, None
-            except _NoStructure as stop:
-                too_much, reason_here = True, str(stop)
-            if not too_much:
-                low = P
-            elif P == self.top_pressure:
-                return P, None, reason_here or 'undersaturated'
-            else:
-                high, reason = P, reason_here
-            if high is None:
-                P = 1.5 * low
-            elif low is None:
-                P = max(high / 1.5, self.top_pressure)
-            else:
-                P = 0.5 * (low + high)
-                if high - low < 1e-9 * high:
-                    return low, None, reason
-        return low, high, None
+        if gas_mass == 0:
+            return self.top_pressure, self.layers(self.top_pressure, 0.0)
+        if gas_mass > 0.99 * (self.planet_mass - self.core_mass):
+            raise _NoStructure('unbound_gas', self.base)
 
-    def find_base(self):
-        """Return the pressure of the base in Pa and the status of the planet."""
-        low, high, status = self._bracket()
-        if status:
-            return low, status
-        return brentq(self.excess, low, high, xtol=1e-3, rtol=1e-11), 'saturated'
+        @cache
+        def excess(P_b):
+            """Return the mass of the gas above ``P_b`` relative to ``gas_mass``, less 1."""
+            return self.layers(P_b, gas_mass)[2].mass[-1] / gas_mass - 1
+
+        if not self.base:  # a thin layer of gas on a planet of rock
+            radius = 6.4e6 * (self.planet_mass / earth_mass) ** 0.27  # m
+            layer = G * self.planet_mass * gas_mass / (4 * math.pi * radius**4)
+            self.base = self.top_pressure + layer
+        self.base = _rising_root(excess, self.top_pressure, 1.2 * self.base, 1e-13)
+        return self.base, self.layers(self.base, gas_mass)
+
+    def find_gas(self):
+        """Return the mass of the gas in kg, zero where the melt holds all H2.
+
+        The H2 of melt and gas together rises with the mass of the gas. The pressure of its
+        base does not: a heavy, wide gas weighs less on its base than a lighter one.
+        """
+
+        @cache
+        def excess(gas_mass):
+            """Return the H2 of the planet relative to the prescribed, less 1."""
+            _, inner, gas = self.structure(gas_mass)[1]
+            return (inner.hydrogen + gas.hydrogen) / self.hydrogen_mass - 1
+
+        if excess(0.0) >= 0:
+            return 0.0
+        return _rising_root(excess, 0.0, self.hydrogen_mass, 1e-11)
 
     def dissolve_all(self):
         """Return the H2 content of the melt and the interior of a planet without a gas."""
@@ -440,7 +431,7 @@ class _Problem:
 
         w = 0.0
         if self.hydrogen_mass:
-            w = brentq(excess, 0.0, self.fluids(P).w_melt, xtol=1e-300, rtol=1e-12)
+            w = _rising_root(excess, 0.0, self.fluids(P).w_melt, 1e-12)
         return w, self.solve_interior(P, T, self.planet_mass, w)
 
     def second_interface(self, inner, w_melt):
@@ -477,6 +468,28 @@ class _Problem:
         P, T = inner.pressure, inner.temperature
         self.tables.require_inside(IRON, P[:n], T[:n])
         self.tables.require_inside(SILICATE, P[n:], T[n:])
+
+
+def _rising_root(excess, low, trial, rtol):
+    """Return the root of a rising function that is negative at ``low``.
+
+    The function can end at a limit above which it raises ``_NoStructure``. The search steps up
+    from ``trial`` and halves the way to such a limit. A root closer to the limit than 1e-9 of
+    its value counts as beyond it, and the exception of the limit is raised.
+    """
+    high = limit = None
+    while high is None or limit:
+        try:
+            if excess(trial) < 0:
+                low = trial
+            else:
+                high, limit = trial, None
+        except _NoStructure as stop:
+            high, limit = trial, stop
+        if limit and high - low < 1e-9 * high:
+            raise limit
+        trial = 1.5 * low if high is None else 0.5 * (low + high)
+    return brentq(excess, low, high, xtol=1e-300, rtol=rtol)
 
 
 def _accelerate(past, state, new, depth=5):
@@ -539,12 +552,15 @@ def solve_closed_planet(
     planet_mass, core_mass, hydrogen_mass : float
         Total mass, iron core and all H2 of melt and gas in kg. The rest is MgSiO3.
     temperature : float or callable
-        Temperature of the interface in K, at most 5000, with the adiabats of silicate and iron
-        below. A function T(P) in K and Pa gives the temperature at every depth instead.
+        Temperature of the interface in K, 100 to 5000, with the adiabats of silicate and iron
+        below. A function T(P) in K and Pa gives the temperature at every depth instead. It
+        must be smooth on the scale of a cell. A steep one can allow several planets, of which
+        the result is one.
     top_pressure : float
         Pressure in Pa down to which the gas counts.
     gas_temperature : float
-        Lowest temperature of the gas in K. The gas follows the adiabat of H2 down to it.
+        Lowest temperature of the gas in K, at least 100. The gas follows the adiabat of H2 down
+        to it. An interface that is colder sets the temperature of all gas.
     liquidus : callable
         Liquidus of dry silicate in K as a function of an array of pressures in Pa.
     mushy_zone_factor : float
@@ -554,7 +570,7 @@ def solve_closed_planet(
     volatile_profile : VolatileProfile or None
         Volatiles that another part of a calculation has put in the mantle. It must be empty.
     cells : int
-        Number of cells in the core and in the mantle, at least 16.
+        Number of cells in the core and in the mantle, at least 64.
     law : SilicateLaw
         Parameters of the Gibbs energy.
     material_dictionaries : dict or None
@@ -580,10 +596,12 @@ def solve_closed_planet(
     _require('core_mass', core_mass, 0, 0.95 * planet_mass)
     _require('hydrogen_mass', hydrogen_mass, 0, 0.5 * (planet_mass - core_mass))
     _require('top_pressure', top_pressure, 1e5)
-    _require('gas_temperature', gas_temperature, 100)
+    _require('gas_temperature', gas_temperature, _COLDEST)
+    if not callable(temperature):
+        _require('temperature', temperature, _COLDEST, _HOTTEST)
     _require('mushy_zone_factor', mushy_zone_factor, 0, 0.99, include_low=False)
-    if isinstance(cells, bool) or not isinstance(cells, (int, np.integer)) or cells < 16:
-        raise ValueError(f'cells must be an integer of at least 16, got {cells!r}')
+    if isinstance(cells, bool) or not isinstance(cells, (int, np.integer)) or cells < 64:
+        raise ValueError(f'cells must be an integer of at least 64, got {cells!r}')
     problem = _Problem(
         planet_mass=planet_mass,
         core_mass=core_mass,
@@ -603,20 +621,27 @@ def solve_closed_planet(
 
 def _solve(problem):
     """Return the :class:`ClosedPlanet` of ``problem`` and log the limits of its result."""
-    P_b, status = problem.top_pressure, 'no_hydrogen'
-    if problem.hydrogen_mass:
-        P_b, status = problem.find_base()
+    P_b, gas, w_fluid = problem.top_pressure, None, None
+    status = 'undersaturated' if problem.hydrogen_mass else 'no_hydrogen'
+    try:
+        gas_mass = problem.find_gas() if problem.hydrogen_mass else 0.0
+        if gas_mass:
+            status = 'saturated'
+            P_b, (fluids, inner, gas) = problem.structure(gas_mass)
+            w_melt, w_fluid = fluids.w_melt, fluids.w_fluid
+        else:
+            w_melt, inner = problem.dissolve_all()
+    except _NoStructure as stop:
+        status, P_b = stop.args
+        if status == 'too_hot':
+            raise ValueError(
+                f'Temperature of the interface is above {_HOTTEST:.0f} K from {P_b:.4g} Pa up'
+            ) from None
     T_b = problem.interface_temperature(P_b)
-    gas = None
+    extended = problem.fluids(P_b).extended
     if status in ('one_fluid', 'unbound_gas'):
         logger.warning('No base of the gas up to %.4g GPa, %.0f K: %s', P_b / 1e9, T_b, status)
-        return ClosedPlanet(status, P_b, T_b, problem.fluids(P_b).extended)
-    if status == 'saturated':
-        fluids, inner, gas = problem.structure(P_b)
-        w_melt, w_fluid, extended = fluids.w_melt, fluids.w_fluid, fluids.extended
-    else:
-        w_melt, inner = problem.dissolve_all()
-        w_fluid, extended = None, problem.fluids(P_b).extended
+        return ClosedPlanet(status, P_b, T_b, extended)
     problem.check(inner, gas)
     if gas and inner.melt_fraction[-1] == 0:
         logger.warning('Mantle solid at the interface, %.4g GPa and %.0f K', P_b / 1e9, T_b)
@@ -635,7 +660,9 @@ def _solve(problem):
         P_b,
         T_b,
         extended,
-        share=inner.hydrogen / problem.hydrogen_mass if problem.hydrogen_mass else None,
+        share=min(inner.hydrogen / problem.hydrogen_mass, 1.0)
+        if problem.hydrogen_mass
+        else None,
         w_melt=w_melt,
         w_fluid=w_fluid,
         melt_fraction=float(np.average(inner.melt_fraction[n:], weights=silicate)),

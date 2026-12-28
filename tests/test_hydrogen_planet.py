@@ -505,15 +505,18 @@ def test_gas_that_starts_near_its_top(top):
 @pytest.mark.physics_invariant
 def test_heavy_gas_beyond_the_highest_base_pressure():
     """1 Earth mass at 3400 K: as the gas gets heavier, the pressure of its base rises, turns and
-    falls, since a wide gas weighs less. The dissolved share falls all the way. With 20 % H2 the
-    base has less pressure than with 17 %, and a search in pressure alone finds no planet."""
-    light, heavy = (_planet(1, 3400.0, h2) for h2 in (0.17, 0.20))
-    assert (light.status, heavy.status) == ('saturated', 'saturated')
-    assert heavy.pressure < light.pressure and heavy.share < light.share
-    assert heavy.pressure == pytest.approx(854561034.734, rel=1e-6)
-    assert heavy.share == pytest.approx(0.037622847, rel=1e-6)
-    assert heavy.interface_mass / earth_mass == pytest.approx(0.867096021, rel=1e-7)
-    assert heavy.gas['radius'][-1] / heavy.interface_radius == pytest.approx(9.72775, rel=1e-4)
+    falls, since a wide gas weighs less. The dissolved share falls all the way. The planet with
+    20 % H2 has the values of a joint solution of both mass balances, while a search in
+    pressure alone finds none."""
+    planets = [_planet(1, 3400.0, h2) for h2 in (0.17, 0.19, 0.20, 0.25)]
+    assert {r.status for r in planets} == {'saturated'}
+    pressure, share = np.array([(r.pressure, r.share) for r in planets]).T
+    assert pressure[0] < pressure[1] > pressure[2] > pressure[3] and np.all(np.diff(share) < 0)
+    got = planets[2]
+    assert got.pressure == pytest.approx(854561034.734, rel=1e-6)
+    assert got.share == pytest.approx(0.037622847, rel=1e-6)
+    assert got.interface_mass / earth_mass == pytest.approx(0.867096021, rel=1e-7)
+    assert got.gas['radius'][-1] / got.interface_radius == pytest.approx(9.72775, rel=1e-4)
 
 
 @pytest.mark.integration
@@ -563,7 +566,7 @@ def test_temperature_limit_holds_for_the_result_only():
     assert got.temperature == pytest.approx(rising(got.pressure))
     assert got.share == pytest.approx(0.961487, abs=1e-5)
     with pytest.raises(ValueError, match='Temperature of the interface'):
-        solve_closed_planet(M, 0, 0.3 * M, lambda P: 4000 + 4000 * P / GPA)
+        solve_closed_planet(M, 0, 0.3 * M, lambda P: 4500 + 1000 * math.sqrt(P / GPA))
 
 
 @pytest.mark.integration
@@ -587,8 +590,8 @@ def test_base_at_the_last_pressure_with_two_fluids():
 @pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 def test_gas_that_is_not_bound():
-    """A hot planet of 0.1 Earth masses with 10 % H2 cannot hold its gas: no share is given."""
-    got = _planet(0.1, 3400.0, 0.10)
+    """A hot planet of 0.1 Earth masses with 40 % H2 cannot hold its gas: no share is given."""
+    got = _planet(0.1, 3400.0, 0.40)
     assert got.status == 'unbound_gas'
     assert (got.share, got.w_melt, got.interface_radius) == (None,) * 3
 
