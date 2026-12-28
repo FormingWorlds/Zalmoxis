@@ -511,6 +511,27 @@ def test_solid_interface_gets_no_share(caplog):
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
+@pytest.mark.parametrize('cells', [64, 128, 256])
+def test_melt_at_the_interface_and_not_in_the_first_cell_counts(cells):
+    """At 20 Earth masses and 1480 K the interface is 4 % molten, also where the centre of a wide
+    first cell is solid. A temperature that rises with depth leaves the interface solid above a
+    cell with melt."""
+    M = 20 * earth_mass
+    got = solve_closed_planet(M, 0, 1e-5 * M, 1480.0, cells=cells)
+    assert got.status == 'saturated'
+    M = earth_mass
+
+    def rising(P):
+        """Return the temperature in K."""
+        return 1463 + 1000 * math.tanh(P / 3e9)
+
+    got = solve_closed_planet(M, 0, 1e-5 * M, rising, cells=cells)
+    assert got.status == 'solid_interface'
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
 @pytest.mark.parametrize('top', [1e6, 2e9, 3e9])
 def test_gas_that_starts_near_its_top(top):
     """A gas can end at the pressure of the simulations. The melt below 2 or 3 GPa then holds
@@ -563,15 +584,90 @@ def test_thin_mantle_on_a_large_core():
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
-def test_mass_of_the_first_trace_of_gas():
+@pytest.mark.parametrize(
+    ('masses', 'temperature', 'top', 'most'),
+    [
+        ((1, CORE, 9.99506e16), 2200.0, 1e5, 1e-13),
+        ((0.05, 0, 1.8691323097018464e21), 3000.0, 1e9, 1e-14),
+        ((0.05, 0, 1.869132309703529e21), 3000.0, 1e9, 2e-14),
+    ],
+)
+def test_mass_of_the_first_trace_of_gas(masses, temperature, top, most):
     """A gas of 1e-14 of the planet keeps its mass: more than its H2 and equal to the weight of a
-    thin layer, 4 pi R^4 dP/(G M)."""
-    M = earth_mass
-    got = solve_closed_planet(M, CORE * M, 9.99506e16, 2200.0, top_pressure=1e5)
-    layer = 4 * np.pi * got.interface_radius**4 * (got.pressure - 1e5) / (G * M)
+    thin layer, 4 pi R^4 dP/(G M), where the pressure of its base has the digits for it."""
+    mass, core, hydrogen = masses
+    M = mass * earth_mass
+    got = solve_closed_planet(M, core * M, hydrogen, temperature, top_pressure=top)
+    layer = 4 * np.pi * got.interface_radius**4 * (got.pressure - top) / (G * M)
     assert got.status == 'saturated'
-    assert 0 < got.gas_hydrogen < got.gas_mass < 1e-13 * M
-    assert got.gas_mass == pytest.approx(layer, rel=0.02)
+    assert 0 < got.gas_hydrogen < got.gas_mass < most * M
+    digits = np.spacing(top) / (got.pressure - top)
+    assert got.gas_mass == pytest.approx(layer, rel=1e-6 + digits)
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('masses', 'temperature', 'top', 'base', 'share'),
+    [
+        ((0.05, 0.28), 4000.0, 1e8, 320644299.5, 0.00730124248),
+        ((1, 0.1), 2000.0, 1e5, 1387788668.1, 0.000482599847),
+    ],
+)
+def test_first_planet_that_fits_is_found(masses, temperature, top, base, share):
+    """The total H2 of a planet of 0.05 Earth masses peaks at a gas of 75 % of its mass, and at 1
+    Earth mass a gas is bound at 1.4 and at 10 GPa but not at 2 GPa. The search finds the first
+    planet with both masses, with the values of a separate solution."""
+    mass, h2 = masses
+    M = mass * earth_mass
+    got = solve_closed_planet(M, 0, h2 * M, temperature, top_pressure=top, cells=64)
+    assert got.status == 'saturated'
+    assert got.pressure == pytest.approx(base, rel=1e-6)
+    assert got.share == pytest.approx(share, rel=1e-6)
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_search_ends_at_the_limit_of_the_mass_or_the_pressure():
+    """A top at the last pressure with 2 fluids leaves no room for a gas: one fluid. On a mantle
+    of 5 % the gas can take 90 % of the mass outside the core, at the base pressure of that
+    planet."""
+    M = earth_mass
+    top = 1097267318.787505
+    got = solve_closed_planet(M, CORE * M, 0.2 * M, 5000.0, top_pressure=top, cells=64)
+    assert got.status == 'one_fluid' and got.pressure == pytest.approx(top, rel=1e-9)
+    M = 0.05 * earth_mass
+    masses = (M, 0.95 * M, 0.44 * 0.05 * M)
+    heavy = solve_closed_planet(*masses, 5000.0, top_pressure=1e8, cells=64)
+    assert heavy.status == 'unbound_gas'
+    assert 4.4e8 < heavy.pressure < 6.0e8
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+def test_root_search_with_a_limit():
+    """The search finds a root below a limit and one below a gap, from a trial on each side, and
+    raises the limit where the function stays negative."""
+
+    def line(root, limit, gap=(9.0, 9.0)):
+        """Return x - root, which has no value from ``limit`` up and inside ``gap``."""
+
+        def excess(x):
+            """Return the difference."""
+            if x >= limit or gap[0] < x < gap[1]:
+                raise hp._NoStructure('one_fluid', x)
+            return x - root
+
+        return excess
+
+    for trial in (1e-3, 0.5, 0.99, 1.5, 40.0):
+        assert hp._rising_root(line(0.7, 1.0), trial, 1e-12) == pytest.approx(0.7)
+        assert hp._rising_root(line(1.1, 8.0, (1.2, 2.0)), trial, 1e-12) == pytest.approx(1.1)
+        for root, limit in ((1.2, 1.0), (1.0, 1e-300)):
+            with pytest.raises(hp._NoStructure) as stop:
+                hp._rising_root(line(root, limit), trial, 1e-12)
+            assert stop.value.args == ('one_fluid', pytest.approx(limit, abs=1e-10))
 
 
 @pytest.mark.integration
