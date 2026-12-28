@@ -209,7 +209,7 @@ It is useful for quick exploration, testing, and exotic compositions (graphite, 
 ## Vinet fits to compression experiments
 
 Which iron density does a `Vinet:` core use, and how far do the experiments support it?
-Of the 4 iron fits, `Vinet:iron_smith2018` follows the iron measured up to 1.4 TPa. All 4 ignore temperature; 3 of them lower the density by a constant 12.5% for a hot core with light elements.
+Of the 4 iron fits, `Vinet:iron_smith2018` follows the iron measured from 58 GPa to 1.4 TPa. All 4 ignore temperature; 3 of them lower the density by a constant 12.5% for a hot core with light elements.
 
 A fit gives the pressure $P$ at a compression $f = (\rho_0/\rho)^{1/3}$, where $\rho$ is the density and $\rho_0$ the density at zero pressure:
 
@@ -223,10 +223,10 @@ $K_0$ is the bulk modulus at zero pressure, the resistance to compression, and $
 
 **Limits.**
 
-- *Above 1.4 TPa the fit is an extrapolation*, without a warning. A planet with a 32.5% core reaches this pressure at its centre at about 4 $M_\oplus$.
+- *The data cover 58 GPa to 1.4 TPa; outside this range the fit is an extrapolation*, without a warning. A planet with a 32.5% core reaches 1.4 TPa at its centre at about 4 $M_\oplus$. At 0.1 $M_\oplus$ and below, the whole core lies below 58 GPa.
 - *A small part of the heat is counted twice* in `iron_smith2018`; [the Validation case](../Validation/equation_of_state.md#iron-fits-against-the-measured-isentrope) gives its size.
 - *`Vinet:iron` does not follow the measured isentrope.* Without the multiplier it is 9% too dense at 1.4 TPa.
-- *`Vinet:iron_liquid` is a model choice, not a measured liquid.* Boujibar et al. (2020)[^cite-boujibar2020] based it on data for a solid alloy of iron with 7 wt% silicon (Wicks et al., 2018)[^cite-wicks2018]. It has no multiplier, so in the code it is denser than the solid options. Do not compare it with them as liquid with solid.
+- *`Vinet:iron_liquid` is a model choice, not a measured liquid.* Boujibar et al. (2020)[^cite-boujibar2020] based it on data for a solid alloy of iron with 7 wt% silicon (Wicks et al., 2018)[^cite-wicks2018]. It has no multiplier, so in the code it is denser than the solid options. Its density difference from the solid options is not the density change on melting.
 - *`Vinet:iron_whiteli` starts from the density of iron at room conditions*, not from that of the dense hexagonal (hcp) form in a core.
 
 **Where this is checked.** [Iron fits against the measured isentrope](../Validation/equation_of_state.md#iron-fits-against-the-measured-isentrope). The [iron core tutorial](../Tutorials/iron_core.md) compares the 4 options in a planet.

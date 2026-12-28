@@ -116,7 +116,7 @@ See [Equations of State](eos_physics.md) for detailed physics of each EOS family
 | `PALEOS:H2O` | 0.1 Pa to 100 TPa | 100 to 100,000 K | 50 $M_\oplus$ | Unified 7-EOS H$_2$O with $\nabla_{\mathrm{ad}}$ |
 | `Chabrier:H` | 1 Pa to $10^{22}$ Pa | 100 to $10^8$ K | -- | Pure H$_2$; use as mixing component only |
 | `Analytic:*` | 0 to $10^{16}$ Pa | 300 K (fixed) | ~50 $M_\oplus$ | 2 to 12% accuracy vs. tabulated |
-| `Vinet:iron_smith2018` | data to 1.4 TPa; extrapolated above, clamped at $10^{16}$ Pa | none | data end at about 4 $M_\oplus$ (32.5% core) | see [Vinet fits](eos_physics.md#vinet-fits-to-compression-experiments) for the other iron options |
+| `Vinet:iron_smith2018` | data from 58 GPa to 1.4 TPa; extrapolated outside, clamped at $10^{16}$ Pa | none | data end at about 4 $M_\oplus$ (32.5% core) | see [Vinet fits](eos_physics.md#vinet-fits-to-compression-experiments) for the other iron options |
 
 ### General limits
 

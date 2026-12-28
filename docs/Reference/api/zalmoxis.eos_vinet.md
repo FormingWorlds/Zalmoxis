@@ -23,7 +23,7 @@ The iron entries hold these numbers. The code multiplies the density of the fit 
 | `iron_whiteli` | 7874 | 162.5 | 5.5 | 0.875 |
 | `iron_liquid` | 7700 | 125 | 5.5 | 1 |
 
-The data of Smith et al. (2018) are for solid iron in its hexagonal close-packed (hcp) form, compressed to 1.4 TPa. [Vinet fits to compression experiments](../../Explanations/eos_physics.md#vinet-fits-to-compression-experiments) explains the multiplier and the limits of each iron entry.
+The data of Smith et al. (2018) are for solid iron in its hexagonal close-packed (hcp) form, from 58 GPa to 1.4 TPa. [Vinet fits to compression experiments](../../Explanations/eos_physics.md#vinet-fits-to-compression-experiments) explains the multiplier and the limits of each iron entry.
 
 ::: zalmoxis.eos_vinet
     options:
