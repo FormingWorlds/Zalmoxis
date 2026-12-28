@@ -217,7 +217,7 @@ No backward-compatibility shims; imports are direct to the actual module:
 - `from zalmoxis.output import post_processing`
 - `from zalmoxis.eos import calculate_density, load_paleos_unified_table`
 - `from zalmoxis.mixing import LayerMixture`
-- `from zalmoxis.binodal import h2_silicate_miscibility, h2_water_miscibility`
+- `from zalmoxis.binodal import h2_silicate_weight, gupta2025_suppression_weight`
 
 `from __future__ import annotations` is required at the top of every `.py`
 file (enforced by ruff isort).
