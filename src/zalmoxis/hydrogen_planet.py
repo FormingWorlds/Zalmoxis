@@ -653,39 +653,40 @@ def _solve(problem):
         return ClosedPlanet('second_interface', *below, extended)
     if extended:
         logger.warning('Interface at %.0f K: no simulation tests the melt there', T_b)
+    share = None
+    if problem.hydrogen_mass:
+        share = min(inner.hydrogen / problem.hydrogen_mass, 1.0)
+    contents = dict(share=share, w_melt=w_melt, w_fluid=w_fluid)
+    return ClosedPlanet(status, P_b, T_b, extended, **contents, **_dimensions(inner, gas))
+
+
+def _dimensions(inner, gas):
+    """Return the radii, masses and profiles of :class:`ClosedPlanet` for a structure."""
     n = inner.core_cells
     silicate = inner.cell_mass[n:] * (1 - inner.h2[n:])
-    return ClosedPlanet(
-        status,
-        P_b,
-        T_b,
-        extended,
-        share=min(inner.hydrogen / problem.hydrogen_mass, 1.0)
-        if problem.hydrogen_mass
-        else None,
-        w_melt=w_melt,
-        w_fluid=w_fluid,
+    out = dict(
         melt_fraction=float(np.average(inner.melt_fraction[n:], weights=silicate)),
         interface_radius=float(inner.radius[-1]),
         interface_mass=float(inner.cell_mass.sum()),
-        gas_mass=float(gas.mass[-1]) if gas else 0.0,
-        gas_hydrogen=gas.hydrogen if gas else 0.0,
         central_pressure=float(inner.central_pressure),
-        interior=dict(
-            mass=np.cumsum(inner.cell_mass),
-            radius=inner.radius,
-            pressure=inner.pressure,
-            temperature=inner.temperature,
-            hydrogen=inner.h2,
-            melt_fraction=inner.melt_fraction,
-        ),
-        gas=dict(
+        gas_mass=0.0,
+        gas_hydrogen=0.0,
+    )
+    out['interior'] = dict(
+        mass=np.cumsum(inner.cell_mass),
+        radius=inner.radius,
+        pressure=inner.pressure,
+        temperature=inner.temperature,
+        hydrogen=inner.h2,
+        melt_fraction=inner.melt_fraction,
+    )
+    if gas:
+        out |= dict(gas_mass=float(gas.mass[-1]), gas_hydrogen=float(gas.hydrogen))
+        out['gas'] = dict(
             pressure=gas.pressure,
             temperature=gas.temperature,
             radius=gas.radius,
             mass=gas.mass,
             hydrogen=gas.h2,
         )
-        if gas
-        else {},
-    )
+    return out
