@@ -422,6 +422,7 @@ def test_pressure_is_held_outside_the_simulations():
     assert coexisting_fluids(30 * GPA, 2400.0) == coexisting_fluids(10 * GPA, 2400.0)
     assert coexisting_fluids(9 * GPA, 2400.0) != coexisting_fluids(10 * GPA, 2400.0)
     assert critical_temperature(30 * GPA) == critical_temperature(10 * GPA)
+    assert critical_temperature(GPA) == critical_temperature(2 * GPA)
     low, high = (coexisting_fluids((2 + d) * GPA, 3000.0).w_melt for d in (-1e-7, 1e-7))
     assert low == pytest.approx(high, rel=1e-5)
 
