@@ -115,7 +115,7 @@ The code can evaluate a weight in a cold mantle, but the laws do not predict the
 - The water weight uses a minimum boundary temperature of 647 K. Below 300 K the weight of a binary water mixture is zero. This prescription does not locate a freezing curve.
 - A negative pressure, a mass fraction outside 0 to 1, a temperature of zero or less, or an unknown law stops the calculation with a `ValueError`. The configuration needs a positive `binodal_T_scale`, while the Python functions also take a width of zero for a sharp boundary.
 - A pure component has no binary separation boundary. Its miscibility weight is one.
-- The density weight of a hydrogen and water pair uses its composition. The mass balance of a volatile profile classifies water with the critical curve, also when the profile prescribes hydrogen. The two can differ: at 10 GPa and 1588 K, a shell with 1 wt% water and 3 wt% H$_2$ has a density weight of 1, but its water does not count as miscible, because the critical temperature is 2184 K.
+- The density weight of a hydrogen and water pair uses its composition. The mass balance of a volatile profile classifies water with the critical curve, also when the profile prescribes hydrogen. The two can differ: for 1 wt% water and 3 wt% H$_2$ at 10 GPa and 1588 K, the weight of this pair is 1, but the water does not count as miscible, because the critical temperature is 2184 K. In a shell with silicate, the silicate boundary near 2540 K still keeps this hydrogen out of the density.
 
 **Where this is checked.** [Limits of the measured compositions](../Validation/miscibility.md#hydrogen-content-of-the-melt).
 
