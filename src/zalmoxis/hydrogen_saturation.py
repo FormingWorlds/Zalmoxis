@@ -347,15 +347,16 @@ def saturate_melt(P_Pa, T_K, melt_mass, hydrogen_mass, law=GILMORE2026):
     if total == 0:
         raise ValueError('Melt and hydrogen are both absent')
     fluids = coexisting_fluids(P_Pa, T_K, law=law)
+    state = P_Pa * 1e-9, T_K
+    if fluids.one_fluid:
+        logger.warning('Melt and hydrogen are one fluid at %.4g GPa and %.0f K', *state)
+        return Saturation('one_fluid', P_Pa, T_K, None, None, fluids)
     if fluids.extended:
         logger.warning(
             'Hydrogen at %.4g GPa and %.0f K: the content of the melt extends the simulations '
-            'above the critical temperature.',
-            P_Pa * 1e-9,
-            T_K,
+            'above the critical temperature',
+            *state,
         )
-    if fluids.one_fluid:
-        return Saturation('one_fluid', P_Pa, T_K, None, None, fluids)
     bulk = hydrogen_mass / total
     if bulk <= fluids.w_melt:
         return Saturation('undersaturated', P_Pa, T_K, hydrogen_mass, 0.0, fluids)

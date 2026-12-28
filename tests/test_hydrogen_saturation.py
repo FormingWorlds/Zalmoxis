@@ -407,6 +407,9 @@ def test_warning_above_the_critical_temperature(caplog):
         assert saturate_melt(GPA, 3490.0, 1.0, 0.03).fluids.extended
     assert 'above the critical temperature' in caplog.text
     assert '1 GPa and 3490 K' in caplog.text
+    with caplog.at_level(logging.WARNING, logger='zalmoxis'):
+        assert saturate_melt(2.5 * GPA, 3490.0, 1.0, 0.03).status == 'one_fluid'
+    assert 'one fluid at 2.5 GPa and 3490 K' in caplog.text
 
 
 @pytest.mark.physics_invariant
