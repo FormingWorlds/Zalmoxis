@@ -219,7 +219,8 @@ The dissolved shares must differ by less than 0.005.
 Only the 2 hotter planets may carry the mark for an extension of the model.
 
 **How we know the right answer.** A real mixture has no jump here, since the base of these planets lies below 2 GPa.
-This checks continuity only: any smooth rule would pass, and no simulation tests the one we use.
+The temperature itself must be the published 3500 K to 50 K.
+The shares check continuity only: any smooth rule would pass, and no simulation tests the one we use.
 
 **Why it matters.** A cooling planet passes this temperature, and a jump would release or absorb gas at once.
 
@@ -232,8 +233,8 @@ Each line must cross it without a step.
 To the right of it the values are an extension.
 
 ??? info "Test details"
-    - Reference: continuity (self-consistency).
-    - Tolerance: 0.005 in the share. Full mixing would raise it by at least 0.09.
+    - Reference: Gilmore & Stixrude (2026) for the critical temperature, 3500 K at 2 GPa. The rest is continuity (self-consistency).
+    - Tolerance: 50 K in the critical temperature and 0.005 in the share. Full mixing would raise it by at least 0.09.
     - Test id: `tests/test_hydrogen_planet.py::test_share_is_continuous_at_the_critical_temperature`
     - Test id: `tests/test_hydrogen_saturation.py::test_two_fluids_become_one_at_the_critical_temperature`
     - Command: `python -m pytest -o addopts= tests/test_hydrogen_planet.py tests/test_hydrogen_saturation.py -k "test_share_is_continuous_at_the_critical_temperature or test_two_fluids_become_one_at_the_critical_temperature"`

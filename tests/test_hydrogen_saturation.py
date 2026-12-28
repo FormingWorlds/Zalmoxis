@@ -40,6 +40,17 @@ ROGERS2025 = hs.SilicateLaw(-6260.0, 786000.0, 4670.0, 1)
 HULL_STATES = [(2.05, 3000), (1.65, 3500), (5.14, 3000), (9.58, 2500), (5, 2500), (3, 3200)]
 
 
+class LimitMissed(Exception):
+    """A valid result lies outside a published limit."""
+
+
+def _within(got, low, high):
+    """Raise ``LimitMissed`` for a number outside the limits; a value that is no number fails."""
+    assert np.all(np.isfinite(got)) and np.all(np.asarray(got) > 0)
+    if not np.all((low <= got) & (got <= high)):
+        raise LimitMissed(f'{got} is not between {low} and {high}')
+
+
 def _hull(P_GPa, T, law=GILMORE2026):
     """Return the ends of the widest tie line on the lower hull of G/(RT) and the first inflection."""
     x = np.linspace(0, 1, 100001)
@@ -50,13 +61,6 @@ def _hull(P_GPa, T, law=GILMORE2026):
     inside = slice(10, -10)
     bend = np.diff(np.sign(np.gradient(np.gradient(energy, x), x)[inside]))
     return np.sort(x[edges[np.ptp(edges, axis=1).argmax()]]), x[inside][np.flatnonzero(bend)[0]]
-
-
-def _ink():
-    """Return the text colour of the active style."""
-    import matplotlib.pyplot as plt
-
-    return plt.rcParams['text.color']
 
 
 @pytest.mark.reference_pinned
@@ -84,7 +88,8 @@ def test_both_fluids_lie_on_the_lower_hull(validation_plot):
     lines = {}
     for P in (2, 5, 10):
         T = np.linspace(1500, critical_temperature(P * GPA) - 0.01, 200)
-        lines[P] = T, np.array([(f.x_melt, f.x_fluid) for f in _pairs(P, T)])
+        pairs = [coexisting_fluids(P * GPA, t) for t in T]
+        lines[P] = T, np.array([(f.x_melt, f.x_fluid) for f in pairs])
 
     def figure():
         """Draw both fluids against temperature with the ends of the hull."""
@@ -96,17 +101,17 @@ def test_both_fluids_lie_on_the_lower_hull(validation_plot):
         points = np.array(target).round(4)
         T_hull = np.repeat([[T] for _, T in HULL_STATES], 2, axis=1)
         ax.plot(
-            points.ravel(), T_hull.ravel(), 'o', mfc='none', color=_ink(), label='Lower hull'
+            points.ravel(),
+            T_hull.ravel(),
+            'o',
+            mfc='none',
+            color=plt.rcParams['text.color'],
+            label='Lower hull',
         )
         ax.set(xlabel='H$_2$ mole fraction [1]', ylabel='Temperature [K]')
         return assert_text_clear(legend_below(fig, ncol=4))
 
     validation_plot(figure, 'hydrogen_saturation_fluids')
-
-
-def _pairs(P_GPa, temperatures):
-    """Return the pairs of fluids at one pressure in GPa."""
-    return [coexisting_fluids(P_GPa * GPA, T) for T in temperatures]
 
 
 # ---------------------------------------------------------------------------
@@ -129,9 +134,9 @@ def _simulated():
     return out
 
 
-def _percent(x, units=2):
+def _percent(x):
     """Convert the H2 mole fraction to a mass per cent with the masses 2.016 and 100.39 g/mol."""
-    return 100 * x * 2.016 / (x * 2.016 + (1 - x) * 100.39 / units)
+    return 100 * x * 2.016 / (x * 2.016 + (1 - x) * 100.39 / 2)
 
 
 def _computed(P, T, phase, law=GILMORE2026):
@@ -147,7 +152,7 @@ def _computed(P, T, phase, law=GILMORE2026):
 @pytest.mark.parametrize(
     'state',
     [
-        pytest.param(s, marks=pytest.mark.xfail(strict=True, raises=AssertionError))
+        pytest.param(s, marks=pytest.mark.xfail(strict=True, raises=LimitMissed))
         if s in MISSES
         else s
         for s in [(p, f) for p in (2.05, 1.65, 5.14, 9.58) for f in ('melt', 'fluid')]
@@ -159,9 +164,7 @@ def test_composition_of_the_simulations(state):
     0.05 in mole fraction. The strict expected failures are the 5 compositions that the law of
     the same paper misses."""
     T, _, low, high = _simulated()[state]
-    got = _computed(state[0], T, state[1])
-    assert math.isfinite(got)
-    assert low <= got <= high
+    _within(_computed(state[0], T, state[1]), low, high)
 
 
 @pytest.mark.reference_pinned
@@ -199,7 +202,13 @@ def test_signed_errors_against_the_simulations(validation_plot):
             ends = np.array([data[key][2:] for key in keys])
             bars = np.abs(ends - middle[:, None]).T
             ax.errorbar(
-                place, middle, bars, fmt='o', color=_ink(), capsize=3, label='Simulation'
+                place,
+                middle,
+                bars,
+                fmt='o',
+                color=plt.rcParams['text.color'],
+                capsize=3,
+                label='Simulation',
             )
             ax.plot(place + 0.2, [got[key] for key in keys], 'x', ms=8, label='Zalmoxis')
             ax.set_xticks(place, [f'{key[0]}\n{data[key][0]:.0f}' for key in keys])
@@ -229,17 +238,13 @@ def test_phases_of_young2025():
     assert low == pytest.approx([0.65, 0.93, 0.63, 0.35], abs=0.01)
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason='the law gives 1.30 mass per cent'
-)
+@pytest.mark.xfail(strict=True, raises=LimitMissed, reason='the law gives 1.30 mass per cent')
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
 def test_melt_of_young2025_holds_at_most_one_per_cent():
     """Young et al. (2025), arXiv:2507.00947: at most 1 mass per cent H2 in the melt at 3000 K
     and 2.5 GPa."""
-    melt = _computed(2.5, 3000.0, 'melt')
-    assert melt > 0
-    assert melt <= 1.0
+    _within(_computed(2.5, 3000.0, 'melt'), 0.0, 1.0)
 
 
 # ---------------------------------------------------------------------------
@@ -298,6 +303,10 @@ def test_status_of_each_mixture():
     assert (rich.dissolved, rich.fluid_mass) == (0.0, pytest.approx(1.0))
     assert 0 < both.dissolved < 0.1 and 0 < both.fluid_mass < 1
     assert (both.pressure, both.temperature) == (3 * GPA, 3000.0)
+    full, empty = at(pair.w_melt), at(pair.w_fluid)
+    assert (full.status, empty.status) == ('undersaturated', 'no_melt')
+    assert (full.dissolved, full.fluid_mass) == (pair.w_melt, 0.0)
+    assert (empty.dissolved, empty.fluid_mass) == (0.0, 1.0)
 
 
 # ---------------------------------------------------------------------------
@@ -384,7 +393,7 @@ def test_two_fluids_become_one_at_the_critical_temperature():
 def test_melt_richer_than_the_critical_mixture_is_one_fluid():
     """Above the critical temperature and below 2 GPa the content rises with pressure up to the
     critical mixture, 9.4 mass per cent H2, and no melt beyond it is returned."""
-    pairs = _pairs_along(np.linspace(1.0, 1.999, 200), 3700.0)
+    pairs = [coexisting_fluids(P * GPA, 3700.0) for P in np.linspace(1.0, 1.999, 200)]
     held = np.array([100 * p.w_melt for p in pairs if not p.one_fluid])
     assert 0 < len(held) < len(pairs)
     assert np.all(np.diff(held) > 0)
@@ -392,11 +401,6 @@ def test_melt_richer_than_the_critical_mixture_is_one_fluid():
     assert limit == pytest.approx(9.36, abs=0.01)
     assert 0.97 * limit < held[-1] <= limit
     assert all(p.one_fluid for p in pairs[len(held) :])
-
-
-def _pairs_along(pressures, T):
-    """Return the pairs of fluids at one temperature."""
-    return [coexisting_fluids(P * GPA, T) for P in pressures]
 
 
 def test_warning_above_the_critical_temperature(caplog):
@@ -479,16 +483,14 @@ def test_signed_error_of_the_liquidus_with_1_52_per_cent_hydrogen():
 
 
 @pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason='our factor is 0.07 higher than the drawn curve'
+    strict=True, raises=LimitMissed, reason='our factor is 0.07 higher than the drawn curve'
 )
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
 def test_liquidus_with_1_52_per_cent_hydrogen():
     """Marcum et al. (2026), Fig. 7: the liquidus with 1.52 mass per cent H2, limit 0.02."""
     P, T, ratio = _figure7(1.52)
-    got = liquidus_factor(0.0152, P * GPA, T)
-    assert np.all((got > 0) & (got < 1))
-    np.testing.assert_allclose(got, ratio, atol=0.02, rtol=0)
+    _within(liquidus_factor(0.0152, P * GPA, T), ratio - 0.02, ratio + 0.02)
 
 
 # ---------------------------------------------------------------------------
@@ -577,10 +579,22 @@ def test_hydrogen_is_conserved_at_each_state(P, T, melt, gas):
 
 @pytest.mark.physics_invariant
 @settings(max_examples=200, deadline=None)
-@given(w=st.floats(0, 0.5), P=st.floats(0, 5e12), T=st.floats(1000, 15000))
+@given(
+    w=st.one_of(st.floats(0, 1, exclude_max=True), st.just(np.nextafter(1.0, 0.0))),
+    P=st.floats(0, 5e12),
+    T=st.floats(1000, 15000),
+)
 def test_hydrogen_never_raises_the_liquidus(w, P, T):
-    """The factor lies in (0, 1], is 1 without H2 and does not rise with the content."""
-    factor = float(liquidus_factor(w, P, T))
-    assert 0 < factor <= 1
+    """The liquidus with H2 is never above the dry one and stays above 0 K, up to the last H2
+    content below 1. Without H2 both are equal."""
+    assert 0 < float(liquidus_factor(w, P, T)) <= 1
     assert liquidus_factor(0.0, P, T) == 1
-    assert float(liquidus_factor(min(1.05 * w, 0.5), P, T)) <= 1
+
+
+@pytest.mark.physics_invariant
+def test_liquidus_falls_with_the_content_of_one_melt():
+    """At 3000 K and 2 GPa the liquidus falls with each step of the H2 content up to that of the
+    melt beside the fluid."""
+    w = np.linspace(0, coexisting_fluids(2 * GPA, 3000.0).w_melt, 50)
+    factor = np.array([liquidus_factor(x, 2 * GPA, 3000.0) for x in w])
+    assert np.all(np.diff(factor) < 0) and factor[0] == 1 and factor[-1] < 0.95

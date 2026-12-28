@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -139,7 +140,7 @@ def test_planets_meet_the_second_integration(validation_plot):
     np.testing.assert_allclose(radius, rows['R_km'], atol=1.0, rtol=0)
     np.testing.assert_allclose([r.pressure / GPA for r in got], rows['P_GPa'], rtol=2e-3)
     np.testing.assert_allclose([r.melt_fraction for r in got], rows['melt'], atol=0.002)
-    masses = np.geomspace(1, 10, 9)
+    masses = np.array([1, 1.5, 2, 3, 4, 5, 6.5, 8, 10])
     lines = {T: [_planet(m, float(T), cells=64).share for m in masses] for T in (3000, 3400)}
 
     def figure():
@@ -179,12 +180,11 @@ def test_faults_that_the_second_integration_sees(monkeypatch):
         pair = coexisting_fluids(P, T, **options)
         if pair.one_fluid:
             return pair
-        w = pair.w_melt / (1 - pair.w_melt)
-        return FluidPair(False, pair.extended, pair.x_melt, pair.x_fluid, w, pair.w_fluid)
+        return replace(pair, w_melt=pair.w_melt / (1 - pair.w_melt))
 
     monkeypatch.setattr(hp, 'coexisting_fluids', per_dry_melt)
     moved.append(_planet(5, 3000.0).share - right)
-    assert moved == pytest.approx([-0.130, 0.114, -0.162, 0.006], abs=0.003)
+    assert moved == pytest.approx([-0.130, 0.117, -0.164, 0.006], abs=0.001)
     assert min(map(abs, moved)) > 0.004
 
 
@@ -442,26 +442,44 @@ def test_melt_that_gets_colder_with_depth_has_a_second_interface(caplog):
     assert got.status == 'second_interface'
     assert got.share is None and got.w_melt is None
     assert got.temperature == pytest.approx(falling(got.pressure))
-    assert got.temperature < falling(2 * GPA)
+    assert 2.0 < got.pressure / GPA < 2.2
     assert 'cannot hold the H2' in caplog.text
 
 
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
-def test_planets_without_a_gas():
-    """No H2 gives a dry planet, and a trace of H2 dissolves in full below the top pressure. The
-    dissolved mass is the prescribed one."""
-    dry, trace, more = (_planet(1, 3000.0, h2) for h2 in (0.0, 1e-6, 1e-4))
-    assert [r.status for r in (dry, trace, more)] == [
-        *('no_hydrogen', 'undersaturated', 'saturated')
-    ]
-    assert dry.share is None and dry.w_melt == 0 and dry.gas == {}
-    assert trace.share == pytest.approx(1, rel=1e-9) and trace.gas_mass == 0
-    assert 0 < trace.w_melt < coexisting_fluids(1e6, 3000.0).w_melt
-    assert (dry.pressure, trace.pressure) == (1e6, 1e6)
+@pytest.mark.parametrize('mass_earth', [1, 3])
+def test_planets_without_a_gas(mass_earth):
+    """No H2 gives a dry planet, and a trace of H2 dissolves in full below the top pressure, down
+    to 1e-13 of the mantle. The dissolved mass is the prescribed one."""
+    dry, more = (_planet(mass_earth, 3000.0, h2) for h2 in (0.0, 1e-4))
+    assert (dry.status, more.status) == ('no_hydrogen', 'saturated')
+    assert dry.share is None and dry.w_melt == 0 and dry.gas == {} and dry.pressure == 1e6
     assert 0 < more.share < 1 and more.pressure > 1e6
-    assert trace.interface_mass == pytest.approx(earth_mass, rel=1e-12)
+    for h2 in (1e-6, 1e-9, 1e-13):
+        trace = _planet(mass_earth, 3000.0, h2)
+        assert trace.status == 'undersaturated' and trace.pressure == 1e6
+        assert trace.share == pytest.approx(1, rel=1e-9) and trace.gas_mass == 0
+        assert 0 < trace.w_melt < coexisting_fluids(1e6, 3000.0).w_melt
+        assert trace.interface_mass == pytest.approx(mass_earth * earth_mass, rel=1e-12)
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
+def test_solid_interface_gets_no_share(caplog):
+    """At 1500 K the mantle is solid at its top, so no melt touches the gas and there is no
+    dissolved share. At 1800 K the top is partly molten."""
+    with caplog.at_level(logging.WARNING, logger='zalmoxis'):
+        solid = _planet(1, 1500.0)
+    assert solid.status == 'solid_interface' and 'solid at the interface' in caplog.text
+    assert (solid.share, solid.w_melt, solid.melt_fraction) == (None,) * 3
+    assert solid.pressure > 1e6 and solid.temperature == 1500.0
+    with pytest.raises(ValueError, match='solid_interface'):
+        solid.volatile_profile()
+    molten = _planet(1, 1800.0)
+    assert molten.status == 'saturated' and molten.interior['melt_fraction'][-1] > 0
 
 
 @pytest.mark.integration
@@ -495,11 +513,13 @@ def test_gas_that_is_not_bound():
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
-def test_masses_and_profiles_of_a_planet_without_a_core():
+@pytest.mark.parametrize('coldest', [1000.0, 1500.0])
+def test_masses_and_profiles_of_a_planet_without_a_core(coldest):
     """Interior and gas add up to the planet and to its H2, the pressure falls and the radius
-    rises outward, and the 2 profiles meet at the interface."""
+    rises outward, and the 2 profiles meet at the interface. The gas cools to its lowest
+    temperature."""
     M = earth_mass
-    got = solve_closed_planet(M, 0, 0.03 * M, 3000.0)
+    got = solve_closed_planet(M, 0, 0.03 * M, 3000.0, gas_temperature=coldest)
     assert got.interface_mass + got.gas_mass == pytest.approx(M, rel=1e-8)
     assert got.share * 0.03 * M + got.gas_hydrogen == pytest.approx(0.03 * M, rel=1e-6)
     assert got.gas_hydrogen < got.gas_mass
@@ -508,7 +528,9 @@ def test_masses_and_profiles_of_a_planet_without_a_core():
     assert np.all(np.diff(pressure) < 0) and np.all(np.diff(radius) > 0)
     assert got.interior['radius'][-1] == got.gas['radius'][0] == got.interface_radius
     assert got.gas['pressure'][-1] == pytest.approx(1e6)
-    assert got.gas['temperature'].min() == 1000.0
+    assert got.gas['temperature'].min() == coldest
+    assert got.gas['hydrogen'][0] == pytest.approx(got.w_fluid, rel=1e-9)
+    assert got.interior['hydrogen'].max() <= got.w_melt < 0.01 * got.w_fluid
 
 
 @pytest.mark.integration
@@ -667,8 +689,10 @@ def _accepted():
 @pytest.mark.parametrize(
     ('change', 'message'),
     [
-        (dict(h2=np.array([0.0, 0.101])), 'H2 of the planet'),
-        (dict(cell_mass=np.array([4.001, 5.0])), 'Mass of the planet'),
+        (dict(h2=np.array([0.0, 0.1 + 0.3e-6])), 'H2 of the planet'),
+        (dict(h2=np.array([0.0, math.nan])), 'H2 of the planet'),
+        (dict(cell_mass=np.array([4.0 + 1.1e-7, 5.0])), 'Mass of the planet'),
+        (dict(cell_mass=np.array([math.nan, 5.0])), 'H2 of the planet'),
         (dict(pressure=np.array([1.0, 1.0])), 'out of order'),
         (dict(radius=np.array([2.0, 1.0])), 'out of order'),
     ],
@@ -676,12 +700,15 @@ def _accepted():
 def test_broken_balance_is_no_result(change, message):
     """An accepted structure conserves H2 and mass and has its pressure and radius in order; a
     change of any of them raises."""
-    from dataclasses import replace
-
     problem, inner, gas = _accepted()
-    problem.check(inner, gas, 9.0)
+    problem.check(inner, gas)
+    near = dict(h2=np.array([0.0, 0.1 + 0.1e-6]), cell_mass=np.array([4.0 + 0.9e-7, 5.0]))
+    problem.check(replace(inner, **near), gas)
     with pytest.raises(RuntimeError, match=message):
-        problem.check(replace(inner, **change), gas, 9.0)
+        problem.check(replace(inner, **change), gas)
+    for lost in (dict(hydrogen=math.nan), dict(mass=np.array([0.0, math.nan]))):
+        with pytest.raises(RuntimeError, match='of the planet'):
+            problem.check(inner, replace(gas, **lost))
 
 
 @pytest.mark.integration
