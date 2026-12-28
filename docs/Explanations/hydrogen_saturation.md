@@ -139,7 +139,7 @@ The table gives the dissolved part of all H$_2$ for an iron core of 32.5% and 3%
 | 3400 | 10 | 1.83 | 100 | 88 | 81 to 97 |
 
 The range is a test of sensitivity and no error bar, so the true value can lie outside it.
-It is the smallest and largest result of 41 calculations, each with one change.
+It is the smallest and largest result of 41 calculations: the published law and 40 changes of it.
 The file [`hydrogen_share_ranges.csv`](https://github.com/FormingWorlds/Zalmoxis/blob/main/tests/validation/data/hydrogen_share_ranges.csv) lists the change and the 6 shares of each:
 
 - The stated errors of the simulations: 5% in the temperature of the curve and 0.05 in the mole fraction of melt or fluid.

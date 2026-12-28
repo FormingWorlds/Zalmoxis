@@ -37,6 +37,9 @@ from zalmoxis.mixing import LayerMixture, VolatileProfile, calculate_mixed_densi
 
 GPA = 1e9
 CORE = 0.325  # iron, part of the planet mass
+# Lowest and highest dissolved share in % for (Earth masses, K), as the explanation page quotes
+RANGES = {(1, 3000): (4, 47), (5, 3000): (20, 82), (10, 3000): (55, 91)}
+RANGES |= {(1, 3400): (10, 65), (5, 3400): (66, 94), (10, 3400): (81, 97)}
 ONE_UNIT = GILMORE2026._replace(units=1)
 
 
@@ -186,6 +189,29 @@ def test_faults_that_the_second_integration_sees(monkeypatch):
     moved.append(_planet(5, 3000.0).share - right)
     assert moved == pytest.approx([-0.130, 0.117, -0.164, 0.006], abs=0.001)
     assert min(map(abs, moved)) > 0.004
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_ranges_of_the_share():
+    """The quoted ranges are the ends of 41 stored calculations. The published law, the
+    dry liquidus and the 2 parameter sets with the lowest and the highest share give the stored
+    shares again at 5 Earth masses, 3000 and 3400 K."""
+    rows = reference_rows('hydrogen_share_ranges.csv')
+    shares = np.array([[row[f'share_{m}_{T}'] for row in rows] for m, T in RANGES])
+    assert shares.shape == (6, 41)
+    ends = [(np.nanmin(s), np.nanmax(s)) for s in shares]
+    assert [tuple(round(100 * x) for x in e) for e in ends] == list(RANGES.values())
+    sets = np.flatnonzero([name.startswith('parameter set') for name in rows['case']])
+    for T in (3000, 3400):
+        stored = rows[f'share_5_{T}']
+        order = sets[np.argsort(stored[sets])]
+        for row in rows[[0, order[0], order[-1]]]:
+            law = GILMORE2026._replace(**{k: float(row[k]) for k in ('a', 'b', 'tau', 'p0')})
+            got = _planet(5, float(T), law=law, cells=96).share
+            assert got == pytest.approx(row[f'share_5_{T}'], abs=2e-4)
+        dry = _planet(5, float(T), wet_liquidus=False, cells=96).share
+        assert dry == pytest.approx(stored[rows['case'] == 'dry liquidus'][0], abs=2e-4)
 
 
 def _stable_phase(w, P, T):
