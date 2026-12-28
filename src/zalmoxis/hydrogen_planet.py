@@ -23,7 +23,7 @@ import numpy as np
 from scipy.optimize import brentq
 
 from .config import load_material_dictionaries
-from .constants import G
+from .constants import G, earth_mass
 from .eos import calculate_density_batch
 from .eos.interpolation import (
     _ensure_unified_cache,
@@ -129,6 +129,8 @@ class ClosedPlanet:
         ``'undersaturated'``: the melt holds all H2 at the top pressure, no gas.
         ``'no_hydrogen'``: dry planet.
         ``'one_fluid'``: the base would lie where melt and hydrogen mix in every proportion.
+        ``'solid_interface'``: the mantle is solid at the base of the gas, so no melt there
+        exchanges H2 with it.
         ``'second_interface'``: deeper melt cannot hold the H2 content of the interface.
         ``'unbound_gas'``: the gas would reach 20 interface radii before its top pressure, or
         weigh more than the mantle.
@@ -276,7 +278,7 @@ class _Problem:
         edges, n_core = self._mesh(m_b)
         dm, mid = np.diff(edges), 0.5 * (edges[1:] + edges[:-1]) / m_b
         if self.start is None:
-            scale = 4e11 * (self.planet_mass / 5.972e24) ** 0.85  # Pa, a guess of the centre
+            scale = 4e11 * (self.planet_mass / earth_mass) ** 0.85  # Pa, a guess of the centre
             P, T = P_b + (1 - mid ** (2 / 3)) * scale, np.full(mid.size, T_b)
         else:
             P, T = (np.interp(mid, self.start[0], y) for y in self.start[1:])
@@ -304,7 +306,7 @@ class _Problem:
         else:
             raise RuntimeError(f'Interior not converged, last relative change {change:.1e}')
         self.start = (mid, P, T)
-        return _Interior(n_core, dm, P, T, h2.copy(), phi.copy(), r[1:], P_edge[0])
+        return _Interior(n_core, dm, P, T, h2, phi, r[1:], P_edge[0])
 
     def gas_state(self, P_b, T_b, h2=None):
         """Return temperature, H2 content and volume of the gas against pressure.
@@ -395,7 +397,7 @@ class _Problem:
         The search starts at the pressure of a thin layer of all H2 and steps up or down. A
         base without a structure is an upper end, moved down until it has one.
         """
-        radius = 6.4e6 * (self.planet_mass / 5.972e24) ** 0.27  # m, a guess for the thin layer
+        radius = 6.4e6 * (self.planet_mass / earth_mass) ** 0.27  # m, for the thin layer
         thin = G * self.planet_mass * self.hydrogen_mass / (4 * math.pi * radius**4)
         P = max(thin, 2 * self.top_pressure)
         low = high = reason = None
@@ -438,7 +440,7 @@ class _Problem:
 
         w = 0.0
         if self.hydrogen_mass:
-            w = brentq(excess, 0.0, self.fluids(P).w_melt, rtol=1e-12)
+            w = brentq(excess, 0.0, self.fluids(P).w_melt, xtol=1e-300, rtol=1e-12)
         return w, self.solve_interior(P, T, self.planet_mass, w)
 
     def second_interface(self, inner, w_melt):
@@ -456,16 +458,19 @@ class _Problem:
                 return P, T
         return None
 
-    def check(self, inner, gas, m_b):
-        """Raise a RuntimeError where the structure breaks a balance or leaves a table."""
+    def check(self, inner, gas):
+        """Raise a RuntimeError where the structure breaks a balance or leaves a table.
+
+        A mass that is no number fails too.
+        """
         n = inner.core_cells
         hydrogen, mass = inner.hydrogen, float(inner.cell_mass.sum())
         if gas is not None:
             hydrogen, mass = hydrogen + gas.hydrogen, mass + gas.mass[-1]
             self.tables.require_inside(HYDROGEN, gas.pressure, gas.temperature)
-        if abs(hydrogen - self.hydrogen_mass) > 1e-6 * self.hydrogen_mass:
+        if not abs(hydrogen - self.hydrogen_mass) <= 1e-6 * self.hydrogen_mass:
             raise RuntimeError(f'H2 of the planet is {hydrogen:.8g} kg')
-        if abs(mass / self.planet_mass - 1) > 1e-8 or m_b > self.planet_mass:
+        if not abs(mass / self.planet_mass - 1) <= 1e-8:
             raise RuntimeError(f'Mass of the planet is {mass:.10g} kg')
         if not (np.all(np.diff(inner.pressure) < 0) and np.all(np.diff(inner.radius) > 0)):
             raise RuntimeError('Pressure or radius of the interior out of order')
@@ -612,8 +617,10 @@ def _solve(problem):
     else:
         w_melt, inner = problem.dissolve_all()
         w_fluid, extended = None, problem.fluids(P_b).extended
-    m_b = float(inner.cell_mass.sum())
-    problem.check(inner, gas, m_b)
+    problem.check(inner, gas)
+    if gas and inner.melt_fraction[-1] == 0:
+        logger.warning('Mantle solid at the interface, %.4g GPa and %.0f K', P_b / 1e9, T_b)
+        return ClosedPlanet('solid_interface', P_b, T_b, extended)
     if below := problem.second_interface(inner, w_melt):
         logger.warning(
             'Melt at %.4g GPa and %.0f K cannot hold the H2', below[0] / 1e9, below[1]
@@ -633,7 +640,7 @@ def _solve(problem):
         w_fluid=w_fluid,
         melt_fraction=float(np.average(inner.melt_fraction[n:], weights=silicate)),
         interface_radius=float(inner.radius[-1]),
-        interface_mass=m_b,
+        interface_mass=float(inner.cell_mass.sum()),
         gas_mass=float(gas.mass[-1]) if gas else 0.0,
         gas_hydrogen=gas.hydrogen if gas else 0.0,
         central_pressure=float(inner.central_pressure),

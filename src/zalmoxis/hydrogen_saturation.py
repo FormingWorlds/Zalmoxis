@@ -384,9 +384,9 @@ def liquidus_factor(w_h2, P_Pa, T_K, law=GILMORE2026):
         Factor in (0, 1]: 1/(1 - ln(a)/7.5) from Marcum et al. (2026), Eqs. 17 and 18.
         ``a`` is the activity of MgSiO3, that of one silicate unit to the power ``units``.
     """
-    n_h2 = w_h2 / MU_H2
-    x = n_h2 / (n_h2 + law.units * (1 - w_h2) / MU_MGSIO3)
+    ratio = w_h2 / MU_H2 / (law.units * (1 - w_h2) / MU_MGSIO3)  # H2 per silicate unit
+    x = ratio / (1 + ratio)
     k = _interaction(np.asarray(P_Pa) * 1e-9, T_K, law)
     excess = k * x**2 * (law.b + 2 * (law.a - law.b) * (1 - x))
-    ln_a = law.units * np.minimum(np.log1p(-x) + excess, 0.0)
+    ln_a = law.units * np.minimum(excess - np.log1p(ratio), 0.0)
     return 1 / (1 - ln_a / _MELTING_ENTROPY)

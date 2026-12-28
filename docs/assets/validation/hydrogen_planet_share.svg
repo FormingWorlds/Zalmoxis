@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_hydrogen_planet.py::test_planets_meet_the_second_integration; command: pytest tests/test_hydrogen_planet.py::test_planets_meet_the_second_integration --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[9, 1.0, 10.0, 4.1094191763940175, 1.7786700276621392, 0.079, 0.646, 0.3055555555555556, 0.11227777777777778], [3, 1.0, 10.0, 5.333333333333333, 3.0, 0.07914, 0.64576, 0.3619433333333333, 0.18887333333333334], [9, 1.0, 10.0, 4.1094191763940175, 1.7786700276621392, 0.143, 0.883, 0.5574444444444444, 0.15955555555555556], [3, 1.0, 10.0, 5.333333333333333, 3.0, 0.14317, 0.88268, 0.58933, 0.24650333333333338]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_hydrogen_planet.py::test_planets_meet_the_second_integration; command: pytest tests/test_hydrogen_planet.py::test_planets_meet_the_second_integration --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[9, 1.0, 10.0, 4.555555555555555, 1.8472222222222223, 0.079, 0.646, 0.33299999999999996, 0.11552777777777778], [3, 1.0, 10.0, 5.333333333333333, 3.0, 0.07914, 0.64576, 0.3619433333333333, 0.18887333333333334], [9, 1.0, 10.0, 4.555555555555555, 1.8472222222222223, 0.143, 0.883, 0.5978888888888888, 0.15483333333333332], [3, 1.0, 10.0, 5.333333333333333, 3.0, 0.14317, 0.88268, 0.58933, 0.24650333333333338]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -985,13 +985,13 @@ z
    </g>
    <g id="line2d_19">
     <path d="M 82.664121 219.162937 
-L 99.196463 208.617517 
-L 121.242695 196.81669 
-L 150.641819 182.505049 
-L 189.84618 171.708548 
-L 242.126035 160.158803 
-L 311.842343 137.812556 
-L 404.810534 106.929541 
+L 107.448648 204.098051 
+L 132.233175 191.54398 
+L 181.80223 172.963955 
+L 231.371284 162.920698 
+L 280.940338 148.357976 
+L 355.293919 122.747671 
+L 429.647501 99.899261 
 L 528.785609 76.79977 
 " clip-path="url(#p1f54b62790)" style="fill: none; stroke: #10151b; stroke-width: 2.2; stroke-linecap: square"/>
    </g>
@@ -1017,13 +1017,13 @@ z
    </g>
    <g id="line2d_21">
     <path d="M 82.664121 203.093726 
-L 99.196463 176.228014 
-L 121.242695 147.35365 
-L 150.641819 117.977124 
-L 189.84618 90.107086 
-L 242.126035 65.250025 
-L 311.842343 44.91243 
-L 404.810534 29.0943 
+L 107.448648 164.427187 
+L 132.233175 135.552823 
+L 181.80223 95.128714 
+L 231.371284 69.518409 
+L 280.940338 52.695954 
+L 355.293919 36.12458 
+L 429.647501 26.081323 
 L 528.785609 17.293473 
 " clip-path="url(#p1f54b62790)" style="fill: none; stroke: #e23d28; stroke-width: 2.2; stroke-linecap: square"/>
    </g>
