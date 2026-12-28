@@ -642,7 +642,7 @@ def test_search_ends_at_the_limit_of_the_mass_or_the_pressure():
     masses = (M, 0.95 * M, 0.44 * 0.05 * M)
     heavy = solve_closed_planet(*masses, 5000.0, top_pressure=1e8, cells=64)
     assert heavy.status == 'unbound_gas'
-    assert 4.4e8 < heavy.pressure < 6.0e8
+    assert heavy.pressure == pytest.approx(5.5448e8, rel=1e-3)
 
 
 @pytest.mark.unit
@@ -668,7 +668,66 @@ def test_root_search_with_a_limit():
         for root, limit in ((1.2, 1.0), (1.0, 1e-300)):
             with pytest.raises(hp._NoStructure) as stop:
                 hp._rising_root(line(root, limit), trial, 1e-12)
-            assert stop.value.args == ('one_fluid', pytest.approx(limit, abs=2e-9))
+            assert stop.value.args == ('one_fluid', pytest.approx(limit, abs=1e-11))
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+def test_root_search_with_a_limit_inside_the_bracket():
+    """A curved function sends the refinement into a gap between the last value below zero and a
+    trial above it. The gap is then the limit, not the trial."""
+
+    def excess(x):
+        """Return x^2 - 1/4, which has no value between 0.24 and 0.30."""
+        if 0.24 < x < 0.30:
+            raise hp._NoStructure('one_fluid', x)
+        return x * x - 0.25
+
+    with pytest.raises(hp._NoStructure) as stop:
+        hp._rising_root(excess, 1.0, 1e-12)
+    assert stop.value.args == ('one_fluid', pytest.approx(0.24, abs=1e-10))
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
+def test_search_starts_with_a_thin_gas():
+    """A temperature that peaks near 2.25 GPa makes 1 fluid there, so no planet with a deeper
+    base can be reached from a thin gas, also for 40 % H2."""
+
+    def temperature(P):
+        """Return the temperature in K at ``P`` in Pa."""
+        return 2100 + 1800 * math.exp(-(((P - 2.25e9) / 0.75e9) ** 2))
+
+    for name in (IRON, SILICATE, HYDROGEN):
+        table_path(name)
+    masses = (earth_mass, 0.0, 0.4 * earth_mass)
+    got = solve_closed_planet(*masses, temperature, top_pressure=1e9, cells=64)
+    assert got.status == 'one_fluid'
+    assert got.pressure == pytest.approx(1.96938e9, rel=1e-4)
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
+def test_planet_just_below_the_last_pressure_with_two_fluids():
+    """A planet with 2e-10 less H2 than the limit is found."""
+    got = _planet(5, 5000.0, 0.09483280633, cells=64)
+    assert got.status == 'saturated'
+    assert got.share == pytest.approx(0.9752052022, abs=1e-8)
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(60)
+def test_masses_in_single_precision_end_the_search():
+    """The steps between 2 numbers in single precision are wider than the limit of the search,
+    so the search must run in double precision to end."""
+    for name in (IRON, SILICATE, HYDROGEN):
+        table_path(name)
+    M = earth_mass
+    masses = (np.float32(M), np.float32(CORE * M), np.float32(0.135 * M))
+    got = solve_closed_planet(*masses, 5000.0, top_pressure=1e9, cells=64)
+    assert got.status == 'one_fluid'
 
 
 @pytest.mark.integration
