@@ -631,6 +631,27 @@ def test_first_planet_that_fits_is_found(masses, temperature, top, base, share):
 
 @pytest.mark.integration
 @pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(('mass_earth', 'h2'), [(1, 0.4), (3, 0.03)])
+def test_hot_layer_with_one_fluid_ends_the_search(mass_earth, h2):
+    """A temperature with a peak of 3900 K at 2.25 GPa leaves one fluid between about 2.0 and
+    2.6 GPa. A gas that grows from zero meets this layer before its base gets deeper, at a
+    pressure that follows from the law alone and not from the planet."""
+
+    def peak(P):
+        """Return the temperature in K."""
+        return 2100.0 + 1800.0 * math.exp(-(((P - 2.25 * GPA) / (0.75 * GPA)) ** 2))
+
+    M = mass_earth * earth_mass
+    got = solve_closed_planet(M, 0, h2 * M, peak, top_pressure=GPA, cells=64)
+    assert got.status == 'one_fluid' and got.share is None
+    pressures = got.pressure * np.array([1 - 1e-6, 1 + 1e-6, 1.5])
+    one_fluid = [coexisting_fluids(P, peak(P)).one_fluid for P in pressures]
+    assert one_fluid == [False, True, False]
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 def test_search_ends_at_the_limit_of_the_mass_or_the_pressure():
     """A top at the last pressure with 2 fluids leaves no room for a gas: one fluid. On a mantle
     of 5 % the gas can take 90 % of the mass outside the core, at the base pressure of that
