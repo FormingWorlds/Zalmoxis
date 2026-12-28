@@ -27,6 +27,8 @@ src/zalmoxis/
 ├── mixing.py             # Multi-material mixing, LayerMixture
 ├── melting_curves.py     # Solidus/liquidus curves
 ├── binodal.py            # H2 miscibility models
+├── hydrogen_saturation.py # H2 in silicate melt and in the fluid beside it
+├── hydrogen_planet.py    # H2 of a closed planet, melt and gas
 └── constants.py          # Physical constants
 ```
 
@@ -51,6 +53,8 @@ src/zalmoxis/
 ### Mixing
 - [`zalmoxis.mixing`](zalmoxis.mixing.md) - Multi-material mixing
 - [`zalmoxis.binodal`](zalmoxis.binodal.md) - H2 miscibility models
+- [`zalmoxis.hydrogen_saturation`](zalmoxis.hydrogen_saturation.md) - H2 in silicate melt and in the fluid beside it
+- [`zalmoxis.hydrogen_planet`](zalmoxis.hydrogen_planet.md) - H2 of a closed planet, shared between melt and gas
 
 ### Constants
 - [`zalmoxis.constants`](zalmoxis.constants.md) - Physical constants

@@ -1,0 +1,132 @@
+# How much hydrogen stays in a magma ocean?
+
+A sub-Neptune holds a few per cent of hydrogen by mass.
+This tutorial calculates how much of it dissolves in the molten mantle and how much stays in the gas above.
+[Hydrogen shared between melt and gas](../Explanations/hydrogen_saturation.md) explains the model.
+
+You need a [Zalmoxis environment](firstrun.md) with the PALEOS and Chabrier tables.
+The scripts of this page take less than a minute.
+
+## Step 1: melt and fluid at one pressure
+
+Take 1 kg of molten MgSiO$_3$ and hydrogen in contact, at a pressure and a temperature that you choose.
+Save this script as `hydrogen_saturation.py` and run `python hydrogen_saturation.py`.
+
+```python
+from zalmoxis.hydrogen_saturation import saturate_melt
+
+for pressure, temperature in ((0.5e9, 3000.0), (2.0e9, 3000.0), (2.5e9, 3600.0)):
+    # 0.97 kg of melt and 0.03 kg of H2, pressure in Pa and temperature in K
+    split = saturate_melt(pressure, temperature, 0.97, 0.03)
+    line = f'{pressure / 1e9:.1f} GPa, {temperature:.0f} K: {split.status}'
+    if split.status == 'saturated':
+        line += f', {1000 * split.dissolved:.2f} g of H2 in the melt'
+        line += f', fluid with {100 * split.fluids.w_fluid:.1f} % H2'
+    print(line)
+```
+
+```text
+0.5 GPa, 3000 K: saturated, 3.39 g of H2 in the melt, fluid with 79.8 % H2
+2.0 GPa, 3000 K: saturated, 11.57 g of H2 in the melt, fluid with 79.8 % H2
+2.5 GPa, 3600 K: one_fluid
+```
+
+The first 2 lines describe melt below a hydrogen-rich fluid.
+The fluid holds evaporated silicate, so its H$_2$ content stays below 100 % even though we started with pure hydrogen.
+In the last line the temperature is above the critical temperature, 3489 K at 2 GPa.
+There melt and hydrogen mix in every proportion, and no dissolved amount exists.
+The code also logs a warning that names this state.
+
+## Step 2: a closed planet
+
+A planet sets its own pressure at the base of the gas.
+More dissolved hydrogen means less gas and a lower pressure, which again lets less hydrogen dissolve.
+`solve_closed_planet` finds the state in which both agree with the mass of hydrogen that you give.
+
+```python
+from zalmoxis.constants import earth_mass
+from zalmoxis.hydrogen_planet import solve_closed_planet
+
+core = 0.325  # iron, part of the planet mass
+for mass in (1, 5, 10):
+    planet = mass * earth_mass
+    hydrogen = 0.03 * (1 - core) * planet  # 3 % of everything outside the core
+    for temperature in (3000.0, 3400.0):
+        result = solve_closed_planet(planet, core * planet, hydrogen, temperature)
+        print(
+            f'Mass {mass}, {temperature:.0f} K: {result.status}, '
+            f'{100 * result.share:.0f} % of the H2 dissolved, '
+            f'base at {result.pressure / 1e9:.2f} GPa, '
+            f'{100 * result.melt_fraction:.0f} % of the mantle molten'
+        )
+```
+
+```text
+Mass 1, 3000 K: saturated, 8 % of the H2 dissolved, base at 0.48 GPa, 72 % of the mantle molten
+Mass 1, 3400 K: saturated, 14 % of the H2 dissolved, base at 0.39 GPa, 100 % of the mantle molten
+Mass 5, 3000 K: saturated, 36 % of the H2 dissolved, base at 3.82 GPa, 63 % of the mantle molten
+Mass 5, 3400 K: saturated, 74 % of the H2 dissolved, base at 1.69 GPa, 100 % of the mantle molten
+Mass 10, 3000 K: saturated, 65 % of the H2 dissolved, base at 5.01 GPa, 79 % of the mantle molten
+Mass 10, 3400 K: saturated, 88 % of the H2 dissolved, base at 1.83 GPa, 100 % of the mantle molten
+```
+
+`Mass` is in Earth masses.
+These shares are central values.
+The simulations behind the law leave a wide range, for example 20 to 82 % for 5 Earth masses at 3000 K.
+Always quote the range: the [table of the explanation](../Explanations/hydrogen_saturation.md#how-large-is-the-dissolved-share) has it for each of the 6 planets.
+
+## Step 3: read the status first
+
+Only the statuses `saturated` and `undersaturated` come with a dissolved share.
+A hot planet with much hydrogen has no surface between melt and gas.
+
+```python
+from zalmoxis.constants import earth_mass
+from zalmoxis.hydrogen_planet import solve_closed_planet
+
+planet = 5 * earth_mass
+result = solve_closed_planet(planet, 0.325 * planet, 0.30 * 0.675 * planet, 3300.0)
+print(result.status, result.share, f'{result.pressure / 1e9:.2f} GPa, {result.temperature:.0f} K')
+```
+
+```text
+one_fluid None 3.79 GPa, 3300 K
+```
+
+The pressure is the largest one at which the planet still has melt and gas.
+All bases up to there hold too little hydrogen.
+
+The other statuses are `no_hydrogen`, `second_interface` and `unbound_gas`.
+The [API page](../Reference/api/zalmoxis.hydrogen_planet.md) defines each of them.
+
+## Step 4: another law
+
+The Gibbs energy is an argument, so you can test how much a parameter matters.
+CALLIOPE uses $A=86.42$ kJ/mol, a fit to measurements in basalt, in place of 75 kJ/mol.
+
+```python
+from zalmoxis.constants import earth_mass
+from zalmoxis.hydrogen_planet import solve_closed_planet
+from zalmoxis.hydrogen_saturation import GILMORE2026
+
+basalt = GILMORE2026._replace(a=86420.0)  # J/mol
+planet = 5 * earth_mass
+masses = (planet, 0.325 * planet, 0.03 * 0.675 * planet)
+for law in (GILMORE2026, basalt):
+    result = solve_closed_planet(*masses, 3000.0, law=law)
+    print(f'A = {law.a / 1000:.2f} kJ/mol: {100 * result.share:.1f} % dissolved')
+```
+
+```text
+A = 75.00 kJ/mol: 36.1 % dissolved
+A = 86.42 kJ/mol: 35.7 % dissolved
+```
+
+To add a law from a paper, write its parameters as a `SilicateLaw`: $A$ and $B$ in J/mol, $\tau$ in K, the number of silicate units per MgSiO$_3$ and $p_0$ in GPa.
+Compare both fluids with the lower convex hull of its Gibbs energy before you use it, as in the [first validation case](../Validation/hydrogen_saturation.md#both-fluids-from-the-gibbs-energy).
+
+## Step 5: use the result in a structure solve
+
+`result.volatile_profile()` gives the H$_2$ content of the melt as a prescribed inventory.
+Pass it as `volatile_profile` to `zalmoxis.solver.main`, as in [Hydrogen in the mantle](dissolved_hydrogen.md).
+Use the pressure, temperature and mass of the interface as the surface of that planet, since the gas lies outside it.

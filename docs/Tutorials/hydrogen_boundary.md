@@ -60,7 +60,7 @@ At the crossing, 75.4 km below the surface, the weight is one half.
 At the surface, the temperature lies below the boundary.
 
 The weight only controls the contribution to density.
-Use the [dissolved hydrogen tutorial](dissolved_hydrogen.md) for a mantle with a prescribed dissolved mass.
+Use the [dissolved hydrogen tutorial](dissolved_hydrogen.md) for a mantle with a prescribed dissolved mass, and the [magma ocean tutorial](hydrogen_saturation.md) to calculate that mass.
 
 ## Compare compositions and laws
 

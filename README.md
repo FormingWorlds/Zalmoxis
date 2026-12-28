@@ -19,6 +19,7 @@ Zalmoxis computes self-consistent radial profiles of density, pressure, temperat
 - **Multiple EOS families**: [PALEOS](https://github.com/maraattia/PALEOS) unified tables (iron, MgSiO3, H2O), Chabrier H2 for sub-Neptune interiors, Wolf & Bower 2018, Seager 2007, and analytic polytropes
 - **Multi-material mixing**: volume-additive harmonic mean with per-component phase-aware suppression
 - **H2 miscibility**: binodal suppression models for H2-silicate and H2-H2O phase boundaries
+- **H2 in a magma ocean**: dissolved and gaseous H2 of a planet with a given mass of hydrogen, as Python functions
 - **Temperature modes**: adiabatic (self-consistent), isothermal, linear, or prescribed profiles
 - **Parameter grids**: sweep any combination of input parameters via [TOML grid files](https://proteus-framework.org/Zalmoxis/How-to/usage.html#running-parameter-grids)
 

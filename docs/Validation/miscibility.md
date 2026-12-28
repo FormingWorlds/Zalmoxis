@@ -127,6 +127,7 @@ There the default law gives up to 0.25 more hydrogen than the simulations, and i
 The test above asserts these counts.
 These values describe equilibrium endpoints.
 The density weight does not set the hydrogen inventory of the melt.
+[Hydrogen shared between melt and gas](hydrogen_saturation.md) checks the calculation that does.
 
 ## Hydrogen and water at fixed composition
 

@@ -236,7 +236,7 @@ The floor follows from the inventory and is not user-tunable.
 
 How much does hydrogen dissolved in molten rock lower the density of the mantle?
 
-In short: Zalmoxis adds 2 volumes, that of the rock and that of free H$_2$. Both have the temperature and pressure of the shell, but the H$_2$ has at least 2 GPa. All the dissolved H$_2$ counts. This is an upper estimate of the volume.
+In short: Zalmoxis adds 2 volumes, that of the rock and that of free H$_2$. Both have the temperature and pressure of the shell, but the H$_2$ has at least 2 GPa. All the dissolved H$_2$ counts. This is an upper estimate of the volume. The content is prescribed here; [Hydrogen shared between melt and gas](hydrogen_saturation.md) calculates it from the mass of all hydrogen.
 
 The rule applies to the H$_2$ of a `VolatileProfile`, which states how much of each volatile the melt and the solid hold ([partition rules](#phase-aware-volatile-partitioning)). A shell with the melt fraction $\phi$ holds the H$_2$ mass fraction $w = \phi\, w_\mathrm{liquid} + (1 - \phi)\, w_\mathrm{solid}$, and its density $\rho$ is
 

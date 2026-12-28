@@ -26,6 +26,7 @@ At the boundary the weight is one half.
 With the default width of 50 K, the weight rises from about 0.02 to 0.98 over 400 K.
 A small weight reduces the hydrogen contribution to the volume and mass in the local density average.
 It does not transfer hydrogen to the atmosphere or calculate the mass that remains in solution.
+[Hydrogen shared between melt and gas](hydrogen_saturation.md) does both for a planet with a given mass of hydrogen.
 
 **Where this is checked.** [Phase boundaries](../Validation/miscibility.md). The [volume of dissolved hydrogen](../Validation/equation_of_state.md#volume-of-h2-dissolved-in-silicate-melt) has no such weight and is checked separately.
 

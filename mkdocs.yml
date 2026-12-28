@@ -24,6 +24,7 @@ nav:
       - Two-layer Earth core: Tutorials/two_layer_core.md
       - Hydrogen in the mantle: Tutorials/dissolved_hydrogen.md
       - Hydrogen phase boundary: Tutorials/hydrogen_boundary.md
+      - Hydrogen in a magma ocean: Tutorials/hydrogen_saturation.md
       - Adiabat integration: Tutorials/adiabat_integration.md
       - SPIDER P-S tables: Tutorials/spider_tables.md
 
@@ -33,6 +34,7 @@ nav:
       - Adiabat integration: Explanations/adiabat_integration.md
       - Multi-material mixing: Explanations/mixing.md
       - Binodal suppression: Explanations/binodal.md
+      - Hydrogen in melt and gas: Explanations/hydrogen_saturation.md
       - Process flow: Explanations/process_flow.md
       - Coupling to PROTEUS: Explanations/proteus_coupling.md
       - Entropy of bridgmanite: Explanations/bridgmanite_entropy.md
@@ -46,6 +48,7 @@ nav:
       - Hydrostatic structure: Validation/hydrostatic_structure.md
       - Mass-radius relation: Validation/mass_radius.md
       - Hydrogen miscibility: Validation/miscibility.md
+      - Hydrogen in melt and gas: Validation/hydrogen_saturation.md
       - Equation of state: Validation/equation_of_state.md
       - Entropy of bridgmanite: Validation/bridgmanite_entropy.md
       - Heat of the MgSiO3 melt: Validation/melt_heat.md
@@ -84,6 +87,8 @@ nav:
           - Melting curves: Reference/api/zalmoxis.melting_curves.md
           - Mixing: Reference/api/zalmoxis.mixing.md
           - Binodal: Reference/api/zalmoxis.binodal.md
+          - Hydrogen saturation: Reference/api/zalmoxis.hydrogen_saturation.md
+          - Hydrogen in a planet: Reference/api/zalmoxis.hydrogen_planet.md
           - Constants: Reference/api/zalmoxis.constants.md
           - Datasets: Reference/api/zalmoxis.datasets.md
       - Data: Reference/data.md

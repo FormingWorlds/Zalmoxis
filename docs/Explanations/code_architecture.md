@@ -20,6 +20,8 @@ Zalmoxis/
     mixing.py               # LayerMixture, multi-component density, sigmoid suppression
     melting_curves.py       # Solidus / liquidus loaders (Stixrude+ etc.)
     binodal.py              # H2-MgSiO3 and H2-H2O miscibility
+    hydrogen_saturation.py  # H2 in silicate melt and in the fluid beside it
+    hydrogen_planet.py      # H2 of a closed planet, shared between melt and gas
     eos_analytic.py         # Seager+2007 modified polytrope (6 materials)
     eos_properties.py       # Lazy EOS_REGISTRY (data file paths)
     eos_vinet.py            # Rose-Vinet EOS (Smith+2018, Wicks+2018, Fei+2021)
