@@ -123,6 +123,12 @@ Rules:
 | `Analytic:H2O` | Seager et al. (2007)[^cite-seager2007] Table 3 | Water ice | Fixed 300 K | No | Modified polytrope. |
 | `Analytic:graphite` | Seager et al. (2007)[^cite-seager2007] Table 3 | C (graphite) | Fixed 300 K | No | Modified polytrope. |
 | `Analytic:SiC` | Seager et al. (2007)[^cite-seager2007] Table 3 | Silicon carbide | Fixed 300 K | No | Modified polytrope. |
+| `Vinet:iron_smith2018` | Smith et al. (2018)[^cite-smith2018], p. 453 | Fe (epsilon, isentrope) | None | No | Vinet fit to data from 58 GPa to 1.4 TPa, extrapolated outside. Density multiplied by 0.875 for heat, melting and light elements. |
+| `Vinet:iron` | Boujibar et al. (2020)[^cite-boujibar2020] Table 1 | solid Fe | None | No | Vinet fit, density multiplied by 0.875. |
+| `Vinet:iron_whiteli` | White & Li (2025)[^cite-white2025], script `dif_constR.m` | Fe | None | No | Vinet fit, density multiplied by 0.875. |
+| `Vinet:iron_liquid` | Boujibar et al. (2020) Table 1 | liquid Fe | None | No | Vinet fit without a multiplier, so denser than the 3 options above at the pressures of a planet core. |
+
+The 4 iron fits differ by up to 86 km in the radius of a 1 $M_\oplus$ planet with a 32.5% core and a `Vinet:MgSiO3` mantle. [Vinet fits to compression experiments](../Explanations/eos_physics.md#vinet-fits-to-compression-experiments) gives their numbers and limits; [`zalmoxis.eos_vinet`](../Reference/api/zalmoxis.eos_vinet.md) lists the silicate options.
 
 **Analytic EOS details.** The analytic options use the modified polytropic fit from Seager et al. (2007, Eq. 11, Table 3)[^cite-seager2007]:
 
@@ -533,3 +539,6 @@ Convergence diagnostics are controlled by the Python logging level. Set `logging
 [^cite-luo2024]: H. Luo, C. Dorn, J. Deng, *[The interior as the dominant water reservoir in super-Earths and sub-Neptunes](https://doi.org/10.1038/s41550-024-02347-z)*, Nature Astronomy, 8, 1399-1407, 2024. [SciX](https://scixplorer.org/abs/2024NatAs...8.1399L/abstract).
 
 [^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026. [SciX](https://scixplorer.org/abs/2026Natur.650...60G/abstract).
+[^cite-boujibar2020]: A. Boujibar, P. Driscoll, Y. Fei, *[Super-Earth internal structures and initial thermal states](https://doi.org/10.1029/2019JE006124)*, Journal of Geophysical Research: Planets, 125, e2019JE006124, 2020. [SciX](https://scixplorer.org/abs/2020JGRE..12506124B/abstract).
+[^cite-smith2018]: R. F. Smith, D. E. Fratanduono, D. G. Braun, T. S. Duffy, J. K. Wicks, P. M. Celliers, S. J. Ali, A. Fernandez-Pañella, R. G. Kraus, D. C. Swift, G. W. Collins, J. H. Eggert, *[Equation of state of iron under core conditions of large rocky exoplanets](https://doi.org/10.1038/s41550-018-0437-9)*, Nature Astronomy, 2, 452-458, 2018. [SciX](https://scixplorer.org/abs/2018NatAs...2..452S/abstract).
+[^cite-white2025]: N. I. White, J. Li, *[Initial thermal states of super-Earth exoplanets and implications for early dynamos](https://doi.org/10.1029/2024JE008550)*, Journal of Geophysical Research: Planets, 130, e2024JE008550, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008550W/abstract).
