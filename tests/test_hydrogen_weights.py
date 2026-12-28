@@ -154,3 +154,18 @@ def test_water_pair_at_positive_volume(t, factor):
     assert a / (a + lam * (1 - a)) + c / (c + lam * (1 - c)) == pytest.approx(1, abs=1e-12)
     for x in (a, c):
         assert b.gupta2025_boundary_temperature(x, p) == pytest.approx(t, abs=1e-5)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('t', [1000.0, 1500.0, 3000.0])
+def test_the_water_pair_opens_at_the_critical_pressure(t):
+    """One rounding step above the critical pressure is still 1 fluid, and the pair opens around
+    the critical composition with the square root of the distance to the critical pressure."""
+    pc = b.gupta2025_critical_pressure(t)
+    for p in (pc, math.nextafter(pc, math.inf)):
+        assert b.gupta2025_coexistence_compositions(t, p) is None
+    lam = 2.62 - 0.68 * 1000 / t
+    pairs = [b.gupta2025_coexistence_compositions(t, pc * (1 + e)) for e in (1e-8, 1e-6)]
+    assert all(poor < lam / (1 + lam) < rich for poor, rich in pairs)
+    near, far = (rich - poor for poor, rich in pairs)
+    assert far / near == pytest.approx(10, rel=1e-3)
