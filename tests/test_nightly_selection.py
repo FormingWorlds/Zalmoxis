@@ -783,10 +783,9 @@ def _slow_paths(job):
     return [arg for arg in shlex.split(args) if arg.startswith(('tests/', '--ignore='))]
 
 
-@pytest.mark.unit
-def test_the_two_slow_jobs_select_complementary_files():
-    """Each file that the convergence job takes must be absent from the other slow job."""
-    jobs = _suites(WORKFLOW.read_text())
+def _check_slow_jobs(workflow):
+    """Check that the two jobs split the slow tests by file."""
+    jobs = _suites(workflow)
     assert {'slow', 'slow_convergence'} <= jobs.keys()
     rest, part = jobs['slow'], jobs['slow_convergence']
     assert _entry(rest)[0] == _entry(part)[0]
@@ -796,6 +795,36 @@ def test_the_two_slow_jobs_select_complementary_files():
     assert files and len(files) == len(set(files))
     assert all(f.startswith('tests/') and (ROOT / f).is_file() for f in files)
     assert sorted(_slow_paths(rest)) == sorted(f'--ignore={f}' for f in files)
+
+
+@pytest.mark.unit
+def test_the_two_slow_jobs_select_complementary_files():
+    """Each file that the convergence job takes must be absent from the other slow job."""
+    _check_slow_jobs(WORKFLOW.read_text())
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    'suite, old, new',
+    [
+        ('slow', '--dist loadgroup', '--dist loadfile'),
+        ('slow_convergence', '--dist loadgroup', '--dist loadfile'),
+        ('slow_convergence', 'select: slow and', 'select: slow and unit and'),
+        ('slow_convergence', ' tests/test_convergence.py', ''),
+        ('slow', ' --ignore=tests/test_convergence.py', ''),
+        ('slow', 'args:', 'args: --ignore=tests/test_eos.py'),
+    ],
+    ids=['whole_files', 'whole_grid', 'different_marks', 'gap', 'overlap', 'extra_ignore'],
+)
+def test_a_fault_in_the_slow_jobs_is_found(suite, old, new):
+    """Reject a change that drops tests, repeats them or puts a whole grid on one worker."""
+    workflow = WORKFLOW.read_text()
+    job = _suites(workflow)[suite]
+    assert workflow.count(job) == job.count(old) == 1
+    changed = workflow.replace(job, job.replace(old, new))
+    assert changed != workflow
+    with pytest.raises(AssertionError):
+        _check_slow_jobs(changed)
 
 
 def _check_slow_ids(full, part, rest):
