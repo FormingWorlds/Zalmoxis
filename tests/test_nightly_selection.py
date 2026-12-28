@@ -702,21 +702,19 @@ def test_only_the_newton_setup_sweep_carries_its_mark():
 
 
 def _check_nightly_steps(workflow):
-    """Check worker settings and the steps that report the CPU, kernel log and coverage."""
-    command = re.search(r'\n +pytest (.*?[^\\])\n', workflow, re.S).group(1)
-    assert re.findall(r'--max-worker-restart=(\S+)', command) == ['0']
-    assert re.findall(r'(?<!\S)-n\s+(\S+)', command) == ['auto']
-    steps = dict(re.findall(r'^      - name: (.+?)\n((?:        [^\n]*\n)*)', workflow, re.M))
-    cpu = steps['Show the runner CPU']
+    """Check the shared pytest, coverage, CPU and kernel log steps."""
+    pattern = r'(?ms)^      - name: ([^\n]+)\n(.*?)(?=^      - |\Z)'
+    steps = re.findall(pattern, workflow)
+    run, upload = re.findall(pattern, (ROOT / 'tests/data/nightly_steps.yml').read_text())
+    for name, body in (run, upload):
+        assert [text.rstrip('\n') for key, text in steps if key == name] == [body.rstrip('\n')]
+    cpu = dict(steps)['Show the runner CPU']
     assert 'if:' not in cpu and 'lscpu' in cpu and 'Model name' in cpu
-    kernel = steps['Print the kernel out-of-memory lines']
+    kernel = dict(steps)['Print the kernel out-of-memory lines']
     assert re.findall(r'^        if: (.*)', kernel, re.M) == [
         "${{ always() && (startsWith(matrix.suite, 'slow')"
         " || startsWith(matrix.suite, 'core_two_phase')) }}"
     ]
-    upload = steps['Upload coverage to Codecov']
-    assert re.findall(r'^        if: (.*)', upload, re.M) == ['${{ !cancelled() }}']
-    assert 'files: coverage.xml' in upload and 'flags: nightly' in upload
     for name in ('slow', 'slow_convergence'):
         assert '-v' in _slow_args(_suites(workflow)[name])
 
@@ -876,7 +874,7 @@ def test_a_fault_in_the_slow_jobs_is_found(suite, old, new, fault):
     ids=['one_worker', 'no_cpu', 'no_kernel_log', 'only_main_uploads', 'skip_slow', 'action'],
 )
 def test_a_fault_in_the_shared_steps_is_found(old, new):
-    """Detect a single worker or a step that excludes the slow jobs."""
+    """Reject a fault in the shared steps of the slow jobs."""
     workflow = WORKFLOW.read_text()
     assert workflow.count(old) == 1 and old != new
     with pytest.raises(AssertionError):

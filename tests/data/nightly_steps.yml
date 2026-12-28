@@ -1,0 +1,28 @@
+      - name: Run unit + smoke + integration tests with coverage
+        env:
+          ZALMOXIS_NEED_WOLFBOWER: ${{ matrix.suite == 'wolfbower' && '1' || '' }}
+        run: |
+          # one thread per xdist worker in the core jobs; the workers share the 4 vCPUs
+          if [ -n "${{ matrix.threads }}" ]; then
+            export OMP_NUM_THREADS=${{ matrix.threads }} OPENBLAS_NUM_THREADS=${{ matrix.threads }} MKL_NUM_THREADS=${{ matrix.threads }}
+            pip install -q threadpoolctl && python -m threadpoolctl -i numpy scipy || echo 'thread pools not printed'
+          fi
+          split=''
+          [ "${{ matrix.split }}" = deselect ] && split="--deselect=$CORE_SPLIT"
+          [ "${{ matrix.split }}" = only ] && split="$CORE_SPLIT"
+          # --timeout ends the worker of a hung test; a timeout marker on a test takes precedence.
+          # With loadgroup or loadfile one other worker can run that test once more; then the job ends.
+          pytest -m "${{ matrix.select }}" -n auto -o "addopts=" -rs --max-worker-restart=0 \
+            --timeout=${{ matrix.test_timeout || 3000 }} --timeout-method=thread --durations=25 \
+            --cov=zalmoxis --cov-report=term-missing --cov-report=xml \
+            ${{ matrix.args }} $split
+
+      - name: Upload coverage to Codecov
+        if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@v4
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: FormingWorlds/Zalmoxis
+          files: coverage.xml
+          flags: nightly
+          fail_ci_if_error: false

@@ -32,8 +32,9 @@ Some tests need a second mark beside the tier marker. The
   the round-off starts.
 - Use `accept_solves` for real solves of accept labels or structure invariants.
   The three jobs that select by file take `test_invariants.py`, `test_accepted_on.py`
-  and `test_pressure_root_solves.py`. For the longest solves, add `accept_solves_long`
-  alongside `accept_solves`. The job for this marker searches all files.
+  and `test_pressure_root_solves.py`.
+- For a long solve in a new file, add only `accept_solves_long` to the tier marker.
+  Its job searches all files. The file check rejects `accept_solves` outside the three files above.
 - Use `accept_solves_newton_setups` for the Newton setup sweep and the PALEOS
   Newton solve within the allowed surface pressure error. These jobs split by test ID.
 - Use `slow` and `accept_solves_reference` for the stored grid reference.
@@ -79,7 +80,7 @@ or the limiting factor.
 | Fixture | Use when ... |
 |---|---|
 | `zalmoxis_root` | The test reads or writes a path under the repo root; skip-if-unset behaviour is automatic. |
-| `cached_solver` | The test triggers a full rocky or water solver run; identical parameter combinations within a file share one cache hit. |
+| `cached_solver` | The test runs the rocky or water solver. Tests with identical parameters reuse the result only on the same worker. |
 
 Adding a new fixture: put it in `tests/conftest.py` if it is shared across
 files; keep it module-local otherwise. Session-scope only when the fixture
@@ -205,7 +206,8 @@ couldn't be bothered to write a test" is not a defensive branch.
 ## Anti-patterns
 
 - **Missing or misspelt markers.** Run `bash tools/validate_test_structure.sh` to check
-  the tier markers. Run `pytest -o "addopts=" --strict-markers --collect-only -q`
+  the tier markers. A misspelt marker can send a test to the wrong nightly job.
+  Run `pytest -o "addopts=" --strict-markers --collect-only -q`
   to reject unknown markers as well.
 - **Hardcoding paths.** Use `zalmoxis_root` or `pathlib.Path(__file__).parent`,
   never absolute paths.
