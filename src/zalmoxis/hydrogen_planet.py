@@ -1,0 +1,656 @@
+"""Closed planet of iron, silicate and hydrogen with one boundary between melt and gas.
+
+:func:`solve_closed_planet` takes the masses of the planet, its core and its hydrogen. It
+finds the base of the gas at which the hydrogen of the melt and of the gas adds up to the
+prescribed mass, with the contents of :mod:`zalmoxis.hydrogen_saturation`. No configuration
+key selects this solver, and the loop of :mod:`zalmoxis.solver` does not call it.
+
+Notes
+-----
+The melt is well mixed: it holds the H2 content of the interface at every depth, and crystals
+hold none. The gas is saturated with silicate at each pressure. Both sides follow the adiabat
+of the pure material. H2 and MgSiO3 add their volumes, with the density of dissolved H2 of
+:func:`zalmoxis.mixing.calculate_mixed_density`.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.optimize import brentq
+
+from .config import load_material_dictionaries
+from .constants import G
+from .eos import calculate_density_batch
+from .eos.interpolation import (
+    _ensure_unified_cache,
+    brg_nabla_ad,
+    fast_bilinear_batch,
+    outside_table,
+)
+from .hydrogen_saturation import (
+    GILMORE2026,
+    coexisting_fluids,
+    fluid_hydrogen,
+    liquidus_factor,
+)
+from .melting_curves import paleos_liquidus
+from .mixing import DISSOLVED_H2_P_FLOOR, VolatileProfile, add_dissolved_h2
+
+logger = logging.getLogger(__name__)
+
+IRON, SILICATE, HYDROGEN = 'PALEOS:iron', 'PALEOS:MgSiO3', 'Chabrier:H'
+_GAS_STEPS = 300  # Runge-Kutta steps in ln P from the base of the gas to its top
+_HOTTEST = 5000.0  # K, end of the fit of the H2 fugacity
+_MAX_EXTENT = 20.0  # interface radii: a gas that reaches further is not bound
+
+
+class _NoStructure(Exception):
+    """No planet has its base at a trial pressure; the argument is the status that says why."""
+
+
+class _Tables:
+    """Density and adiabatic gradient of the pure materials."""
+
+    def __init__(self, material_dictionaries=None):
+        self.materials = material_dictionaries or load_material_dictionaries()
+        self.cache = {}
+
+    def density(self, name, P, T):
+        """Return the density in kg/m3 for arrays of pressure in Pa and temperature in K."""
+        rho = calculate_density_batch(P, T, self.materials, name, None, None, self.cache)
+        if not np.all(rho > 0):
+            raise RuntimeError(f'No density of {name} at a state of the planet')
+        return rho
+
+    def gradient(self, name, P, T):
+        """Return dlnT/dlnP at constant entropy for arrays of states in Pa and K."""
+        path = self.materials[name]['eos_file']
+        entry = brg_nabla_ad(_ensure_unified_cache(path, self.cache), path)
+        log_p, log_t = np.log10(P), np.log10(T)
+        value = fast_bilinear_batch(log_p, log_t, entry['nabla_ad_grid'], entry)
+        gap = ~np.isfinite(value)
+        if gap.any():
+            value[gap] = entry['nabla_ad_nn'](np.column_stack([log_p[gap], log_t[gap]]))
+        return value
+
+    def require_inside(self, name, P, T):
+        """Raise a RuntimeError for a state outside the table of ``name``."""
+        entry = _ensure_unified_cache(self.materials[name]['eos_file'], self.cache)
+        out = outside_table(P, T, entry)
+        if out.any():
+            i = int(np.argmax(out))
+            raise RuntimeError(f'{name} table left at {P[i]:.4g} Pa and {T[i]:.0f} K')
+
+
+@dataclass(frozen=True)
+class _Interior:
+    """Cells of the core and the mantle from the centre outward, in SI units."""
+
+    core_cells: int
+    cell_mass: np.ndarray
+    pressure: np.ndarray
+    temperature: np.ndarray
+    h2: np.ndarray  # mass fraction of H2 per cell, zero in the core
+    melt_fraction: np.ndarray  # of the silicate per cell, zero in the core
+    radius: np.ndarray  # outer edge of each cell
+    central_pressure: float
+
+    @property
+    def hydrogen(self):
+        """Dissolved H2 in kg."""
+        return float(self.h2 @ self.cell_mass)
+
+
+@dataclass(frozen=True)
+class _Gas:
+    """Gas from its base outward: state against pressure, and radius and mass once lifted."""
+
+    pressure: np.ndarray
+    temperature: np.ndarray
+    h2: np.ndarray  # mass fraction
+    volume: np.ndarray  # m3/kg
+    radius: np.ndarray | None = None
+    mass: np.ndarray | None = None  # above the base
+    hydrogen: float = 0.0  # kg
+
+
+@dataclass(frozen=True)
+class ClosedPlanet:
+    """Result of :func:`solve_closed_planet`.
+
+    Attributes
+    ----------
+    status : str
+        ``'saturated'``: melt below a gas, with one boundary.
+        ``'undersaturated'``: the melt holds all H2 at the top pressure, no gas.
+        ``'no_hydrogen'``: dry planet.
+        ``'one_fluid'``: the base would lie where melt and hydrogen mix in every proportion.
+        ``'second_interface'``: deeper melt cannot hold the H2 content of the interface.
+        ``'unbound_gas'``: the gas would reach 20 interface radii before its top pressure, or
+        weigh more than the mantle.
+    pressure, temperature : float
+        Interface in Pa and K. For ``'second_interface'`` the uppermost melt that cannot hold
+        the content. For ``'one_fluid'`` and ``'unbound_gas'`` the limit of the bases that have
+        a melt and a gas, all with too little H2.
+    share : float or None
+        Dissolved part of all H2, in [0, 1]. None unless saturated or undersaturated.
+    w_melt, w_fluid : float or None
+        Mass fraction of H2 in the melt and in the gas at the interface.
+    melt_fraction : float or None
+        Molten part of the silicate of the mantle by mass.
+    interface_radius, interface_mass : float or None
+        Radius in m, and mass below it in kg.
+    gas_mass, gas_hydrogen : float or None
+        Mass of the gas with its silicate, and of its H2, in kg.
+    central_pressure : float or None
+        In Pa.
+    extended : bool
+        True where the interface is at or above the critical temperature of 2 GPa, 3489 K for
+        the default law. No simulation tests the content of the melt there.
+    interior, gas : dict
+        Profiles as arrays in SI units, from the centre and from the interface outward.
+    """
+
+    status: str
+    pressure: float
+    temperature: float
+    extended: bool = False
+    share: float | None = None
+    w_melt: float | None = None
+    w_fluid: float | None = None
+    melt_fraction: float | None = None
+    interface_radius: float | None = None
+    interface_mass: float | None = None
+    gas_mass: float | None = None
+    gas_hydrogen: float | None = None
+    central_pressure: float | None = None
+    interior: dict = field(default_factory=dict, repr=False)
+    gas: dict = field(default_factory=dict, repr=False)
+
+    def volatile_profile(self):
+        """Return the dissolved H2 as the prescribed profile of a structure solve.
+
+        Returns
+        -------
+        VolatileProfile
+            Content of the melt with ``global_miscibility`` off, crystals without H2.
+
+        Raises
+        ------
+        ValueError
+            If the result has no content of the melt.
+        """
+        if self.w_melt is None:
+            raise ValueError(f'No hydrogen content of the melt for status {self.status!r}')
+        return VolatileProfile(w_liquid={HYDROGEN: self.w_melt}, w_solid={HYDROGEN: 0.0})
+
+
+@dataclass
+class _Problem:
+    """One closed planet and the last accepted structure, the start of the next one."""
+
+    planet_mass: float
+    core_mass: float
+    hydrogen_mass: float
+    temperature: object  # K at the interface, or T(P) of the interior
+    top_pressure: float
+    gas_temperature: float
+    liquidus: object
+    mushy_zone_factor: float
+    wet_liquidus: bool
+    cells: int
+    law: object
+    tables: _Tables
+    start: tuple | None = None  # mass coordinate, pressure, temperature of an interior
+
+    def interface_temperature(self, P_b):
+        """Return the temperature of an interface at ``P_b`` in Pa."""
+        T_b = self.temperature(P_b) if callable(self.temperature) else self.temperature
+        _require('Temperature of the interface', T_b, 0, _HOTTEST, include_low=False)
+        return float(T_b)
+
+    def fluids(self, P_b):
+        """Return the contents of melt and gas at an interface at ``P_b`` in Pa."""
+        return coexisting_fluids(P_b, self.interface_temperature(P_b), law=self.law)
+
+    def _adiabat(self, name, P, T_first, T):
+        """Return one integration of dlnT = gradient dlnP along ``P`` from ``T_first``.
+
+        The gradient is taken at the temperatures ``T`` of the step before.
+        """
+        slope, log_p = self.tables.gradient(name, P, T), np.log(P)
+        rise = 0.5 * (slope[1:] + slope[:-1]) * np.diff(log_p)
+        return T_first * np.exp(np.r_[0.0, np.cumsum(rise)])
+
+    def _interior_temperature(self, P, P_cmb, P_b, T_b, T, n_core):
+        """Return the temperature of the cells, from the interface down and through the core."""
+        if callable(self.temperature):
+            return np.array([float(self.temperature(p)) for p in P])
+        mantle = np.r_[P_b, P[n_core:][::-1], P_cmb]
+        T_old = np.r_[T_b, T[n_core:][::-1], T[n_core]]
+        new = self._adiabat(SILICATE, mantle, T_b, T_old)
+        if not n_core:
+            return new[1:-1][::-1]
+        T_old = np.r_[new[-1], T[:n_core][::-1]]
+        core = self._adiabat(IRON, np.r_[P_cmb, P[:n_core][::-1]], new[-1], T_old)
+        return np.r_[core[1:][::-1], new[1:-1][::-1]]
+
+    def _melt(self, P, T, w_melt):
+        """Return the melt fraction and the H2 mass fraction of mantle cells.
+
+        A kilogram of silicate with the melt fraction phi holds phi w/(1 - w) of H2, so the
+        mass fraction of the cell is phi w/(1 - w + phi w).
+        """
+        liquidus = np.asarray(self.liquidus(P), float)
+        if self.wet_liquidus and w_melt > 0:
+            liquidus = liquidus * liquidus_factor(w_melt, P, T, self.law)
+        width = liquidus * (1 - self.mushy_zone_factor)
+        phi = np.clip(1 + (T - liquidus) / width, 0.0, 1.0)
+        return phi, phi * w_melt / (1 - w_melt + phi * w_melt)
+
+    def _volume(self, P, T, h2):
+        """Return the volume in m3/kg of mantle cells with dissolved H2."""
+        v_h2 = h2 / self.tables.density(HYDROGEN, np.maximum(P, DISSOLVED_H2_P_FLOOR), T)
+        v_rock = (1 - h2) / self.tables.density(SILICATE, P, T)
+        mass, volume = add_dissolved_h2(h2, v_h2, 1 - h2, v_rock)
+        return volume / mass
+
+    def _mesh(self, m_b):
+        """Return the edges in kg of the cells below ``m_b``, finer towards centre and top."""
+        u = np.linspace(0, 1, self.cells + 1)
+        mantle = self.core_mass + (m_b - self.core_mass) * (1 - (1 - u) ** 2)
+        if self.core_mass == 0:
+            return m_b * u * u * (3 - 2 * u), 0
+        return np.r_[self.core_mass * u**3, mantle[1:]], self.cells
+
+    def solve_interior(self, P_b, T_b, m_b, w_melt):
+        """Return the hydrostatic interior of ``m_b`` in kg below a pressure ``P_b`` in Pa.
+
+        Each cell has one density. With M(r) = m0 + 4/3 pi rho r^3 in the cell, its pressure
+        difference is G rho [m0 (1/r1 - 1/r2) + 2/3 pi rho (r2^2 - r1^2)].
+        """
+        edges, n_core = self._mesh(m_b)
+        dm, mid = np.diff(edges), 0.5 * (edges[1:] + edges[:-1]) / m_b
+        if self.start is None:
+            scale = 4e11 * (self.planet_mass / 5.972e24) ** 0.85  # Pa, a guess of the centre
+            P, T = P_b + (1 - mid ** (2 / 3)) * scale, np.full(mid.size, T_b)
+        else:
+            P, T = (np.interp(mid, self.start[0], y) for y in self.start[1:])
+        volume, n = np.empty(mid.size), mid.size
+        h2, phi = np.zeros(n), np.zeros(n)
+        state, past = np.log(np.r_[P, T, P[n_core]]), []
+        for step in range(600):
+            P, T, P_cmb = np.exp(state[:n]), np.exp(state[n:-1]), math.exp(state[-1])
+            T_new = self._interior_temperature(P, P_cmb, P_b, T_b, T, n_core)
+            phi[n_core:], h2[n_core:] = self._melt(P[n_core:], T_new[n_core:], w_melt)
+            volume[:n_core] = 1 / self.tables.density(IRON, P[:n_core], T_new[:n_core])
+            volume[n_core:] = self._volume(P[n_core:], T_new[n_core:], h2[n_core:])
+            cubes = np.r_[0.0, np.cumsum(3 * dm * volume / (4 * np.pi))]
+            r, rho = np.cbrt(cubes), 1 / volume
+            m0 = edges[:-1] - 4 / 3 * np.pi * rho * cubes[:-1]
+            inverse = np.r_[0.0, np.diff(r)[1:] / (r[1:-1] * r[2:])]
+            drop = G * rho * (m0 * inverse + 2 / 3 * np.pi * rho * np.diff(r**2))
+            P_edge = P_b + np.r_[np.cumsum(drop[::-1])[::-1], 0.0]
+            new = np.log(np.r_[0.5 * (P_edge[1:] + P_edge[:-1]), T_new, P_edge[n_core]])
+            change = np.max(abs(new - state))
+            if change < 1e-10:
+                break
+            # Plain steps carry a melting front through the cells, which the extrapolation disturbs.
+            state = _accelerate(past, state, new) if step % 200 < 40 else new
+        else:
+            raise RuntimeError(f'Interior not converged, last relative change {change:.1e}')
+        self.start = (mid, P, T)
+        return _Interior(n_core, dm, P, T, h2.copy(), phi.copy(), r[1:], P_edge[0])
+
+    def gas_state(self, P_b, T_b, h2=None):
+        """Return temperature, H2 content and volume of the gas against pressure.
+
+        The gas follows the adiabat of H2 down to the lowest gas temperature. ``h2`` fixes the
+        mass fraction of H2; without it the gas is saturated with silicate.
+        """
+        P = np.geomspace(P_b, self.top_pressure, 2 * _GAS_STEPS + 1)
+        lowest = min(self.gas_temperature, T_b)
+        T = np.full(P.size, T_b)
+        for _ in range(100):
+            old, T = T, np.maximum(self._adiabat(HYDROGEN, P, T_b, T), lowest)
+            if np.max(abs(T / old - 1)) < 1e-12:
+                break
+        else:
+            raise RuntimeError('Adiabat of the gas not converged')
+        w = fluid_hydrogen(P, T, self.law) if h2 is None else np.full(P.size, float(h2))
+        volume = w / self.tables.density(HYDROGEN, P, T)
+        volume += (1 - w) / self.tables.density(SILICATE, P, T)
+        return _Gas(P, T, w, volume)
+
+    def lift(self, gas, R_b, m_b):
+        """Return ``gas`` in hydrostatic balance above the radius ``R_b`` and the mass ``m_b``.
+
+        Fourth-order Runge-Kutta in ln P for dr = -r^2 P v/(G m) dlnP and
+        dm = -4 pi r^4 P/(G m) dlnP. The H2 mass is the integral of h2 dm.
+        A gas that is not bound raises ``_NoStructure``.
+        """
+        h = math.log(gas.pressure[1] / gas.pressure[0]) * 2
+        P, pv, w = gas.pressure.tolist(), (gas.pressure * gas.volume).tolist(), gas.h2.tolist()
+
+        def slope(i, r, m):
+            """Return dr, dm and dm of H2 per ln P at the node ``i``."""
+            dm = -4 * math.pi * r**4 * P[i] / (G * m)
+            return -r * r * pv[i] / (G * m), dm, dm * w[i]
+
+        r, m, hydrogen = R_b, m_b, 0.0
+        radius, mass = [r], [0.0]
+        for i in range(0, 2 * _GAS_STEPS, 2):
+            a = slope(i, r, m)
+            b = slope(i + 1, r + h / 2 * a[0], m + h / 2 * a[1])
+            c = slope(i + 1, r + h / 2 * b[0], m + h / 2 * b[1])
+            d = slope(i + 2, r + h * c[0], m + h * c[1])
+            dr, dm, dh = (h / 6 * (a[j] + 2 * b[j] + 2 * c[j] + d[j]) for j in range(3))
+            if not 0 <= dr < _MAX_EXTENT * R_b - r:
+                raise _NoStructure('unbound_gas')
+            r, m, hydrogen = r + dr, m + dm, hydrogen + dh
+            radius.append(r)
+            mass.append(m - m_b)
+        state = (y[::2] for y in (gas.pressure, gas.temperature, gas.h2, gas.volume))
+        return _Gas(*state, np.array(radius), np.array(mass), hydrogen)
+
+    def structure(self, P_b):
+        """Return the contents, the interior and the gas of the planet with its base at ``P_b``.
+
+        The mass m below the base solves f(m) = M - m - gas(m) = 0. The gas gets heavier as m
+        falls, so f is concave and secants from m = M reach the largest root from above. A
+        rising secant means that no root exists: the gas is not bound.
+        """
+        T_b, fluids = self.interface_temperature(P_b), self.fluids(P_b)
+        if fluids.one_fluid:
+            raise _NoStructure('one_fluid')
+        state = self.gas_state(P_b, T_b)
+        m, last = self.planet_mass, None
+        for _ in range(60):
+            inner = self.solve_interior(P_b, T_b, m, fluids.w_melt)
+            gas = self.lift(state, float(inner.radius[-1]), m)
+            miss = self.planet_mass - m - gas.mass[-1]
+            if abs(miss) < 1e-9 * gas.mass[-1] + 1e-13 * self.planet_mass:
+                return fluids, inner, gas
+            slope = -1.0 if last is None else (miss - last[1]) / (m - last[0])
+            if slope >= 0:
+                raise _NoStructure('unbound_gas')
+            m, last = m - miss / slope, (m, miss)
+            if m <= self.core_mass + 0.02 * self.planet_mass:
+                raise _NoStructure('unbound_gas')
+        raise RuntimeError(f'Interface not converged at a base of {P_b:.4g} Pa')
+
+    def excess(self, P_b):
+        """Return H2 of the planet with its base at ``P_b``, relative to the prescribed, less 1."""
+        _, inner, gas = self.structure(P_b)
+        return (inner.hydrogen + gas.hydrogen) / self.hydrogen_mass - 1
+
+    def _bracket(self):
+        """Return a base with too little H2 and one with too much, or None and a status.
+
+        The search starts at the pressure of a thin layer of all H2 and steps up or down. A
+        base without a structure is an upper end, moved down until it has one.
+        """
+        radius = 6.4e6 * (self.planet_mass / 5.972e24) ** 0.27  # m, a guess for the thin layer
+        thin = G * self.planet_mass * self.hydrogen_mass / (4 * math.pi * radius**4)
+        P = max(thin, 2 * self.top_pressure)
+        low = high = reason = None
+        while low is None or high is None or reason:
+            try:
+                too_much, reason_here = self.excess(P) >= 0, None
+            except _NoStructure as stop:
+                too_much, reason_here = True, str(stop)
+            if not too_much:
+                low = P
+            elif P == self.top_pressure:
+                return P, None, reason_here or 'undersaturated'
+            else:
+                high, reason = P, reason_here
+            if high is None:
+                P = 1.5 * low
+            elif low is None:
+                P = max(high / 1.5, self.top_pressure)
+            else:
+                P = 0.5 * (low + high)
+                if high - low < 1e-9 * high:
+                    return low, None, reason
+        return low, high, None
+
+    def find_base(self):
+        """Return the pressure of the base in Pa and the status of the planet."""
+        low, high, status = self._bracket()
+        if status:
+            return low, status
+        return brentq(self.excess, low, high, xtol=1e-3, rtol=1e-11), 'saturated'
+
+    def dissolve_all(self):
+        """Return the H2 content of the melt and the interior of a planet without a gas."""
+        P, T = self.top_pressure, self.interface_temperature(self.top_pressure)
+
+        def excess(w):
+            """Return the dissolved H2 relative to the prescribed, less 1."""
+            inner = self.solve_interior(P, T, self.planet_mass, w)
+            return inner.hydrogen / self.hydrogen_mass - 1
+
+        w = 0.0
+        if self.hydrogen_mass:
+            w = brentq(excess, 0.0, self.fluids(P).w_melt, rtol=1e-12)
+        return w, self.solve_interior(P, T, self.planet_mass, w)
+
+    def second_interface(self, inner, w_melt):
+        """Return pressure and temperature of the uppermost melt that cannot hold ``w_melt``.
+
+        None where all melt below the interface can hold more than the content of the
+        interface, so that no H2 leaves it at depth.
+        """
+        for i in range(inner.pressure.size - 1, inner.core_cells - 1, -1):
+            if inner.melt_fraction[i] == 0:
+                continue
+            P, T = float(inner.pressure[i]), float(inner.temperature[i])
+            fluids = coexisting_fluids(P, T, law=self.law)
+            if not fluids.one_fluid and fluids.w_melt < w_melt * (1 - 1e-9):
+                return P, T
+        return None
+
+    def check(self, inner, gas, m_b):
+        """Raise a RuntimeError where the structure breaks a balance or leaves a table."""
+        n = inner.core_cells
+        hydrogen, mass = inner.hydrogen, float(inner.cell_mass.sum())
+        if gas is not None:
+            hydrogen, mass = hydrogen + gas.hydrogen, mass + gas.mass[-1]
+            self.tables.require_inside(HYDROGEN, gas.pressure, gas.temperature)
+        if abs(hydrogen - self.hydrogen_mass) > 1e-6 * self.hydrogen_mass:
+            raise RuntimeError(f'H2 of the planet is {hydrogen:.8g} kg')
+        if abs(mass / self.planet_mass - 1) > 1e-8 or m_b > self.planet_mass:
+            raise RuntimeError(f'Mass of the planet is {mass:.10g} kg')
+        if not (np.all(np.diff(inner.pressure) < 0) and np.all(np.diff(inner.radius) > 0)):
+            raise RuntimeError('Pressure or radius of the interior out of order')
+        P, T = inner.pressure, inner.temperature
+        self.tables.require_inside(IRON, P[:n], T[:n])
+        self.tables.require_inside(SILICATE, P[n:], T[n:])
+
+
+def _accelerate(past, state, new, depth=5):
+    """Return the next state of a fixed-point iteration from its last ``depth`` steps.
+
+    Anderson acceleration: the weights of the steps minimise the change ``new - state`` in the
+    least-squares sense. ``past`` holds the steps and gets the present one. A result further
+    than 0.3 from ``new``, in the logarithm of the state, is replaced by ``new``.
+    """
+    past.append((new, new - state))
+    del past[: -depth - 1]
+    if len(past) == 1:
+        return new
+    news, changes = (np.diff(np.array(rows), axis=0).T for rows in zip(*past))
+    step = news @ np.linalg.lstsq(changes, new - state, rcond=1e-10)[0]
+    return new - step if np.max(abs(step)) < 0.3 else new
+
+
+def _require(name, value, low, high=math.inf, include_low=True):
+    """Raise a ValueError unless ``value`` is a number between both limits."""
+    number = isinstance(value, (int, float, np.integer, np.floating))
+    if isinstance(value, bool) or not number or not math.isfinite(value):
+        raise ValueError(f'{name} must be a finite number, got {value!r}')
+    if not (low <= value <= high) or (value == low and not include_low):
+        raise ValueError(f'{name} is outside its range: {value!r}')
+
+
+def _refuse_inventory(volatile_profile):
+    """Raise a ValueError for a mantle whose volatiles are prescribed or set by a binodal."""
+    if volatile_profile is None:
+        return
+    if volatile_profile.global_miscibility:
+        raise ValueError('global_miscibility already places the hydrogen of this planet')
+    contents = (volatile_profile.w_liquid, volatile_profile.w_solid)
+    primary = volatile_profile.primary_component
+    if any(w > 0 for phase in contents for name, w in phase.items() if name != primary):
+        raise ValueError('The volatile profile already holds volatiles of this planet')
+
+
+def solve_closed_planet(
+    planet_mass,
+    core_mass,
+    hydrogen_mass,
+    temperature,
+    *,
+    top_pressure=1e6,
+    gas_temperature=1000.0,
+    liquidus=paleos_liquidus,
+    mushy_zone_factor=0.8,
+    wet_liquidus=True,
+    volatile_profile=None,
+    cells=256,
+    law=GILMORE2026,
+    material_dictionaries=None,
+):
+    """Share the hydrogen of a planet between its melt and its gas.
+
+    Parameters
+    ----------
+    planet_mass, core_mass, hydrogen_mass : float
+        Total mass, iron core and all H2 of melt and gas in kg. The rest is MgSiO3.
+    temperature : float or callable
+        Temperature of the interface in K, at most 5000, with the adiabats of silicate and iron
+        below. A function T(P) in K and Pa gives the temperature at every depth instead.
+    top_pressure : float
+        Pressure in Pa down to which the gas counts.
+    gas_temperature : float
+        Lowest temperature of the gas in K. The gas follows the adiabat of H2 down to it.
+    liquidus : callable
+        Liquidus of dry silicate in K as a function of an array of pressures in Pa.
+    mushy_zone_factor : float
+        Solidus over liquidus, in (0, 0.99]. The melt fraction is linear between them.
+    wet_liquidus : bool
+        Lower the liquidus by the dissolved H2, Marcum et al. (2026), Eqs. 17 and 18.
+    volatile_profile : VolatileProfile or None
+        Volatiles that another part of a calculation has put in the mantle. It must be empty.
+    cells : int
+        Number of cells in the core and in the mantle, at least 16.
+    law : SilicateLaw
+        Parameters of the Gibbs energy.
+    material_dictionaries : dict or None
+        Registry of the tables, the registry of Zalmoxis by default.
+
+    Returns
+    -------
+    ClosedPlanet
+        Interface, contents and profiles. Read ``status`` first: only ``'saturated'`` and
+        ``'undersaturated'`` have a dissolved share.
+
+    Raises
+    ------
+    ValueError
+        If an input is outside its range, or ``volatile_profile`` holds volatiles or uses
+        ``global_miscibility``.
+    RuntimeError
+        If an iteration does not converge, or an accepted structure breaks a balance of mass
+        or leaves a table.
+    """
+    _refuse_inventory(volatile_profile)
+    _require('planet_mass', planet_mass, 0, include_low=False)
+    _require('core_mass', core_mass, 0, 0.95 * planet_mass)
+    _require('hydrogen_mass', hydrogen_mass, 0, 0.5 * (planet_mass - core_mass))
+    _require('top_pressure', top_pressure, 1e5)
+    _require('gas_temperature', gas_temperature, 100)
+    _require('mushy_zone_factor', mushy_zone_factor, 0, 0.99, include_low=False)
+    if isinstance(cells, bool) or not isinstance(cells, (int, np.integer)) or cells < 16:
+        raise ValueError(f'cells must be an integer of at least 16, got {cells!r}')
+    problem = _Problem(
+        planet_mass=planet_mass,
+        core_mass=core_mass,
+        hydrogen_mass=hydrogen_mass,
+        temperature=temperature,
+        top_pressure=top_pressure,
+        gas_temperature=gas_temperature,
+        liquidus=liquidus,
+        mushy_zone_factor=mushy_zone_factor,
+        wet_liquidus=wet_liquidus,
+        cells=cells,
+        law=law,
+        tables=_Tables(material_dictionaries),
+    )
+    return _solve(problem)
+
+
+def _solve(problem):
+    """Return the :class:`ClosedPlanet` of ``problem`` and log the limits of its result."""
+    P_b, status = problem.top_pressure, 'no_hydrogen'
+    if problem.hydrogen_mass:
+        P_b, status = problem.find_base()
+    T_b = problem.interface_temperature(P_b)
+    gas = None
+    if status in ('one_fluid', 'unbound_gas'):
+        logger.warning('No base of the gas up to %.4g GPa, %.0f K: %s', P_b / 1e9, T_b, status)
+        return ClosedPlanet(status, P_b, T_b, problem.fluids(P_b).extended)
+    if status == 'saturated':
+        fluids, inner, gas = problem.structure(P_b)
+        w_melt, w_fluid, extended = fluids.w_melt, fluids.w_fluid, fluids.extended
+    else:
+        w_melt, inner = problem.dissolve_all()
+        w_fluid, extended = None, problem.fluids(P_b).extended
+    m_b = float(inner.cell_mass.sum())
+    problem.check(inner, gas, m_b)
+    if below := problem.second_interface(inner, w_melt):
+        logger.warning(
+            'Melt at %.4g GPa and %.0f K cannot hold the H2', below[0] / 1e9, below[1]
+        )
+        return ClosedPlanet('second_interface', *below, extended)
+    if extended:
+        logger.warning('Interface at %.0f K: no simulation tests the melt there', T_b)
+    n = inner.core_cells
+    silicate = inner.cell_mass[n:] * (1 - inner.h2[n:])
+    return ClosedPlanet(
+        status,
+        P_b,
+        T_b,
+        extended,
+        share=inner.hydrogen / problem.hydrogen_mass if problem.hydrogen_mass else None,
+        w_melt=w_melt,
+        w_fluid=w_fluid,
+        melt_fraction=float(inner.melt_fraction[n:] @ silicate / silicate.sum()),
+        interface_radius=float(inner.radius[-1]),
+        interface_mass=m_b,
+        gas_mass=float(gas.mass[-1]) if gas else 0.0,
+        gas_hydrogen=gas.hydrogen if gas else 0.0,
+        central_pressure=float(inner.central_pressure),
+        interior=dict(
+            mass=np.cumsum(inner.cell_mass),
+            radius=inner.radius,
+            pressure=inner.pressure,
+            temperature=inner.temperature,
+            hydrogen=inner.h2,
+            melt_fraction=inner.melt_fraction,
+        ),
+        gas=dict(
+            pressure=gas.pressure,
+            temperature=gas.temperature,
+            radius=gas.radius,
+            mass=gas.mass,
+            hydrogen=gas.h2,
+        )
+        if gas
+        else {},
+    )
