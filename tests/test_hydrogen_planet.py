@@ -1,0 +1,663 @@
+"""Closed planets with one boundary between silicate melt and hydrogen gas.
+
+Closed form, second integration and published gas masses for ``zalmoxis.hydrogen_planet``.
+Each case also runs a plausible fault through the solver, which must miss the limit.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+
+import numpy as np
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from tests._dissolved_planet import (
+    H2_FLOOR,
+    melt_adiabat,
+    own_planet,
+    reference_rows,
+    table_density,
+    table_path,
+)
+from tests._plot_checks import assert_text_clear, legend_below
+from zalmoxis import hydrogen_planet as hp
+from zalmoxis.constants import G, earth_mass
+from zalmoxis.hydrogen_planet import HYDROGEN, IRON, SILICATE, ClosedPlanet, solve_closed_planet
+from zalmoxis.hydrogen_saturation import (
+    GILMORE2026,
+    FluidPair,
+    coexisting_fluids,
+    critical_temperature,
+)
+from zalmoxis.mixing import LayerMixture, VolatileProfile, calculate_mixed_density_batch
+
+GPA = 1e9
+CORE = 0.325  # iron, part of the planet mass
+ONE_UNIT = GILMORE2026._replace(units=1)
+integration = pytest.mark.integration
+minutes = pytest.mark.timeout(600)
+
+
+def _planet(mass_earth, temperature, h2=0.03, **options):
+    """Solve a planet with ``h2`` of the mass outside its iron core of 32.5 %."""
+    for name in (IRON, SILICATE, HYDROGEN):
+        table_path(name)
+    M = mass_earth * earth_mass
+    return solve_closed_planet(M, CORE * M, h2 * (1 - CORE) * M, temperature, **options)
+
+
+def _molten(P):
+    """Liquidus in K far below each planet of the tests."""
+    return np.full(np.shape(P), 100.0)
+
+
+# ---------------------------------------------------------------------------
+# Closed form
+# ---------------------------------------------------------------------------
+
+
+def _constant_materials(monkeypatch, w_melt, w_fluid):
+    """Give each material one density and both phases one composition."""
+    rho = {IRON: 12000.0, SILICATE: 4000.0, HYDROGEN: 400.0}
+    monkeypatch.setattr(
+        hp._Tables, 'density', lambda self, name, P, T: np.full(np.shape(P), rho[name])
+    )
+    monkeypatch.setattr(hp._Tables, 'gradient', lambda self, name, P, T: np.zeros(np.shape(P)))
+    monkeypatch.setattr(hp._Tables, 'require_inside', lambda *_: None)
+    pair = FluidPair(False, False, 0.4, 0.95, w_melt, w_fluid)
+    monkeypatch.setattr(hp, 'coexisting_fluids', lambda *_, **__: pair)
+    monkeypatch.setattr(hp, 'fluid_hydrogen', lambda P, T, law: np.full(np.shape(P), w_fluid))
+    return rho
+
+
+def _closed_form(M, h2, w_melt, w_fluid, rho):
+    """Return interface radius [m], base pressure [Pa] and dissolved share of 3 uniform layers."""
+    core, outside = CORE * M, (1 - CORE) * M
+    gas = outside * (h2 - w_melt) / (w_fluid - w_melt)
+    volume = [
+        core / rho[IRON],
+        (outside - gas) * ((1 - w_melt) / rho[SILICATE] + w_melt / rho[HYDROGEN]),
+        gas * ((1 - w_fluid) / rho[SILICATE] + w_fluid / rho[HYDROGEN]),
+    ]
+    R_b, R_top = (np.cbrt(3 * v / (4 * np.pi)) for v in (sum(volume[:2]), sum(volume)))
+    rho_gas = gas / volume[2]
+    m0 = M - gas - 4 / 3 * np.pi * rho_gas * R_b**3
+    lift = m0 * (1 / R_b - 1 / R_top) + 2 / 3 * np.pi * rho_gas * (R_top**2 - R_b**2)
+    share = (outside - gas) * w_melt / (h2 * outside)
+    return R_b, 1e6 + G * rho_gas * lift, share
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('mass_earth', [1, 5])
+def test_uniform_layers_meet_the_closed_form(monkeypatch, mass_earth):
+    """Three uniform layers: interface radius to 0.1 km, base pressure to 1e-3 and dissolved
+    share to 1e-6. H2 counted per kilogram of dry melt moves the radius by more than 3 km."""
+    w_melt, w_fluid, h2 = 0.0146, 0.80, 0.03
+    rho = _constant_materials(monkeypatch, w_melt, w_fluid)
+    monkeypatch.setattr(hp, 'load_material_dictionaries', dict)
+    M = mass_earth * earth_mass
+    options = dict(liquidus=_molten, wet_liquidus=False, cells=64)
+
+    def solve():
+        """Solve with the materials of the moment."""
+        return solve_closed_planet(M, CORE * M, h2 * (1 - CORE) * M, 3000.0, **options)
+
+    got = solve()
+    R_b, P_b, share = _closed_form(M, h2, w_melt, w_fluid, rho)
+    assert got.status == 'saturated' and got.melt_fraction == 1
+    assert got.interface_radius == pytest.approx(R_b, abs=100)
+    assert got.pressure == pytest.approx(P_b, rel=1e-3)
+    assert got.share == pytest.approx(share, abs=1e-6)
+    _constant_materials(monkeypatch, w_melt / (1 - w_melt), w_fluid)
+    wrong = solve()
+    assert abs(wrong.interface_radius - R_b) > 3e3
+    assert wrong.share - share > 5e-3
+
+
+# ---------------------------------------------------------------------------
+# Tables of the materials
+# ---------------------------------------------------------------------------
+
+
+@integration
+@minutes
+@pytest.mark.reference_pinned
+@pytest.mark.physics_invariant
+def test_planets_meet_the_second_integration(validation_plot):
+    """1, 5 and 10 Earth masses with 3 % H2 outside the core at 3000 and 3400 K: radius of the
+    interface to 1 km, dissolved share to 0.002 and base pressure to 0.2 % of a second
+    integration (``hydrogen_planets.csv``)."""
+    rows = reference_rows('hydrogen_planets.csv')
+    got = [_planet(float(row['mass_earth']), float(row['T_K'])) for row in rows]
+    assert {r.status for r in got} == {'saturated'}
+    share = np.array([r.share for r in got])
+    radius = np.array([r.interface_radius for r in got]) / 1e3
+    np.testing.assert_allclose(share, rows['share'], atol=0.002, rtol=0)
+    np.testing.assert_allclose(radius, rows['R_km'], atol=1.0, rtol=0)
+    np.testing.assert_allclose([r.pressure / GPA for r in got], rows['P_GPa'], rtol=2e-3)
+    np.testing.assert_allclose([r.melt_fraction for r in got], rows['melt'], atol=0.002)
+    masses = np.geomspace(1, 10, 9)
+    lines = {T: [_planet(m, float(T), cells=64).share for m in masses] for T in (3000, 3400)}
+
+    def figure():
+        """Draw the dissolved share against the planet mass."""
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots()
+        for T, line in lines.items():
+            (drawn,) = ax.plot(masses, np.round(line, 3), label=f'Zalmoxis, {T} K')
+            at = rows['T_K'] == T
+            marks = dict(
+                mfc='none', color=drawn.get_color(), label=f'Second integration, {T} K'
+            )
+            ax.plot(rows['mass_earth'][at], rows['share'][at], 'o', **marks)
+        ax.set(xlabel='Planet mass [Earth masses]', ylabel='Dissolved part of all H$_2$ [1]')
+        return assert_text_clear(legend_below(fig, ncol=2))
+
+    validation_plot(figure, 'hydrogen_planet_share')
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+def test_faults_that_the_second_integration_sees(monkeypatch):
+    """At 5 Earth masses and 3000 K each fault moves the dissolved share by more than 2 times
+    the limit of 0.002: one silicate unit per MgSiO3, a fully molten mantle, the dry liquidus
+    and H2 counted per kilogram of dry melt."""
+    right = _planet(5, 3000.0).share
+    moved = [
+        _planet(5, 3000.0, law=ONE_UNIT).share - right,
+        _planet(5, 3000.0, liquidus=_molten).share - right,
+        _planet(5, 3000.0, wet_liquidus=False).share - right,
+    ]
+
+    def per_dry_melt(P, T, **options):
+        """Return the fluids with H2 per dry melt in place of the mass fraction."""
+        pair = coexisting_fluids(P, T, **options)
+        if pair.one_fluid:
+            return pair
+        w = pair.w_melt / (1 - pair.w_melt)
+        return FluidPair(False, pair.extended, pair.x_melt, pair.x_fluid, w, pair.w_fluid)
+
+    monkeypatch.setattr(hp, 'coexisting_fluids', per_dry_melt)
+    moved.append(_planet(5, 3000.0).share - right)
+    assert moved == pytest.approx([-0.130, 0.114, -0.162, 0.006], abs=0.003)
+    assert min(map(abs, moved)) > 0.004
+
+
+def _stable_phase(w, P, T):
+    """Density [kg/m^3] of silicate in its stable phase with the H2 mass fraction ``w``."""
+    volume = (1 - w) / table_density(SILICATE, P, T)
+    return 1 / (volume + (w / table_density(HYDROGEN, max(P, H2_FLOOR), T) if w else 0))
+
+
+@integration
+@minutes
+@pytest.mark.reference_pinned
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('mass_earth', [1, 5, 10])
+def test_interior_meets_an_integration_without_zalmoxis(mass_earth):
+    """Core and melt below the interface on one prescribed adiabat, 3000 K at 0.1 GPa: radius to
+    1 km and central pressure to 0.1 % of ``own_planet``, which reads the table files itself. The
+    H2 volume is 20 times the limit or more."""
+    adiabat = melt_adiabat(3000.0, 1e8)
+    got = _planet(mass_earth, lambda P: float(adiabat(P)), liquidus=_molten)
+    core = CORE * mass_earth * earth_mass / got.interface_mass
+    state = (got.temperature, got.pressure)
+    radius, centre = own_planet(
+        got.interface_mass, core, got.w_melt, *state, density=_stable_phase
+    )
+    assert got.status == 'saturated' and got.melt_fraction == pytest.approx(1, abs=1e-12)
+    assert got.interface_radius == pytest.approx(radius, abs=1e3)
+    assert got.central_pressure == pytest.approx(centre, rel=1e-3)
+    dry, _ = own_planet(got.interface_mass, core, 0.0, *state, density=_stable_phase)
+    assert radius - dry > 2e4
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('mass_earth', 'temperature', 'core'), [(1, 3400.0, 0.325), (3, 3485.0, 0.05)]
+)
+def test_slow_freezing_front_converges(mass_earth, temperature, core):
+    """On 64 cells the depth where the silicate of these planets freezes moves by one cell in
+    several steps. The interior still converges, to the radius of 256 cells within 5 km."""
+    for name in (IRON, SILICATE, HYDROGEN):
+        table_path(name)
+    M = mass_earth * earth_mass
+    masses = (M, core * M, 0.03 * (1 - core) * M)
+    coarse, fine = (solve_closed_planet(*masses, temperature, cells=n) for n in (64, 256))
+    assert (coarse.status, fine.status) == ('saturated', 'saturated')
+    assert coarse.interface_radius == pytest.approx(fine.interface_radius, abs=5e3)
+    assert coarse.share == pytest.approx(fine.share, abs=2e-3)
+
+
+@integration
+@minutes
+def test_interior_that_does_not_converge_raises(monkeypatch):
+    """An iron density without a fixed value raises after 600 steps and returns no planet."""
+    factor, density = [1.0], hp._Tables.density
+
+    def flipping(self, name, P, T):
+        """Return the density of iron changed by 10 % at every second call."""
+        if name == IRON:
+            factor.append(2.1 - factor[-1])
+        return density(self, name, P, T) * (factor[-1] if name == IRON else 1)
+
+    monkeypatch.setattr(hp._Tables, 'density', flipping)
+    with pytest.raises(RuntimeError, match='Interior not converged, last relative change'):
+        _planet(1, 3000.0)
+    assert len(factor) == 601
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+def test_dissolved_hydrogen_has_the_density_of_the_structure_solver(monkeypatch):
+    """The melt has the density of ``calculate_mixed_density_batch`` with the same prescribed
+    H2, also below 2 GPa. H2 that expands below 2 GPa moves the radius by more than 1 km."""
+    got = _planet(1, 3400.0)
+    inside = got.interior
+    n = inside['pressure'].size // 2  # cells of the core
+    mass, cube = np.diff(np.r_[0.0, inside['mass']]), np.diff(np.r_[0.0, inside['radius'] ** 3])
+    density = (3 * mass / (4 * np.pi * cube))[n:]
+    P, T = inside['pressure'][n:], inside['temperature'][n:]
+    mixture = LayerMixture([SILICATE, HYDROGEN], [1 - got.w_melt, got.w_melt])
+    tables = hp._Tables()
+    curves = (lambda P: 100.0, lambda P: 200.0)  # molten everywhere
+    rest = (mixture, tables.materials, *curves, tables.cache)
+    target = calculate_mixed_density_batch(P, T, *rest, volatile_profile=got.volatile_profile())
+    assert np.sum(P < 2 * GPA) >= 3
+    np.testing.assert_allclose(density, target, rtol=1e-6)
+    monkeypatch.setattr(hp, 'DISSOLVED_H2_P_FLOOR', 1e5)
+    free = _planet(1, 3400.0)
+    assert free.interface_radius - got.interface_radius > 1e3
+
+
+# ---------------------------------------------------------------------------
+# Gas mass of Marcum et al. (2026)
+# ---------------------------------------------------------------------------
+
+
+@integration
+@minutes
+@pytest.mark.reference_pinned
+@pytest.mark.physics_invariant
+def test_gas_mass_of_marcum2026(validation_plot):
+    """Marcum et al. (2026), Section 4.3: gas of pure H2 above a given interface of 2 planets of
+    6 Earth masses, 0.60 and 2.50 % of the planet, met to 15 %. A thin layer of constant
+    gravity gives 27 and 36 % too little."""
+    M, R_earth = 6 * earth_mass, 6.371e6
+    states = ((1.0, 3746.0, 2.060, 0.60), (5.0, 3204.0, 1.899, 2.50))
+    for name in (SILICATE, HYDROGEN):
+        table_path(name)
+    options = (1e6, 1000.0, _molten, 0.8, True, 16, GILMORE2026, hp._Tables())
+    problem = hp._Problem(M, 0.0, 0.04 * M, 3000.0, *options)
+    got, thin, profiles = [], [], []
+    for P, T, radius, percent in states:
+        below = (1 - percent / 100) * M
+        gas = problem.lift(problem.gas_state(P * GPA, T, h2=1.0), radius * R_earth, below)
+        got.append(100 * gas.mass[-1] / M)
+        thin.append(100 * 4 * np.pi * (radius * R_earth) ** 4 * P * GPA / (G * below * M))
+        profiles.append((gas.radius / R_earth, 100 * gas.mass / M))
+        assert gas.hydrogen == pytest.approx(gas.mass[-1], rel=1e-12)
+    paper = np.array([row[3] for row in states])
+    np.testing.assert_allclose(got, paper, rtol=0.15)
+    assert got == pytest.approx([0.661, 2.788], abs=0.005)
+    assert np.all(1 - np.array(thin) / paper > 0.25)
+
+    def figure():
+        """Draw the gas mass below each radius with the published total."""
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots()
+        for (r, mass), (P, _, _, percent), low in zip(profiles, states, thin):
+            (line,) = ax.plot(r[::5], mass[::5], label=f'Zalmoxis, base at {P:.0f} GPa')
+            marks = dict(color=line.get_color(), ls='none')
+            ax.errorbar(r[-1] + 0.05, percent, 0.15 * percent, marker='o', capsize=3, **marks)
+            ax.plot(r[-1] + 0.05, low, 'x', **marks)
+        ax.plot([], [], 'o', color=line.get_color(), label='Marcum et al. (2026), 15 %')
+        ax.plot([], [], 'x', color=line.get_color(), label='Thin layer')
+        ax.set(xlabel='Radius [Earth radii]', ylabel='Gas mass [% of the planet]')
+        return assert_text_clear(legend_below(fig, ncol=2))
+
+    validation_plot(figure, 'hydrogen_planet_gas_mass')
+
+
+# ---------------------------------------------------------------------------
+# Limits of the split
+# ---------------------------------------------------------------------------
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+def test_share_is_continuous_at_the_critical_temperature(caplog):
+    """At 3488 K, the critical temperature of 2 GPa and 3490 K the shares differ by less than
+    0.005 at 1, 5 and 10 Earth masses, and only the 2 hot planets are marked as an extension.
+    Full mixing above it would dissolve all H2 and raise the share by 0.1 to 0.84."""
+    T_crit = critical_temperature(2 * GPA)
+    shares = []
+    for mass in (1, 5, 10):
+        with caplog.at_level(logging.WARNING, logger='zalmoxis'):
+            caplog.clear()
+            planets = [_planet(mass, T, wet_liquidus=False) for T in (3488.0, T_crit, 3490.0)]
+        assert [p.extended for p in planets] == [False, True, True]
+        assert caplog.text.count('no simulation tests the melt') == 2
+        shares.append([p.share for p in planets])
+    shares = np.array(shares)
+    assert np.all(np.diff(shares, axis=1) > 0)
+    assert np.max(np.ptp(shares, axis=1)) < 0.005
+    assert np.min(1 - shares) > 0.09
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('mass_earth', 'temperature', 'h2', 'low', 'high'),
+    [(5, 3300.0, 0.30, 2.0, 5.0), (10, 3600.0, 0.12, 1.5, 2.0), (5, 3600.0, 0.15, 1.5, 2.0)],
+)
+def test_planet_without_two_fluids_gets_no_share(
+    caplog, mass_earth, temperature, h2, low, high
+):
+    """Where the base would lie at or above the critical state, the result names pressure and
+    temperature and holds no share, no content and no radius."""
+    with caplog.at_level(logging.WARNING, logger='zalmoxis'):
+        got = _planet(mass_earth, temperature, h2)
+    assert got.status == 'one_fluid'
+    assert low <= got.pressure / GPA <= high
+    assert got.temperature == temperature
+    assert (got.share, got.w_melt, got.interface_radius, got.gas_mass) == (None,) * 4
+    assert 'one_fluid' in caplog.text
+    beyond = coexisting_fluids(got.pressure * (1 + 1e-6), temperature)
+    assert beyond.one_fluid
+    with pytest.raises(ValueError, match='one_fluid'):
+        got.volatile_profile()
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(('mass_earth', 'temperature'), [(5, 3000.0), (10, 3400.0)])
+def test_deeper_melt_could_hold_more_hydrogen(mass_earth, temperature):
+    """All melt holds the H2 content of the interface, crystals hold none, and at each depth the
+    melt could dissolve more than it holds, so there is no second interface."""
+    got = _planet(mass_earth, temperature)
+    inside = got.interior
+    melt = inside['melt_fraction'] > 0
+    assert got.status == 'saturated' and melt.any()
+    phi, w = inside['melt_fraction'][melt], got.w_melt
+    np.testing.assert_allclose(
+        inside['hydrogen'][melt], phi * w / (1 - w + phi * w), rtol=1e-12
+    )
+    assert np.all(inside['hydrogen'][~melt] == 0)
+    limits = [
+        coexisting_fluids(float(P), float(T))
+        for P, T in zip(inside['pressure'][melt], inside['temperature'][melt])
+    ]
+    assert all(f.one_fluid or f.w_melt > w for f in limits)
+    assert any(not f.one_fluid for f in limits)
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+def test_melt_that_gets_colder_with_depth_has_a_second_interface(caplog):
+    """A temperature that falls by 500 K per decade of pressure makes deep melt poorer in H2 than
+    the interface. The result then names the uppermost such melt and holds no share."""
+
+    def falling(P):
+        """Return the temperature in K."""
+        return 3400.0 - 500.0 * math.log10(P / GPA)
+
+    with caplog.at_level(logging.WARNING, logger='zalmoxis'):
+        got = _planet(5, falling, liquidus=_molten, wet_liquidus=False)
+    assert got.status == 'second_interface'
+    assert got.share is None and got.w_melt is None
+    assert got.temperature == pytest.approx(falling(got.pressure))
+    assert got.temperature < falling(2 * GPA)
+    assert 'cannot hold the H2' in caplog.text
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+def test_planets_without_a_gas():
+    """No H2 gives a dry planet, and a trace of H2 dissolves in full below the top pressure. The
+    dissolved mass is the prescribed one."""
+    dry, trace, more = (_planet(1, 3000.0, h2) for h2 in (0.0, 1e-6, 1e-4))
+    assert [r.status for r in (dry, trace, more)] == [
+        *('no_hydrogen', 'undersaturated', 'saturated')
+    ]
+    assert dry.share is None and dry.w_melt == 0 and dry.gas == {}
+    assert trace.share == pytest.approx(1, rel=1e-9) and trace.gas_mass == 0
+    assert 0 < trace.w_melt < coexisting_fluids(1e6, 3000.0).w_melt
+    assert (dry.pressure, trace.pressure) == (1e6, 1e6)
+    assert 0 < more.share < 1 and more.pressure > 1e6
+    assert trace.interface_mass == pytest.approx(earth_mass, rel=1e-12)
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+def test_gas_that_is_not_bound():
+    """A hot planet of 0.1 Earth masses with 10 % H2 cannot hold its gas: no share is given."""
+    got = _planet(0.1, 3400.0, 0.10)
+    assert got.status == 'unbound_gas'
+    assert (got.share, got.w_melt, got.interface_radius) == (None,) * 3
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+def test_masses_and_profiles_of_a_planet_without_a_core():
+    """Interior and gas add up to the planet and to its H2, the pressure falls and the radius
+    rises outward, and the 2 profiles meet at the interface."""
+    M = earth_mass
+    got = solve_closed_planet(M, 0, 0.03 * M, 3000.0)
+    assert got.interface_mass + got.gas_mass == pytest.approx(M, rel=1e-8)
+    assert got.share * 0.03 * M + got.gas_hydrogen == pytest.approx(0.03 * M, rel=1e-6)
+    assert got.gas_hydrogen < got.gas_mass
+    pressure = np.r_[got.central_pressure, got.interior['pressure'], got.gas['pressure']]
+    radius = np.r_[got.interior['radius'], got.gas['radius'][1:]]
+    assert np.all(np.diff(pressure) < 0) and np.all(np.diff(radius) > 0)
+    assert got.interior['radius'][-1] == got.gas['radius'][0] == got.interface_radius
+    assert got.gas['pressure'][-1] == pytest.approx(1e6)
+    assert got.gas['temperature'].min() == 1000.0
+
+
+@integration
+@minutes
+@pytest.mark.physics_invariant
+def test_number_of_cells_and_start_do_not_change_the_result():
+    """128 and 512 cells agree to 0.7 km and 2e-4 in the share."""
+    coarse, fine = (_planet(5, 3000.0, cells=n) for n in (128, 512))
+    assert coarse.interface_radius == pytest.approx(fine.interface_radius, abs=700)
+    assert coarse.share == pytest.approx(fine.share, abs=2e-4)
+    assert coarse.interior['radius'].size == 256
+
+
+# ---------------------------------------------------------------------------
+# Inputs
+# ---------------------------------------------------------------------------
+
+unit = pytest.mark.unit
+seconds = pytest.mark.timeout(30)
+GOOD = dict(planet_mass=6e24, core_mass=2e24, hydrogen_mass=1e23, temperature=3000.0)
+
+
+@pytest.fixture
+def no_solve(monkeypatch):
+    """Fail the test when an input reaches the solver."""
+
+    def reached(problem):
+        """Report the call."""
+        pytest.fail(f'refused input reached the solver: {problem}')
+
+    monkeypatch.setattr(hp, '_solve', reached)
+
+
+@unit
+@seconds
+def test_global_miscibility_may_not_place_the_same_hydrogen(no_solve):
+    """A profile with ``global_miscibility`` or with volatiles of its own raises before any
+    solve, so that no H2 counts twice."""
+    miscible = VolatileProfile(global_miscibility=True, x_interior={HYDROGEN: 0.03})
+    with pytest.raises(ValueError, match='global_miscibility'):
+        solve_closed_planet(**GOOD, volatile_profile=miscible)
+    for phase in ('w_liquid', 'w_solid'):
+        held = VolatileProfile(**{phase: {HYDROGEN: 0.01}})
+        with pytest.raises(ValueError, match='already holds volatiles'):
+            solve_closed_planet(**GOOD, volatile_profile=held)
+
+
+@unit
+@seconds
+def test_empty_profile_is_accepted(monkeypatch):
+    """No profile, an empty one and one with zero volatiles start the solve with the inputs."""
+    seen = []
+    monkeypatch.setattr(hp, '_solve', seen.append)
+    zero = VolatileProfile(w_liquid={HYDROGEN: 0.0}, w_solid={SILICATE: 1.0})
+    for profile in (None, VolatileProfile(), zero):
+        solve_closed_planet(**GOOD, volatile_profile=profile)
+    assert len(seen) == 3
+    assert {p.hydrogen_mass for p in seen} == {1e23}
+    assert {p.top_pressure for p in seen} == {1e6}
+
+
+@unit
+@seconds
+def test_profile_of_the_result_leaves_miscibility_off():
+    """The profile for a structure solve holds the content of the melt, none in crystals, and
+    keeps ``global_miscibility`` off."""
+    profile = ClosedPlanet('saturated', GPA, 3000.0, share=0.2, w_melt=0.01).volatile_profile()
+    assert profile.w_liquid == {HYDROGEN: 0.01} and profile.w_solid == {HYDROGEN: 0.0}
+    assert profile.global_miscibility is False
+    with pytest.raises(ValueError, match='already holds volatiles'):
+        hp._refuse_inventory(profile)
+
+
+WRONG = st.one_of(
+    st.sampled_from([True, False, np.True_, math.nan, math.inf, -math.inf, None, '1', [1.0]]),
+    st.floats(max_value=0, exclude_max=True, allow_nan=False),
+)
+NUMBERS = ('planet_mass', 'core_mass', 'hydrogen_mass')
+OPTIONS = ('top_pressure', 'gas_temperature', 'mushy_zone_factor', 'cells')
+
+
+@unit
+@seconds
+@settings(max_examples=200, deadline=None)
+@given(name=st.sampled_from(NUMBERS + OPTIONS), value=WRONG)
+def test_wrong_input_is_refused(name, value):
+    """A boolean, NaN, an infinite, a negative value or no number raises for each argument."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(hp, '_solve', lambda problem: pytest.fail('reached the solver'))
+        with pytest.raises(ValueError, match=name):
+            solve_closed_planet(**GOOD | {name: value})
+
+
+@unit
+@seconds
+@pytest.mark.parametrize(
+    ('name', 'good', 'bad'),
+    [
+        ('planet_mass', 6e24, 0.0),
+        ('core_mass', 0.95 * 6e24, 0.951 * 6e24),
+        ('core_mass', 0, 6e24),
+        ('hydrogen_mass', 2e24, 2.001e24),
+        ('hydrogen_mass', 0, 6e24),
+        ('top_pressure', 1e5, 0.99e5),
+        ('gas_temperature', 100, 99.9),
+        ('mushy_zone_factor', 0.99, 0.991),
+        ('mushy_zone_factor', 1e-3, 0.0),
+        ('cells', 16, 15),
+        ('cells', np.int64(64), 64.0),
+    ],
+)
+def test_limits_of_each_input(monkeypatch, name, good, bad):
+    """The last allowed value of each argument starts the solve and the next one raises."""
+    seen = []
+    monkeypatch.setattr(hp, '_solve', seen.append)
+    dry = {'hydrogen_mass': 0.0} if name == 'core_mass' else {}
+    solve_closed_planet(**GOOD | dry | {name: good})
+    assert getattr(seen[0], name) == good
+    with pytest.raises(ValueError, match=name):
+        solve_closed_planet(**GOOD | dry | {name: bad})
+    assert len(seen) == 1
+
+
+@integration
+@minutes
+@pytest.mark.parametrize('bad', [0.0, -3000.0, 5000.1, math.nan, True, None])
+def test_temperature_outside_the_range_raises(bad):
+    """A temperature of the interface outside (0, 5000] K raises, as a number and as the value of
+    a function."""
+    with pytest.raises(ValueError, match='Temperature of the interface'):
+        _planet(1, bad)
+    with pytest.raises(ValueError, match='Temperature of the interface'):
+        _planet(1, lambda P: bad)
+
+
+# ---------------------------------------------------------------------------
+# Balances of an accepted structure
+# ---------------------------------------------------------------------------
+
+
+def _accepted():
+    """Return a problem, an interior of 2 cells and a gas that fulfil each balance."""
+    tables = hp._Tables({})
+    tables.require_inside = lambda *_: None
+    options = (3000.0, 1e6, 1000.0, _molten, 0.8, True, 16, GILMORE2026, tables)
+    problem = hp._Problem(10.0, 4.0, 1.0, *options)
+    core_first = (np.array([4.0, 5.0]), np.array([2.0, 1.0]), np.full(2, 3000.0))
+    inner = hp._Interior(
+        1, *core_first, np.array([0.0, 0.1]), np.ones(2), np.array([1.0, 2.0]), 3.0
+    )
+    gas = hp._Gas(*(np.ones(2),) * 4, np.array([2.0, 3.0]), np.array([0.0, 1.0]), 0.5)
+    return problem, inner, gas
+
+
+@unit
+@seconds
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize(
+    ('change', 'message'),
+    [
+        (dict(h2=np.array([0.0, 0.101])), 'H2 of the planet'),
+        (dict(cell_mass=np.array([4.001, 5.0])), 'Mass of the planet'),
+        (dict(pressure=np.array([1.0, 1.0])), 'out of order'),
+        (dict(radius=np.array([2.0, 1.0])), 'out of order'),
+    ],
+)
+def test_broken_balance_is_no_result(change, message):
+    """An accepted structure conserves H2 and mass and has its pressure and radius in order; a
+    change of any of them raises."""
+    from dataclasses import replace
+
+    problem, inner, gas = _accepted()
+    problem.check(inner, gas, 9.0)
+    with pytest.raises(RuntimeError, match=message):
+        problem.check(replace(inner, **change), gas, 9.0)
+
+
+@integration
+@minutes
+def test_state_outside_a_table_raises():
+    """A state beyond the pressure or the temperature of the H2 table raises with the name of the
+    table and the state, and one inside it passes."""
+    table_path(HYDROGEN)
+    tables = hp._Tables()
+    tables.require_inside(HYDROGEN, np.array([GPA]), np.array([3000.0]))
+    for P, T in ((1e30, 3000.0), (GPA, 1e9)):
+        with pytest.raises(
+            RuntimeError, match=f'Chabrier:H table left at {P:.4g} Pa'.replace('+', '.')
+        ):
+            tables.require_inside(HYDROGEN, np.array([GPA, P]), np.array([3000.0, T]))

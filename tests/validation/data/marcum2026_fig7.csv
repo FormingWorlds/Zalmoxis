@@ -1,0 +1,15 @@
+# Marcum, Stixrude & Young (2026), Fig. 7: melting temperature of MgSiO3, dry and with H2.
+# Two readings of the pixels, each with its own axes from the ticks and its own line centres:
+# _1 with the colour of the line, a straight fit over 45 GPa; _2 with sub-pixel centres.
+# _err: 13 K of reading 1 (2 pixels) and the stated error of reading 2, added in quadrature.
+# At 100 GPa another line covers the curve with 1.52 % H2; that point is left out.
+h2_percent,P_GPa,T_K_1,T_K_2,T_err,dry_K_1,dry_K_2,dry_err
+1.52,300,6356,6355,19,7313,7318,19
+1.52,500,7254,7256,18,8355,8357,18
+1.52,550,7437,7438,18,8578,8566,18
+1.52,600,7607,7608,18,8760,8762,18
+3.44,100,4555,4558,20,5500,5503,21
+3.44,300,6057,6061,18,7313,7318,19
+3.44,500,6919,6921,18,8355,8357,18
+3.44,550,7093,7094,18,8578,8566,18
+3.44,600,7255,7256,18,8760,8762,18

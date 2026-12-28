@@ -1,0 +1,12 @@
+# Closed planets of iron (32.5 % by mass), MgSiO3 and H2 (3 % of the mass outside the core).
+# Second integration with its own mesh and mass balance: gas column at constant steps in ln P,
+# interior at constant steps in mass, first order in the step, 1024 and 2048 steps extrapolated
+# to an infinite number. It takes the density and the adiabat from the same tables.
+# T_K: interface. share: dissolved part of all H2. R_km: interface. melt: molten part of the mantle.
+mass_earth,T_K,P_GPa,share,R_km,melt
+1,3000,0.47792,0.07914,6543.66,0.72197
+1,3400,0.38667,0.14317,6778.17,1
+5,3000,3.82313,0.36093,10206.50,0.6341
+5,3400,1.69108,0.74214,10720.13,1
+10,3000,5.00678,0.64576,12293.26,0.7924
+10,3400,1.82625,0.88268,12700.50,1
