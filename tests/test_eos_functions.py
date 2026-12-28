@@ -31,6 +31,7 @@ import pytest
 from zalmoxis.eos.interpolation import (
     CACHE_FORMAT,
     cache_builder,
+    cache_path_for,
     read_cache,
     write_cache,
     write_cache_bytes,
@@ -368,7 +369,7 @@ class TestEnsureUnifiedCache:
         from zalmoxis.eos import _ensure_unified_cache
 
         eos_file = str(tmp_path / 'fake_table.dat')
-        cache_path = str(tmp_path / 'fake_table.cache.pkl')
+        cache_path = cache_path_for(eos_file)
         with open(eos_file, 'w') as f:
             f.write('# fake table\n')
 
@@ -377,7 +378,7 @@ class TestEnsureUnifiedCache:
         bad_pickle = b'\x80\x04c__zalmoxis_absent_module__\nFoo\n.'
         with pytest.raises(ModuleNotFoundError):
             pickle.loads(bad_pickle)
-        write_cache_bytes(cache_path, bad_pickle)  # a valid digest line, so loads runs
+        write_cache_bytes(cache_path, bad_pickle)  # a valid digest line, so it is unpickled
 
         rebuilt = {'type': 'paleos_unified', 'p_min': 1.0e5, 'p_max': 1.0e12}
         cache = {}
@@ -408,7 +409,7 @@ class TestEnsureUnifiedCache:
         from zalmoxis.eos import _ensure_unified_cache
 
         eos_file = str(tmp_path / 'good_table.dat')
-        cache_path = str(tmp_path / 'good_table.cache.pkl')
+        cache_path = cache_path_for(eos_file)
         with open(eos_file, 'w') as f:
             f.write('# good table\n')
         cached = {'type': 'paleos_unified', 'p_min': 2.0e5, 'p_max': 5.0e11}
@@ -421,7 +422,7 @@ class TestEnsureUnifiedCache:
 
         # A loadable cache must short-circuit the text rebuild entirely.
         mock_load.assert_not_called()
-        assert result == cached
+        assert result.items() >= cached.items()
         assert result['p_min'] == pytest.approx(2.0e5)
 
     def test_rebuilds_when_cache_was_built_from_another_table(self, caplog, tmp_path):
@@ -436,7 +437,7 @@ class TestEnsureUnifiedCache:
         from zalmoxis.eos import _ensure_unified_cache
 
         eos_file = str(tmp_path / 'refreshed_table.dat')
-        cache_path = str(tmp_path / 'refreshed_table.cache.pkl')
+        cache_path = cache_path_for(eos_file)
         superseded = {'type': 'paleos_unified', 'p_min': 1.0e5, 'p_max': 1.0e12}
         write_cache(cache_path, _valid('0' * 32, superseded))
         with open(eos_file, 'w') as f:
@@ -473,7 +474,7 @@ class TestEnsureUnifiedCache:
         from zalmoxis.eos import _ensure_unified_cache
 
         eos_file = str(tmp_path / 'current_table.dat')
-        cache_path = str(tmp_path / 'current_table.cache.pkl')
+        cache_path = cache_path_for(eos_file)
         cached = {'type': 'paleos_unified', 'p_min': 4.0e5, 'p_max': 9.0e11}
         with open(eos_file, 'w') as f:
             f.write('# current table\n')
@@ -488,7 +489,7 @@ class TestEnsureUnifiedCache:
 
         # The staleness check must not cost a rebuild when the cache is current.
         mock_load.assert_not_called()
-        assert result == cached
+        assert result.items() >= cached.items()
         assert result['p_min'] == pytest.approx(4.0e5)
 
 
@@ -975,12 +976,16 @@ class TestLoadPaleosUnifiedTable:
             pytest.skip('PALEOS H2O data not found')
 
         from zalmoxis.eos import load_paleos_unified_table
+        from zalmoxis.eos_export import load_paleos_all_properties
 
         cache = load_paleos_unified_table(h2o_file)
         assert cache['type'] == 'paleos_unified'
         assert 'liquidus_log_p' in cache
         assert 'liquidus_log_t' in cache
-        assert 'phase_grid' in cache
+        # Every node has the label of the independent 9-column reader; water has the most labels.
+        labels = np.array(cache['phase_labels'])[cache['phase_codes']]
+        np.testing.assert_array_equal(labels, load_paleos_all_properties(h2o_file)['phase'])
+        assert len(np.unique(labels[labels != ''])) == 10
         assert cache['n_p'] > 1
         assert cache['n_t'] > 1
 

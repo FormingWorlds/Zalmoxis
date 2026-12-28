@@ -10,8 +10,8 @@ Covers three levels:
     current Step-8 Picard path: default behavior must be bit-identical.
 
 (3) Full-solve functional check with ``use_anderson=True`` on a Stage-1b-
-    like config: convergence flags hold and scalar endpoints agree with
-    the default path to within the Picard ``tolerance_inner=1e-4`` floor.
+    like config: convergence flags hold and the scalar endpoints of both
+    paths meet the mass tolerance ``tolerance_outer`` of the solve.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import numpy as np
 import pytest
 
 from tests._converged_solve import solve_converged
-from zalmoxis.solver import _anderson_mix
+from zalmoxis.solver import _anderson_mix, _default_solver_params
 
 # Tier markers are applied per class so that the unit-tier helper class
 # (``TestAndersonMixHelper``) and the slow-tier full-solve class
@@ -172,19 +172,9 @@ class TestAndersonMixHelper:
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
-def _run_main_once(use_anderson):
-    """Run zalmoxis.solver.main() on the bench_performance config once.
-
-    Returns (result_dict, walltime_seconds). Keeps the run deterministic by
-    using n_layers and tolerances from config defaults.
-    """
-    import time
-
-    from zalmoxis.config import (
-        load_material_dictionaries,
-        load_solidus_liquidus_functions,
-        load_zalmoxis_config,
-    )
+def _bench_config():
+    """Return the solver parameters of the bench_performance config."""
+    from zalmoxis.config import load_zalmoxis_config
 
     cfg_path = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
@@ -194,7 +184,58 @@ def _run_main_once(use_anderson):
     if not os.path.exists(cfg_path):
         pytest.skip(f'bench_performance.toml not available at {cfg_path}')
 
-    config_params = load_zalmoxis_config(cfg_path)
+    return load_zalmoxis_config(cfg_path)
+
+
+def _assert_endpoints_agree(config_params, base, accelerated):
+    """Compare the planet mass, radius and core mass of the Picard and Anderson solves.
+
+    Parameters
+    ----------
+    config_params : dict
+        Solver parameters of both solves; ``planet_mass`` in kg.
+    base, accelerated : dict
+        Results of the solves without and with Anderson acceleration, in SI units.
+
+    Notes
+    -----
+    Each solve stops within ``tolerance_outer`` of the planet mass, so the 2 masses can be
+    twice as far apart. Compression keeps the growth of R with mass below M^(1/3), the law
+    at uniform density, so 2/3 of this tolerance bounds the radius difference.
+    """
+    target = config_params['planet_mass']
+    tolerance = config_params.get(
+        'tolerance_outer', _default_solver_params(target)['tolerance_outer']
+    )
+    R_b, R_c = float(base['radii'][-1]), float(accelerated['radii'][-1])
+    M_b, M_c = float(base['mass_enclosed'][-1]), float(accelerated['mass_enclosed'][-1])
+    cmb_b, cmb_c = float(base['cmb_mass']), float(accelerated['cmb_mass'])
+
+    R_drift = abs(R_b - R_c) / abs(R_b)
+    M_errors = [abs(M / target - 1) for M in (M_b, M_c)]
+    cmb_drift = abs(cmb_b - cmb_c) / abs(cmb_b)
+
+    print(f'R_planet: base={R_b:.6e}  anderson={R_c:.6e}  rel={R_drift:.3e}')
+    print(f'M_planet: base={M_b:.6e}  anderson={M_c:.6e}  off target={M_errors}')
+    print(f'cmb_mass: base={cmb_b:.6e}  anderson={cmb_c:.6e}  rel={cmb_drift:.3e}')
+
+    for M_error in M_errors:
+        assert M_error <= tolerance, f'M_planet {M_error:.3e} off target > {tolerance}'
+    assert R_drift <= 2 / 3 * tolerance, f'R_planet drift {R_drift:.3e} > 2/3 {tolerance}'
+    assert cmb_drift <= 1e-2, f'cmb_mass drift {cmb_drift:.3e} > 1e-2'
+
+
+def _run_main_once(use_anderson):
+    """Run zalmoxis.solver.main() on the bench_performance config once.
+
+    Returns (result_dict, walltime_seconds). Keeps the run deterministic by
+    using n_layers and tolerances from config defaults.
+    """
+    import time
+
+    from zalmoxis.config import load_material_dictionaries, load_solidus_liquidus_functions
+
+    config_params = _bench_config()
     if use_anderson:
         config_params['use_anderson'] = True
 
@@ -223,6 +264,62 @@ def _run_main_once(use_anderson):
     return result, wall
 
 
+def _endpoints(mass=1.0, radius=1.0, core=1.0):
+    """Return the endpoints of a solve, each as a factor on the bench planet."""
+    planet_mass = _bench_config()['planet_mass']  # kg
+    return {
+        'radii': [0.0, 6.7e6 * radius],
+        'mass_enclosed': [0.0, planet_mass * mass],
+        'cmb_mass': 0.325 * planet_mass * core,
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+class TestEndpointComparison:
+    """The comparison of the full solves follows the mass tolerance of the config."""
+
+    def test_masses_on_opposite_sides_of_the_target_agree(self):
+        """Each solve stops within 0.1 % of the planet mass, so the pair can be 0.18 % apart."""
+        _assert_endpoints_agree(
+            _bench_config(), _endpoints(mass=1.0009, radius=1.0006), _endpoints(mass=0.9991)
+        )
+
+    @pytest.mark.parametrize(
+        'base, accelerated, named',
+        [
+            ({}, {'mass': 1.01}, 'M_planet'),
+            ({'mass': 1.01}, {}, 'M_planet'),
+            ({'mass': 0.99}, {}, 'M_planet'),
+            ({'mass': 1.01}, {'mass': 1.01}, 'M_planet'),
+            ({}, {'mass': 0.9985}, 'M_planet'),
+            ({}, {'mass': float('nan')}, 'M_planet'),
+            ({}, {'radius': 1.005}, 'R_planet'),
+            ({'radius': 1.0008}, {}, 'R_planet'),
+            ({}, {'radius': float('nan')}, 'R_planet'),
+            ({}, {'core': 1.02}, 'cmb_mass'),
+            ({'core': 1.02}, {}, 'cmb_mass'),
+            ({}, {'core': float('nan')}, 'cmb_mass'),
+        ],
+    )
+    def test_a_wrong_planet_is_refused(self, base, accelerated, named):
+        """A wrong mass of one or both solves fails, as does a different radius or core mass."""
+        with pytest.raises(AssertionError, match=named):
+            _assert_endpoints_agree(
+                _bench_config(), _endpoints(**base), _endpoints(**accelerated)
+            )
+
+    @pytest.mark.parametrize(
+        'change, named', [({'mass': 1.0009}, 'M_planet'), ({'radius': 1.0005}, 'R_planet')]
+    )
+    def test_the_limits_follow_the_config(self, change, named):
+        """A pair within the default tolerance fails with a tolerance of 0.01 %."""
+        pair = _endpoints(), _endpoints(**change)
+        _assert_endpoints_agree(_bench_config(), *pair)
+        with pytest.raises(AssertionError, match=named):
+            _assert_endpoints_agree({**_bench_config(), 'tolerance_outer': 1e-4}, *pair)
+
+
 def _data_available():
     """Return True if the EOS data required for a full solve is present."""
     try:
@@ -236,6 +333,7 @@ def _data_available():
 @pytest.mark.slow
 @pytest.mark.timeout(3000)
 @pytest.mark.skipif(not _data_available(), reason='EOS data not staged locally')
+@pytest.mark.xdist_group('anderson')  # one worker, so that its tests share the solves or tables
 class TestFullSolveAnderson:
     """Stage-1b-scale full-solve parity.
 
@@ -277,35 +375,8 @@ class TestFullSolveAnderson:
         assert result.get('converged_mass') is True, 'mass conservation check failed'
 
     def test_scalar_endpoints_match_solver_tolerance(self, baseline, anderson):
-        """Planet-level scalars (R_planet, M_planet, cmb_mass) must agree
-        between baseline-Picard and Anderson-accelerated-Picard.
-
-        The bound is asymmetric: the outer mass-radius search (R_planet)
-        is far more sensitive to inner-loop acceleration than M_planet or
-        cmb_mass because Anderson can land on a different point in
-        Picard's basin attractor when iterating R. On Linux x86_64 CI we
-        observe R_drift ~ 8e-3 while M_drift stays ~ 2.5e-4 and cmb_drift
-        ~ 5e-3. Bounds set ~50% above the highest observed CI value,
-        still tight enough to catch genuine regressions.
-        """
-        b, _ = baseline
-        c, _ = anderson
-
-        R_b, R_c = float(b['radii'][-1]), float(c['radii'][-1])
-        M_b, M_c = float(b['mass_enclosed'][-1]), float(c['mass_enclosed'][-1])
-        cmb_b, cmb_c = float(b['cmb_mass']), float(c['cmb_mass'])
-
-        R_drift = abs(R_b - R_c) / abs(R_b)
-        M_drift = abs(M_b - M_c) / abs(M_b)
-        cmb_drift = abs(cmb_b - cmb_c) / abs(cmb_b)
-
-        print(f'R_planet: base={R_b:.6e}  anderson={R_c:.6e}  rel={R_drift:.3e}')
-        print(f'M_planet: base={M_b:.6e}  anderson={M_c:.6e}  rel={M_drift:.3e}')
-        print(f'cmb_mass: base={cmb_b:.6e}  anderson={cmb_c:.6e}  rel={cmb_drift:.3e}')
-
-        assert R_drift <= 1.5e-2, f'R_planet drift {R_drift:.3e} > 1.5e-2'
-        assert M_drift <= 1e-3, f'M_planet drift {M_drift:.3e} > 1e-3'
-        assert cmb_drift <= 1e-2, f'cmb_mass drift {cmb_drift:.3e} > 1e-2'
+        """Planet mass, radius and core mass agree between Picard and Anderson."""
+        _assert_endpoints_agree(_bench_config(), baseline[0], anderson[0])
 
     def test_temperature_profile_bounded(self, anderson):
         """Physical invariant: temperature must be positive and bounded

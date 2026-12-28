@@ -24,19 +24,20 @@ def _fake_unified_cache(*_args, **_kw):
     Phase grid:
     - low-pressure half (ip < 4) -> 'liquid' (ambiguous, tagged with material name)
     - high-pressure half (ip >= 4) -> 'solid-brg' (unambiguous, no tag)
-    - phase_grid[0, 0] = '' -> falsy, becomes 'unknown'
+    - node (0, 0) has no row -> the empty label, becomes 'unknown'
     """
     unique_log_p = np.linspace(5.0, 12.0, 8)  # log10 Pa
     unique_log_t = np.linspace(2.0, 4.0, 8)  # log10 K
-    phase_grid = np.full((8, 8), 'solid-brg', dtype=object)
-    phase_grid[:4, :] = 'liquid'
-    phase_grid[0, 0] = ''
+    phase_codes = np.full((8, 8), 1, dtype=np.int8)
+    phase_codes[:4, :] = 2
+    phase_codes[0, 0] = 0
     return {
         'p_min': 10 ** unique_log_p[0],
         'p_max': 10 ** unique_log_p[-1],
         'unique_log_p': unique_log_p,
         'unique_log_t': unique_log_t,
-        'phase_grid': phase_grid,
+        'phase_codes': phase_codes,
+        'phase_labels': ('', 'solid-brg', 'liquid'),
     }
 
 

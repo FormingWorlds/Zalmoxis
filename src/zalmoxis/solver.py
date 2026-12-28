@@ -53,9 +53,16 @@ from .eos import (
     create_pressure_density_files,
 )
 from .eos.core_alloy import IRON_SIDES, is_alloy_mixture
+from .eos.interpolation import (
+    drop_changed_tables,
+    load_paleos_table,
+    outside_table,
+    shared_table,
+)
+from .eos.melt_overlay import get_melt_heat
 from .eos.seager import _band_debug_seen
 from .eos.temperature import ADIABAT_P_FLOOR, cmb_point_temperature
-from .invariants import StructureInvariantError, check_accepted
+from .invariants import StructureInvariantError, _layer, check_accepted
 from .melting_curves import get_melting_curve_function
 from .mixing import (
     _PALEOS_2PHASE_NAMES,
@@ -226,9 +233,8 @@ def _refine_pressure_root(root, info, evals, residual, p_target, maxiter):
     return best, best_info
 
 
-# Module-level EOS interpolation cache. Persists across multiple main() calls
-# within the same Python process (e.g., PROTEUS coupling loop), avoiding
-# repeated parsing of large PALEOS text tables (~3s per table per reload).
+# EOS interpolation cache of the main() calls of this process. Its PALEOS tables are references
+# to the shared ones (eos.interpolation.shared_table); each main() drops those that changed.
 _interpolation_cache = {}
 
 
@@ -562,6 +568,25 @@ def _mass_error(mass_enclosed, planet_mass):
     return float(abs(m[-1] - planet_mass) / planet_mass)
 
 
+def _log_loose_accept(level, label, mass_error, limit, flags):
+    """Log the accept of a pass that met only the loose mass limit.
+
+    ``label`` is its ``accepted_on``, ``mass_error`` its relative mass error, ``limit`` the
+    limit to report and ``flags`` a mapping with ``converged_density`` and
+    ``converged_pressure``.
+    """
+    logger.log(
+        level,
+        'Accepting %s solution: mass error %.4f%% (threshold %.3g%%), '
+        'density_converged=%s, pressure_converged=%s.',
+        label,
+        mass_error * 100,
+        limit * 100,
+        flags['converged_density'],
+        flags['converged_pressure'],
+    )
+
+
 def _newton_verdict(result, converged, accepted_on, tol):
     """Set ``converged``, ``accepted_on`` and ``accept_mass_limit`` of a Newton result.
 
@@ -570,10 +595,15 @@ def _newton_verdict(result, converged, accepted_on, tol):
     ``accepted_on`` is None if not converged, and 'timeout' if the inner solve of the
     returned profile stopped on the wall clock. ``accept_mass_limit`` is ``tol``, the
     newton_tol of the mass test, or None if not converged. A result built without a
-    profile gets the per-profile keys as None or False.
+    profile gets the per-profile keys as None or False. The trial solves log a loose
+    accept at DEBUG; the one of the returned profile is logged here as a warning.
     """
     inner_ok = result.get('converged_pressure') and result.get('density_from_eos')
     ok = result['converged'] = bool(converged and inner_ok)
+    label = result.get('accepted_on')
+    loose = result.get('accept_mass_limit') == _TIMEOUT_ACCEPT_MASS_ERR
+    if ok and loose and label in ('max_iter', 'timeout'):
+        _log_loose_accept(logging.WARNING, label, result['mass_error_at_accept'], tol, result)
     wall = result.setdefault('stopped_on_wall_clock', False)
     result['accepted_on'] = ('timeout' if wall else accepted_on) if ok else None
     result['accept_mass_limit'] = tol if ok else None
@@ -738,6 +768,51 @@ def _check_core_table(result, table, used, mantle_T):
     return result
 
 
+def _check_melt_nodes(result, config_params, mixes, material_dictionaries, curves):
+    """Raise StructureInvariantError when an accepted mantle node reads a melt that the selected
+    MgSiO3 melt does not have: its density would be the one of a neighbour state.
+
+    ``curves`` are the functions of the solidus and the liquidus. A node reads the liquid table
+    above the solidus where both are finite, a node with P = 0 at the target surface pressure,
+    and a pressure below the table at its lowest pressure. With the melt of the files
+    (:func:`zalmoxis.eos.melt_overlay.get_melt_heat` is ``'paleos'``) no node is checked.
+    """
+    if get_melt_heat() == 'paleos':
+        return
+    mix = mixes['mantle']
+    used = [c for c, f in zip(mix.components, mix.fractions) if f > 0]
+    melts = [material_dictionaries.get(c, {}).get('melted_mantle', {}) for c in used]
+    files = [melt['eos_file'] for melt in melts if melt.get('format') == 'paleos']
+    if not files:  # without a 2-phase mantle there can be no curves
+        return
+    P, T, m = (
+        np.asarray(result[key], float) for key in ('pressure', 'temperature', 'mass_enclosed')
+    )
+    P = np.where(P > 0, P, config_params['target_surface_pressure'])
+    layers = _layer(m, result['cmb_mass'], result['core_mantle_mass'], 'ice_layer' in mixes)
+    solidus, liquidus = curves
+    nodes = np.array(
+        [
+            i
+            for i in np.flatnonzero(layers == 'mantle')
+            if np.isfinite(liquidus(P[i])) and T[i] > solidus(P[i])
+        ],
+        dtype=int,
+    )
+    if not nodes.size:
+        return
+    for eos_file in files:
+        table = shared_table(eos_file, load_paleos_table)
+        out = nodes[outside_table(np.maximum(P[nodes], table['p_min']), T[nodes], table)]
+        if out.size:
+            i = out[0]
+            raise StructureInvariantError(
+                f'Accepted structure has {out.size} mantle nodes outside the melt table '
+                f'{eos_file}, the first at node {i}, {P[i]:.4g} Pa and {T[i]:.0f} K: the '
+                f"'{get_melt_heat()}' melt has no value there."
+            )
+
+
 def _check_accepted(
     result,
     run_params,
@@ -784,6 +859,7 @@ def _check_accepted(
         )
 
     check_accepted(result, config_params, rtol, atol, density_at, 'ice_layer' in mixes, box_at)
+    _check_melt_nodes(result, config_params, mixes, material_dictionaries, melt)
     if result.get('padded'):
         logger.warning(
             'The accepted profile ends in a surface stop: P = 0 at the outer radius instead '
@@ -1079,6 +1155,7 @@ def main(
         not catch it.
     """
     _interpolation_cache.pop('_jax_fell_back', None)  # set by solve_structure's numpy fallback
+    drop_changed_tables(_interpolation_cache)
     _band_debug_seen.clear()
     # Validate outer-solver choice. Default is 'picard' (the damped
     # fixed-point loop inside `_solve()`); 'newton' dispatches to
@@ -2270,7 +2347,7 @@ def _solve(
 
     start_time = time.time()
 
-    # Use module-level cache (persists across coupling steps)
+    # The cache of this process, which persists across coupling steps
     interpolation_cache = _interpolation_cache
 
     # Load solidus and liquidus functions if the caller provided them.
@@ -3439,15 +3516,13 @@ def _solve(
         accepted_on, accept_mass_limit = stop_label or 'max_iter', _TIMEOUT_ACCEPT_MASS_ERR
         blends = best_profiles['adiabat_blend'], best_profiles['adiabat_table_blend']
         short = ramp_asked and min(blends) < 1.0  # refused below
-        logger.log(
-            logging.DEBUG if short else logging.WARNING,
-            'Accepting %s solution: mass error %.4f%% (threshold %.1f%%), '
-            'density_converged=%s, pressure_converged=%s.',
+        trial = config_params.get('_newton_probe')  # _newton_verdict warns for the returned one
+        _log_loose_accept(
+            logging.DEBUG if short or trial else logging.WARNING,
             accepted_on,
-            best_mass_error * 100,
-            _TIMEOUT_ACCEPT_MASS_ERR * 100,
-            converged_density,
-            converged_pressure,
+            best_mass_error,
+            accept_mass_limit,
+            dict(converged_density=converged_density, converged_pressure=converged_pressure),
         )
 
     # A max_iter accept, or an accepted cut before the first pressure solve of the last pass,

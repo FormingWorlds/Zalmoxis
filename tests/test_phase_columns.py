@@ -137,38 +137,33 @@ def test_phase_for_component_unknown_eos_returns_unknown():
     assert phase_for_component('NotARealEOS:foo', P=1.0e9, T=1000.0) == PHASE_UNKNOWN
 
 
-def test_load_phase_grid_missing_file_returns_none(tmp_path):
+def test_load_phase_grid_missing_file_returns_none(tmp_path, monkeypatch):
     """When neither the ``.pkl`` binary cache nor the ``.dat`` text
     table exists for an EOS file path, ``_load_phase_grid`` must
-    return None and cache that result, rather than raising on the
-    second call."""
-    import zalmoxis.phase_columns as pc
+    return None and note that result, so the second node of a profile
+    does not look for the file again."""
+    from zalmoxis.eos import interpolation
 
     bogus = str(tmp_path / 'definitely_not_a_real_paleos_table.dat')
-    pc._PHASE_GRID_CACHE.pop(bogus, None)
-
-    first = _load_phase_grid(bogus)
-    second = _load_phase_grid(bogus)
-    assert first is None
-    assert second is None
-    # The cache entry must be the None sentinel, not a missing key, so
-    # the second call hits the early-return path rather than re-trying
-    # the disk read.
-    assert bogus in pc._PHASE_GRID_CACHE
-    assert pc._PHASE_GRID_CACHE[bogus] is None
+    tables = {}
+    assert _load_phase_grid(bogus, tables) is None
+    assert tables == {bogus: None}
+    monkeypatch.setattr(
+        interpolation, 'shared_table', lambda *a: pytest.fail('looked for the file again')
+    )
+    assert _load_phase_grid(bogus, tables) is None
 
 
-def test_load_phase_grid_uses_pkl_cache_when_dat_absent(tmp_path, monkeypatch):
+def test_load_phase_grid_uses_pkl_cache_when_dat_absent(tmp_path):
     """A pickle-only installation (``.pkl`` present, ``.dat`` absent) still
     produces phase labels rather than ``unknown``."""
-
-    import zalmoxis.phase_columns as pc
 
     eos_file = str(tmp_path / 'pkl_only.dat')  # NB: never created
     from zalmoxis.eos.interpolation import (
         CACHE_FORMAT,
         cache_builder,
         cache_path_for,
+        phase_label,
         write_cache,
     )
 
@@ -185,7 +180,8 @@ def test_load_phase_grid_uses_pkl_cache_when_dat_absent(tmp_path, monkeypatch):
         'logt_max': 4.0,
         'dlog_t': 0.25,
         'n_t': 5,
-        'phase_grid': np.array([['solid'] * 5 for _ in range(5)], dtype=object),
+        'phase_codes': np.ones((5, 5), dtype=np.int8),
+        'phase_labels': ('', 'solid'),
     }
     write_cache(
         pkl_path,
@@ -197,17 +193,13 @@ def test_load_phase_grid_uses_pkl_cache_when_dat_absent(tmp_path, monkeypatch):
         },
     )
 
-    pc._PHASE_GRID_CACHE.pop(eos_file, None)
-    cached = _load_phase_grid(eos_file)
+    cached = _load_phase_grid(eos_file, {})
 
     # Cache hit must look like the pickled payload (not None and not the
     # text-loaded shape).
     assert cached is not None
     assert cached['n_p'] == 5
-    assert cached['phase_grid'][0, 0] == 'solid'
-
-    # Clean up so subsequent tests don't see a stale cached entry.
-    pc._PHASE_GRID_CACHE.pop(eos_file, None)
+    assert phase_label(cached, 0, 0) == 'solid'
 
 
 def test_phase_for_component_seager_returns_solid():

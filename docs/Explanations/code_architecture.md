@@ -22,7 +22,7 @@ Zalmoxis/
     binodal.py              # H2-MgSiO3 (Rogers+2025) and H2-H2O (Gupta+2025) miscibility
     eos_analytic.py         # Seager+2007 modified polytrope (6 materials)
     eos_properties.py       # Lazy EOS_REGISTRY (data file paths)
-    eos_vinet.py            # Rose-Vinet EOS (Smith+2018, Wicks+2018, Fei+2021)
+    eos_vinet.py            # Rose-Vinet EOS (Smith+2018, Boujibar+2020, Fei+2021)
     eos_export.py           # PALEOS P-T -> SPIDER P-S table conversion
     eos/                    # Numpy-side EOS package, organised by family
       __init__.py           # Re-exports public functions
@@ -33,6 +33,8 @@ Zalmoxis/
       dispatch.py           # calculate_density / calculate_density_batch
       temperature.py        # Adiabat (surface- or CMB-anchored), mode dispatch
       output.py             # Pressure/density profile file writing
+      paleos_overlay.py     # Bridgmanite entropy of the PALEOS MgSiO3 tables
+      melt_overlay.py       # MgSiO3 melt from the files or from a free energy
       paleos_api.py         # Live PALEOS-API table generators (PALEOS-API:*)
       paleos_api_cache.py   # SHA-keyed on-disk cache resolver for PALEOS-API:*
     jax_eos/                # JAX ports of the inner kernels (opt-in, default off)
@@ -113,7 +115,7 @@ The `EOS_REGISTRY` dict. Wrapped in `_LazyRegistry` so that file paths under `$Z
 
 #### `eos_vinet.py`
 
-Rose-Vinet EOS, $P(f) = 3 K_0 f^{-2}(1 - f)\exp[\eta(1 - f)]$ with $\eta = \tfrac{3}{2}(K_0' - 1)$, inverted to $\rho(P)$ by Brent root-finding. Material parameters from Smith et al. (2018)[^cite-smith2018], Wicks et al. (2018)[^cite-wicks2018], Fei et al. (2021)[^cite-fei2021], Sakai et al. (2016)[^cite-sakai2016] and Stixrude & Lithgow-Bertelloni (2005)[^cite-stixrude2005]. See [`zalmoxis.eos_vinet`](../Reference/api/zalmoxis.eos_vinet.md).
+Rose-Vinet EOS, $P(f) = 3 K_0 f^{-2}(1 - f)\exp[\eta(1 - f)]$ with $\eta = \tfrac{3}{2}(K_0' - 1)$, inverted to $\rho(P)$ by Brent root-finding. Material parameters from Smith et al. (2018)[^cite-smith2018], Boujibar et al. (2020)[^cite-boujibar2020], White & Li (2025), Fei et al. (2021)[^cite-fei2021], Sakai et al. (2016)[^cite-sakai2016] and Stixrude & Lithgow-Bertelloni (2005)[^cite-stixrude2005]. See [`zalmoxis.eos_vinet`](../Reference/api/zalmoxis.eos_vinet.md).
 
 #### `eos_export.py`
 
@@ -130,6 +132,8 @@ Converts PALEOS P-T tables into SPIDER P-S format (the entropy-pressure coordina
 | `dispatch.py` | `calculate_density` / `calculate_density_batch` (the public entry points) | [API](../Reference/api/zalmoxis.eos.dispatch.md) |
 | `temperature.py` | `compute_adiabatic_temperature` (surface- or CMB-anchored) and the mode dispatcher `calculate_temperature_profile` | [API](../Reference/api/zalmoxis.eos.temperature.md) |
 | `output.py` | Pressure/density profile file writer | [API](../Reference/api/zalmoxis.eos.output.md) |
+| `paleos_overlay.py` | Selects the entropy of bridgmanite and post-perovskite in the PALEOS MgSiO$_3$ tables for the whole process, and corrects it | [API](../Reference/api/zalmoxis.eos.paleos_overlay.md) |
+| `melt_overlay.py` | Selects the MgSiO$_3$ melt of the 2-phase PALEOS tables for the whole process, and calculates it from a free energy | [API](../Reference/api/zalmoxis.eos.melt_overlay.md) |
 | `paleos_api.py` | Live PALEOS-API producers (write `.dat` files in PALEOS format) | [API](../Reference/api/zalmoxis.eos.paleos_api.md) |
 | `paleos_api_cache.py` | SHA-keyed cache resolver under `$ZALMOXIS_ROOT/data/EOS_PALEOS_API/` | [API](../Reference/api/zalmoxis.eos.paleos_api_cache.md) |
 
@@ -211,7 +215,8 @@ The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without li
 | Lazy PALEOS table loader | `load_paleos_table` and `load_paleos_unified_table` in `eos/interpolation.py`, `eos/paleos_api_cache.py` | First-touch only; SHA-validated cache avoids re-parsing 100 MB+ text tables |
 | In-table PALEOS T-clamping | `_paleos_clamp_temperature` in `eos/interpolation.py` | O(1) per-cell index on the log-uniform grid; replaces `np.interp` in the inner loop |
 | Bilinear kernel | `_fast_bilinear` and `fast_bilinear_batch` in `eos/interpolation.py`, `jax_eos/bilinear.py` | Called millions of times; the JAX port specialises this for JIT |
-| Module-level interpolation cache | `solver.py:_interpolation_cache` | Persists across `main()` calls in the same process (PROTEUS coupling loop) |
+| Shared PALEOS tables | `shared_table` in `eos/interpolation.py` | One copy per process for the structure solve, the phase columns and the profile plot, read again only when the file changes. The table export (`load_paleos_all_properties` in `eos_export.py`) keeps up to 4 tables in a cache of its own, and a direct call of a loader reads the table again |
+| Module-level interpolation cache | `solver.py:_interpolation_cache` | Persists across `main()` calls in the same process (PROTEUS coupling loop); its PALEOS tables are references to the shared ones |
 
 ## What is NOT in Zalmoxis
 
@@ -242,4 +247,4 @@ Zalmoxis only ever produces a snapshot. The coupling layer in PROTEUS (`proteus/
 [^cite-stixrude2005]: L. Stixrude, C. Lithgow-Bertelloni, *[Thermodynamics of mantle minerals - I. Physical properties](https://doi.org/10.1111/j.1365-246X.2005.02642.x)*, Geophysical Journal International, 162, 610-632, 2005. [SciX](https://scixplorer.org/abs/2005GeoJI.162..610S/abstract).
 [^cite-walker2011]: H. F. Walker, P. Ni, *[Anderson acceleration for fixed-point iterations](https://doi.org/10.1137/10078356X)*, SIAM Journal on Numerical Analysis, 49, 1715-1735, 2011.
 [^cite-white2025]: N. I. White, J. Li, *[Initial thermal states of super-Earth exoplanets and implications for early dynamos](https://doi.org/10.1029/2024JE008550)*, Journal of Geophysical Research: Planets, 130, e2024JE008550, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008550W/abstract).
-[^cite-wicks2018]: J. K. Wicks, R. F. Smith, D. E. Fratanduono, F. Coppari, R. G. Kraus, M. G. Newman, J. R. Rygg, J. H. Eggert, T. S. Duffy, *[Crystal structure and equation of state of Fe-Si alloys at super-Earth core conditions](https://doi.org/10.1126/sciadv.aao5864)*, Science Advances, 4, eaao5864, 2018. [SciX](https://scixplorer.org/abs/2018SciA....4.5864W/abstract).
+[^cite-boujibar2020]: A. Boujibar, P. Driscoll, Y. Fei, *[Super-Earth internal structures and initial thermal states](https://doi.org/10.1029/2019JE006124)*, Journal of Geophysical Research: Planets, 125, e2019JE006124, 2020. [SciX](https://scixplorer.org/abs/2020JGRE..12506124B/abstract).

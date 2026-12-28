@@ -28,9 +28,9 @@ jobs:
   nightly:
     name: Zalmoxis-nightly ${{ matrix.suite }} (ubuntu-latest)
     runs-on: ubuntu-latest
-    # The Wolf & Bower solves, the adiabatic PALEOS solves at 5 M_earth, the real accept solves
-    # (one job per file, 5 whole-tree jobs for the longest), the grid start-up reference, the
-    # two-layer core solves and the default bit-identity solve (alone) run in their own jobs.
+    # Own jobs: the Wolf & Bower solves, the adiabatic PALEOS solves, the other slow
+    # tests, the real accept solves (one job per file, 5 whole-tree jobs for the longest), the grid
+    # start-up reference, the two-layer core solves and the default bit-identity solve (alone).
     strategy:
       fail-fast: false
       matrix:
@@ -42,6 +42,10 @@ jobs:
           - suite: wolfbower
             select: wolfbower
             args: --dist loadgroup --loadscope-reorder --cov-fail-under=0 -v
+            job_timeout: 170
+          - suite: slow
+            select: slow and not wolfbower and not paleos_adiabat and not accept_solves and not accept_solves_long and not accept_solves_newton_setups and not accept_solves_reference and not core_two_phase and not default_invariance
+            args: --dist loadgroup --loadscope-reorder --cov-fail-under=0 --durations=0 -v
             job_timeout: 170
           - suite: paleos_adiabat
             select: paleos_adiabat and not wolfbower
@@ -98,7 +102,7 @@ jobs:
           - suite: default_invariance
             select: default_invariance and not wolfbower and not paleos_adiabat and not accept_solves and not accept_solves_long and not accept_solves_newton_setups and not core_two_phase and not accept_solves_reference
             args: --cov-fail-under=0 --durations=0
-    # 90 min per job, 170 min for main, wolfbower and each Newton setup job, 150 min for
+    # 90 min per job, 170 min for main, wolfbower, slow and each Newton setup job, 150 min for
     # accept_solves_long and accept_solves_reference, 170 and 120 min for the 2 core jobs; the Newton
     # setup sweep is split over 4 jobs by test id (-k).
     timeout-minutes: ${{ matrix.job_timeout || 90 }}
@@ -123,8 +127,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install .
-          pip install pytest pytest-cov pytest-xdist pytest-timeout hypothesis "proteus-mpl>=1.5.0"
+          pip install ".[test]"
 
       # The real PALEOS at the commit Zalmoxis tests against, for the iron side tables and their
       # solves; without it those tests skip on the in-process mock.
@@ -183,15 +186,15 @@ jobs:
           split=''
           [ "${{ matrix.split }}" = deselect ] && split="--deselect=$CORE_SPLIT"
           [ "${{ matrix.split }}" = only ] && split="$CORE_SPLIT"
-          # --timeout names a hung test in the worker-crash report before the job limit
-          # cancels the run; a timeout marker on a test takes precedence over it.
-          pytest -m "${{ matrix.select }}" -n auto -o "addopts=" -rs \
+          # --timeout ends the worker of a hung test; a timeout marker on a test takes precedence.
+          # With loadgroup or loadfile one other worker can run that test once more; then the job ends.
+          pytest -m "${{ matrix.select }}" -n auto -o "addopts=" -rs --max-worker-restart=0 \
             --timeout=${{ matrix.test_timeout || 3000 }} --timeout-method=thread --durations=25 \
             --cov=zalmoxis --cov-report=term-missing --cov-report=xml \
             ${{ matrix.args }} $split
 
       - name: Print the kernel out-of-memory lines
-        if: ${{ always() && startsWith(matrix.suite, 'core_two_phase') }}
+        if: ${{ always() && (matrix.suite == 'slow' || startsWith(matrix.suite, 'core_two_phase')) }}
         continue-on-error: true
         run: |
           # read the log first: a failed dmesg must not read as a run without an OOM kill

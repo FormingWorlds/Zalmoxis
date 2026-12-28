@@ -573,6 +573,7 @@ class TestHiroseCalibration:
             if el != 'Si':
                 assert self.LI_2019[el] * lo > 8.0
 
+    @pytest.mark.timeout(90)  # up to 30 s on a GitHub runner, with the read of the iron table
     @pytest.mark.physics_invariant
     @pytest.mark.reference_pinned
     def test_each_single_element_outer_core_is_7_percent_lighter_than_iron(
@@ -813,6 +814,7 @@ class TestCompoundBounds:
         assert sum('more Fe than the core holds' in m for m in caplog.messages) == 1
 
 
+@pytest.mark.timeout(60)  # up to 15 s on a GitHub runner
 class TestPaleosCore:
     """The core-alloy branch of the mixing rules on the PALEOS iron table."""
 

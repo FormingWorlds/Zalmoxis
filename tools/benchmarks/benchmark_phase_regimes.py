@@ -46,6 +46,7 @@ from zalmoxis.config import (  # noqa: E402
 )
 from zalmoxis.constants import earth_mass, earth_radius  # noqa: E402
 from zalmoxis.eos import load_paleos_unified_table  # noqa: E402
+from zalmoxis.eos.interpolation import phase_label  # noqa: E402
 from zalmoxis.eos_properties import EOS_REGISTRY  # noqa: E402
 from zalmoxis.solver import main  # noqa: E402
 
@@ -117,10 +118,7 @@ def _lookup_phases(cache, P_arr, T_arr):
         lt = np.log10(max(T, 1.0))
         ip = int(np.argmin(np.abs(ulp - lp)))
         it = int(np.argmin(np.abs(ult - lt)))
-        ip = min(ip, cache['phase_grid'].shape[0] - 1)
-        it = min(it, cache['phase_grid'].shape[1] - 1)
-        ph = cache['phase_grid'][ip, it]
-        phases.append(str(ph) if ph else '')
+        phases.append(phase_label(cache, ip, it))
     return phases
 
 
