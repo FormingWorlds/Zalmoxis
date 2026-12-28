@@ -336,11 +336,14 @@ def test_gas_mass_of_marcum2026(validation_plot):
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
 def test_share_is_continuous_at_the_critical_temperature(caplog, validation_plot):
     """At 3488 K, the critical temperature of 2 GPa and 3490 K the shares differ by less than
     0.005 at 1, 5 and 10 Earth masses, and only the 2 hot planets are marked as an extension.
-    Full mixing above it would dissolve all H2 and raise the share by 0.1 to 0.84."""
+    Full mixing above it would dissolve all H2 and raise the share by 0.1 to 0.84. Gilmore &
+    Stixrude (2026) give 3500 +- 50 K for this temperature."""
     T_crit = critical_temperature(2 * GPA)
+    assert T_crit == pytest.approx(3500, abs=50)
     shares = []
     for mass in (1, 5, 10):
         with caplog.at_level(logging.WARNING, logger='zalmoxis'):
