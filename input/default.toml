@@ -67,7 +67,7 @@ core_liquidus              = "" 		# Empty = no liquidus rule
 condensed_rho_min          = 322.0  # kg/m^3 — fallback critical density (per-component overrides in mixing.py)
 condensed_rho_scale        = 50.0   # kg/m^3 — sigmoid transition width
 
-# Below the H2-silicate (Rogers+2025) or H2-H2O (Gupta+2025) binodal temperature, H2 is suppressed
+# Below the H2-silicate (Gilmore & Stixrude 2026) or H2-H2O (Gupta+2025) boundary, H2 is suppressed
 # from the harmonic mean. H2 that partition_rule = "strong" dissolves in the mantle melt counts in
 # full. The density center and width of H2 (30 and 10 kg/m^3) are set by the code.
 binodal_T_scale            = 50.0   # K — binodal sigmoid width (~200 K transition zone)

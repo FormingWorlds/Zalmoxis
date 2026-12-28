@@ -772,7 +772,7 @@ class TestBinodalFactor:
         assert sigma == 1.0
 
     def test_h2_with_silicate_partner(self):
-        """H2 mixed with silicate triggers Rogers+2025 binodal."""
+        """H2 mixed with silicate follows its boundary with silicate."""
         mixture = LayerMixture(['Chabrier:H', 'PALEOS:MgSiO3'], [0.15, 0.85])
         # At low T (below binodal), H2 should be suppressed
         sigma_cold = _binodal_factor('Chabrier:H', 0.15, mixture, 10e9, 500, 50.0)

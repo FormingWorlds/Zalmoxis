@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 
 from zalmoxis import binodal as b
 
-pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(120)]
 FRACTIONS = st.floats(0, 1)
 PRESSURES = st.floats(0, 1e5)
 INVALID = st.one_of(

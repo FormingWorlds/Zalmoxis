@@ -34,7 +34,7 @@ from hypothesis import strategies as st  # noqa: E402
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(30)]
 
 SIL, H2, H2O = 'PALEOS:MgSiO3', 'Chabrier:H', 'PALEOS:H2O'
-# (P [Pa], T [K]): vapour-like H2; dense H2 below the Rogers et al. (2025) binodal; both weights 1;
+# (P [Pa], T [K]): vapour-like H2; dense H2 below its boundary with silicate; both weights 1;
 # thin H2 (vapour weight 0.35) above the binodal
 VAPOUR, IMMISCIBLE, DEEP = (1e8, 3000.0), (3e9, 2000.0), (6e10, 5000.0)
 THIN = (3e8, 4500.0)
