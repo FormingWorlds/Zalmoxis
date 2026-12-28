@@ -870,8 +870,10 @@ def test_a_fault_in_the_slow_jobs_is_found(suite, old, new, fault):
         ('run: nproc', 'if: false\n        run: nproc'),
         ('always() && (startsWith', 'false && (startsWith'),
         ('!cancelled()', "matrix.suite == 'main'"),
+        ('        env:', "        if: matrix.suite == 'main'\n        env:"),
+        ('codecov/codecov-action@v4', 'actions/checkout@v4'),
     ],
-    ids=['one_worker', 'no_cpu', 'no_kernel_log', 'only_main_uploads'],
+    ids=['one_worker', 'no_cpu', 'no_kernel_log', 'only_main_uploads', 'skip_slow', 'action'],
 )
 def test_a_fault_in_the_shared_steps_is_found(old, new):
     """Detect a single worker or a step that excludes the slow jobs."""
