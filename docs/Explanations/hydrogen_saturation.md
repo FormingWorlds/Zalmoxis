@@ -79,13 +79,18 @@ Melt that would hold more than this also counts as one fluid.
 ## How does a planet find its balance?
 
 The masses of the planet, of its iron core and of all its hydrogen are given.
-The unknown is the pressure $P_\mathrm{b}$ at the base of the gas.
+The unknown is the mass of the gas.
 
-A higher base pressure means more gas, and it also dissolves more hydrogen in the melt.
-The hydrogen of melt and gas together therefore rises with $P_\mathrm{b}$.
-The code changes $P_\mathrm{b}$ until the sum equals the given mass.
+For each trial mass, the code searches the pressure $P_\mathrm{b}$ at the base that carries this gas.
+The pressure sets how much hydrogen dissolves in the melt.
+The hydrogen of melt and gas together rises with the mass of the gas, and the code changes this mass until the sum equals the given one.
 
-For each trial it calculates 2 hydrostatic structures that meet at the base:
+The pressure alone would be a poor unknown.
+It first rises with the mass of the gas, but a heavy, hot gas is wide, and its outer part then feels less gravity.
+From some mass on, more gas means less pressure at the base.
+At 1 Earth mass and 3400 K this happens at 19% hydrogen, so 2 planets with different gas can share one pressure.
+
+A trial consists of 2 hydrostatic structures that meet at the base:
 
 - **The interior.** Iron and MgSiO$_3$ follow their adiabats down from the temperature of the base, with the density of the [PALEOS tables](eos_physics.md). Dissolved H$_2$ adds its [volume](mixing.md#hydrogen-dissolved-in-the-mantle).
 - **The gas.** It follows the adiabat of H$_2$ down to a lowest temperature, 1000 K by default, and ends at 10 bar. At each level it holds as much silicate as the law allows.
@@ -94,6 +99,7 @@ The melt is well mixed: it has the H$_2$ content of the base at every depth.
 Crystals hold none.
 Deeper melt could dissolve more than this, so no hydrogen leaves the melt below the surface.
 If a temperature profile breaks this condition, the result has the status `second_interface`.
+If the mantle is solid at the base of the gas, no melt touches the gas, and the status is `solid_interface`.
 
 **Where this is checked.** [A second integration of 6 planets](../Validation/hydrogen_saturation.md#a-second-integration-of-6-planets) and [the gas mass of 2 published planets](../Validation/hydrogen_saturation.md#the-gas-mass-of-2-published-planets).
 
@@ -133,7 +139,8 @@ The table gives the dissolved part of all H$_2$ for an iron core of 32.5% and 3%
 | 3400 | 10 | 1.83 | 100 | 88 | 81 to 97 |
 
 The range is a test of sensitivity and no error bar, so the true value can lie outside it.
-It is the smallest and largest result of 41 calculations, each with one change:
+It is the smallest and largest result of 41 calculations, each with one change.
+The file [`hydrogen_share_ranges.csv`](https://github.com/FormingWorlds/Zalmoxis/blob/main/tests/validation/data/hydrogen_share_ranges.csv) lists the change and the 6 shares of each:
 
 - The stated errors of the simulations: 5% in the temperature of the curve and 0.05 in the mole fraction of melt or fluid.
 - The misfit between the law and the simulated compositions: 0.118 in the mole fraction of the melt and 0.133 in that of the fluid. Both together give the upper end.
@@ -145,9 +152,10 @@ It is the smallest and largest result of 41 calculations, each with one change:
 ## Where does the model stop?
 
 - **Pressure.** The simulations span 1.4 to 10.4 GPa. Above 10 GPa the code holds the law at its value at 10 GPa.
-- **Temperature.** The base must have at most 5000 K, the end of the fit of the fugacity. A higher value stops the calculation with a `ValueError`.
+- **Temperature.** The base must have 100 to 5000 K, from the lower end of the law to the end of the fit of the fugacity. Another value stops the calculation with a `ValueError`.
+- **Temperature as a function.** A function of pressure must be smooth on the scale of a cell. With a steep one, several planets can fit the same masses, and the result is one of them.
 - **Composition.** The law describes H$_2$ and MgSiO$_3$. Iron, water and other gases are absent.
-- **Density of the melt.** The table `PALEOS:MgSiO3` gives the density of the solid wherever dry silicate is solid, also where dissolved hydrogen keeps the mantle molten. With the melt table in its place, the dissolved share of the 6 planets falls by 0.2 to 2.2 points and the radius of the base grows by 20 to 150 km.
+- **Density of the melt.** The table `PALEOS:MgSiO3` gives the density of the solid wherever dry silicate is solid, also where dissolved hydrogen keeps the mantle molten. With the density and the adiabat of the melt table in its place, the dissolved share of the 6 planets falls by 0.2 to 2.2 points and the radius of the base grows by 20 to 150 km.
 - **Unbound gas.** A small, hot planet can lose its hold on the gas. If the gas reaches 20 times the radius of the base above 10 bar, the status is `unbound_gas` and no share is given.
 - **One inventory.** The result places all hydrogen of the planet. A [volatile profile](mixing.md) that already holds volatiles, or that uses `global_miscibility`, stops the calculation with a `ValueError`, so that no hydrogen counts twice.
 

@@ -21,6 +21,8 @@ The critical temperature at 2 GPa must be the published 3500 K to 50 K.
 **How we know the right answer.** The lower convex hull of the energy curve is the lowest energy that a mixture can reach.
 Its straight part ends at the 2 fluids.
 We build it from 100,001 samples of Eq. 8 of Gilmore & Stixrude (2026)[^cite-gilmore2026].
+This case tests the equation alone, also at 1.65 GPa.
+For a planet, the code replaces it below 2 GPa by [another rule](../Explanations/hydrogen_saturation.md#why-does-pressure-count-differently-below-2-gpa).
 
 **Why it matters.** The dissolved mass of every planet on this page follows from the composition of the melt.
 
@@ -45,6 +47,7 @@ The tolerance is far smaller than the symbols.
 **Why this check exists.** A law can fit the temperature of the boundary and still give wrong compositions.
 
 **What it tests.** We compare the H$_2$ content of melt and fluid in 4 simulations.
+Zalmoxis uses the full model here, with its rule below 2 GPa and its extension above 3489 K for the state at 1.65 GPa and 3500 K.
 Each content should lie within the stated error of 0.05 in mole fraction.
 We also check 2 simulations of Young et al. (2025)[^cite-young2025] with 4.3% H$_2$: one fluid at 4000 K and 3.5 GPa, and melt with fluid at 3000 K and 2.5 GPa.
 
@@ -69,7 +72,7 @@ The other 5 are listed as expected failures, and a second test holds our values 
 | 1.65 | 3500 | melt | 3.28 | 2.69 to 3.98 | 2.67 | no |
 | 1.65 | 3500 | fluid | 5.17 | 4.27 to 6.30 | 9.36 | no |
 | 2.05 | 3000 | melt | 1.05 | 0.75 to 1.38 | 1.19 | yes |
-| 2.05 | 3000 | fluid | 35.14 | 22.92 to 67.46 | 79.41 | no |
+| 2.05 | 3000 | fluid | 35.15 | 22.92 to 67.47 | 79.41 | no |
 | 5.14 | 3000 | melt | 5.40 | 4.45 to 6.58 | 2.59 | no |
 | 5.14 | 3000 | fluid | 8.80 | 7.11 to 11.07 | 39.12 | no |
 | 9.58 | 2500 | melt | 1.82 | 1.43 to 2.27 | 2.08 | yes |
@@ -172,10 +175,11 @@ It reads the same tables, so a fault in a table stays unseen.
 The lines are Zalmoxis and the circles the second integration.
 Black is a base at 3000 K in the light view, and red one at 3400 K.
 The circles must lie on the lines, and the limit is smaller than the symbols.
+The lines use a mesh of 64 cells, and the test 256.
 
 ??? info "Test details"
     - Reference: `tests/validation/data/hydrogen_planets.csv`, and `own_planet` in `tests/_dissolved_planet.py` for the interior.
-    - Tolerance: 1 km, 0.002 in the share, 0.2% in the base pressure; 0.1% in the central pressure of the interior. At 5 Earth masses and 3000 K the wrong laws change the share by -0.130 (one silicate unit per MgSiO$_3$), +0.114 (all silicate molten), -0.162 (dry liquidus) and +0.006 (H$_2$ per mass of dry melt).
+    - Tolerance: 1 km, 0.002 in the share, 0.2% in the base pressure; 0.1% in the central pressure of the interior. At 5 Earth masses and 3000 K the wrong laws change the share by -0.130 (one silicate unit per MgSiO$_3$), +0.117 (all silicate molten), -0.164 (dry liquidus) and +0.006 (H$_2$ per mass of dry melt).
     - Test id: `tests/test_hydrogen_planet.py::test_planets_meet_the_second_integration`
     - Test id: `tests/test_hydrogen_planet.py::test_interior_meets_an_integration_without_zalmoxis`
     - Test id: `tests/test_hydrogen_planet.py::test_faults_that_the_second_integration_sees`
@@ -214,7 +218,7 @@ The crosses show the thin layer, which must miss.
 **Why this check exists.** At 3489 K the law changes from 2 fluids to one at 2 GPa.
 A code that dissolved all hydrogen above this temperature would make the share jump.
 
-**What it tests.** We solve planets of 1, 5 and 10 Earth masses at 3488 K, at the critical temperature and at 3490 K.
+**What it tests.** We solve planets of 1, 5 and 10 Earth masses at 3488 K, at the critical temperature and at 3490 K, with the liquidus of dry silicate.
 The dissolved shares must differ by less than 0.005.
 Only the 2 hotter planets may carry the mark for an extension of the model.
 
@@ -231,6 +235,7 @@ The shares check continuity only: any smooth rule would pass, and no simulation 
 The dotted line marks 3489 K.
 Each line must cross it without a step.
 To the right of it the values are an extension.
+The lines use a mesh of 64 cells and the dry liquidus: at 5 Earth masses and 3300 K they give 0.68, and the default model gives 0.70.
 
 ??? info "Test details"
     - Reference: Gilmore & Stixrude (2026) for the critical temperature, 3500 K at 2 GPa. The rest is continuity (self-consistency).
@@ -247,6 +252,7 @@ These cases compare numbers far below the width of a line, or a refusal of the c
 |---|---|---|---|
 | 0.03 kg H$_2$ and 0.97 kg melt at 3000 K, 2 and 0.5 GPa | mass balance of the 2 fluids | $10^{-8}$ kg | `test_hydrogen_saturation.py::test_masses_of_three_per_cent_hydrogen` |
 | Planet of 3 uniform layers, 1 and 5 Earth masses | closed-form solution | 0.1 km, $10^{-3}$ in the base pressure, $10^{-6}$ in the share | `test_hydrogen_planet.py::test_uniform_layers_meet_the_closed_form` |
+| 1 Earth mass with 20% H$_2$ at 3400 K, where more gas means less pressure at the base | joint solution of both mass balances | $10^{-6}$ in pressure and share | `test_hydrogen_planet.py::test_heavy_gas_beyond_the_highest_base_pressure` |
 | Density of melt with H$_2$ | the mixing rule of the structure solver | $10^{-6}$ | `test_hydrogen_planet.py::test_dissolved_hydrogen_has_the_density_of_the_structure_solver` |
 | Melt below the base | it can hold more H$_2$ than it has | every molten cell | `test_hydrogen_planet.py::test_deeper_melt_could_hold_more_hydrogen` |
 | Base in the one-fluid region | status `one_fluid`, no share | exact | `test_hydrogen_planet.py::test_planet_without_two_fluids_gets_no_share` |

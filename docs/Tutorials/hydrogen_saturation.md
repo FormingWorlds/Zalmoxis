@@ -96,7 +96,7 @@ one_fluid None 3.79 GPa, 3300 K
 The pressure is the largest one at which the planet still has melt and gas.
 All bases up to there hold too little hydrogen.
 
-The other statuses are `no_hydrogen`, `second_interface` and `unbound_gas`.
+The other statuses are `no_hydrogen`, `solid_interface`, `second_interface` and `unbound_gas`.
 The [API page](../Reference/api/zalmoxis.hydrogen_planet.md) defines each of them.
 
 ## Step 4: another law
