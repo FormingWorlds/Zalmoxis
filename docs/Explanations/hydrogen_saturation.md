@@ -39,7 +39,8 @@ $$
 r=\frac{f(P,T)}{f(P_0,T)}\,\exp\!\left[\frac{V(P_0-P)}{RT}\right].
 $$
 
-The fugacity is a fit to the equation of state of Chabrier & Debras (2021)[^cite-chabrier2021].
+The fugacity is a fit to the equation of state of Chabrier & Debras (2021)[^cite-chabrier2021] from 1400 to 5000 K and from 0.005 to 3.2 GPa.
+The code also uses it at lower temperatures and pressures.
 The melt gets the hydrogen activity
 
 $$
@@ -55,8 +56,9 @@ The module `h2_melt` of [CALLIOPE](https://github.com/FormingWorlds/CALLIOPE) us
 ## What happens at 3489 K?
 
 This is the critical temperature at 2 GPa.
-Below it, melt and hydrogen are 2 fluids at this pressure.
-At and above it they mix in every proportion, so there is no surface between a mantle and a gas.
+Below it, a melt and a fluid rich in hydrogen can exist side by side at this pressure.
+Both are present if the hydrogen content of the whole lies between the contents of the two.
+At and above 3489 K melt and hydrogen mix in every proportion, so there is no surface between a mantle and a gas.
 The critical temperature falls with pressure: it is 3172 K at 5 GPa and 2643 K at 10 GPa.
 
 | Base of the gas | Below the critical temperature | At or above the critical temperature |
@@ -67,9 +69,10 @@ The critical temperature falls with pressure: it is 3172 K at 5 GPa and 2643 K a
 The number 3489 K is a property of the law and not a measurement.
 The paper gives 3500 K, and its simulations give the curve to about 5%.
 
-The extension below 2 GPa keeps the rule and takes for $a_\mathrm{max}$ the activity where its curve is flattest.
+The extension below 2 GPa keeps the rule and takes $a_\mathrm{max}$ at the mole fraction where the logarithm of the activity rises most slowly.
 This choice makes the content continuous at 3489 K.
-No simulation tests it at the low pressures where it applies.
+One simulation lies in this range, at 1.65 GPa and 3500 K, and it disagrees: melt and fluid hold 3.3% and 5.2% H$_2$ there, and the code gives 2.7% and 9.4%.
+Below 1.4 GPa no simulation tests the extension.
 The code marks such a result with `extended = True` and logs a warning.
 It takes the critical composition, 9.4% H$_2$ by mass, for the fluid, which is an assumption.
 Melt that would hold more than this also counts as one fluid.
@@ -104,12 +107,14 @@ The pressure at the base would be a poor unknown, because 2 planets with differe
 It first rises with the mass of the gas.
 A heavy, hot gas is wide, however, and its outer part feels less gravity.
 From some mass on, more gas means less pressure at the base.
-At 1 Earth mass and 3400 K this happens at 19% hydrogen.
+At 1 Earth mass and 3400 K this happens where hydrogen makes up 19% of the mass outside the core.
 
 The search starts with a thin gas and adds mass.
 It ends at the first planet that holds the given hydrogen, or at the first gas mass where melt and gas become one fluid.
 Beyond this limit a still heavier gas can press less on its base, and a planet with a surface can exist again.
 The code does not look for it, since such a planet cannot grow from a thin gas without passing the limit.
+The mass of the gas grows in steps of at most 5% of the planet.
+A small planet can hold a largest mass of hydrogen between 2 of these steps, and very close to this mass the code can report `unbound_gas` although a planet exists.
 
 **Where this is checked.** The tests `test_heavy_gas_beyond_the_highest_base_pressure` and `test_first_planet_that_fits_is_found` in `tests/test_hydrogen_planet.py`.
 
@@ -153,7 +158,7 @@ It is the smallest and largest result of 41 calculations: the published law and 
 The file [`hydrogen_share_ranges.csv`](https://github.com/FormingWorlds/Zalmoxis/blob/main/tests/validation/data/hydrogen_share_ranges.csv) lists the change and the 6 shares of each:
 
 - The stated errors of the simulations: 5% in the temperature of the curve and 0.05 in the mole fraction of melt or fluid.
-- The misfit between the law and the simulated compositions: 0.118 in the mole fraction of the melt and 0.133 in that of the fluid. Both together give the upper end.
+- The misfit between the law and the 4 simulated pairs of melt and fluid, each at its own pressure: 0.118 in the mole fraction of the melt (root mean square) and 0.133 in that of the fluid (mean). More hydrogen in the melt and less in the fluid, both together, give the upper end.
 - 30 other sets of the 4 parameters that fit the simulated compositions no worse than the published set.
 - The liquidus without hydrogen, or lowered as drawn by Marcum et al. (2026), Fig. 7.
 
@@ -171,7 +176,7 @@ The file [`hydrogen_share_ranges.csv`](https://github.com/FormingWorlds/Zalmoxis
 
 Read the status of a result first.
 Only `saturated` and `undersaturated` come with a dissolved share.
-The [tutorial](../Tutorials/hydrogen_saturation.md) shows both cases.
+The [tutorial](../Tutorials/hydrogen_saturation.md) shows how to use them.
 
 [^cite-chabrier2021]: G. Chabrier, F. Debras, *[A new equation of state for dense hydrogen-helium mixtures. II. Taking into account hydrogen-helium interactions](https://doi.org/10.3847/1538-4357/abfc48)*, The Astrophysical Journal, 917, 4, 2021. [SciX](https://scixplorer.org/abs/2021ApJ...917....4C/abstract).
 [^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026. [SciX](https://scixplorer.org/abs/2026Natur.650...60G/abstract).

@@ -33,8 +33,8 @@ for pressure, temperature in ((0.5e9, 3000.0), (2.0e9, 3000.0), (2.5e9, 3600.0))
 
 The first 2 lines describe melt below a hydrogen-rich fluid.
 The fluid holds evaporated silicate, so its H$_2$ content stays below 100 % even though we started with pure hydrogen.
-In the last line the temperature is above the critical temperature, 3489 K at 2 GPa.
-There melt and hydrogen mix in every proportion, and no dissolved amount exists.
+At 2.5 GPa the critical temperature is 3436 K.
+The last line is hotter, so melt and hydrogen mix in every proportion, and no dissolved amount exists.
 The code also logs a warning that names this state.
 
 ## Step 2: a closed planet
@@ -93,8 +93,8 @@ print(result.status, result.share, f'{result.pressure / 1e9:.2f} GPa, {result.te
 one_fluid None 3.79 GPa, 3300 K
 ```
 
-The pressure belongs to the heaviest gas for which this planet still has a melt and a gas.
-All planets with less gas hold too little hydrogen.
+The pressure is the limit that the base reaches as the gas gets heavier.
+Below it, this planet has a melt and a gas but holds too little hydrogen.
 
 The other statuses are `no_hydrogen`, `solid_interface`, `second_interface` and `unbound_gas`.
 The [API page](../Reference/api/zalmoxis.hydrogen_planet.md) defines each of them.
@@ -123,6 +123,7 @@ A = 86.42 kJ/mol: 35.7 % dissolved
 ```
 
 To add a law from a paper, write its parameters as a `SilicateLaw`: $A$ and $B$ in J/mol, $\tau$ in K, the number of silicate units per MgSiO$_3$ and $p_0$ in GPa.
+The code accepts only laws with $4B>5A$.
 Compare both fluids with the lower convex hull of its Gibbs energy before you use it, as in the [first validation case](../Validation/hydrogen_saturation.md#both-fluids-from-the-gibbs-energy).
 
 ## Step 5: use the result in a structure solve
@@ -134,11 +135,15 @@ The gas lies outside that planet, so its surface is the base of the gas.
 ```python
 import os
 
+import numpy as np
+
 from zalmoxis import get_zalmoxis_root
 from zalmoxis.config import load_material_dictionaries, load_zalmoxis_config
 from zalmoxis.constants import earth_mass
 from zalmoxis.hydrogen_planet import solve_closed_planet
+from zalmoxis.hydrogen_saturation import liquidus_factor
 from zalmoxis.melting_curves import paleos_liquidus
+from zalmoxis.mixing import compute_melt_fraction
 from zalmoxis.solver import main
 
 core = 0.325 * earth_mass
@@ -155,19 +160,32 @@ cfg.update(
     surface_temperature=result.temperature,
     target_surface_pressure=result.pressure,
 )
-curves = (lambda P: 0.8 * paleos_liquidus(P), paleos_liquidus)  # solidus, liquidus in K
+inside = result.interior  # from the centre outward
+P, T = inside['pressure'][::-1], inside['temperature'][::-1]
+lowered = paleos_liquidus(P) * liquidus_factor(w, P, T)
+curves = (lambda p: 0.8 * np.interp(p, P, lowered), lambda p: np.interp(p, P, lowered))
 profile = result.volatile_profile()
 full = main(cfg, load_material_dictionaries(), curves, inputs, volatile_profile=profile)
+mantle = full['mass_enclosed'] > full['cmb_mass']
+states = zip(full['pressure'][mantle], full['temperature'][mantle])
+melt = np.array([compute_melt_fraction(p, t, *curves) for p, t in states])
+held = np.trapezoid(melt * w, full['mass_enclosed'][mantle])  # kg
 print(f"structure solver: converged {full['converged']}, base at {full['radii'][-1] / 1e3:.0f} km")
 print(f'closed planet: base at {result.interface_radius / 1e3:.0f} km')
+print(f'dissolved H2: {held:.2e} kg and {result.share * hydrogen:.2e} kg')
 ```
 
 ```text
 structure solver: converged True, base at 6783 km
 closed planet: base at 6778 km
+dissolved H2: 1.72e+22 kg and 1.73e+22 kg
 ```
 
-Both solvers place the base within 5 km of each other.
-Give the melting curves yourself, as the script does.
+The two solvers place the base within 5 km of each other.
+The same script for 5 Earth masses at 3000 K, where 63 % of the mantle is molten, gives 2 km and the same hydrogen to 0.5 %.
+
+The profile fixes the hydrogen content of the melt, and the melting curves decide how much melt there is.
+Give the curves yourself, as the script does: the liquidus is the one that dissolved hydrogen lowers.
+With the dry liquidus the planet of 5 Earth masses would keep only half of its dissolved hydrogen.
 The table `PALEOS:MgSiO3` holds solid and melt, so `load_solidus_liquidus_functions` returns no curves for it.
-The structure solver then takes half of the mantle as molten and counts only half of the dissolved hydrogen: the base lies at 6730 km.
+The structure solver then takes half of the mantle as molten and counts only half of the dissolved hydrogen, which puts the base about 50 km too deep.

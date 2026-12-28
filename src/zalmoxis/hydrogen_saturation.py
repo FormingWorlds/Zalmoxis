@@ -13,7 +13,7 @@ Range of the result:
 - Above 10 GPa: the law is held at 10 GPa.
 - Below 2 GPa: the tangent at 2 GPa, carried to lower pressure with the fugacity of the gas.
 - At and above the critical temperature of 2 GPa, 3489 K: one fluid from 2 GPa up. Below 2 GPa
-  the content of the melt continues without a jump, which no simulation tests.
+  the contents continue without a jump. The only simulation there, at 1.65 GPa, disagrees.
 """
 
 from __future__ import annotations
@@ -80,8 +80,8 @@ class FluidPair:
     w_melt, w_fluid : float or None
         Mass fraction of H2.
     extended : bool
-        True at and above the critical temperature of 2 GPa, where no simulation tests the
-        content below 2 GPa.
+        True at and above the critical temperature of 2 GPa, where the contents below 2 GPa
+        extend the law. The only simulation there, at 1.65 GPa, disagrees with them.
     """
 
     one_fluid: bool

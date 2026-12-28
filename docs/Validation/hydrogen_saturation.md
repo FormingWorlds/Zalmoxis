@@ -32,7 +32,7 @@ For a planet, the code replaces it below 2 GPa by [another rule](../Explanations
 **How to read the plot.** The horizontal axis gives the H$_2$ mole fraction and the vertical axis the temperature.
 Each line is one pressure: its left side is the melt and its right side the fluid.
 They meet at the critical temperature.
-The circles are the ends of the hull at the 6 states, 5 of them at pressures between the lines.
+The circles are the ends of the hull at 6 states: one at 5 GPa, one at 1.65 GPa and 4 at pressures between the lines.
 A circle at 2.05 GPa therefore lies on the line for 2 GPa, and one at 3 GPa lies below it.
 The tolerance is far smaller than the symbols.
 
@@ -224,7 +224,7 @@ Only the 2 hotter planets may carry the mark for an extension of the model.
 
 **How we know the right answer.** A real mixture has no jump here, since the base of these planets lies below 2 GPa.
 The temperature itself must be the published 3500 K to 50 K.
-The shares check continuity only: any smooth rule would pass, and no simulation tests the one we use.
+The shares check continuity only: any smooth rule would pass. The simulation at 1.65 GPa and 3500 K [disagrees with ours](#compositions-in-the-simulations).
 
 **Why it matters.** A cooling planet passes this temperature, and a jump would release or absorb gas at once.
 
@@ -252,7 +252,7 @@ These cases compare numbers far below the width of a line, or a refusal of the c
 |---|---|---|---|
 | 0.03 kg H$_2$ and 0.97 kg melt at 3000 K, 2 and 0.5 GPa | mass balance of the 2 fluids | $10^{-8}$ kg | `test_hydrogen_saturation.py::test_masses_of_three_per_cent_hydrogen` |
 | Planet of 3 uniform layers, 1 and 5 Earth masses | closed-form solution | 0.1 km, $10^{-3}$ in the base pressure, $10^{-6}$ in the share | `test_hydrogen_planet.py::test_uniform_layers_meet_the_closed_form` |
-| 1 Earth mass with 20% H$_2$ at 3400 K, where more gas means less pressure at the base | joint solution of both mass balances | $10^{-6}$ in pressure and share | `test_hydrogen_planet.py::test_heavy_gas_beyond_the_highest_base_pressure` |
+| 1 Earth mass at 3400 K with H$_2$ as 20% of the mass outside the core, where more gas means less pressure at the base | joint solution of both mass balances | $10^{-6}$ in pressure and share | `test_hydrogen_planet.py::test_heavy_gas_beyond_the_highest_base_pressure` |
 | Density of melt with H$_2$ | the mixing rule of the structure solver | $10^{-6}$ | `test_hydrogen_planet.py::test_dissolved_hydrogen_has_the_density_of_the_structure_solver` |
 | Melt below the base | it can hold more H$_2$ than it has | every molten cell | `test_hydrogen_planet.py::test_deeper_melt_could_hold_more_hydrogen` |
 | Base in the one-fluid region | status `one_fluid`, no share | exact | `test_hydrogen_planet.py::test_planet_without_two_fluids_gets_no_share` |

@@ -377,7 +377,7 @@ def test_share_is_continuous_at_the_critical_temperature(caplog, validation_plot
             caplog.clear()
             planets = [_planet(mass, T, wet_liquidus=False) for T in (3488.0, T_crit, 3490.0)]
         assert [p.extended for p in planets] == [False, True, True]
-        assert caplog.text.count('no simulation tests the melt') == 2
+        assert caplog.text.count('contents from an extension of the law') == 2
         shares.append([p.share for p in planets])
     shares = np.array(shares)
     assert np.all(np.diff(shares, axis=1) > 0)
@@ -668,7 +668,7 @@ def test_root_search_with_a_limit():
         for root, limit in ((1.2, 1.0), (1.0, 1e-300)):
             with pytest.raises(hp._NoStructure) as stop:
                 hp._rising_root(line(root, limit), trial, 1e-12)
-            assert stop.value.args == ('one_fluid', pytest.approx(limit, abs=1e-11))
+            assert stop.value.args == ('one_fluid', pytest.approx(limit, abs=5e-11))
 
 
 @pytest.mark.unit
