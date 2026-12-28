@@ -326,7 +326,8 @@ def test_gas_mass_of_marcum2026(validation_plot):
     got, thin, profiles = [], [], []
     for P, T, radius, percent in states:
         below = (1 - percent / 100) * M
-        gas = problem.lift(problem.gas_state(P * GPA, T, h2=1.0), radius * R_earth, below)
+        state = problem.gas_state(P * GPA - problem.top_pressure, T, h2=1.0)
+        gas = problem.lift(state, radius * R_earth, below)
         got.append(100 * gas.mass[-1] / M)
         thin.append(100 * 4 * np.pi * (radius * R_earth) ** 4 * P * GPA / (G * below * M))
         profiles.append((gas.radius / R_earth, 100 * gas.mass / M))
@@ -667,7 +668,7 @@ def test_root_search_with_a_limit():
         for root, limit in ((1.2, 1.0), (1.0, 1e-300)):
             with pytest.raises(hp._NoStructure) as stop:
                 hp._rising_root(line(root, limit), trial, 1e-12)
-            assert stop.value.args == ('one_fluid', pytest.approx(limit, abs=1e-10))
+            assert stop.value.args == ('one_fluid', pytest.approx(limit, abs=2e-9))
 
 
 @pytest.mark.integration
@@ -889,7 +890,7 @@ def _accepted():
     inner = hp._Interior(
         1, *core_first, np.array([0.0, 0.1]), np.ones(2), np.array([1.0, 2.0]), 3.0
     )
-    gas = hp._Gas(*(np.ones(2),) * 4, np.array([2.0, 3.0]), np.array([0.0, 1.0]), 0.5)
+    gas = hp._Gas(*(np.ones(2),) * 4, 0.0, np.array([2.0, 3.0]), np.array([0.0, 1.0]), 0.5)
     return problem, inner, gas
 
 

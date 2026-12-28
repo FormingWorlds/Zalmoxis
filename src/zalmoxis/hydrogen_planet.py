@@ -47,6 +47,8 @@ IRON, SILICATE, HYDROGEN = 'PALEOS:iron', 'PALEOS:MgSiO3', 'Chabrier:H'
 _GAS_STEPS = 300  # Runge-Kutta steps in ln P from the base of the gas to its top
 _COLDEST, _HOTTEST = 100.0, 5000.0  # K, ends of the law and of the fit of the H2 fugacity
 _MAX_EXTENT = 20.0  # interface radii: a gas that reaches further is not bound
+_DEEPEST = 1e13  # Pa, largest pressure of a trial base above the top
+_MOST_GAS = 0.9  # of the mass outside the core
 
 
 class _NoStructure(Exception):
@@ -114,6 +116,7 @@ class _Gas:
     temperature: np.ndarray
     h2: np.ndarray  # mass fraction
     volume: np.ndarray  # m3/kg
+    step: float  # of ln P between 2 radii, not above 0
     radius: np.ndarray | None = None
     mass: np.ndarray | None = None  # above the base
     hydrogen: float = 0.0  # kg
@@ -134,7 +137,7 @@ class ClosedPlanet:
         exchanges H2 with it.
         ``'second_interface'``: deeper melt cannot hold the H2 content of the interface.
         ``'unbound_gas'``: the gas would reach 20 interface radii before its top pressure, or
-        take 99 % of the mass outside the core.
+        take 90 % of the mass outside the core.
     pressure, temperature : float
         Interface in Pa and K. For ``'second_interface'`` the uppermost melt that cannot hold
         the content. For ``'one_fluid'`` and ``'unbound_gas'`` the limit of the bases that have
@@ -211,7 +214,7 @@ class _Problem:
     law: object
     tables: _Tables
     start: tuple | None = None  # mass coordinate, pressure, temperature of an interior
-    base: float = 0.0  # Pa, of the last structure
+    rise: float = 0.0  # Pa, base of the last structure above the top pressure
 
     def interface_temperature(self, P_b):
         """Return the temperature of an interface at ``P_b`` in Pa."""
@@ -247,7 +250,7 @@ class _Problem:
         core = self._adiabat(IRON, np.r_[P_cmb, P[:n_core][::-1]], new[-1], T_old)
         return np.r_[core[1:][::-1], new[1:-1][::-1]]
 
-    def _melt(self, P, T, w_melt):
+    def melt(self, P, T, w_melt):
         """Return the melt fraction and the H2 mass fraction of mantle cells.
 
         A kilogram of silicate with the melt fraction phi holds phi w/(1 - w) of H2, so the
@@ -294,7 +297,7 @@ class _Problem:
         for step in range(600):
             P, T, P_cmb = np.exp(state[:n]), np.exp(state[n:-1]), math.exp(state[-1])
             T_new = self._interior_temperature(P, P_cmb, P_b, T_b, T, n_core)
-            phi[n_core:], h2[n_core:] = self._melt(P[n_core:], T_new[n_core:], w_melt)
+            phi[n_core:], h2[n_core:] = self.melt(P[n_core:], T_new[n_core:], w_melt)
             volume[:n_core] = 1 / self.tables.density(IRON, P[:n_core], T_new[:n_core])
             volume[n_core:] = self._volume(P[n_core:], T_new[n_core:], h2[n_core:])
             cubes = np.r_[0.0, np.cumsum(3 * dm * volume / (4 * np.pi))]
@@ -314,14 +317,15 @@ class _Problem:
         self.start = (mid, P, T)
         return _Interior(n_core, dm, P, T, h2, phi, r[1:], P_edge[0])
 
-    def gas_state(self, P_b, T_b, h2=None):
+    def gas_state(self, rise, T_b, h2=None):
         """Return temperature, H2 content and volume of the gas against pressure.
 
-        The gas follows the adiabat of H2 down to the lowest gas temperature. ``h2`` fixes the
-        mass fraction of H2; without it the gas is saturated with silicate.
+        The base has the pressure ``rise`` in Pa above the top. The gas follows the adiabat of
+        H2 down to the lowest gas temperature. ``h2`` fixes the mass fraction of H2; without it
+        the gas is saturated with silicate.
         """
-        # The ratio is exactly 1 for a base at the top, so that the gas then has no thickness.
-        P = P_b * (self.top_pressure / P_b) ** np.linspace(0, 1, 2 * _GAS_STEPS + 1)
+        span = -math.log1p(rise / self.top_pressure)
+        P = (self.top_pressure + rise) * np.exp(span * np.linspace(0, 1, 2 * _GAS_STEPS + 1))
         lowest = min(self.gas_temperature, T_b)
         T = np.full(P.size, T_b)
         for _ in range(100):
@@ -333,7 +337,7 @@ class _Problem:
         w = fluid_hydrogen(P, T, self.law) if h2 is None else np.full(P.size, float(h2))
         volume = w / self.tables.density(HYDROGEN, P, T)
         volume += (1 - w) / self.tables.density(SILICATE, P, T)
-        return _Gas(P, T, w, volume)
+        return _Gas(P, T, w, volume, span / _GAS_STEPS)
 
     def lift(self, gas, R_b, m_b):
         """Return ``gas`` in hydrostatic balance above the radius ``R_b`` and the mass ``m_b``.
@@ -342,8 +346,8 @@ class _Problem:
         dm = -4 pi r^4 P/(G m) dlnP. The H2 mass is the integral of h2 dm.
         A gas that is not bound raises ``_NoStructure``.
         """
-        h = math.log(gas.pressure[1] / gas.pressure[0]) * 2
         P, pv, w = gas.pressure.tolist(), (gas.pressure * gas.volume).tolist(), gas.h2.tolist()
+        h = gas.step
 
         def slope(i, r, m):
             """Return dr, dm and dm of H2 per ln P at node ``i``, with ``m`` counted from the base."""
@@ -365,60 +369,65 @@ class _Problem:
             radius.append(r)
             mass.append(m)
         state = (y[::2] for y in (gas.pressure, gas.temperature, gas.h2, gas.volume))
-        return _Gas(*state, np.array(radius), np.array(mass), hydrogen)
+        return _Gas(*state, h, np.array(radius), np.array(mass), hydrogen)
 
-    def layers(self, P_b, gas_mass):
-        """Return the contents, the interior and the gas with its base at ``P_b`` in Pa.
+    def layers(self, rise, gas_mass):
+        """Return the contents, the interior and the gas with its base ``rise`` above the top.
 
-        The interior has the mass that ``gas_mass`` in kg leaves. The gas reaches from ``P_b``
-        to the top pressure, so its own mass is ``gas_mass`` only for one base pressure.
+        ``rise`` is in Pa. The interior has the mass that ``gas_mass`` in kg leaves. The gas
+        between both pressures has its own mass, which is ``gas_mass`` only for one base.
         """
+        P_b = self.top_pressure + rise
         T_b, fluids = self.interface_temperature(P_b), self.fluids(P_b)
         if fluids.one_fluid:
             raise _NoStructure('one_fluid', P_b)
         m_b = self.planet_mass - gas_mass
         inner = self.solve_interior(P_b, T_b, m_b, fluids.w_melt)
-        return fluids, inner, self.lift(self.gas_state(P_b, T_b), float(inner.radius[-1]), m_b)
+        return fluids, inner, self.lift(self.gas_state(rise, T_b), float(inner.radius[-1]), m_b)
 
     def structure(self, gas_mass):
-        """Return the pressure of the base in Pa and the layers of the planet with ``gas_mass``.
+        """Return the layers of the planet with ``gas_mass`` in kg, after the rise of its base.
 
-        The gas gets heavier as its base gets deeper, so the pressure is the root of a rising
-        function.
+        The rise is the pressure of the base above the top in Pa. A gas gets heavier as its
+        base gets deeper, so the rise is the root of a rising function.
         """
-        if gas_mass == 0:
-            return self.top_pressure, self.layers(self.top_pressure, 0.0)
-        if gas_mass > 0.99 * (self.planet_mass - self.core_mass):
-            raise _NoStructure('unbound_gas', self.base)
 
         @cache
-        def excess(P_b):
-            """Return the mass of the gas above ``P_b`` relative to ``gas_mass``, less 1."""
-            return self.layers(P_b, gas_mass)[2].mass[-1] / gas_mass - 1
+        def excess(rise):
+            """Return the mass of the gas below the top relative to ``gas_mass``, less 1."""
+            return self.layers(rise, gas_mass)[2].mass[-1] / gas_mass - 1
 
-        if not self.base:  # a thin layer of gas on a planet of rock
+        if not self.rise:  # a thin layer of gas on a planet of rock
             radius = 6.4e6 * (self.planet_mass / earth_mass) ** 0.27  # m
-            layer = G * self.planet_mass * gas_mass / (4 * math.pi * radius**4)
-            self.base = self.top_pressure + layer
-        self.base = _rising_root(excess, self.top_pressure, 1.2 * self.base, 1e-13)
-        return self.base, self.layers(self.base, gas_mass)
+            self.rise = G * self.planet_mass * gas_mass / (4 * math.pi * radius**4)
+        rise = _rising_root(excess, 1.2 * self.rise, 1e-13, highest=_DEEPEST)
+        if rise is None:
+            raise _NoStructure('unbound_gas', self.top_pressure + _DEEPEST)
+        self.rise = rise
+        return rise, self.layers(rise, gas_mass)
 
     def find_gas(self):
         """Return the mass of the gas in kg, zero where the melt holds all H2.
 
-        The H2 of melt and gas together rises with the mass of the gas. The pressure of its
-        base does not: a heavy, wide gas weighs less on its base than a lighter one.
+        The search follows the planets from a thin gas to a heavy one and stops at the first
+        with enough H2. The pressure of the base is no measure of the gas: a heavy, wide gas
+        can weigh less on its base than a lighter one.
         """
 
         @cache
         def excess(gas_mass):
             """Return the H2 of the planet relative to the prescribed, less 1."""
-            _, inner, gas = self.structure(gas_mass)[1]
+            _, inner, gas = self.structure(gas_mass)[1] if gas_mass else self.layers(0.0, 0.0)
             return (inner.hydrogen + gas.hydrogen) / self.hydrogen_mass - 1
 
         if excess(0.0) >= 0:
             return 0.0
-        return _rising_root(excess, 0.0, self.hydrogen_mass, 1e-11)
+        most = _MOST_GAS * (self.planet_mass - self.core_mass)
+        step = 0.05 * self.planet_mass
+        gas_mass = _rising_root(excess, self.hydrogen_mass, 1e-11, step, most)
+        if gas_mass is None:
+            raise _NoStructure('unbound_gas', self.top_pressure + self.structure(most)[0])
+        return gas_mass
 
     def dissolve_all(self):
         """Return the H2 content of the melt and the interior of a planet without a gas."""
@@ -431,7 +440,7 @@ class _Problem:
 
         w = 0.0
         if self.hydrogen_mass:
-            w = _rising_root(excess, 0.0, self.fluids(P).w_melt, 1e-12)
+            w = _rising_root(excess, self.fluids(P).w_melt, 1e-12)
         return w, self.solve_interior(P, T, self.planet_mass, w)
 
     def second_interface(self, inner, w_melt):
@@ -470,26 +479,35 @@ class _Problem:
         self.tables.require_inside(SILICATE, P[n:], T[n:])
 
 
-def _rising_root(excess, low, trial, rtol):
-    """Return the root of a rising function that is negative at ``low``.
+def _rising_root(excess, trial, rtol, step=math.inf, highest=math.inf):
+    """Return the first root found of a function that is negative at zero and rises.
 
-    The function can end at a limit above which it raises ``_NoStructure``. The search steps up
-    from ``trial`` and halves the way to such a limit. A root closer to the limit than 1e-9 of
-    its value counts as beyond it, and the exception of the limit is raised.
+    The search goes up from ``trial`` by a factor of 1.5, at most by ``step``. Where the
+    function raises ``_NoStructure``, it halves the way back to the last value below zero. It
+    raises this limit once the rest of the way is 1e-9 of it, or 1e-12 of the first trial.
+    It returns None for a function that is negative at ``highest``.
     """
-    high = limit = None
-    while high is None or limit:
+    low, high, limit, nearest = 0.0, None, None, 1e-12 * trial
+    tried = [trial]
+
+    def value(x):
+        """Return the function and note the place."""
+        tried.append(x)
+        return excess(x)
+
+    while True:
+        trial = min(trial, highest)
         try:
-            if excess(trial) < 0:
-                low = trial
-            else:
-                high, limit = trial, None
+            if value(trial) >= 0:
+                return brentq(value, low, trial, xtol=1e-300, rtol=rtol)
+            low = trial
         except _NoStructure as stop:
-            high, limit = trial, stop
-        if limit and high - low < 1e-9 * high:
+            high, limit = tried[-1], stop
+        if limit and high - low <= 1e-9 * high + nearest:
             raise limit
-        trial = 1.5 * low if high is None else 0.5 * (low + high)
-    return brentq(excess, low, high, xtol=1e-300, rtol=rtol)
+        if low == highest:
+            return None
+        trial = 0.5 * (low + high) if limit else min(1.5 * low, low + step)
 
 
 def _accelerate(past, state, new, depth=5):
@@ -627,7 +645,8 @@ def _solve(problem):
         gas_mass = problem.find_gas() if problem.hydrogen_mass else 0.0
         if gas_mass:
             status = 'saturated'
-            P_b, (fluids, inner, gas) = problem.structure(gas_mass)
+            rise, (fluids, inner, gas) = problem.structure(gas_mass)
+            P_b += rise
             w_melt, w_fluid = fluids.w_melt, fluids.w_fluid
         else:
             w_melt, inner = problem.dissolve_all()
@@ -643,7 +662,7 @@ def _solve(problem):
         logger.warning('No base of the gas up to %.4g GPa, %.0f K: %s', P_b / 1e9, T_b, status)
         return ClosedPlanet(status, P_b, T_b, extended)
     problem.check(inner, gas)
-    if gas and inner.melt_fraction[-1] == 0:
+    if gas and problem.melt(np.array([P_b]), np.array([T_b]), w_melt)[0][0] == 0:
         logger.warning('Mantle solid at the interface, %.4g GPa and %.0f K', P_b / 1e9, T_b)
         return ClosedPlanet('solid_interface', P_b, T_b, extended)
     if below := problem.second_interface(inner, w_melt):
@@ -669,8 +688,8 @@ def _dimensions(inner, gas):
         interface_radius=float(inner.radius[-1]),
         interface_mass=float(inner.cell_mass.sum()),
         central_pressure=float(inner.central_pressure),
-        gas_mass=0.0,
-        gas_hydrogen=0.0,
+        gas_mass=float(gas.mass[-1]) if gas else 0.0,
+        gas_hydrogen=float(gas.hydrogen) if gas else 0.0,
     )
     out['interior'] = dict(
         mass=np.cumsum(inner.cell_mass),
@@ -681,7 +700,6 @@ def _dimensions(inner, gas):
         melt_fraction=inner.melt_fraction,
     )
     if gas:
-        out |= dict(gas_mass=float(gas.mass[-1]), gas_hydrogen=float(gas.hydrogen))
         out['gas'] = dict(
             pressure=gas.pressure,
             temperature=gas.temperature,
