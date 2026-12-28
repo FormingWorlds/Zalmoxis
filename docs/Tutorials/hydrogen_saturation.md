@@ -181,7 +181,7 @@ closed planet: base at 6778 km
 dissolved H2: 1.72e+22 kg and 1.73e+22 kg
 ```
 
-The two solvers place the base within 5 km of each other.
+The two solvers place the base within about 5 km of each other.
 The same script for 5 Earth masses at 3000 K, where 63 % of the mantle is molten, gives 2 km and the same hydrogen to 0.5 %.
 
 The profile fixes the hydrogen content of the melt, and the melting curves decide how much melt there is.

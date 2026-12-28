@@ -40,7 +40,7 @@ r=\frac{f(P,T)}{f(P_0,T)}\,\exp\!\left[\frac{V(P_0-P)}{RT}\right].
 $$
 
 The fugacity is a fit to the equation of state of Chabrier & Debras (2021)[^cite-chabrier2021] from 1400 to 5000 K and from 0.005 to 3.2 GPa.
-The code also uses it at lower temperatures and pressures.
+The code also uses it at lower temperatures and pressures, and `coexisting_fluids` accepts temperatures above 5000 K.
 The melt gets the hydrogen activity
 
 $$
@@ -71,7 +71,8 @@ The paper gives 3500 K, and its simulations give the curve to about 5%.
 
 The extension below 2 GPa keeps the rule and takes $a_\mathrm{max}$ at the mole fraction where the logarithm of the activity rises most slowly.
 This choice makes the content continuous at 3489 K.
-One simulation lies in this range, at 1.65 GPa and 3500 K, and it disagrees: melt and fluid hold 3.3% and 5.2% H$_2$ there, and the code gives 2.7% and 9.4%.
+One simulation with two fluids lies in this range, at 1.65 GPa and 3500 K, and it disagrees: melt and fluid hold 3.3% and 5.2% H$_2$ there, and the code gives 2.7% and 9.4%.
+Four hotter simulations at 1.41 to 1.89 GPa show one fluid, as the code does.
 Below 1.4 GPa no simulation tests the extension.
 The code marks such a result with `extended = True` and logs a warning.
 It takes the critical composition, 9.4% H$_2$ by mass, for the fluid, which is an assumption.
@@ -86,7 +87,7 @@ The unknown is the mass of the gas.
 
 For each trial mass, the code searches the pressure $P_\mathrm{b}$ at the base that carries this gas.
 The pressure sets how much hydrogen dissolves in the melt.
-The hydrogen of melt and gas together rises with the mass of the gas, and the code changes this mass until the sum equals the given one.
+The code adds gas until the hydrogen of melt and gas together equals the given mass.
 
 A trial consists of 2 hydrostatic structures that meet at the base:
 
@@ -115,8 +116,10 @@ Beyond this limit a still heavier gas can press less on its base, and a planet w
 The code does not look for it, since such a planet cannot grow from a thin gas without passing the limit.
 The mass of the gas grows in steps of at most 5% of the planet.
 A small planet can hold a largest mass of hydrogen between 2 of these steps, and very close to this mass the code can report `unbound_gas` although a planet exists.
+With a temperature that changes with pressure, one fluid can also exist in a layer only.
+The search then starts at 0.1% of the planet mass, so that the base meets the layer on its way down, but it can miss a thin one.
 
-**Where this is checked.** The tests `test_heavy_gas_beyond_the_highest_base_pressure` and `test_first_planet_that_fits_is_found` in `tests/test_hydrogen_planet.py`.
+**Where this is checked.** The tests `test_heavy_gas_beyond_the_highest_base_pressure`, `test_first_planet_that_fits_is_found` and `test_hot_layer_with_one_fluid_ends_the_search` in `tests/test_hydrogen_planet.py`.
 
 ## How does hydrogen change melting?
 
@@ -158,7 +161,7 @@ It is the smallest and largest result of 41 calculations: the published law and 
 The file [`hydrogen_share_ranges.csv`](https://github.com/FormingWorlds/Zalmoxis/blob/main/tests/validation/data/hydrogen_share_ranges.csv) lists the change and the 6 shares of each:
 
 - The stated errors of the simulations: 5% in the temperature of the curve and 0.05 in the mole fraction of melt or fluid.
-- The misfit between the law and the 4 simulated pairs of melt and fluid, each at its own pressure: 0.118 in the mole fraction of the melt (root mean square) and 0.133 in that of the fluid (mean). More hydrogen in the melt and less in the fluid, both together, give the upper end.
+- The misfit between the law and the 4 simulated pairs of melt and fluid, each at its own pressure: 0.118 in the mole fraction of the melt (root mean square) and 0.133 in that of the fluid (mean, the law gives more). These values hold for the law alone, without the extension below 2 GPa. More hydrogen in the melt and less in the fluid, both together, give the upper end.
 - 30 other sets of the 4 parameters that fit the simulated compositions no worse than the published set.
 - The liquidus without hydrogen, or lowered as drawn by Marcum et al. (2026), Fig. 7.
 

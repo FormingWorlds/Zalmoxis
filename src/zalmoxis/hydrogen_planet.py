@@ -141,7 +141,8 @@ class ClosedPlanet:
     pressure, temperature : float
         Interface in Pa and K. For ``'second_interface'`` the uppermost melt that cannot hold
         the content. For ``'one_fluid'`` and ``'unbound_gas'`` the limit that the base reaches as
-        the gas gets heavier. All planets with less gas hold too little H2.
+        the gas gets heavier, or the base of a gas with 90 % of the mass outside the core. All
+        planets with less gas that the search tried hold too little H2.
     share : float or None
         Dissolved part of all H2, in [0, 1]. None unless saturated or undersaturated.
     w_melt, w_fluid : float or None
@@ -156,7 +157,8 @@ class ClosedPlanet:
         In Pa.
     extended : bool
         True where the interface is at or above the critical temperature of 2 GPa, 3489 K for
-        the default law. The only simulation there, at 1.65 GPa, disagrees with the contents.
+        the default law. The only simulation with two fluids there, at 1.65 GPa, disagrees with
+        the contents.
     interior, gas : dict
         Profiles as arrays in SI units, from the centre and from the interface outward.
     """
