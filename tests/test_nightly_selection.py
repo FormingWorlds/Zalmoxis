@@ -750,3 +750,23 @@ def test_the_shared_wolf_bower_solves_run_once_in_the_wolfbower_job():
     cls = next(c for c in tree.body if getattr(c, 'name', '') == 'TestWolfBowerSolves')
     groups = [ast.unparse(d) for d in cls.decorator_list if 'xdist_group' in ast.unparse(d)]
     assert groups == ["pytest.mark.xdist_group('wb_solves')"], groups
+
+
+def _slow_paths(job):
+    """Return the file arguments that pytest receives from a slow job."""
+    args = re.search(r'^ +args:(.*)$', job, re.M).group(1)
+    return [arg for arg in shlex.split(args) if arg.startswith(('tests/', '--ignore='))]
+
+
+@pytest.mark.unit
+def test_the_two_slow_jobs_select_complementary_files():
+    """Each file that the convergence job takes must be absent from the other slow job."""
+    jobs = _suites(WORKFLOW.read_text())
+    assert {'slow', 'slow_convergence'} <= jobs.keys()
+    rest, part = jobs['slow'], jobs['slow_convergence']
+    assert _entry(rest)[0] == _entry(part)[0]
+    assert _job_limit(rest) == _job_limit(part) == 170
+    files = _slow_paths(part)
+    assert files and len(files) == len(set(files))
+    assert all(f.startswith('tests/') and (ROOT / f).is_file() for f in files)
+    assert sorted(_slow_paths(rest)) == sorted(f'--ignore={f}' for f in files)
