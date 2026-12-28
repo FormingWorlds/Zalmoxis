@@ -312,7 +312,8 @@ class _Problem:
         The gas follows the adiabat of H2 down to the lowest gas temperature. ``h2`` fixes the
         mass fraction of H2; without it the gas is saturated with silicate.
         """
-        P = np.geomspace(P_b, self.top_pressure, 2 * _GAS_STEPS + 1)
+        # The ratio is exactly 1 for a base at the top, so that the gas then has no thickness.
+        P = P_b * (self.top_pressure / P_b) ** np.linspace(0, 1, 2 * _GAS_STEPS + 1)
         lowest = min(self.gas_temperature, T_b)
         T = np.full(P.size, T_b)
         for _ in range(100):
@@ -630,7 +631,7 @@ def _solve(problem):
         share=inner.hydrogen / problem.hydrogen_mass if problem.hydrogen_mass else None,
         w_melt=w_melt,
         w_fluid=w_fluid,
-        melt_fraction=float(inner.melt_fraction[n:] @ silicate / silicate.sum()),
+        melt_fraction=float(np.average(inner.melt_fraction[n:], weights=silicate)),
         interface_radius=float(inner.radius[-1]),
         interface_mass=m_b,
         gas_mass=float(gas.mass[-1]) if gas else 0.0,
