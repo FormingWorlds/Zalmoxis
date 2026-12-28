@@ -518,13 +518,17 @@ def test_state_that_is_no_number_is_refused(bad):
 
 
 def test_limits_of_the_inputs():
-    """Zero pressure or no H2 in the gas dissolves nothing; zero temperature, a share above 1 and
-    two empty masses raise."""
+    """Zero pressure or no H2 in the gas dissolves nothing; less than 100 K, a share above 1, two
+    empty masses and a law without a flattest activity (4 b = 5 a or less) raise."""
+    cold = coexisting_fluids(GPA, 100.0)
+    assert 0 < cold.x_melt < 1e-30 and cold.w_fluid == 1.0
     assert coexisting_fluids(0.0, 3000.0).w_melt == 0.0
     assert coexisting_fluids(GPA, 3000.0, 0.0).w_melt == 0.0
     assert coexisting_fluids(5 * GPA, 3000.0, 1).w_melt > 0.02
     for call in (
-        lambda: coexisting_fluids(GPA, 0.0),
+        lambda: coexisting_fluids(GPA, 99.9),
+        lambda: critical_temperature(GPA, GILMORE2026._replace(b=93750.0)),
+        lambda: coexisting_fluids(GPA, 3000.0, law=GILMORE2026._replace(b=75000.0)),
         lambda: coexisting_fluids(GPA, 3000.0, 1.0 + 1e-9),
         lambda: saturate_melt(GPA, 3000.0, 0.0, 0.0),
     ):

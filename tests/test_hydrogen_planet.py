@@ -503,6 +503,89 @@ def test_gas_that_starts_near_its_top(top):
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
+def test_heavy_gas_beyond_the_highest_base_pressure():
+    """1 Earth mass at 3400 K: as the gas gets heavier, the pressure of its base rises, turns and
+    falls, since a wide gas weighs less. The dissolved share falls all the way. With 20 % H2 the
+    base has less pressure than with 17 %, and a search in pressure alone finds no planet."""
+    light, heavy = (_planet(1, 3400.0, h2) for h2 in (0.17, 0.20))
+    assert (light.status, heavy.status) == ('saturated', 'saturated')
+    assert heavy.pressure < light.pressure and heavy.share < light.share
+    assert heavy.pressure == pytest.approx(854561034.734, rel=1e-6)
+    assert heavy.share == pytest.approx(0.037622847, rel=1e-6)
+    assert heavy.interface_mass / earth_mass == pytest.approx(0.867096021, rel=1e-7)
+    assert heavy.gas['radius'][-1] / heavy.interface_radius == pytest.approx(9.72775, rel=1e-4)
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
+def test_thin_mantle_on_a_large_core():
+    """A mantle of 5 % on a hot planet of 0.05 Earth masses keeps half of its H2 in the melt."""
+    for name in (IRON, SILICATE, HYDROGEN):
+        table_path(name)
+    M = 0.05 * earth_mass
+    masses = (M, 0.95 * M, 0.0931 * 0.05 * M)
+    got = solve_closed_planet(*masses, 5000.0, top_pressure=7.75e8)
+    assert got.status == 'saturated'
+    assert got.share == pytest.approx(0.510523, abs=1e-5)
+    assert got.interface_mass / M == pytest.approx(0.975656, abs=1e-6)
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
+def test_mass_of_the_first_trace_of_gas():
+    """A gas of 1e-14 of the planet keeps its mass: more than its H2 and equal to the weight of a
+    thin layer, 4 pi R^4 dP/(G M)."""
+    M = earth_mass
+    got = solve_closed_planet(M, CORE * M, 9.99506e16, 2200.0, top_pressure=1e5)
+    layer = 4 * np.pi * got.interface_radius**4 * (got.pressure - 1e5) / (G * M)
+    assert got.status == 'saturated'
+    assert 0 < got.gas_hydrogen < got.gas_mass < 1e-13 * M
+    assert got.gas_mass == pytest.approx(layer, rel=0.02)
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
+def test_temperature_limit_holds_for_the_result_only():
+    """A temperature that rises with pressure passes 5000 K at some trial pressures. The base of
+    the planet lies at 1.52 GPa and 3617 K, and a planet that needs a hotter base raises."""
+
+    def rising(P):
+        """Return the temperature in K."""
+        return 3000 + 500 * math.sqrt(P / GPA)
+
+    M = 20 * earth_mass
+    got = solve_closed_planet(M, 0, 0.03 * M, rising)
+    assert got.status == 'saturated' and got.extended
+    assert got.pressure == pytest.approx(1.523853e9, rel=1e-5)
+    assert got.temperature == pytest.approx(rising(got.pressure))
+    assert got.share == pytest.approx(0.961487, abs=1e-5)
+    with pytest.raises(ValueError, match='Temperature of the interface'):
+        solve_closed_planet(M, 0, 0.3 * M, lambda P: 4000 + 4000 * P / GPA)
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
+def test_base_at_the_last_pressure_with_two_fluids():
+    """At 5000 K the base ends where the melt reaches the critical mixture. H2 masses that need
+    the last 1e-9 of this pressure give a planet or the status of one fluid, no error."""
+    M, core = 5 * earth_mass, CORE * 5 * earth_mass
+    ends = [_planet(5, 5000.0, h2) for h2 in (0.0941, 0.12)]
+    assert [r.status for r in ends] == ['saturated', 'one_fluid']
+    limit = ends[1].pressure
+    assert ends[0].pressure < limit == pytest.approx(1.0972673e9, rel=1e-6)
+    for h2 in (1.911416212476222e24, 1.9114162141964964e24):
+        got = solve_closed_planet(M, core, h2, 5000.0)
+        assert got.status in ('saturated', 'one_fluid')
+        assert got.pressure == pytest.approx(limit, rel=1e-8)
+
+
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.physics_invariant
 def test_gas_that_is_not_bound():
     """A hot planet of 0.1 Earth masses with 10 % H2 cannot hold its gas: no share is given."""
     got = _planet(0.1, 3400.0, 0.10)
@@ -606,7 +689,7 @@ WRONG = st.one_of(
     st.sampled_from([True, False, np.True_, math.nan, math.inf, -math.inf, None, '1', [1.0]]),
     st.floats(max_value=0, exclude_max=True, allow_nan=False),
 )
-NUMBERS = ('planet_mass', 'core_mass', 'hydrogen_mass')
+NUMBERS = ('planet_mass', 'core_mass', 'hydrogen_mass', 'temperature')
 OPTIONS = ('top_pressure', 'gas_temperature', 'mushy_zone_factor', 'cells')
 
 
@@ -634,9 +717,11 @@ def test_wrong_input_is_refused(name, value):
         ('hydrogen_mass', 0, 6e24),
         ('top_pressure', 1e5, 0.99e5),
         ('gas_temperature', 100, 99.9),
+        ('temperature', 100, 99.9),
+        ('temperature', 5000, 5000.1),
         ('mushy_zone_factor', 0.99, 0.991),
         ('mushy_zone_factor', 1e-3, 0.0),
-        ('cells', 16, 15),
+        ('cells', 64, 63),
         ('cells', np.int64(64), 64.0),
     ],
 )
@@ -654,11 +739,11 @@ def test_limits_of_each_input(monkeypatch, name, good, bad):
 
 @pytest.mark.integration
 @pytest.mark.timeout(600)
-@pytest.mark.parametrize('bad', [0.0, -3000.0, 5000.1, math.nan, True, None])
+@pytest.mark.parametrize('bad', [0.0, 99.9, -3000.0, 5000.1, math.nan, True, None])
 def test_temperature_outside_the_range_raises(bad):
-    """A temperature of the interface outside (0, 5000] K raises, as a number and as the value of
-    a function."""
-    with pytest.raises(ValueError, match='Temperature of the interface'):
+    """A temperature of the interface outside 100 to 5000 K raises, as a number and as the value
+    of a function."""
+    with pytest.raises(ValueError, match='emperature'):
         _planet(1, bad)
     with pytest.raises(ValueError, match='Temperature of the interface'):
         _planet(1, lambda P: bad)
