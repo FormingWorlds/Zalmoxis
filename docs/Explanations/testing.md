@@ -43,7 +43,7 @@ without `ZALMOXIS_ROOT` being set.
 | `unit` | ~1.5 min | EOS helpers, config validation, mixing, binodal, melting curves, PALEOS loaders, JAX parity, structure-model branches, mocked-solver branch coverage. No real solver call (a handful of analytic-EOS smoke tests excepted). |
 | `smoke` | ~5 to 10 min | Single 1 $M_\oplus$ full-solver runs that exercise the whole code path under relaxed cost. |
 | `integration` | ~10 to 20 min | PALEOS rocky 1 + 5 $M_\oplus$ against published references. |
-| `slow` | minutes each (2 ice-layer solves: ~150 s and ~250 s), time limit up to 130 min | Composition grid sweeps, grid/tolerance convergence studies and long single solves. The nightly job `slow` runs them unless a dedicated job does ([CI tiers](#ci-tiers)). |
+| `slow` | minutes each (2 ice-layer solves: ~150 s and ~250 s), time limit up to 130 min | Composition grid sweeps, grid/tolerance convergence studies and long single solves. See [CI tiers](#ci-tiers) for the job that runs each test. |
 
 The badges at the top of this page give the number of tests on `main` in the
 [public scheme](#public-2-category-scheme);
@@ -98,21 +98,36 @@ which distributes test files across CPU cores. To force serial execution
 pytest -o "addopts=-ra -v" -m unit
 ```
 
-The `-o "addopts="` form replaces the default; this is also how the CI
-matrix runs the unit tier without xdist contention on small runners.
+The command replaces the default options. Push and pull request CI also replace them,
+but pass `-n auto` to run the unit tests in parallel.
 
 ## CI tiers
 
 | Trigger | Markers | Budget | Coverage |
 |---|---|---|---|
-| Push / PR (`CI.yml`) | `unit and not slow and not skip` | < 10 min | None (gate pre-flight only) |
-| Nightly cron (`nightly.yml`, 02:00 UTC) | all tiers, each test in one of the jobs below | see below | Yes; `main` fails below 90%, all upload to Codecov with the `nightly` flag |
+| Push / PR (`CI.yml`) | `unit and not slow and not skip` | < 10 min | [Threshold check](#coverage-gate) only |
+| Nightly cron (`nightly.yml`, 02:00 UTC) | all tiers, each test in one of the jobs below | see below | The job `main` fails below 90%. Each job has a Codecov upload step with the `nightly` flag. |
 | Manual `workflow_dispatch` | as above | as above | Yes |
 
-A nightly test with a dedicated mark runs in the corresponding job. Of the remaining tests,
-those with the `slow` mark run in one of two jobs by file. All others run in `main`.
-The selection check compares the test IDs from both slow jobs with the full selection.
-A missing or repeated ID fails the check.
+Push and pull request CI run the unit tests. The nightly workflow also runs the longer
+solver tests with coverage.
+
+### Which nightly job runs a test
+
+A dedicated mark such as `wolfbower` takes precedence. Without one, the file determines
+which of the two jobs runs a test marked `slow`. For example, the slow tests in
+`test_convergence_TdepEOS.py` run in `slow`. The remaining `unit`, `smoke` and
+`integration` tests run in `main`.
+
+The checks in `tests/test_nightly_selection.py` include the following tests.
+
+- On pushes and pull requests, `test_the_two_slow_jobs_select_complementary_files`
+  checks that `slow` excludes exactly the files that `slow_convergence` takes.
+- At night, `test_each_slow_id_runs_once` runs in `main`. It compares the test IDs
+  from both jobs with the full slow selection. Each ID includes the test parameters.
+  A missing or repeated ID fails the check.
+
+### Time limits for individual tests
 
 A test that runs longer than its time limit ends its pytest worker process. No nightly job replaces a
 dead worker (`--max-worker-restart=0`). The other workers finish the tests in their queues. In a job
@@ -120,7 +135,12 @@ with `--dist loadgroup` or `loadfile`, one of them can also run the interrupted 
 job fails with the name of that test. Every run of the test suite fails when a worker dies, also when
 this happens while pytest still collects the tests.
 
-| Nightly job | Tests | Limit |
+### Nightly jobs
+
+The job limit includes setup and all test workers. The first three rows apply to tests
+without a dedicated mark.
+
+| Nightly job | Tests | Job limit |
 |---|---|---|
 | `main` | `unit`, `smoke` and `integration` tests without `slow` | 170 min |
 | `slow_convergence` | Slow tests in `test_convergence.py` and `test_convergence_RTPress100TPa.py` | 170 min |
@@ -135,20 +155,12 @@ this happens while pytest still collects the tests.
 | `core_two_phase_icb_cross` | the two-layer core test whose adiabat crosses the inner-core boundary | 120 min |
 | `default_invariance` | the default solve against its stored bit-identical reference | 90 min |
 
-Push CI is intentionally unit-only because each smoke or integration test
-runs a full Zalmoxis solver call (5 to 10 min on a 2-vCPU runner under
-coverage instrumentation). Burning that on every push gives no bug-finding
-signal that the unit tier doesn't already cover.
-
-Push and PR CI run a **pre-flight check** on `ubuntu-latest` that compares
-`[tool.coverage.report].fail_under` in the PR's `pyproject.toml` against
-`origin/main` and fails the PR if the value was decreased. This guards
-against accidental relaxation of the coverage gate. The check uses the same
-`tomllib`-based comparison idiom as PROTEUS's
-`.github/workflows/ci-pr-checks.yml` and is a no-op when the key is missing
-on either side.
-
 ## Coverage gate
+
+On pushes and pull requests, `CI.yml` checks the coverage threshold on `ubuntu-latest`.
+It reads `[tool.coverage.report].fail_under` from `pyproject.toml` with `tomllib`.
+The lower bound is the smaller of 90 and the value on `origin/main`. The upper bound
+is 90. If either file lacks the key, CI skips this check.
 
 Zalmoxis enforces a hard `--cov-fail-under=90` in the nightly CI invocation.
 The threshold lives in `[tool.coverage.report] fail_under` of
@@ -234,8 +246,10 @@ ensures (a) the `cached_solver` fixture works correctly because it is
 session-scoped per worker, (b) module-level imports and setup run once per
 file, (c) different test files run concurrently on separate cores.
 
-The nightly `wolfbower` job uses `--dist loadgroup` instead, so the tests of
-`tests/test_accepted_on.py` spread over all workers. In that job, the three tests
+The nightly jobs `slow`, `slow_convergence` and `wolfbower` use `--dist loadgroup`.
+This lets workers share the tests of a single file while keeping each marked group
+on one worker. For example, the `wolfbower` job can distribute the tests of
+`tests/test_accepted_on.py` across workers. In that job, the three tests
 of `TestWolfBowerSolves` in `tests/test_table_band_report.py` carry one
 `xdist_group` mark, so the two Wolf & Bower solves of `wb_solves` run once.
 

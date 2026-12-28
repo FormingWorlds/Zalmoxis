@@ -66,12 +66,14 @@ def _keyword(job):
 
 
 def _jobs(workflow):
-    """(select, test files named in the job) of each nightly suite; the entries that split one
-    select by ``-k`` or by ``split`` count once (``_newton_faults`` and ``_split_faults``
-    check that they split it)."""
+    """Return each marker expression and its input files.
+
+    Count the jobs split by keyword or test ID once. Treat the two slow jobs
+    as one selection over the whole tree. The file arguments include exclusions,
+    so _check_slow_jobs and test_each_slow_id_runs_once check them separately.
+    """
     jobs = []
     for name, job in _suites(workflow).items():
-        # The slow jobs share one marker expression. Check their file partition separately.
         if name == 'slow_convergence':
             continue
         entry = _entry(job)
@@ -335,9 +337,7 @@ def _partition_faults(workflow):
 
 @pytest.mark.unit
 def test_the_nightly_jobs_select_each_marked_test_once():
-    """Every combination of marks a test can carry runs in exactly one nightly job; every
-    select is set and names only registered marks that the partition enumerates, and every
-    named file exists."""
+    """Check combinations of nightly marks and the files of unsplit selections."""
     import tomllib
 
     workflow = WORKFLOW.read_text()
@@ -705,9 +705,9 @@ def test_a_dead_test_process_ends_each_nightly_job():
     workflow = WORKFLOW.read_text()
     command = re.search(r'\n +pytest (.*?[^\\])\n', workflow, re.S).group(1)
     assert re.findall(r'--max-worker-restart=(\S+)', command) == ['0']
+    assert "startsWith(matrix.suite, 'slow')" in workflow
     for name in ('slow', 'slow_convergence'):
-        args = re.search(r'^\s*args:(.*)', _suites(workflow)[name], re.M).group(1)
-        assert '-v' in shlex.split(args, comments=True)
+        assert '-v' in _slow_args(_suites(workflow)[name])
 
 
 @pytest.mark.unit
@@ -777,33 +777,40 @@ def test_the_shared_wolf_bower_solves_run_once_in_the_wolfbower_job():
     assert groups == ["pytest.mark.xdist_group('wb_solves')"], groups
 
 
+def _slow_args(job):
+    """Return the arguments from a slow job in the nightly matrix."""
+    return shlex.split(re.search(r'^ +args:(.*)$', job, re.M).group(1))
+
+
 def _slow_paths(job):
     """Return the file arguments that pytest receives from a slow job."""
-    args = re.search(r'^ +args:(.*)$', job, re.M).group(1)
-    return [arg for arg in shlex.split(args) if arg.startswith(('tests/', '--ignore='))]
+    return [arg for arg in _slow_args(job) if arg.startswith(('tests/', '--ignore='))]
 
 
 def _check_slow_jobs(workflow):
-    """Check that the two jobs split the slow tests by file."""
+    """Check the file split, worker distribution and time limits of the slow jobs."""
     jobs = _suites(workflow)
-    assert {'slow', 'slow_convergence'} <= jobs.keys()
     rest, part = jobs['slow'], jobs['slow_convergence']
     assert _entry(rest)[0] == _entry(part)[0]
-    assert _entry(rest)[0].startswith('slow and ')
     assert _job_limit(rest) == _job_limit(part) == 170
+    for job in (rest, part):
+        args = _slow_args(job)
+        assert args.count('--dist') == 1 and args[args.index('--dist') + 1] == 'loadgroup'
     files = _slow_paths(part)
     assert files and len(files) == len(set(files))
-    assert all(f.startswith('tests/') and (ROOT / f).is_file() for f in files)
+    assert all((ROOT / f).is_file() for f in files)
     assert sorted(_slow_paths(rest)) == sorted(f'--ignore={f}' for f in files)
 
 
 @pytest.mark.unit
+@pytest.mark.timeout(30)
 def test_the_two_slow_jobs_select_complementary_files():
     """Each file that the convergence job takes must be absent from the other slow job."""
     _check_slow_jobs(WORKFLOW.read_text())
 
 
 @pytest.mark.unit
+@pytest.mark.timeout(30)
 @pytest.mark.parametrize(
     'suite, old, new',
     [
@@ -812,7 +819,7 @@ def test_the_two_slow_jobs_select_complementary_files():
         ('slow_convergence', 'select: slow and', 'select: slow and unit and'),
         ('slow_convergence', ' tests/test_convergence.py', ''),
         ('slow', ' --ignore=tests/test_convergence.py', ''),
-        ('slow', 'args:', 'args: --ignore=tests/test_eos.py'),
+        ('slow', 'args:', 'args: --ignore=tests/test_convergence_TdepEOS.py'),
     ],
     ids=['whole_files', 'whole_grid', 'different_marks', 'gap', 'overlap', 'extra_ignore'],
 )
@@ -835,28 +842,47 @@ def _check_slow_ids(full, part, rest):
 
 
 @pytest.mark.smoke
+@pytest.mark.timeout(180)
 def test_each_slow_id_runs_once():
     """Compare both jobs with the complete slow selection, including parametrized tests."""
     jobs = _suites(WORKFLOW.read_text())
-    part, rest = jobs['slow_convergence'], jobs['slow']
-    select = _entry(rest)[0]
-    full = _collected_ids(ROOT, select)
-    selected = _collected_ids(ROOT, _entry(part)[0], *_slow_paths(part))
-    remaining = _collected_ids(ROOT, select, *_slow_paths(rest))
-    assert selected.keys().isdisjoint(remaining)
-    _check_slow_ids(full, selected, remaining)
+    full = _collected_ids(ROOT, _entry(jobs['slow'])[0])
+    part, rest = (
+        _collected_ids(ROOT, _entry(job)[0], *_slow_paths(job))
+        for job in (jobs['slow_convergence'], jobs['slow'])
+    )
+    _check_slow_ids(full, part, rest)
 
 
 @pytest.mark.unit
-def test_new_slow_file_and_incomplete_or_repeated_selection(tmp_path):
-    """A new file joins the other slow tests. A missing file or a duplicate fails."""
+@pytest.mark.timeout(30)
+def test_invalid_slow_id_counts_are_rejected():
+    """An empty job or a repeated ID can leave the sum of both jobs equal to the full tier."""
+    part, rest = Counter(['a', 'b']), Counter(['c'])
+    full = part + rest
+    _check_slow_ids(full, part, rest)
+    with pytest.raises(AssertionError):
+        _check_slow_ids(full, Counter(), full)
+    with pytest.raises(AssertionError):
+        _check_slow_ids(full, full, Counter())
+    with pytest.raises(AssertionError):
+        _check_slow_ids(full + rest, part, rest + rest)
+    with pytest.raises(AssertionError):
+        _check_slow_ids(full, Counter(['a']), rest)
+    with pytest.raises(AssertionError):
+        _check_slow_ids(full, part, rest + part)
+
+
+@pytest.mark.smoke
+@pytest.mark.timeout(60)
+def test_new_slow_file_joins_the_other_slow_tests(tmp_path):
+    """Collect a new file beside the convergence files without editing the workflow."""
     jobs = _suites(WORKFLOW.read_text())
     paths = _slow_paths(jobs['slow_convergence'])
     select = _entry(jobs['slow'])[0]
+    (tmp_path / 'tests').mkdir()
     for name in [*paths, 'tests/test_new.py']:
-        path = tmp_path / name
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(
+        (tmp_path / name).write_text(
             'import pytest\n@pytest.mark.slow\n@pytest.mark.parametrize("i", [1, 2])\n'
             'def test_value(i): pass\n'
         )
@@ -865,9 +891,3 @@ def test_new_slow_file_and_incomplete_or_repeated_selection(tmp_path):
     rest = _collected_ids(tmp_path, select, *_slow_paths(jobs['slow']))
     assert rest == Counter(f'tests/test_new.py::test_value[{i}]' for i in (1, 2))
     _check_slow_ids(full, part, rest)
-    missing = _collected_ids(tmp_path, select, *paths[:-1])
-    assert missing and missing != part
-    with pytest.raises(AssertionError):
-        _check_slow_ids(full, missing, rest)
-    with pytest.raises(AssertionError):
-        _check_slow_ids(full, part, rest + missing)

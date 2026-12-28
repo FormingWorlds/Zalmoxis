@@ -10,30 +10,40 @@ the existing suite see [Testing suite](../Explanations/testing.md).
 
 ## Decision tree: which marker?
 
-The marker is the load-bearing decision. CI runs `-m unit` on every push and
-`-m "(unit or smoke or integration) and not slow"` and `-m slow` nightly; an unmarked test
-runs in no job and fails the nightly check of the selection. Pick the strictest marker the test fits. A full solve on the Wolf &
-Bower tables also gets `wolfbower`, an adiabatic PALEOS solve (at 5 $M_\oplus$, or for the
-ice layer, the top shell or the round-off starts at 1 $M_\oplus$) without a
-reachable wall clock gets `paleos_adiabat`, and a real solve of an accept label or of the
-structure invariants gets `accept_solves`; each runs in its own nightly job. Beside
-`accept_solves`, a real solve that takes longest also gets `accept_solves_long`, and the
-sweep over every Newton setup and the PALEOS Newton solve within the cap get
-`accept_solves_newton_setups`; each of these runs in its own job too, and the Newton setup
-tests are split over several jobs by test id. A solve of a stored reference gets `slow` and
-`accept_solves_reference`, without `accept_solves`, which would move it to a job with a
-shorter limit.
+Give each test one tier marker. Choose the tier that best describes its purpose
+and run time. A test without a marker fails the check on pushes and pull requests.
+Run `bash tools/validate_test_structure.sh` to check the markers locally.
 
 | Use ... | When ... |
 |---|---|
 | `@pytest.mark.unit` | < 100 ms, no real solver call. EOS helpers, config validators, mixing math, melting-curve evaluation, JAX-vs-numpy parity on a single point, isolated branch coverage with mocked density. |
 | `@pytest.mark.smoke` | One full-solver call at 1 $M_\oplus$ that finishes in seconds. Verifies the whole code path runs end to end at relaxed tolerance. |
 | `@pytest.mark.integration` | Full-solver call against a published-reference comparison (Zeng+2019 mass-radius, Seager+2007 density profile, PALEOS rocky 1 + 5 $M_\oplus$). |
-| `@pytest.mark.slow` | Composition grids, tolerance-convergence studies, anything that takes minutes per test. A dedicated mark takes precedence. Otherwise, `slow_convergence` takes the slow tests in `test_convergence.py` and `test_convergence_RTPress100TPa.py`, and `slow` takes the rest. |
+| `@pytest.mark.slow` | Composition grids, tolerance-convergence studies, anything that takes minutes per test. In a new file, tests with no dedicated mark run in the [nightly `slow` job](../Explanations/testing.md#nightly-jobs). |
 
 Tests covering more than one tier (e.g. an integration test that also
 exercises a unit-tier helper) carry a single marker matching the dominant
 runtime.
+
+### Tests with a dedicated nightly job
+
+Some tests need a second mark beside the tier marker. The
+[nightly job table](../Explanations/testing.md#nightly-jobs) gives the time limits.
+
+- Use `wolfbower` for full solves on the Wolf & Bower tables.
+- Use `paleos_adiabat` for adiabatic PALEOS solves without a reachable wall clock
+  limit at 5 $M_\oplus$, or at 1 $M_\oplus$ for the ice layer, the top shell or
+  the round-off starts.
+- Use `accept_solves` for real solves of accept labels or structure invariants.
+  The corresponding jobs select only `test_invariants.py`, `test_accepted_on.py`
+  and `test_pressure_root_solves.py`. The `accept_solves_long` job selects the
+  longest solves across all files.
+- Use `accept_solves_newton_setups` for the Newton setup sweep and the PALEOS
+  Newton solve within the allowed surface pressure error. These jobs split by test ID.
+- Use `slow` and `accept_solves_reference` for the stored grid reference.
+  Adding `accept_solves` excludes the test from the reference job.
+- Use `core_two_phase` for the two-layer core solves and `default_invariance`
+  for the bit-identical default solve.
 
 ## Choosing a file
 
@@ -198,10 +208,9 @@ couldn't be bothered to write a test" is not a defensive branch.
 
 ## Anti-patterns
 
-- **Forgetting the marker.** Tests without `@pytest.mark.unit` (or another
-  marker) are invisible to CI. Run `pytest --collect-only -m unit | tail`
-  after adding a test to confirm pickup. With `--strict-markers`, a typo'd
-  marker now fails the run.
+- **Forgetting the marker.** The marker check rejects unmarked tests.
+  Run `pytest --collect-only -m unit` to check that pytest finds a new unit test.
+  The `--strict-markers` option rejects unknown markers.
 - **Hardcoding paths.** Use `zalmoxis_root` or `pathlib.Path(__file__).parent`,
   never absolute paths.
 - **Test ordering dependence.** Each test must pass in isolation. xdist
@@ -224,7 +233,7 @@ generated test passes review without an iteration round.
 You are writing a pytest test for the Zalmoxis interior-structure solver
 (part of the PROTEUS ecosystem). Follow these rules strictly.
 
-MARKERS (mandatory; an unmarked test fails the nightly selection check):
+MARKERS (a test without a marker fails the pull request check)
 - @pytest.mark.unit: < 100 ms, no real solver call. Use for EOS helpers,
   config validators, mixing math, JAX-vs-numpy parity, branch coverage.
 - @pytest.mark.smoke: one full-solver call at 1 M_E that finishes in
@@ -232,12 +241,11 @@ MARKERS (mandatory; an unmarked test fails the nightly selection check):
 - @pytest.mark.integration: full-solver call against a published reference
   (Zeng+2019, Seager+2007, PALEOS rocky 1 + 5 M_E).
 - @pytest.mark.slow: composition grids or tolerance studies that take
-  minutes per test. A dedicated mark takes precedence. Otherwise, the file
-  determines which of the two slow jobs runs the test.
-Pick the strictest marker the test fits. Give a test one tier marker only;
-`wolfbower`, `paleos_adiabat`, `accept_solves`, `accept_solves_long`,
-`accept_solves_newton_setups`, `accept_solves_reference`, `physics_invariant` and
-`reference_pinned` go beside it.
+  minutes per test. In a new file, those without a dedicated mark run in `slow`.
+Give each test one tier marker. Additional marks include `wolfbower`,
+`paleos_adiabat`, `accept_solves`, `accept_solves_long`, `accept_solves_newton_setups`,
+`accept_solves_reference`, `core_two_phase`, `default_invariance`,
+`physics_invariant` and `reference_pinned`.
 
 FLOAT COMPARISONS:
 - Always pytest.approx, never ==.

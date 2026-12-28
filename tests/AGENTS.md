@@ -48,8 +48,8 @@ This repository has no `tools/check_test_quality.py`; the marker check is `bash 
 - Nightly tier: `pytest -o "addopts=" -m "(unit or smoke or integration) and not slow" -n auto`
   with coverage; on ubuntu CI it runs as parallel jobs, the `wolfbower` solves, the
   `paleos_adiabat` solves (5 M_earth with no reachable wall clock), the `slow` tests
-  without a special mark (the two convergence files in `slow_convergence`, all other files
-  in `slow`), the `accept_solves`
+  without a special mark (`test_convergence.py` and `test_convergence_RTPress100TPa.py`
+  in `slow_convergence`, all other files in `slow`), the `accept_solves`
   (real solves of the structure invariants, the accept labels and the pressure root, one
   job per test file, `accept_solves_long` for the longest of them,
   `accept_solves_reference` for the solve of the stored grid start-up reference and
