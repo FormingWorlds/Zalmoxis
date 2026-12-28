@@ -1,0 +1,30 @@
+# Isentrope of iron measured by ramp compression, the 24 points of the "NIF data" curve in Fig. 2.
+# Source: Smith et al. (2018), Nature Astronomy 2, 452-458, https://doi.org/10.1038/s41550-018-0437-9.
+# Read from the vector paths of the figure in the PDF; one drawing step is 0.022 g/cm3 and 2.8 GPa.
+# A second, independent read of the rendered page agrees within 1.8 GPa at each point.
+# Sigmas are the printed 1-sigma bars; 0 marks a bar shorter than one drawing step.
+density_g_cm3,pressure_GPa,sigma_density_g_cm3,sigma_pressure_GPa
+10.176,58.1,0.000,0.0
+10.641,80.2,0.000,0.0
+11.106,105.1,0.022,0.0
+11.571,135.5,0.022,0.0
+12.014,165.9,0.022,0.0
+12.456,199.1,0.022,2.8
+12.877,237.8,0.044,2.8
+13.320,276.5,0.044,2.8
+13.741,320.8,0.044,2.8
+14.183,367.8,0.066,2.8
+14.604,414.8,0.066,5.5
+15.025,467.4,0.089,5.5
+15.468,522.7,0.089,5.5
+15.889,580.7,0.089,5.5
+16.309,644.3,0.111,8.3
+16.730,708.0,0.111,8.3
+17.151,779.9,0.133,8.3
+17.571,851.8,0.155,11.1
+17.992,929.2,0.155,11.1
+18.413,1009.4,0.177,13.8
+18.834,1095.1,0.199,16.6
+19.232,1186.4,0.221,19.4
+19.631,1280.4,0.244,22.1
+20.007,1374.4,0.266,27.7

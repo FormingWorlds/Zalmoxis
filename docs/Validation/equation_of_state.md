@@ -2,11 +2,12 @@
 
 ## What this page checks
 
-An equation of state (EOS) gives the density and other properties of a material at a given pressure and temperature. This page checks 3 parts of Zalmoxis:
+An equation of state (EOS) gives the density and other properties of a material at a given pressure and temperature. This page checks 4 parts of Zalmoxis:
 
 - **Reading PALEOS.** Does the reader return the values of the PALEOS files? Zalmoxis uses it to write the tables for Aragog and SPIDER.
 - **Melting and freezing.** Do the solid and melt tables give the right values at the written solidus and liquidus, and below 300 K? Do the written solidus and the exact liquidus give the intended temperatures?
 - **Core density.** Does an iron core with light elements have the right density?
+- **Iron fits.** Do the `Vinet:` iron options hold the numbers of their sources, and does the measured one follow its experiment?
 
 If a phase table is wrong at its curve, Aragog uses a wrong temperature and density in every partly molten mesh cell. If the solid table is wrong below 300 K, a cold surface has a wrong temperature. If the core density is wrong, the radius and the interior profiles of the planet are wrong too.
 
@@ -389,6 +390,31 @@ An adiabat that is already at 100 K cannot cool to keep its entropy across the s
     - Test id: `tests/test_core_alloy.py::TestHiroseCalibration::test_the_outer_cores_on_the_liquid_iron_side` (unit tier; needs PALEOS and the PALEOS iron table under `data/`, skips without them)
     - Command: `pytest -o "addopts=" tests/test_core_alloy.py -k liquid_iron_side`; the plot: `pytest -o "addopts=" tests/test_core_alloy.py -k liquid_iron_side --validation-plots`
 
+## Iron fits against the measured isentrope
+
+**Why this check exists.** A `Vinet:` iron option is 3 numbers from a paper. A wrong number gives a wrong core density at every pressure, and a wrong planet radius, without an error message.
+
+**What it tests.** Each option solves the [Vinet equation](../Explanations/eos_physics.md#vinet-fits-to-compression-experiments) for the density $\rho$ at a pressure $P$, from the density $\rho_0$, the bulk modulus $K_0$ and its pressure derivative $K_0'$, all at zero pressure. `Vinet:iron_smith2018` must pass through the isentrope of iron that Smith et al. (2018)[^cite-smith2018] measured from 58 to 1374 GPa. An isentrope is the path of a material that is compressed without heat exchange. The test divides the result by the constant multiplier 0.875, which stands for a hot core with light elements and is not part of the experiment. 3 more tests cover all 4 iron options. The first compares the parameters with the numbers printed in their sources. The second calculates the pressure of each printed fit at 12, 16 and 20 g/cm$^3$, gives this pressure to the code, and checks that the code returns the same density times the multiplier. The third takes 200 pressures from 58 to 1400 GPa and checks that the density is a finite number and rises from each pressure to the next. It also divides the density by the multiplier, puts the result into the printed fit, and checks that this gives the pressure back.
+
+**How we know the right answer.** The 24 points come from the curve in Fig. 2 of Smith et al. (2018). 2 independent reads of the figure agree within 1.8 GPa at each point. The other 3 options come from Table 1 of Boujibar et al. (2020)[^cite-boujibar2020] and from the published script of White & Li (2025)[^cite-white2025].
+
+**Why it matters.** The core density sets the radius and the central pressure of a planet with a `Vinet:` core.
+
+![Pressure against density of the 4 Vinet iron options and the isentrope of Smith et al. (2018)](../assets/validation/iron_vinet_isentrope.svg#only-light){ width="80%" }
+![Pressure against density of the 4 Vinet iron options and the isentrope of Smith et al. (2018)](../assets/validation/iron_vinet_isentrope_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** All densities are without the multiplier. On the left, the circles are the measured points with their 1$\sigma$ density error, and each line is one option. On the right, each line is the difference of an option from the data in density. The shaded band is the 1$\sigma$ error of the data. The 2 thin lines are the limit of the test, $\pm 0.5$%. A pass means that `iron_smith2018` stays between them. The other 3 options are context: each is more than 2% off at the last point.
+
+**Known limit: small and large planets.** The data cover 58 GPa to 1.4 TPa. Outside this range the fit is an extrapolation that no test compares with a measurement. With a core of 32.5% of the mass and a `Vinet:MgSiO3` mantle, the centre reaches 1.4 TPa at about 4 $M_\oplus$, 1.8 TPa at 5 $M_\oplus$ and 3.8 TPa at 10 $M_\oplus$.
+
+**Known limit: heat in the data.** The data say nothing about the multiplier, and a small part of the heat is counted twice. Iron that is compressed without heat exchange warms up. Wicks et al. (2018)[^cite-wicks2018] (p. 3) quote a calculation for 1300 GPa: the isentrope is 650 K warmer than the 300 K isotherm and less than 0.5% less dense. The multiplier already holds 4% for heat. This makes the radius of a 1 $M_\oplus$ planet at most 3 km too large.
+
+??? info "Test details"
+    - Reference: Smith et al. (2018), Fig. 2 (published figure) and p. 453 (Vinet parameters); Boujibar et al. (2020), Table 1; White & Li (2025), script `dif_constR.m`. Data in `tests/validation/data/smith2018_iron_isentrope.csv`.
+    - Tolerance: 0.5% in density at each of the 24 points; relative 1e-8 in density (3 densities) and in pressure (200 pressures) against the printed fits.
+    - Test id: `tests/test_eos_vinet.py::TestIronEntriesFollowTheirSources::test_smith_entry_follows_the_measured_isentrope`, `::test_density_returns_the_printed_curve`, `::test_density_is_finite_and_rises_over_the_data_range` and `::test_entry_holds_the_printed_numbers` (unit tier)
+    - Command: `pytest -o "addopts=" tests/test_eos_vinet.py -k TestIronEntries`; the plot: `pytest -o "addopts=" tests/test_eos_vinet.py -k isentrope --validation-plots`
+
 ## Related tests
 
 The other tests in `tests/test_core_alloy.py` pin the linear law at 1 wt% against the $\beta$ values of the [mixing page](../Explanations/mixing.md#light-element-core), the effective $\beta_\mathrm{H}$ of the Fe-H-O carrier, its continuity where the O rest changes sign and across the faces of the Luo fit box, and the composition and density bounds, the warning where S, O and C together need more Fe than the core holds in the units of the alloy liquidus (Fe$_3$S, FeO, Fe$_3$C, Fe$_7$C$_3$), and, on the PALEOS iron table, that the density falls with H for Si-bearing cores down to the linear-factor bound, up to 16000 K at every pressure and up to 59000 K above 20 GPa, and that without the bound it can rise. `tests/test_core_alloy_solve.py` (integration tier) solves a 1 $M_\oplus$ planet with 1 wt% H as the carrier (`CoreAlloy:H-Luo`) in the core, whose first trials sample the outer core below the Luo fit range; it converges, passes the accepted-structure checks and keeps the core 10 to 17 % lighter than iron at every core node. The same planet with 1 wt% of the default `CoreAlloy:H` has a core of $1 - 0.07/0.975$ of the iron density at every core node, which the Luo law misses by up to 8.2 %.
@@ -401,3 +427,7 @@ The other tests in `tests/test_core_alloy.py` pin the linear law at 1 wt% agains
 [^cite-krupka1985]: K. M. Krupka, R. A. Robie, B. S. Hemingway, D. M. Kerrick, J. Ito, *Low-temperature heat capacities and derived thermodynamic properties of anthophyllite, diopside, enstatite, bronzite, and wollastonite*, American Mineralogist, 70, 249-260, 1985.
 [^cite-sokolova2022]: T. S. Sokolova, P. I. Dorogokupets, A. I. Filippova, *[Equations of state of clino- and orthoenstatite and phase relations in the MgSiO$_3$ system at pressures up to 12 GPa and high temperatures](https://doi.org/10.1007/s00269-022-01212-7)*, Physics and Chemistry of Minerals, 49, 37, 2022.
 [^cite-attia2026]: M. Attia, T. Lichtenberg, E. Jungová, M. Sastre, *[PALEOS: Multiphase equations of state and mass-radius relations for exoplanet interiors](https://doi.org/10.1051/0004-6361/202660790)*, Astronomy and Astrophysics, 713, A225, 2026. [SciX](https://scixplorer.org/abs/2026A%26A...713A.225A/abstract).
+[^cite-boujibar2020]: A. Boujibar, P. Driscoll, Y. Fei, *[Super-Earth internal structures and initial thermal states](https://doi.org/10.1029/2019JE006124)*, Journal of Geophysical Research: Planets, 125, e2019JE006124, 2020. [SciX](https://scixplorer.org/abs/2020JGRE..12506124B/abstract).
+[^cite-smith2018]: R. F. Smith, D. E. Fratanduono, D. G. Braun, T. S. Duffy, J. K. Wicks, P. M. Celliers, S. J. Ali, A. Fernandez-Pañella, R. G. Kraus, D. C. Swift, G. W. Collins, J. H. Eggert, *[Equation of state of iron under core conditions of large rocky exoplanets](https://doi.org/10.1038/s41550-018-0437-9)*, Nature Astronomy, 2, 452-458, 2018. [SciX](https://scixplorer.org/abs/2018NatAs...2..452S/abstract).
+[^cite-white2025]: N. I. White, J. Li, *[Initial thermal states of super-Earth exoplanets and implications for early dynamos](https://doi.org/10.1029/2024JE008550)*, Journal of Geophysical Research: Planets, 130, e2024JE008550, 2025. [SciX](https://scixplorer.org/abs/2025JGRE..13008550W/abstract).
+[^cite-wicks2018]: J. K. Wicks, R. F. Smith, D. E. Fratanduono, F. Coppari, R. G. Kraus, M. G. Newman, J. R. Rygg, J. H. Eggert, T. S. Duffy, *[Crystal structure and equation of state of Fe-Si alloys at super-Earth core conditions](https://doi.org/10.1126/sciadv.aao5864)*, Science Advances, 4, eaao5864, 2018. [SciX](https://scixplorer.org/abs/2018SciA....4.5864W/abstract).
