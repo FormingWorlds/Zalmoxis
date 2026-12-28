@@ -5,7 +5,7 @@ This tutorial calculates how much of it dissolves in the molten mantle and how m
 [Hydrogen shared between melt and gas](../Explanations/hydrogen_saturation.md) explains the model.
 
 You need a [Zalmoxis environment](firstrun.md) with the PALEOS and Chabrier tables.
-The scripts of this page take less than a minute.
+The scripts of steps 1 to 4 take less than a minute, and step 5 about 2 minutes.
 
 ## Step 1: melt and fluid at one pressure
 
@@ -93,8 +93,8 @@ print(result.status, result.share, f'{result.pressure / 1e9:.2f} GPa, {result.te
 one_fluid None 3.79 GPa, 3300 K
 ```
 
-The pressure is the largest one at which the planet still has melt and gas.
-All bases up to there hold too little hydrogen.
+The pressure belongs to the heaviest gas for which this planet still has a melt and a gas.
+All planets with less gas hold too little hydrogen.
 
 The other statuses are `no_hydrogen`, `solid_interface`, `second_interface` and `unbound_gas`.
 The [API page](../Reference/api/zalmoxis.hydrogen_planet.md) defines each of them.
@@ -128,5 +128,46 @@ Compare both fluids with the lower convex hull of its Gibbs energy before you us
 ## Step 5: use the result in a structure solve
 
 `result.volatile_profile()` gives the H$_2$ content of the melt as a prescribed inventory.
-Pass it as `volatile_profile` to `zalmoxis.solver.main`, as in [Hydrogen in the mantle](dissolved_hydrogen.md).
-Use the pressure, temperature and mass of the interface as the surface of that planet, since the gas lies outside it.
+The structure solver of Zalmoxis takes it as `volatile_profile`, as in [Hydrogen in the mantle](dissolved_hydrogen.md).
+The gas lies outside that planet, so its surface is the base of the gas.
+
+```python
+import os
+
+from zalmoxis import get_zalmoxis_root
+from zalmoxis.config import load_material_dictionaries, load_zalmoxis_config
+from zalmoxis.constants import earth_mass
+from zalmoxis.hydrogen_planet import solve_closed_planet
+from zalmoxis.melting_curves import paleos_liquidus
+from zalmoxis.solver import main
+
+core = 0.325 * earth_mass
+hydrogen = 0.03 * (earth_mass - core)
+result = solve_closed_planet(earth_mass, core, hydrogen, 3400.0)
+
+inputs = os.path.join(get_zalmoxis_root(), 'input')
+cfg = load_zalmoxis_config(os.path.join(inputs, 'default.toml'))
+w = result.w_melt
+cfg['layer_eos_config']['mantle'] = f'PALEOS:MgSiO3:{1 - w}+Chabrier:H:{w}'
+cfg.update(
+    planet_mass=result.interface_mass,
+    core_mass_fraction=core / result.interface_mass,
+    surface_temperature=result.temperature,
+    target_surface_pressure=result.pressure,
+)
+curves = (lambda P: 0.8 * paleos_liquidus(P), paleos_liquidus)  # solidus, liquidus in K
+profile = result.volatile_profile()
+full = main(cfg, load_material_dictionaries(), curves, inputs, volatile_profile=profile)
+print(f"structure solver: converged {full['converged']}, base at {full['radii'][-1] / 1e3:.0f} km")
+print(f'closed planet: base at {result.interface_radius / 1e3:.0f} km')
+```
+
+```text
+structure solver: converged True, base at 6783 km
+closed planet: base at 6778 km
+```
+
+Both solvers place the base within 5 km of each other.
+Give the melting curves yourself, as the script does.
+The table `PALEOS:MgSiO3` holds solid and melt, so `load_solidus_liquidus_functions` returns no curves for it.
+The structure solver then takes half of the mantle as molten and counts only half of the dissolved hydrogen: the base lies at 6730 km.

@@ -140,8 +140,8 @@ class ClosedPlanet:
         take 90 % of the mass outside the core.
     pressure, temperature : float
         Interface in Pa and K. For ``'second_interface'`` the uppermost melt that cannot hold
-        the content. For ``'one_fluid'`` and ``'unbound_gas'`` the limit of the bases that have
-        a melt and a gas, all with too little H2.
+        the content. For ``'one_fluid'`` and ``'unbound_gas'`` the base of the heaviest gas that
+        the search reached. All planets with less gas hold too little H2.
     share : float or None
         Dissolved part of all H2, in [0, 1]. None unless saturated or undersaturated.
     w_melt, w_fluid : float or None
@@ -564,6 +564,9 @@ def solve_closed_planet(
     material_dictionaries=None,
 ):
     """Share the hydrogen of a planet between its melt and its gas.
+
+    The search starts with a thin gas and adds mass. It returns the first planet that holds the
+    H2, also where a heavier gas would fit the same masses.
 
     Parameters
     ----------

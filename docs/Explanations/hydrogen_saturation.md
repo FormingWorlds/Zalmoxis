@@ -85,11 +85,6 @@ For each trial mass, the code searches the pressure $P_\mathrm{b}$ at the base t
 The pressure sets how much hydrogen dissolves in the melt.
 The hydrogen of melt and gas together rises with the mass of the gas, and the code changes this mass until the sum equals the given one.
 
-The pressure alone would be a poor unknown.
-It first rises with the mass of the gas, but a heavy, hot gas is wide, and its outer part then feels less gravity.
-From some mass on, more gas means less pressure at the base.
-At 1 Earth mass and 3400 K this happens at 19% hydrogen, so 2 planets with different gas can share one pressure.
-
 A trial consists of 2 hydrostatic structures that meet at the base:
 
 - **The interior.** Iron and MgSiO$_3$ follow their adiabats down from the temperature of the base, with the density of the [PALEOS tables](eos_physics.md). Dissolved H$_2$ adds its [volume](mixing.md#hydrogen-dissolved-in-the-mantle).
@@ -102,6 +97,21 @@ If a temperature profile breaks this condition, the result has the status `secon
 If the mantle is solid at the base of the gas, no melt touches the gas, and the status is `solid_interface`.
 
 **Where this is checked.** [A second integration of 6 planets](../Validation/hydrogen_saturation.md#a-second-integration-of-6-planets) and [the gas mass of 2 published planets](../Validation/hydrogen_saturation.md#the-gas-mass-of-2-published-planets).
+
+## Why does the code search by the mass of the gas?
+
+The pressure at the base would be a poor unknown, because 2 planets with different gas can share it.
+It first rises with the mass of the gas.
+A heavy, hot gas is wide, however, and its outer part feels less gravity.
+From some mass on, more gas means less pressure at the base.
+At 1 Earth mass and 3400 K this happens at 19% hydrogen.
+
+The search starts with a thin gas and adds mass.
+It ends at the first planet that holds the given hydrogen, or at the first gas mass where melt and gas become one fluid.
+Beyond this limit a still heavier gas can press less on its base, and a planet with a surface can exist again.
+The code does not look for it, since such a planet cannot grow from a thin gas without passing the limit.
+
+**Where this is checked.** The tests `test_heavy_gas_beyond_the_highest_base_pressure` and `test_first_planet_that_fits_is_found` in `tests/test_hydrogen_planet.py`.
 
 ## How does hydrogen change melting?
 
@@ -156,7 +166,7 @@ The file [`hydrogen_share_ranges.csv`](https://github.com/FormingWorlds/Zalmoxis
 - **Temperature as a function.** A function of pressure must be smooth on the scale of a cell. With a steep one, several planets can fit the same masses, and the result is one of them.
 - **Composition.** The law describes H$_2$ and MgSiO$_3$. Iron, water and other gases are absent.
 - **Density of the melt.** The table `PALEOS:MgSiO3` gives the density of the solid wherever dry silicate is solid, also where dissolved hydrogen keeps the mantle molten. With the density and the adiabat of the melt table in its place, the dissolved share of the 6 planets falls by 0.2 to 2.2 points and the radius of the base grows by 20 to 150 km.
-- **Unbound gas.** A small, hot planet can lose its hold on the gas. If the gas reaches 20 times the radius of the base above 10 bar, the status is `unbound_gas` and no share is given.
+- **Unbound gas.** A small, hot planet can lose its hold on the gas. If the gas reaches 20 times the radius of the base above 10 bar, the status is `unbound_gas` and no share is given. The same status marks a planet that would need more than 90% of the mass outside its core as gas.
 - **One inventory.** The result places all hydrogen of the planet. A [volatile profile](mixing.md) that already holds volatiles, or that uses `global_miscibility`, stops the calculation with a `ValueError`, so that no hydrogen counts twice.
 
 Read the status of a result first.
