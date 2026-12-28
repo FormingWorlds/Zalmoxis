@@ -95,11 +95,12 @@ def _closed_form(M, h2, w_melt, w_fluid, rho):
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('mass_earth', [1, 5])
-def test_uniform_layers_meet_the_closed_form(monkeypatch, mass_earth):
+@pytest.mark.parametrize(('mass_earth', 'h2'), [(1, 0.03), (5, 0.03), (10, 0.06)])
+def test_uniform_layers_meet_the_closed_form(monkeypatch, mass_earth, h2):
     """Three uniform layers: interface radius to 0.1 km, base pressure to 1e-3 and dissolved
-    share to 1e-6. H2 counted per kilogram of dry melt moves the radius by more than 3 km."""
-    w_melt, w_fluid, h2 = 0.0146, 0.80, 0.03
+    share to 1e-6, for bases up to 13.7 GPa. H2 counted per kilogram of dry melt moves the radius
+    by more than 3 km."""
+    w_melt, w_fluid = 0.0146, 0.80
     rho = _constant_materials(monkeypatch, w_melt, w_fluid)
     monkeypatch.setattr(hp, 'load_material_dictionaries', dict)
     M = mass_earth * earth_mass
@@ -118,7 +119,7 @@ def test_uniform_layers_meet_the_closed_form(monkeypatch, mass_earth):
     _constant_materials(monkeypatch, w_melt / (1 - w_melt), w_fluid)
     wrong = solve()
     assert abs(wrong.interface_radius - R_b) > 3e3
-    assert wrong.share - share > 5e-3
+    assert wrong.share / share - 1 > 0.01
 
 
 # ---------------------------------------------------------------------------
@@ -688,6 +689,35 @@ def test_root_search_with_a_limit_inside_the_bracket():
     assert stop.value.args == ('one_fluid', pytest.approx(0.24, abs=1e-10))
 
 
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+def test_steps_of_the_root_search():
+    """Without a limit each trial is at most 1.5 times the one before, so that the first root is
+    not jumped over. A limit once found is kept, which ends the search after about 50 trials."""
+    trials = []
+
+    def excess(x):
+        """Return x - 10 and note the trial."""
+        trials.append(x)
+        return x - 10
+
+    assert hp._rising_root(excess, 1.0, 1e-12) == pytest.approx(10)
+    rising = np.array(trials[: 1 + next(i for i, x in enumerate(trials) if x >= 10)])
+    assert rising.size == 7 and rising[1:] / rising[:-1] == pytest.approx(1.5)
+
+    def limited(x):
+        """Return x - 1.2 below a limit at 1 and note the trial."""
+        trials.append(x)
+        if x >= 1:
+            raise hp._NoStructure('one_fluid', x)
+        return x - 1.2
+
+    trials.clear()
+    with pytest.raises(hp._NoStructure):
+        hp._rising_root(limited, 1.5, 1e-12)
+    assert len(trials) < 60
+
+
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
@@ -979,6 +1009,64 @@ def test_broken_balance_is_no_result(change, message):
     for lost in (dict(hydrogen=math.nan), dict(mass=np.array([0.0, math.nan]))):
         with pytest.raises(RuntimeError, match='of the planet'):
             problem.check(inner, replace(gas, **lost))
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+@pytest.mark.physics_invariant
+def test_share_does_not_pass_one_by_rounding():
+    """A melt that holds all H2 has the share 1, also when its H2 is 1e-9 above the prescribed."""
+    problem, inner, _ = _accepted()
+    problem.planet_mass, problem.hydrogen_mass = 9.0, inner.hydrogen * (1 - 1e-9)
+    problem.find_gas, problem.dissolve_all = lambda: 0.0, lambda: (0.0, inner)
+    got = hp._solve(problem)
+    assert got.status == 'undersaturated'
+    assert inner.hydrogen > problem.hydrogen_mass and got.share == 1
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+@pytest.mark.physics_invariant
+def test_melt_fraction_counts_the_silicate():
+    """Of 9 kg of silicate, 3 kg are molten and hold 1 kg of H2: a melt fraction of 1/3. With the
+    cell masses as weights it would be 0.4."""
+    _, inner, _ = _accepted()
+    cells = dict(cell_mass=[4.0, 6.0, 4.0], h2=[0.0, 0.0, 0.25], melt_fraction=[0.0, 0.0, 1.0])
+    got = hp._dimensions(replace(inner, **{k: np.array(v) for k, v in cells.items()}), None)
+    assert got['melt_fraction'] == pytest.approx(1 / 3)
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+@pytest.mark.physics_invariant
+def test_second_interface_in_the_uppermost_melt():
+    """The first cell below the interface counts: where only this cell is too cold for the
+    content, its state is returned, and none once the cell is solid."""
+    problem, inner, _ = _accepted()
+    states = dict(
+        cell_mass=[4.0, 6.0, 4.0],
+        pressure=[60 * GPA, 5 * GPA, 3 * GPA],
+        temperature=[3000.0, 3000.0, 2500.0],
+        melt_fraction=[0.0, 1.0, 1.0],
+    )
+    inner = replace(inner, **{k: np.array(v) for k, v in states.items()})
+    w_melt = coexisting_fluids(3 * GPA, 2700.0).w_melt
+    assert problem.second_interface(inner, w_melt) == (3 * GPA, 2500.0)
+    solid = replace(inner, melt_fraction=np.array([0.0, 1.0, 0.0]))
+    assert problem.second_interface(solid, w_melt) is None
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+@pytest.mark.physics_invariant
+def test_step_of_a_gas_much_thinner_than_its_top_pressure(monkeypatch):
+    """A base 1e-12 of the top pressure below the top keeps its step of ln P to 1e-9. The
+    difference of the rounded pressures would have an error of 1e-4."""
+    _constant_materials(monkeypatch, 0.01, 0.8)
+    problem, _, _ = _accepted()
+    problem.tables = hp._Tables({})
+    gas = problem.gas_state(1e-12 * problem.top_pressure, 3000.0, 1.0)
+    assert gas.step * hp._GAS_STEPS / 1e-12 == pytest.approx(-1, rel=1e-9)
 
 
 @pytest.mark.integration

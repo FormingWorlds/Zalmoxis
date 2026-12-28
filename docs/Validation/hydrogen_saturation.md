@@ -251,7 +251,7 @@ These cases compare numbers far below the width of a line, or a refusal of the c
 | Case | Right answer | Limit | Test |
 |---|---|---|---|
 | 0.03 kg H$_2$ and 0.97 kg melt at 3000 K, 2 and 0.5 GPa | mass balance of the 2 fluids | $10^{-8}$ kg | `test_hydrogen_saturation.py::test_masses_of_three_per_cent_hydrogen` |
-| Planet of 3 uniform layers, 1 and 5 Earth masses | closed-form solution | 0.1 km, $10^{-3}$ in the base pressure, $10^{-6}$ in the share | `test_hydrogen_planet.py::test_uniform_layers_meet_the_closed_form` |
+| Planet of 3 uniform layers, 1, 5 and 10 Earth masses | closed-form solution | 0.1 km, $10^{-3}$ in the base pressure, $10^{-6}$ in the share | `test_hydrogen_planet.py::test_uniform_layers_meet_the_closed_form` |
 | 1 Earth mass at 3400 K with H$_2$ as 20% of the mass outside the core, where more gas means less pressure at the base | joint solution of both mass balances | $10^{-6}$ in pressure and share | `test_hydrogen_planet.py::test_heavy_gas_beyond_the_highest_base_pressure` |
 | Density of melt with H$_2$ | the mixing rule of the structure solver | $10^{-6}$ | `test_hydrogen_planet.py::test_dissolved_hydrogen_has_the_density_of_the_structure_solver` |
 | Melt below the base | it can hold more H$_2$ than it has | every molten cell | `test_hydrogen_planet.py::test_deeper_melt_could_hold_more_hydrogen` |
