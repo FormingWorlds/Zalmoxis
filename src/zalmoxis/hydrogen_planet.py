@@ -412,7 +412,9 @@ class _Problem:
         The search follows the planets from a thin gas to a heavy one and stops at the first
         with enough H2. The pressure of the base is no measure of the gas: a heavy, wide gas
         can weigh less on its base than a lighter one. A maximum of the total H2 that lies
-        between 2 steps of 5 % of the planet mass can be missed.
+        between 2 steps of 5 % of the planet mass can be missed. With a temperature that is a
+        function of pressure the search starts at 0.1 % of the planet mass, so that it meets a
+        layer with one fluid on its way. The steps by a factor of 1.5 can miss a thin layer.
         """
 
         @cache
@@ -425,7 +427,8 @@ class _Problem:
             return 0.0
         most = _MOST_GAS * (self.planet_mass - self.core_mass)
         step = 0.05 * self.planet_mass
-        gas_mass = _rising_root(excess, min(self.hydrogen_mass, step), 1e-11, step, most)
+        first = 1e-3 * self.planet_mass if callable(self.temperature) else step
+        gas_mass = _rising_root(excess, min(self.hydrogen_mass, first), 1e-11, step, most)
         if gas_mass is None:
             raise _NoStructure('unbound_gas', self.structure(most)[0])
         return gas_mass
@@ -625,7 +628,9 @@ def solve_closed_planet(
     gas_temperature = _require('gas_temperature', gas_temperature, _COLDEST)
     if not callable(temperature):
         temperature = _require('temperature', temperature, _COLDEST, _HOTTEST)
-    _require('mushy_zone_factor', mushy_zone_factor, 0, 0.99, include_low=False)
+    mushy_zone_factor = _require(
+        'mushy_zone_factor', mushy_zone_factor, 0, 0.99, include_low=False
+    )
     if isinstance(cells, bool) or not isinstance(cells, (int, np.integer)) or cells < 64:
         raise ValueError(f'cells must be an integer of at least 64, got {cells!r}')
     problem = _Problem(
