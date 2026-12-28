@@ -21,6 +21,7 @@ nav:
   - Tutorials:
       - First run: Tutorials/firstrun.md
       - Surface pressure check: Tutorials/surface_pressure.md
+      - Iron fit of the core: Tutorials/iron_core.md
       - Two-layer Earth core: Tutorials/two_layer_core.md
       - Hydrogen in the mantle: Tutorials/dissolved_hydrogen.md
       - Adiabat integration: Tutorials/adiabat_integration.md
