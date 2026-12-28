@@ -812,26 +812,54 @@ def test_the_two_slow_jobs_select_complementary_files():
 @pytest.mark.unit
 @pytest.mark.timeout(30)
 @pytest.mark.parametrize(
-    'suite, old, new',
+    'suite, old, new, fault',
     [
-        ('slow', '--dist loadgroup', '--dist loadfile'),
-        ('slow_convergence', '--dist loadgroup', '--dist loadfile'),
-        ('slow_convergence', 'select: slow and', 'select: slow and unit and'),
-        ('slow_convergence', ' tests/test_convergence.py', ''),
-        ('slow', ' --ignore=tests/test_convergence.py', ''),
-        ('slow', 'args:', 'args: --ignore=tests/test_convergence_TdepEOS.py'),
+        ('slow', '--dist loadgroup', '--dist loadfile', 'distribution'),
+        ('slow_convergence', '--dist loadgroup', '--dist loadfile', 'distribution'),
+        ('slow', 'args:', 'args: -n 1', 'workers'),
+        ('slow_convergence', 'args:', 'args: -n 1', 'workers'),
+        ('slow', 'job_timeout: 170', 'job_timeout: 90', 'job limit'),
+        ('slow_convergence', 'job_timeout: 170', 'job_timeout: 90', 'job limit'),
+        ('slow', 'args:', 'test_timeout: 60\n            args:', 'test limit'),
+        ('slow_convergence', '--cov-fail-under=0', '--cov-fail-under=90', 'coverage'),
+        ('slow_convergence', 'select: slow and', 'select: slow and unit and', 'markers'),
+        ('slow_convergence', ' tests/test_convergence.py', '', 'complement'),
+        ('slow', ' --ignore=tests/test_convergence.py', '', 'complement'),
+        ('slow', 'args:', 'args: --ignore=tests/test_convergence_TdepEOS.py', 'complement'),
+        ('slow_convergence', 'args:', 'args: tests/test_convergence.py', 'duplicate'),
     ],
-    ids=['whole_files', 'whole_grid', 'different_marks', 'gap', 'overlap', 'extra_ignore'],
 )
-def test_a_fault_in_the_slow_jobs_is_found(suite, old, new):
-    """Reject a change that drops tests, repeats them or puts a whole grid on one worker."""
+def test_a_fault_in_the_slow_jobs_is_found(suite, old, new, fault):
+    """Check that each change fails for the expected reason."""
     workflow = WORKFLOW.read_text()
     job = _suites(workflow)[suite]
     assert workflow.count(job) == job.count(old) == 1
-    changed = workflow.replace(job, job.replace(old, new))
-    assert changed != workflow
+    assert old != new
+    with pytest.raises(AssertionError, match=fault):
+        _check_slow_jobs(workflow.replace(job, job.replace(old, new)))
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+@pytest.mark.parametrize(
+    'old, new',
+    [
+        ('-n auto -o', '-n 1 -o'),
+        ('run: nproc', 'if: false\n        run: nproc'),
+        ('always() && (startsWith', 'false && (startsWith'),
+        ('!cancelled()', "matrix.suite == 'main'"),
+    ],
+    ids=['one_worker', 'no_cpu', 'no_kernel_log', 'only_main_uploads'],
+)
+def test_a_fault_in_the_shared_steps_is_found(tmp_path, monkeypatch, old, new):
+    """Detect a single worker or a step that excludes the slow jobs."""
+    workflow = WORKFLOW.read_text()
+    assert workflow.count(old) == 1 and old != new
+    path = tmp_path / 'nightly.yml'
+    path.write_text(workflow.replace(old, new))
+    monkeypatch.setattr(sys.modules[__name__], 'WORKFLOW', path)
     with pytest.raises(AssertionError):
-        _check_slow_jobs(changed)
+        test_a_dead_test_process_ends_each_nightly_job()
 
 
 def _check_slow_ids(full, part, rest):
