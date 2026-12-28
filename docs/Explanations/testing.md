@@ -109,8 +109,10 @@ matrix runs the unit tier without xdist contention on small runners.
 | Nightly cron (`nightly.yml`, 02:00 UTC) | all tiers, each test in one of the jobs below | see below | Yes; `main` fails below 90%, all upload to Codecov with the `nightly` flag |
 | Manual `workflow_dispatch` | as above | as above | Yes |
 
-A nightly test runs in the job of its dedicated mark. Without such a mark it runs in `slow` when it
-has the `slow` mark, and in `main` otherwise.
+A nightly test with a dedicated mark runs in the corresponding job. Of the remaining tests,
+those with the `slow` mark run in one of two jobs by file. All others run in `main`.
+The selection check compares the test IDs from both slow jobs with the full selection.
+A missing or repeated ID fails the check.
 
 A test that runs longer than its time limit ends its pytest worker process. No nightly job replaces a
 dead worker (`--max-worker-restart=0`). The other workers finish the tests in their queues. In a job
@@ -121,7 +123,8 @@ this happens while pytest still collects the tests.
 | Nightly job | Tests | Limit |
 |---|---|---|
 | `main` | `unit`, `smoke` and `integration` tests without `slow` | 170 min |
-| `slow` | `slow` tests; `test_anderson_is_faster` compares run times and skips itself in CI | 170 min |
+| `slow_convergence` | Slow tests in `test_convergence.py` and `test_convergence_RTPress100TPa.py` | 170 min |
+| `slow` | Other slow tests, including those in new files. `test_anderson_is_faster` compares run times and skips itself in CI. | 170 min |
 | `wolfbower` | full solves on the Wolf & Bower tables | 170 min |
 | `paleos_adiabat` | adiabatic PALEOS solves: 5 $M_\oplus$, and at 1 $M_\oplus$ the ice layer, the top shell and the round-off starts | 90 min |
 | `accept_solves_*`, 3 jobs with a test file each | real solves in `tests/test_invariants.py`, `tests/test_accepted_on.py` and `tests/test_pressure_root_solves.py` | 90 min |
