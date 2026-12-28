@@ -5,14 +5,14 @@
 [![Integration Tests](https://img.shields.io/github/actions/workflow/status/FormingWorlds/Zalmoxis/nightly.yml?branch=main&label=Integration%20Tests)](https://github.com/FormingWorlds/Zalmoxis/actions/workflows/nightly.yml)
 [![tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/FormingWorlds/Zalmoxis/badges/tests-total.json)](https://proteus-framework.org/testing)
 
-This page is about *writing* a new test, by hand or with an LLM. For running
-the existing suite see [Testing suite](../Explanations/testing.md).
+Choose a tier marker for a new test and check which job runs it.
+For commands to run the suite, see [Testing suite](../Explanations/testing.md).
 
 ## Decision tree: which marker?
 
-Give each test one tier marker. Choose the tier that best describes its purpose
-and run time. A test without a marker fails the check on pushes and pull requests.
-Run `bash tools/validate_test_structure.sh` to check the markers locally.
+Choose one tier marker for each test based on its purpose and run time.
+The check on pushes and pull requests rejects tests with no marker or with
+more than one tier marker. Run `bash tools/validate_test_structure.sh` locally.
 
 | Use ... | When ... |
 |---|---|
@@ -20,10 +20,6 @@ Run `bash tools/validate_test_structure.sh` to check the markers locally.
 | `@pytest.mark.smoke` | One full-solver call at 1 $M_\oplus$ that finishes in seconds. Verifies the whole code path runs end to end at relaxed tolerance. |
 | `@pytest.mark.integration` | Full-solver call against a published-reference comparison (Zeng+2019 mass-radius, Seager+2007 density profile, PALEOS rocky 1 + 5 $M_\oplus$). |
 | `@pytest.mark.slow` | Composition grids, tolerance-convergence studies, anything that takes minutes per test. In a new file, tests with no dedicated mark run in the [nightly `slow` job](../Explanations/testing.md#nightly-jobs). |
-
-Tests covering more than one tier (e.g. an integration test that also
-exercises a unit-tier helper) carry a single marker matching the dominant
-runtime.
 
 ### Tests with a dedicated nightly job
 
@@ -35,9 +31,9 @@ Some tests need a second mark beside the tier marker. The
   limit at 5 $M_\oplus$, or at 1 $M_\oplus$ for the ice layer, the top shell or
   the round-off starts.
 - Use `accept_solves` for real solves of accept labels or structure invariants.
-  The corresponding jobs select only `test_invariants.py`, `test_accepted_on.py`
-  and `test_pressure_root_solves.py`. The `accept_solves_long` job selects the
-  longest solves across all files.
+  The three jobs that select by file take `test_invariants.py`, `test_accepted_on.py`
+  and `test_pressure_root_solves.py`. For the longest solves, add `accept_solves_long`
+  alongside `accept_solves`. The job for this marker searches all files.
 - Use `accept_solves_newton_setups` for the Newton setup sweep and the PALEOS
   Newton solve within the allowed surface pressure error. These jobs split by test ID.
 - Use `slow` and `accept_solves_reference` for the stored grid reference.
@@ -208,9 +204,9 @@ couldn't be bothered to write a test" is not a defensive branch.
 
 ## Anti-patterns
 
-- **Forgetting the marker.** The marker check rejects unmarked tests.
-  Run `pytest --collect-only -m unit` to check that pytest finds a new unit test.
-  The `--strict-markers` option rejects unknown markers.
+- **Missing or misspelt markers.** Run `bash tools/validate_test_structure.sh` to check
+  the tier markers. Run `pytest -o "addopts=" --strict-markers --collect-only -q`
+  to reject unknown markers as well.
 - **Hardcoding paths.** Use `zalmoxis_root` or `pathlib.Path(__file__).parent`,
   never absolute paths.
 - **Test ordering dependence.** Each test must pass in isolation. xdist

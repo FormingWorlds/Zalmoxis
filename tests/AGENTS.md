@@ -63,8 +63,8 @@ This repository has no `tools/check_test_quality.py`; the marker check is `bash 
 - The `-o "addopts="` override is needed because `pyproject.toml` defaults to
   `-n auto --dist loadfile` for parallel execution; a single-marker filter run
   is faster without the parallel split.
-- Use `@pytest.mark.unit` on every new unit test; CI runs with `-m unit` /
-  `-m smoke`. Tests without a marker are invisible to CI.
+- Use `@pytest.mark.unit` on every new unit test. The marker check on pushes
+  and pull requests rejects a test with no marker or with multiple tier markers.
 - Use `pytest.approx` for float comparisons, never `==`.
 - First-principles verification suite: `tests/test_first_principles.py`
   (uniform and two-layer spheres, Gauss's law, hydrostatic balance,

@@ -50,13 +50,12 @@ The badges at the top of this page give the number of tests on `main` in the
 `pytest -o "addopts=" --collect-only -q -m <marker>` reports the number for one
 marker in a checkout.
 
-The `wolfbower` marker is added to the tier marker of a full solve on the
-Wolf & Bower tables and moves it into its own nightly job. The four tier
-markers (`unit`, `smoke`, `integration`, `slow`) are identical to the PROTEUS
-main repo's, so a developer moving between Zalmoxis and the
-parent project works against one mental model. Zalmoxis additionally enforces
-`--strict-markers` and `--strict-config` so a typo'd marker fails the run
-instead of silently passing as an "unknown marker" warning.
+Give each test one tier marker. A second marker can select a dedicated job.
+For example, add `wolfbower` for a full solve on the Wolf & Bower tables.
+
+The default options in `pyproject.toml` include `--strict-markers` and
+`--strict-config`. Both CI workflows replace the defaults with `-o "addopts="`.
+To check for unknown markers, pass `--strict-markers` explicitly.
 
 ### Public 2-category scheme
 
@@ -109,17 +108,19 @@ but pass `-n auto` to run the unit tests in parallel.
 | Nightly cron (`nightly.yml`, 02:00 UTC) | all tiers, each test in one of the jobs below | see below | The job `main` fails below 90%. Each job has a Codecov upload step with the `nightly` flag. |
 | Manual `workflow_dispatch` | as above | as above | Yes |
 
-Push and pull request CI run the unit tests. The nightly workflow also runs the longer
-solver tests with coverage.
-
 ### Which nightly job runs a test
 
-A dedicated mark such as `wolfbower` takes precedence. Without one, the file determines
-which of the two jobs runs a test marked `slow`. For example, the slow tests in
-`test_convergence_TdepEOS.py` run in `slow`. The remaining `unit`, `smoke` and
-`integration` tests run in `main`.
+1. A dedicated marker such as `wolfbower` selects its own job.
+2. For other tests marked `slow`, the file determines the job. For example,
+   the slow tests in `test_convergence_TdepEOS.py` run in `slow`.
+3. The remaining `unit`, `smoke` and `integration` tests run in `main`.
 
-The checks in `tests/test_nightly_selection.py` include the following tests.
+The split aims to give the two slow jobs similar sums of test times.
+Compare the sums in the `--durations=0` reports and the elapsed time of each job.
+Tests can run in parallel, so these measures differ. To move a file to
+`slow_convergence`, add its path there and exclude it with `--ignore` in `slow`.
+
+Two tests in `tests/test_nightly_selection.py` check the split.
 
 - On pushes and pull requests, `test_the_two_slow_jobs_select_complementary_files`
   checks that `slow` excludes exactly the files that `slow_convergence` takes.
@@ -127,18 +128,10 @@ The checks in `tests/test_nightly_selection.py` include the following tests.
   from both jobs with the full slow selection. Each ID includes the test parameters.
   A missing or repeated ID fails the check.
 
-### Time limits for individual tests
-
-A test that runs longer than its time limit ends its pytest worker process. No nightly job replaces a
-dead worker (`--max-worker-restart=0`). The other workers finish the tests in their queues. In a job
-with `--dist loadgroup` or `loadfile`, one of them can also run the interrupted test once more. Then the
-job fails with the name of that test. Every run of the test suite fails when a worker dies, also when
-this happens while pytest still collects the tests.
-
 ### Nightly jobs
 
-The job limit includes setup and all test workers. The first three rows apply to tests
-without a dedicated mark.
+The limit applies to the elapsed time of the whole job, including setup.
+The first three rows apply to tests without a dedicated marker.
 
 | Nightly job | Tests | Job limit |
 |---|---|---|
@@ -155,18 +148,27 @@ without a dedicated mark.
 | `core_two_phase_icb_cross` | the two-layer core test whose adiabat crosses the inner-core boundary | 120 min |
 | `default_invariance` | the default solve against its stored bit-identical reference | 90 min |
 
+### Time limits for individual tests
+
+The nightly default is 3000 s per test. The jobs `accept_solves_long` and
+`accept_solves_reference` allow 7200 s and 7800 s respectively.
+A test's `timeout` marker overrides the job default.
+
+A test that runs longer than its time limit ends its pytest worker process. No nightly job replaces a
+dead worker (`--max-worker-restart=0`). The other workers finish the tests in their queues. In a job
+with `--dist loadgroup` or `loadfile`, one of them can also run the interrupted test once more. Then the
+job fails with the name of that test. Every run of the test suite fails when a worker dies, also when
+this happens while pytest still collects the tests.
+
 ## Coverage gate
+
+The nightly job `main` requires 90% coverage. The other jobs upload coverage
+without a minimum of their own.
 
 On pushes and pull requests, `CI.yml` checks the coverage threshold on `ubuntu-latest`.
 It reads `[tool.coverage.report].fail_under` from `pyproject.toml` with `tomllib`.
 The lower bound is the smaller of 90 and the value on `origin/main`. The upper bound
 is 90. If either file lacks the key, CI skips this check.
-
-Zalmoxis enforces a hard `--cov-fail-under=90` in the nightly CI invocation.
-The threshold lives in `[tool.coverage.report] fail_under` of
-`pyproject.toml` and is fixed at the 90% PROTEUS-ecosystem ceiling: it is
-not raised above 90% even if real coverage exceeds it. Aim for **~92% real
-coverage** so small future code additions do not trip the gate.
 
 ```toml
 # pyproject.toml
@@ -186,15 +188,6 @@ exclude_lines = [
 ]
 fail_under = 90.0
 ```
-
-The `exclude_lines` list, the `omit` list under `[tool.coverage.run]`, and
-the markers list under `[tool.pytest.ini_options]` all match the PROTEUS
-main repo verbatim. The intentional divergence is the threshold style:
-PROTEUS uses an auto-ratcheting `fail_under` that only ever increases,
-while Zalmoxis uses a hard gate at 90%. This matches the ecosystem-wide
-policy that **90% is the maximum coverage threshold for any PROTEUS
-module**: above 90% you are tracking style and pragma usage, not
-bug-finding signal.
 
 ## `# pragma: no cover` usage
 
@@ -241,10 +234,9 @@ the solver.
 
 ## Parallelization
 
-`--dist loadfile` groups all tests from the same file onto one worker. This
-ensures (a) the `cached_solver` fixture works correctly because it is
-session-scoped per worker, (b) module-level imports and setup run once per
-file, (c) different test files run concurrently on separate cores.
+The default `--dist loadfile` keeps each file on one worker.
+The nightly job `main` uses `--dist load`, so tests from one file can run on
+different workers. Each worker has its own `cached_solver` cache.
 
 The nightly jobs `slow`, `slow_convergence` and `wolfbower` use `--dist loadgroup`.
 This lets workers share the tests of a single file while keeping each marked group
