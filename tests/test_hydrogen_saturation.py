@@ -436,7 +436,7 @@ def _figure7(content):
 
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
-def test_liquidus_with_3_44_per_cent_hydrogen():
+def test_liquidus_with_3_44_per_cent_hydrogen(validation_plot):
     """Marcum et al. (2026), Fig. 7, Eqs. 17 and 18: the liquidus with 3.44 mass per cent H2 is
     0.828 of the dry one, met to 0.02 at every pressure. The activity of one of the 2 silicate
     units of MgSiO3 alone gives 0.90."""
@@ -446,6 +446,22 @@ def test_liquidus_with_3_44_per_cent_hydrogen():
     np.testing.assert_allclose(got, ratio, atol=0.02, rtol=0)
     once = 1 / (1 + 0.5 * (1 / got - 1))
     assert np.min(once - ratio) > 0.06
+    poor = _figure7(1.52)
+
+    def figure():
+        """Draw the liquidus with H2 over the dry one for both contents."""
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots()
+        for w, (p, t, drawn) in ((1.52, poor), (3.44, (P, T, ratio))):
+            mine = np.round(liquidus_factor(w / 100, p * GPA, t), 4)
+            (line,) = ax.plot(p, mine, '-x', label=f'Zalmoxis, {w} %')
+            marks = dict(color=line.get_color(), mfc='none', label=f'Marcum et al., {w} %')
+            ax.errorbar(p, drawn, 0.02, fmt='o', capsize=3, **marks)
+        ax.set(xlabel='Pressure [GPa]', ylabel='Liquidus over the dry one [1]')
+        return assert_text_clear(legend_below(fig, ncol=2))
+
+    validation_plot(figure, 'hydrogen_saturation_liquidus')
 
 
 @pytest.mark.reference_pinned

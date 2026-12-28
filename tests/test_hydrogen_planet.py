@@ -37,8 +37,6 @@ from zalmoxis.mixing import LayerMixture, VolatileProfile, calculate_mixed_densi
 GPA = 1e9
 CORE = 0.325  # iron, part of the planet mass
 ONE_UNIT = GILMORE2026._replace(units=1)
-integration = pytest.mark.integration
-minutes = pytest.mark.timeout(600)
 
 
 def _planet(mass_earth, temperature, h2=0.03, **options):
@@ -90,8 +88,8 @@ def _closed_form(M, h2, w_melt, w_fluid, rho):
     return R_b, 1e6 + G * rho_gas * lift, share
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('mass_earth', [1, 5])
 def test_uniform_layers_meet_the_closed_form(monkeypatch, mass_earth):
@@ -124,8 +122,8 @@ def test_uniform_layers_meet_the_closed_form(monkeypatch, mass_earth):
 # ---------------------------------------------------------------------------
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
 def test_planets_meet_the_second_integration(validation_plot):
@@ -162,8 +160,8 @@ def test_planets_meet_the_second_integration(validation_plot):
     validation_plot(figure, 'hydrogen_planet_share')
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 def test_faults_that_the_second_integration_sees(monkeypatch):
     """At 5 Earth masses and 3000 K each fault moves the dissolved share by more than 2 times
@@ -196,8 +194,8 @@ def _stable_phase(w, P, T):
     return 1 / (volume + (w / table_density(HYDROGEN, max(P, H2_FLOOR), T) if w else 0))
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize('mass_earth', [1, 5, 10])
@@ -219,8 +217,8 @@ def test_interior_meets_an_integration_without_zalmoxis(mass_earth):
     assert radius - dry > 2e4
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     ('mass_earth', 'temperature', 'core'), [(1, 3400.0, 0.325), (3, 3485.0, 0.05)]
@@ -238,8 +236,8 @@ def test_slow_freezing_front_converges(mass_earth, temperature, core):
     assert coarse.share == pytest.approx(fine.share, abs=2e-3)
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 def test_interior_that_does_not_converge_raises(monkeypatch):
     """An iron density without a fixed value raises after 600 steps and returns no planet."""
     factor, density = [1.0], hp._Tables.density
@@ -256,8 +254,8 @@ def test_interior_that_does_not_converge_raises(monkeypatch):
     assert len(factor) == 601
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 def test_dissolved_hydrogen_has_the_density_of_the_structure_solver(monkeypatch):
     """The melt has the density of ``calculate_mixed_density_batch`` with the same prescribed
@@ -285,8 +283,8 @@ def test_dissolved_hydrogen_has_the_density_of_the_structure_solver(monkeypatch)
 # ---------------------------------------------------------------------------
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
 def test_gas_mass_of_marcum2026(validation_plot):
@@ -335,10 +333,10 @@ def test_gas_mass_of_marcum2026(validation_plot):
 # ---------------------------------------------------------------------------
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
-def test_share_is_continuous_at_the_critical_temperature(caplog):
+def test_share_is_continuous_at_the_critical_temperature(caplog, validation_plot):
     """At 3488 K, the critical temperature of 2 GPa and 3490 K the shares differ by less than
     0.005 at 1, 5 and 10 Earth masses, and only the 2 hot planets are marked as an extension.
     Full mixing above it would dissolve all H2 and raise the share by 0.1 to 0.84."""
@@ -355,10 +353,29 @@ def test_share_is_continuous_at_the_critical_temperature(caplog):
     assert np.all(np.diff(shares, axis=1) > 0)
     assert np.max(np.ptp(shares, axis=1)) < 0.005
     assert np.min(1 - shares) > 0.09
+    T_line = np.linspace(3300, 3700, 9)
+    lines = {
+        m: [_planet(m, T, wet_liquidus=False, cells=64).share for T in T_line]
+        for m in (1, 5, 10)
+    }
+
+    def figure():
+        """Draw the dissolved share against the temperature of the interface."""
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots()
+        ax.axvline(T_crit, color=plt.rcParams['text.color'], lw=1, ls=':')
+        for m, line in lines.items():
+            ax.plot(T_line, np.round(line, 3), label=f'{m} Earth mass{"es" * (m > 1)}')
+        ax.set(xlabel='Temperature of the interface [K]', ylim=(0, 1.02))
+        ax.set(ylabel='Dissolved part of all H$_2$ [1]')
+        return assert_text_clear(legend_below(fig, ncol=3))
+
+    validation_plot(figure, 'hydrogen_planet_critical')
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     ('mass_earth', 'temperature', 'h2', 'low', 'high'),
@@ -382,8 +399,8 @@ def test_planet_without_two_fluids_gets_no_share(
         got.volatile_profile()
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(('mass_earth', 'temperature'), [(5, 3000.0), (10, 3400.0)])
 def test_deeper_melt_could_hold_more_hydrogen(mass_earth, temperature):
@@ -406,8 +423,8 @@ def test_deeper_melt_could_hold_more_hydrogen(mass_earth, temperature):
     assert any(not f.one_fluid for f in limits)
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 def test_melt_that_gets_colder_with_depth_has_a_second_interface(caplog):
     """A temperature that falls by 500 K per decade of pressure makes deep melt poorer in H2 than
@@ -426,8 +443,8 @@ def test_melt_that_gets_colder_with_depth_has_a_second_interface(caplog):
     assert 'cannot hold the H2' in caplog.text
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 def test_planets_without_a_gas():
     """No H2 gives a dry planet, and a trace of H2 dissolves in full below the top pressure. The
@@ -444,8 +461,8 @@ def test_planets_without_a_gas():
     assert trace.interface_mass == pytest.approx(earth_mass, rel=1e-12)
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 def test_gas_that_is_not_bound():
     """A hot planet of 0.1 Earth masses with 10 % H2 cannot hold its gas: no share is given."""
@@ -454,8 +471,8 @@ def test_gas_that_is_not_bound():
     assert (got.share, got.w_melt, got.interface_radius) == (None,) * 3
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 def test_masses_and_profiles_of_a_planet_without_a_core():
     """Interior and gas add up to the planet and to its H2, the pressure falls and the radius
@@ -473,8 +490,8 @@ def test_masses_and_profiles_of_a_planet_without_a_core():
     assert got.gas['temperature'].min() == 1000.0
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.physics_invariant
 def test_number_of_cells_and_start_do_not_change_the_result():
     """128 and 512 cells agree to 0.7 km and 2e-4 in the share."""
@@ -488,8 +505,6 @@ def test_number_of_cells_and_start_do_not_change_the_result():
 # Inputs
 # ---------------------------------------------------------------------------
 
-unit = pytest.mark.unit
-seconds = pytest.mark.timeout(30)
 GOOD = dict(planet_mass=6e24, core_mass=2e24, hydrogen_mass=1e23, temperature=3000.0)
 
 
@@ -504,8 +519,8 @@ def no_solve(monkeypatch):
     monkeypatch.setattr(hp, '_solve', reached)
 
 
-@unit
-@seconds
+@pytest.mark.unit
+@pytest.mark.timeout(30)
 def test_global_miscibility_may_not_place_the_same_hydrogen(no_solve):
     """A profile with ``global_miscibility`` or with volatiles of its own raises before any
     solve, so that no H2 counts twice."""
@@ -518,8 +533,8 @@ def test_global_miscibility_may_not_place_the_same_hydrogen(no_solve):
             solve_closed_planet(**GOOD, volatile_profile=held)
 
 
-@unit
-@seconds
+@pytest.mark.unit
+@pytest.mark.timeout(30)
 def test_empty_profile_is_accepted(monkeypatch):
     """No profile, an empty one and one with zero volatiles start the solve with the inputs."""
     seen = []
@@ -532,8 +547,8 @@ def test_empty_profile_is_accepted(monkeypatch):
     assert {p.top_pressure for p in seen} == {1e6}
 
 
-@unit
-@seconds
+@pytest.mark.unit
+@pytest.mark.timeout(30)
 def test_profile_of_the_result_leaves_miscibility_off():
     """The profile for a structure solve holds the content of the melt, none in crystals, and
     keeps ``global_miscibility`` off."""
@@ -552,8 +567,8 @@ NUMBERS = ('planet_mass', 'core_mass', 'hydrogen_mass')
 OPTIONS = ('top_pressure', 'gas_temperature', 'mushy_zone_factor', 'cells')
 
 
-@unit
-@seconds
+@pytest.mark.unit
+@pytest.mark.timeout(30)
 @settings(max_examples=200, deadline=None)
 @given(name=st.sampled_from(NUMBERS + OPTIONS), value=WRONG)
 def test_wrong_input_is_refused(name, value):
@@ -564,8 +579,8 @@ def test_wrong_input_is_refused(name, value):
             solve_closed_planet(**GOOD | {name: value})
 
 
-@unit
-@seconds
+@pytest.mark.unit
+@pytest.mark.timeout(30)
 @pytest.mark.parametrize(
     ('name', 'good', 'bad'),
     [
@@ -594,8 +609,8 @@ def test_limits_of_each_input(monkeypatch, name, good, bad):
     assert len(seen) == 1
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 @pytest.mark.parametrize('bad', [0.0, -3000.0, 5000.1, math.nan, True, None])
 def test_temperature_outside_the_range_raises(bad):
     """A temperature of the interface outside (0, 5000] K raises, as a number and as the value of
@@ -625,8 +640,8 @@ def _accepted():
     return problem, inner, gas
 
 
-@unit
-@seconds
+@pytest.mark.unit
+@pytest.mark.timeout(30)
 @pytest.mark.physics_invariant
 @pytest.mark.parametrize(
     ('change', 'message'),
@@ -648,8 +663,8 @@ def test_broken_balance_is_no_result(change, message):
         problem.check(replace(inner, **change), gas, 9.0)
 
 
-@integration
-@minutes
+@pytest.mark.integration
+@pytest.mark.timeout(600)
 def test_state_outside_a_table_raises():
     """A state beyond the pressure or the temperature of the H2 table raises with the name of the
     table and the state, and one inside it passes."""
