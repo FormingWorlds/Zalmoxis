@@ -125,9 +125,9 @@ Rules:
 | `Vinet:iron_smith2018` | Smith et al. (2018)[^cite-smith2018], p. 453 | Fe (epsilon, isentrope) | None | No | Vinet fit to data up to 1.4 TPa, extrapolated above. Density multiplied by 0.875 for heat, melting and light elements. |
 | `Vinet:iron` | Boujibar et al. (2020)[^cite-boujibar2020] Table 1 | solid Fe | None | No | Vinet fit, density multiplied by 0.875. |
 | `Vinet:iron_whiteli` | White & Li (2025)[^cite-white2025], script `dif_constR.m` | Fe | None | No | Vinet fit, density multiplied by 0.875. |
-| `Vinet:iron_liquid` | Boujibar et al. (2020) Table 1 | liquid Fe | None | No | Vinet fit without a multiplier, so denser than the 3 options above. |
+| `Vinet:iron_liquid` | Boujibar et al. (2020) Table 1 | liquid Fe | None | No | Vinet fit without a multiplier, so denser than the 3 options above at the pressures of a planet core. |
 
-The 4 iron fits differ by up to 86 km in the radius of a 1 $M_\oplus$ planet. [Vinet fits to compression experiments](../Explanations/eos_physics.md#vinet-fits-to-compression-experiments) gives their numbers and limits; [`zalmoxis.eos_vinet`](../Reference/api/zalmoxis.eos_vinet.md) lists the silicate options.
+The 4 iron fits differ by up to 86 km in the radius of a 1 $M_\oplus$ planet with a 32.5% core and a `Vinet:MgSiO3` mantle. [Vinet fits to compression experiments](../Explanations/eos_physics.md#vinet-fits-to-compression-experiments) gives their numbers and limits; [`zalmoxis.eos_vinet`](../Reference/api/zalmoxis.eos_vinet.md) lists the silicate options.
 
 **Analytic EOS details.** The analytic options use the modified polytropic fit from Seager et al. (2007, Eq. 11, Table 3)[^cite-seager2007]:
 

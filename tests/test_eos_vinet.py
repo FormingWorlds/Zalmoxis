@@ -48,7 +48,7 @@ def _printed_pressure(rho, rho_0, K_0, K_prime):
     return 3 * K_0 * X**-2 * (1 - X) * np.exp((1.5 * K_prime - 1.5) * (1 - X))
 
 
-def _code_density(P_GPa, key):
+def _raw_density(P_GPa, key):
     """Density in kg/m^3 of the entry ``key`` at ``P_GPa``, without its density multiplier."""
     return get_vinet_density(P_GPa * 1e9, key) / PRINTED_IRON[key][3]
 
@@ -433,7 +433,7 @@ class TestIronEntriesFollowTheirSources:
         """At the pressures that the printed fit gives for 12, 16 and 20 g/cm^3 the scalar and
         the batch route return these densities times the multiplier, to a relative 1e-8.
 
-        The 3 densities span 0.15 to 1.4 TPa for the fit of Smith et al. (2018), the range of
+        The 3 densities span 0.16 to 1.35 TPa for the fit of Smith et al. (2018), the range of
         the experiment.
         """
         *fit, factor = PRINTED_IRON[key]
@@ -466,9 +466,10 @@ class TestIronEntriesFollowTheirSources:
         https://doi.org/10.1038/s41550-018-0437-9.
         See ``docs/Validation/equation_of_state.md``.
         """
+        # rho and sig_rho in g/cm^3, P in GPa
         rho, P, sig_rho, _ = np.loadtxt(_SMITH_DATA, delimiter=',', skiprows=6, unpack=True)
         assert len(rho) == 24
-        miss = {k: [_code_density(p, k) / 1e3 for p in P] / rho - 1 for k in PRINTED_IRON}
+        miss = {k: [_raw_density(p, k) / 1e3 for p in P] / rho - 1 for k in PRINTED_IRON}
         assert np.abs(miss['iron_smith2018']).max() < 0.005
         for key in set(PRINTED_IRON) - {'iron_smith2018'}:
             assert abs(miss[key][-1]) > 0.02, key
@@ -487,7 +488,7 @@ class TestIronEntriesFollowTheirSources:
             }
             for i, (key, style) in enumerate(styles.items()):
                 a.plot(
-                    [_code_density(p, key) / 1e3 for p in grid],
+                    [_raw_density(p, key) / 1e3 for p in grid],
                     grid / 1e3,
                     style,
                     color=f'C{i}',

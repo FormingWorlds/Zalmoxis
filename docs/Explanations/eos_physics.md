@@ -206,7 +206,7 @@ Six materials are available:
 The analytic EOS assumes 300 K and no phase transitions.
 It is useful for quick exploration, testing, and exotic compositions (graphite, SiC, MgFeSiO$_3$) that have no tabulated counterpart.
 
-### Vinet fits to compression experiments
+## Vinet fits to compression experiments
 
 Which iron density does a `Vinet:` core use, and how far do the experiments support it?
 Of the 4 iron fits, `Vinet:iron_smith2018` follows the iron measured up to 1.4 TPa. All 4 ignore temperature; 3 of them lower the density by a constant 12.5% for a hot core with light elements.
@@ -217,26 +217,17 @@ $$
 P(f) = 3 K_0 f^{-2} (1 - f) \exp\left[\tfrac{3}{2}(K_0' - 1)(1 - f)\right]
 $$
 
-$K_0$ is the bulk modulus at zero pressure, the resistance to compression, and $K_0'$ is its change with pressure. Zalmoxis solves this equation for $\rho$ and multiplies the result by the constant of the last column but one:
+$K_0$ is the bulk modulus at zero pressure, the resistance to compression, and $K_0'$ is its change with pressure. Zalmoxis solves this equation for $\rho$ and applies the multiplier of the option. The [parameter tables](../Reference/api/zalmoxis.eos_vinet.md) give the numbers and the source of each option.
 
-| Option | $\rho_0$ (kg/m$^3$) | $K_0$ (GPa) | $K_0'$ | Multiplier | Source |
-|---|---|---|---|---|---|
-| `Vinet:iron_smith2018` | 8430 | 177.7 | 5.64 | 0.875 | Smith et al. (2018)[^cite-smith2018], p. 453: solid iron in its hexagonal close-packed (hcp) form, compressed to 1.4 TPa |
-| `Vinet:iron` | 8160 | 165 | 4.9 | 0.875 | Boujibar et al. (2020)[^cite-boujibar2020], Table 1, solid Fe |
-| `Vinet:iron_whiteli` | 7874 | 162.5 | 5.5 | 0.875 | the published script `dif_constR.m` of White & Li (2025)[^cite-white2025] |
-| `Vinet:iron_liquid` | 7700 | 125 | 5.5 | 1 | Boujibar et al. (2020), Table 1, liquid Fe |
-
-**The multiplier.** White & Li (2025) (p. 3) lower the density of cold solid iron by 12.5%: about 2% for melting, 4% for the expansion from 300 to 5000 K and 6.5% for light elements. For example, at 365 GPa, about the pressure at the centre of the Earth, the fit of Smith et al. (2018) gives 14195 kg/m$^3$, and the code uses 12421 kg/m$^3$.
-
-A small part of the heat is counted twice. The curve of Smith et al. (2018) is an isentrope: iron that is compressed without heat exchange warms up a little. Wicks et al. (2018)[^cite-wicks2018] (p. 3) give 650 K at 1300 GPa and a density less than 0.5% below that at 300 K. This makes the radius of a 1 $M_\oplus$ planet at most 3 km too large.
+**The multiplier 0.875.** White & Li (2025)[^cite-white2025] (p. 3) lower the density of cold solid iron by 12.5%: about 2% for melting, 4% for the expansion from 300 to 5000 K and 6.5% for light elements. At 365 GPa, about the pressure at the centre of the Earth, the fit of Smith et al. (2018)[^cite-smith2018] gives 14195 kg/m$^3$, and the code uses 12421 kg/m$^3$.
 
 **Limits.**
 
-- *Above 1.4 TPa the fit is an extrapolation*, without a warning. With a core of 32.5% of the mass and a `Vinet:MgSiO3` mantle, the centre is at 1.8 TPa for 5 $M_\oplus$ and at 3.8 TPa for 10 $M_\oplus$.
+- *Above 1.4 TPa the fit is an extrapolation*, without a warning. A planet with a 32.5% core reaches this pressure at its centre at about 4 $M_\oplus$.
+- *A small part of the heat is counted twice* in `iron_smith2018`; [the Validation case](../Validation/equation_of_state.md#iron-fits-against-the-measured-isentrope) gives its size.
 - *`Vinet:iron` does not follow the measured isentrope.* Without the multiplier it is 9% too dense at 1.4 TPa.
-- *`Vinet:iron_liquid` is a model choice, not a measured liquid.* Boujibar et al. (2020) start from a solid alloy of iron with 7 wt% silicon (Wicks et al., 2018) and lower $\rho_0$ until solid and liquid iron differ about as in the core of the Earth.
-- *Do not compare `Vinet:iron_liquid` with the other 3 as liquid with solid.* It has no multiplier. At 365 GPa it is 11% denser than `Vinet:iron` in the code, but 3% less dense than the same solid without the multiplier.
-- *`Vinet:iron_whiteli` starts from the density of iron at room conditions*, not from that of the hcp form.
+- *`Vinet:iron_liquid` is a model choice, not a measured liquid.* Boujibar et al. (2020)[^cite-boujibar2020] based it on data for a solid alloy of iron with 7 wt% silicon (Wicks et al., 2018)[^cite-wicks2018]. It has no multiplier, so in the code it is denser than the solid options. Do not compare it with them as liquid with solid.
+- *`Vinet:iron_whiteli` starts from the density of iron at room conditions*, not from that of the dense hexagonal (hcp) form in a core.
 
 **Where this is checked.** [Iron fits against the measured isentrope](../Validation/equation_of_state.md#iron-fits-against-the-measured-isentrope). The [iron core tutorial](../Tutorials/iron_core.md) compares the 4 options in a planet.
 

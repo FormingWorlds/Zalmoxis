@@ -29,9 +29,10 @@ Notes
 The 3 solid iron entries carry the density multiplier 0.875 of White & Li
 (2025), p. 3: 2% for melting, 4% for the thermal expansion from 300 to
 5000 K and 6.5% for light elements. Smith et al. (2018) removed the heat of
-the first shock and of plastic work from their curve. Wicks et al. (2018)
-put the isentrope of iron less than 0.5% in density from the 300 K isotherm
-at 1300 GPa, so at most this part of the 4% is counted twice. Pressures
+the first shock and of plastic work from their curve. Wicks et al. (2018),
+p. 3, quote a calculation for 1300 GPa: the isentrope of iron is 650 K warmer
+and less than 0.5% less dense than the 300 K isotherm. At most this part of
+the 4% is counted twice. Pressures
 above the 1400 GPa of the data are an extrapolation.
 
 References
@@ -84,7 +85,7 @@ VINET_MATERIALS: dict[str, dict] = {
         'K_0': 162.5e9,  # Pa
         'K_prime': 5.5,
         'thermal_correction': 0.875,
-        'description': 'Fe (White+Li 2025 script, dif_constR.m)',
+        'description': 'Fe (White+Li 2025 script, dif_constR.m), 12.5% density reduction',
     },
     # MgSiO3 - White+Li (2025) code (differentiated model)
     # rho_0=4103, K_0=265.5, K'=4.16 from their dif_constR.m
