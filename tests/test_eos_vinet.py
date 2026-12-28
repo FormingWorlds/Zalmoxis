@@ -446,6 +446,19 @@ class TestIronEntriesFollowTheirSources:
         np.testing.assert_allclose(scalar, rho * factor, rtol=1e-8)
         np.testing.assert_allclose(batch, rho * factor, rtol=1e-8)
 
+    @pytest.mark.physics_invariant
+    @pytest.mark.parametrize('key', sorted(PRINTED_IRON))
+    def test_density_is_finite_and_rises_over_the_data_range(self, key):
+        """At 200 pressures from 58 to 1400 GPa the density is finite, above the density at zero
+        pressure and rises from each pressure to the next, and it returns the pressure of the
+        printed fit to a relative 1e-8."""
+        *fit, factor = PRINTED_IRON[key]
+        P = np.geomspace(58, 1400, 200)
+        rho = np.array([get_vinet_density(p * 1e9, key) for p in P], dtype=float)
+        assert np.isfinite(rho).all()
+        assert rho[0] > fit[0] * factor and (np.diff(rho) > 0).all()
+        np.testing.assert_allclose(_printed_pressure(rho / factor, *fit), P, rtol=1e-8)
+
     @pytest.mark.parametrize('key', sorted(PRINTED_IRON))
     def test_entry_holds_the_printed_numbers(self, key):
         """Each parameter equals the printed number, and the multiplier is the documented one."""
@@ -472,6 +485,7 @@ class TestIronEntriesFollowTheirSources:
         miss = {k: [_raw_density(p, k) / 1e3 for p in P] / rho - 1 for k in PRINTED_IRON}
         assert np.abs(miss['iron_smith2018']).max() < 0.005
         for key in set(PRINTED_IRON) - {'iron_smith2018'}:
+            assert np.isfinite(miss[key]).all() and miss[key].min() > -1, key
             assert abs(miss[key][-1]) > 0.02, key
 
         def figure():
