@@ -231,14 +231,10 @@ def test_invalid_temperature_arrays_raise_before_any_solve(arrays, monkeypatch):
     """``main`` and ``solve_structure`` raise for arrays that are empty, of 2 lengths or of 2
     dimensions, for another form or type, for radii that fall or are not finite, and for a T that
     is not finite and above 0 K; no integration starts, on JAX or on numpy."""
-    world = _synthetic_jax_world(monkeypatch, True)
-    cfg = _cfg(
-        use_jax=True, layer_eos_config={'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'}
-    )
+    run, calls = _main_runner(monkeypatch, True), jw._CALL_COUNT
     monkeypatch.setattr(sm, 'solve_ivp', lambda *a, **k: pytest.fail('numpy integration'))
-    calls, args = jw._CALL_COUNT, (cfg, world['mats'], None, os.path.join(ROOT, 'input'))
     with pytest.raises(ValueError, match='temperature_arrays'):
-        zs.main(*args, temperature_arrays=arrays)
+        run(temperature_arrays=arrays)
     cache = {}
     with pytest.raises(ValueError, match='temperature_arrays'):
         _solve(None, use_jax=True, arrays=arrays, cache=cache)
@@ -257,7 +253,7 @@ def test_invalid_temperature_arrays_raise_before_any_solve(arrays, monkeypatch):
 def test_the_arrays_give_the_temperature_on_jax_only(use_jax, function, expected, monkeypatch):
     """With ``use_jax`` the arrays (3000 K) win over the function (2000 K). The numpy path ignores
     the arrays: it takes the function, or without one the isothermal profile of ``main`` at 3500 K."""
-    world = _synthetic_jax_world(monkeypatch, True)
+    run = _main_runner(monkeypatch, use_jax, surface_temperature=3500.0)
     seen = []
 
     def first_solve(*args, **kwargs):
@@ -265,17 +261,9 @@ def test_the_arrays_give_the_temperature_on_jax_only(use_jax, function, expected
         raise InterruptedError
 
     monkeypatch.setattr(zs, 'solve_structure', first_solve)
-    cfg = _cfg(
-        use_jax=use_jax,
-        surface_temperature=3500.0,
-        layer_eos_config={'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'},
-    )
+    f = None if function is None else lambda r, P: function
     with pytest.raises(InterruptedError):
-        zs.main(
-            *(cfg, world['mats'], None, os.path.join(ROOT, 'input')),
-            temperature_function=None if function is None else lambda r, P: function,
-            temperature_arrays=([0.0, 9e6], [3000.0, 3000.0]),
-        )
+        run(f, temperature_arrays=([0.0, 9e6], [3000.0, 3000.0]))
     assert seen == [expected]
 
 
@@ -284,6 +272,23 @@ def test_a_core_part_of_none_counts_as_absent():
     f = _on('radius', lambda r, P: 3000.0)
     f.core = None
     assert not hasattr(sm.temperature_of_caller(f), 'core')
+
+
+def test_a_function_can_be_its_own_core_part():
+    """``f.core = f`` gives the same temperature on both sides of the CMB."""
+    f = _on('pressure', lambda r, P: 2000.0 + P / 1e9)
+    f.core = f
+    got = sm.temperature_of_caller(f)
+    assert got.axis == got.core.axis == 'pressure'
+    assert got(3e6, 1e11) == got.core(3e6, 1e11) == 2100.0
+
+
+def test_the_arrays_can_be_the_rows_of_one_array():
+    """A 2-row array gives the profile of its rows; one with 2 columns and 3 rows is refused."""
+    rows = np.array([[0.0, 3e6, 7e6], [6000.0, 5000.0, 3000.0]])
+    assert temperature_from_arrays(rows)(5e6, 1e11) == 4000.0
+    with pytest.raises(ValueError, match='temperature_arrays'):
+        temperature_from_arrays(rows.T)
 
 
 def test_a_repeated_radius_is_a_step_in_the_profile():
@@ -311,14 +316,11 @@ def test_the_radius_table_holds_every_node(steps, seed):
     assert grid.size == 10 * (radii.size - 1) + 1
 
 
-def test_a_core_on_the_radius_is_refused_before_any_table():
-    """The JAX path reads no temperature and stores no table when it refuses a core part on the
-    radius: only the numpy solve calls the functions, at the pressures of its steps."""
-    asked = []
-    mantle = _on('pressure', lambda r, P: asked.append(P) or _adiabat(r, P))
-    _, cache = _solve(_layered(mantle, _linear), use_jax=True)
+def test_a_core_on_the_radius_is_refused_before_any_table(monkeypatch):
+    """The JAX path makes and stores no table when it refuses a core part on the radius."""
+    monkeypatch.setattr(jw, '_tabulate_temperature', lambda *a: pytest.fail('a table is made'))
+    _, cache = _solve(_layered(_adiabat, _linear), use_jax=True)
     assert cache['_jax_fell_back'] and cache.get('_jax_adiabat_cache', {}) == {}
-    assert asked and max(asked) <= _P_C
 
 
 @pytest.mark.parametrize('temperature_function', [_linear, _adiabat], ids=['r', 'P'])
@@ -368,10 +370,10 @@ def _main_runner(monkeypatch, use_jax, **settings):
         **settings,
     )
 
-    def run(f):
+    def run(f=None, **kwargs):
         calls = jw._CALL_COUNT
         args = cfg, world['mats'], None, os.path.join(ROOT, 'input')
-        res = zs.main(*args, temperature_function=f)
+        res = zs.main(*args, temperature_function=f, **kwargs)
         assert (jw._CALL_COUNT > calls) == use_jax
         return res
 
