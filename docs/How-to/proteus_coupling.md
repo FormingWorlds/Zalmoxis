@@ -268,7 +268,7 @@ Use `interior_energetics.module = "spider"` only for SPIDER-parity comparisons, 
 
 This is the longest model time between two Zalmoxis re-solves.
 Real re-solves still depend on the dynamic triggers (`update_dphi_abs`, `update_dtmagma_frac`, `update_stale_ceiling`) and respect the `update_min_interval` floor.
-Setting `update_interval = 0` turns every re-solve in the main loop off, except one solve on the interior temperature at the start of the evolution. This is the right setup for "static-Zalmoxis" diagnostic runs.
+Setting `update_interval = 0` turns every re-solve in the main loop off, except one solve on the interior temperature at the start of the evolution (not with `temperature_mode = "liquidus_super"`, the default, unless SPIDER runs the interior) and the solve after each giant impact. This is the right setup for "static-Zalmoxis" diagnostic runs.
 The 50 kyr value is tight enough to track the rheological transition, loose enough not to dominate wall time.
 
 ### 3. `interior_struct.zalmoxis.outer_solver`

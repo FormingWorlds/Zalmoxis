@@ -67,7 +67,7 @@ See the [API reference](../Reference/api/index.md) for function-level documentat
 
 #### `config.py`
 
-Loads TOML, validates schema (per-layer and legacy global EOS strings, mass and temperature bounds, EOS-specific maxima like `WOLFBOWER2018_MAX_MASS_EARTH`, 7 $M_\oplus$), builds the per-layer mixture dict, and resolves melting curve callables. The validators are strict: a pressure scale, density scale, or composition fraction outside its physical envelope raises before the solver starts. See [`zalmoxis.config`](../Reference/api/zalmoxis.config.md).
+Loads TOML, validates schema (per-layer and legacy global EOS strings, mass and temperature bounds), holds the EOS-specific mass limits that the solver checks, such as `WOLFBOWER2018_MAX_MASS_EARTH` (7 $M_\oplus$), builds the per-layer mixture dict, and resolves melting curve callables. The validators are strict: a pressure scale, density scale, or composition fraction outside its physical envelope raises before the solver starts. See [`zalmoxis.config`](../Reference/api/zalmoxis.config.md).
 
 #### `solver.py`
 
@@ -203,16 +203,16 @@ The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without li
 
 **Float64 enforcement.** `jax_eos/__init__.py` calls `jax.config.update('jax_enable_x64', True)` at import. Without this, JAX defaults to float32 and downstream density / pressure / temperature accumulate ~$10^{-7}$ relative error, far above the parity tolerance.
 
-**Parity guarantee.** The JAX kernels match their numpy reference to FP-rounding precision (rtol $\leq 10^{-12}$ on bilinear, rtol $\leq 10^{-6}$ on the full RHS, rtol $\leq 10^{-5}$ on the full solve at solver tolerance). Tests in `tests/test_jax_*_parity.py`.
+**Parity guarantee.** The JAX kernels match their numpy reference to FP-rounding precision (rtol $\leq 10^{-12}$ on bilinear, rtol $\leq 10^{-6}$ on the full RHS). For one integration at its default tolerance, the tests accept a difference of $10^{-4}$ in the mass and the gravity at the outer node. The radius of a whole solve agrees to $10^{-4}$ ([validation](../Validation/hydrostatic_structure.md#jax-and-numpy-radius-in-each-temperature-mode)). Tests in `tests/test_jax_*_parity.py`.
 
-**Temperature.** The compiled integration reads the temperature from a table with one axis. `solve_structure_via_jax` in `jax_eos/wrapper.py` fills it from one of 2 inputs, and a temperature that is not finite and above 0 K never reaches the integration:
+**Temperature.** The compiled integration reads the temperature from a table with one axis. `solve_structure_via_jax` in `jax_eos/wrapper.py` fills it from one of 2 inputs:
 
-- `temperature_arrays = (r_arr, T_arr)`, a profile on radii, goes into the table as it is. A caller with a $T(r)$, such as SPIDER or Aragog, should give this one.
+- `temperature_arrays = (r_arr, T_arr)`, a profile on radii, goes into the table as it is. A caller with a $T(r)$, such as SPIDER or Aragog, should give this one. Radii that fall or are not finite, and a temperature that is not finite and above 0 K, raise `ValueError` before any integration.
 - `temperature_function`, a callable $T(r, P)$, is sampled on the one variable that it states in its attribute `axis`. The solver states `'radius'` for the `isothermal`, `linear` and `prescribed` modes and for the first guess of an adiabat, and `'pressure'` for the adiabat itself. The table on the radius holds every node of the solve and 9 points between each 2 nodes. The table on $\log_{10} P$ reaches from 1 bar to 100 TPa.
 
 A function of your own needs this statement too, for example `my_temperature.axis = 'radius'`. The code cannot find the axis by itself: a function that gives the same value at every sampled radius can still change between them.
 
-Two cases have no table and run on numpy. In the adiabatic modes, the passes of the [blend ramp](process_flow.md) between the linear first guess and the adiabat mix a $T(r)$ with a $T(P)$; the solver runs these passes on numpy and the others on JAX. For a `temperature_function` that states no axis, and for a central pressure above the table, `solve_structure` logs one warning and uses numpy for the rest of the `main` call.
+Two cases have no table and run on numpy. In the adiabatic modes, the passes of the [blend ramp](process_flow.md) between the linear first guess and the adiabat mix a $T(r)$ with a $T(P)$; the solver runs these passes on numpy and the others on JAX. For a `temperature_function` that states no axis or gives a temperature that is not finite and above 0 K, and for a central pressure above the table, `solve_structure` logs one warning and uses numpy for the rest of the `main` call.
 
 ## Performance hotspots
 

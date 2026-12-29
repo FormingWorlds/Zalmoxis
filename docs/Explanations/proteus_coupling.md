@@ -300,7 +300,7 @@ The structure solve runs through Zalmoxis's JAX + diffrax path by default (`use_
 |---|---|---|
 | none; Zalmoxis uses its own `temperature_mode` | first structure solve, `equilibrate_initial_state` | numpy: PROTEUS turns `use_jax` off for the call and keeps `use_anderson` |
 | `temperature_function: f(r, P) -> T` only | solve on the initial adiabat when no earlier structure can be sampled | numpy, with one warning: the function of PROTEUS does not state its axis ([JAX path](code_architecture.md#jax-path)) |
-| `temperature_arrays: (r_arr, T_arr)` | main-loop `update_structure_from_interior`, solve on the initial adiabat | JAX, with the table on the radius, which must increase. The main loop sorts its radii. The initial adiabat uses the nodes of the structure before it, and if their radii do not increase PROTEUS gives the function alone |
+| `temperature_arrays: (r_arr, T_arr)` | main-loop `update_structure_from_interior`, solve on the initial adiabat | JAX for a planet that the [JAX path](code_architecture.md#jax-path) covers, else numpy; the table is on the radius, which must increase. The main loop sorts its radii. The initial adiabat uses the nodes of the structure before it, and if their radii do not increase PROTEUS gives the function alone |
 
 With `use_jax = true` and `temperature_arrays` supplied, Zalmoxis takes T from the arrays in every part of the solve: the JAX structure integration, its numpy fallback, the density update at the nodes inside `_solve`, and the output temperature profile. Zalmoxis then ignores `temperature_function`, and the wrapper withholds it on JAX-viable EOS and volatile layouts.
 

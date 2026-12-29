@@ -296,7 +296,7 @@ The dry case divides the absolute differences in $dM/dr$ and $dP/dr$ by the magn
 
 **How we know the right answer.** Two codes of the same equations must give the same $dM/dr$, $dg/dr$ and $dP/dr$, so the numpy `coupled_odes` is the reference (a cross-code check).
 
-**Why it matters.** Every run with `use_jax = True` integrates the structure with the JAX right-hand side, also when PROTEUS calls Zalmoxis on the JAX path.
+**Why it matters.** A run with `use_jax = True` integrates the structure with the JAX right-hand side, also when PROTEUS calls Zalmoxis. The exceptions are the cases that [run on numpy](../Explanations/code_architecture.md#jax-path).
 
 ![Scaled difference between the JAX and NumPy right-hand sides](../assets/validation/jax_unified_mantle_dry_parity.svg#only-light){ width="80%" }
 ![Scaled difference between the JAX and NumPy right-hand sides](../assets/validation/jax_unified_mantle_dry_parity_dark.svg#only-dark){ width="80%" }
@@ -313,7 +313,7 @@ The dry case divides the absolute differences in $dM/dr$ and $dP/dr$ by the magn
 
 ## JAX and numpy radius in each temperature mode
 
-**Why this check exists.** The JAX path cannot call the Python temperature function while it integrates, so it first samples that function into a table with one axis, the pressure or the radius, as the function states. On the wrong axis every shell gets the same temperature: a `linear` profile tabulated on the pressure makes the planet below 2.9 % too large. The check of the right-hand sides above does not see this, because it hands the same temperature to both codes.
+**Why this check exists.** The JAX path cannot call the Python temperature function while it integrates, so it first samples that function into a table with one axis, the pressure or the radius, as the function states. On the wrong axis every shell gets the same temperature: a `linear` profile tabulated on the pressure makes the planet of this test too large by 2.9 %. The check of the right-hand sides above does not see this, because it hands the same temperature to both codes.
 
 **What it tests.** The test solves a planet of 1 Earth mass on both paths, in each of the 5 temperature modes, and compares the outer radius $R$ and the central pressure $P_c$. The core is PALEOS iron and the mantle unified PALEOS MgSiO$_3$. In 4 of the modes the temperature is 1500 K at the surface, and in `linear` and `prescribed` it is 6000 K at the centre; the prescribed profile is $T = 6000 - 4500\,(r/R)^3$ K. In `adiabatic_from_cmb` the core is at 1500 K, the adiabat starts at 4500 K at the bottom of the mantle, and the surface temperature is a result. The JAX solve must run the JAX integration and must not fall back to numpy.
 
