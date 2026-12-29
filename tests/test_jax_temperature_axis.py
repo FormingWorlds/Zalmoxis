@@ -232,14 +232,13 @@ def test_invalid_temperature_arrays_raise_before_any_solve(arrays, monkeypatch):
     cfg = _cfg(
         use_jax=True, layer_eos_config={'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'}
     )
-    started = []
-    monkeypatch.setattr(sm, 'solve_ivp', lambda *a, **k: started.append(a))
+    monkeypatch.setattr(sm, 'solve_ivp', lambda *a, **k: pytest.fail('numpy integration'))
     calls, args = jw._CALL_COUNT, (cfg, world['mats'], None, os.path.join(ROOT, 'input'))
     with pytest.raises(ValueError, match='temperature_arrays'):
         zs.main(*args, temperature_arrays=arrays)
     with pytest.raises(ValueError, match='temperature_arrays'):
         _solve(None, use_jax=True, arrays=arrays)
-    assert jw._CALL_COUNT == calls and not started
+    assert jw._CALL_COUNT == calls
 
 
 @pytest.mark.physics_invariant
@@ -292,22 +291,18 @@ def test_another_grid_gets_its_own_table(radii):
     assert len(cache['_jax_adiabat_cache']) == 2
 
 
-@pytest.mark.physics_invariant
-@pytest.mark.parametrize('use_jax', [False, True], ids=['numpy', 'jax'])
-def test_main_keeps_the_core_part_of_a_layered_temperature(use_jax, monkeypatch):
-    """``main`` integrates and returns the core temperature of the caller in the core and its
-    mantle temperature above: the hot core holds less mass than one T throughout does."""
+def _main_runner(monkeypatch, use_jax, **settings):
+    """``main`` with 1 outer and 1 inner pass on the synthetic tables, as a function of T(r, P)."""
     world = _synthetic_jax_world(monkeypatch, True)
     cfg = _cfg(
         outer_solver='picard',
         use_jax=use_jax,
-        relative_tolerance=1e-6,
         max_iterations_outer=1,
         max_iterations_inner=1,
         _initial_radius_guess=6.4e6,
         layer_eos_config={'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'},
+        **settings,
     )
-    mantle = _on('pressure', lambda r, P: 2300.0)
 
     def run(f):
         calls = jw._CALL_COUNT
@@ -316,6 +311,16 @@ def test_main_keeps_the_core_part_of_a_layered_temperature(use_jax, monkeypatch)
         assert (jw._CALL_COUNT > calls) == use_jax
         return res
 
+    return run
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('use_jax', [False, True], ids=['numpy', 'jax'])
+def test_main_keeps_the_core_part_of_a_layered_temperature(use_jax, monkeypatch):
+    """``main`` integrates and returns the core temperature of the caller in the core and its
+    mantle temperature above: the hot core holds less mass than one T throughout does."""
+    run = _main_runner(monkeypatch, use_jax, relative_tolerance=1e-6)
+    mantle = _on('pressure', lambda r, P: 2300.0)
     res = run(_layered(mantle, _on('pressure', lambda r, P: 5700.0)))
     core = is_core(res['mass_enclosed'], res['cmb_mass'])
     assert 5 < core.sum() < 45
@@ -326,15 +331,7 @@ def test_main_keeps_the_core_part_of_a_layered_temperature(use_jax, monkeypatch)
 def test_main_reads_the_present_state_of_a_temperature_function(monkeypatch):
     """A second solve with the same function objects, which now give other temperatures, equals
     a solve with new objects; attributes with the names of solver flags change nothing."""
-    world = _synthetic_jax_world(monkeypatch, True)
-    cfg = _cfg(
-        outer_solver='picard',
-        use_jax=True,
-        max_iterations_outer=1,
-        max_iterations_inner=1,
-        _initial_radius_guess=6.4e6,
-        layer_eos_config={'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'},
-    )
+    run = _main_runner(monkeypatch, True)
 
     def function(state):
         f = _on('pressure', lambda r, P: state['mantle'])
@@ -342,11 +339,7 @@ def test_main_reads_the_present_state_of_a_temperature_function(monkeypatch):
         return f
 
     def mass(f):
-        calls = jw._CALL_COUNT
-        args = cfg, world['mats'], None, os.path.join(ROOT, 'input')
-        res = zs.main(*args, temperature_function=f)
-        assert jw._CALL_COUNT > calls
-        return res['mass_enclosed'][-1]
+        return run(f)['mass_enclosed'][-1]
 
     state = {'mantle': 2300.0, 'core': 5700.0}
     f = function(state)

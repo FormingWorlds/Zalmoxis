@@ -158,18 +158,20 @@ def temperature_from_arrays(temperature_arrays):
 
 
 def temperature_of_caller(f):
-    """The T(r, P) [K] of a caller with its attributes ``axis`` and ``core`` and no other one.
+    """The T(r, P) [K] of a caller as a new function with its ``axis`` and ``core`` only.
 
     The solver marks its own temperature functions with more attributes (``full``, ``liquid``),
-    which a function of the caller must not set.
+    which a function of the caller must not set. The JAX path keeps 1 table per function object:
+    the new object, also for ``core``, gives each solve a table of the present temperatures.
     """
 
     def temperature_function(r, P):
         return f(r, P)
 
-    for name in ('axis', 'core'):
-        if hasattr(f, name):
-            setattr(temperature_function, name, getattr(f, name))
+    if hasattr(f, 'axis'):
+        temperature_function.axis = f.axis
+    if getattr(f, 'core', None) is not None:
+        temperature_function.core = temperature_of_caller(f.core)
     return temperature_function
 
 

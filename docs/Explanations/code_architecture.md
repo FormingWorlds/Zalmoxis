@@ -207,12 +207,17 @@ The JAX path covers two layers: a PALEOS iron core (`paleos_unified`, without li
 
 **Temperature.** The compiled integration reads the temperature from a table with one axis. `solve_structure_via_jax` in `jax_eos/wrapper.py` fills it from one of 2 inputs:
 
-- `temperature_arrays = (r_arr, T_arr)`, a profile on radii, goes into the table as it is. A caller with a $T(r)$, such as SPIDER or Aragog, should give this one. Radii that fall or are not finite, and a temperature that is not finite and above 0 K, raise `ValueError` before any integration.
+- `temperature_arrays = (r_arr, T_arr)`, a profile on radii, goes into the table as it is. A caller with a $T(r)$, such as SPIDER or Aragog, should give this one. The radii must rise, and invalid arrays raise `ValueError` before any integration.
 - `temperature_function`, a callable $T(r, P)$, is sampled on the one variable that it states in its attribute `axis`. The solver states `'radius'` for the `isothermal`, `linear` and `prescribed` modes and for the first guess of an adiabat, and `'pressure'` for the adiabat itself. The table on the radius holds every node of the solve and 9 points between each 2 nodes. The table on $\log_{10} P$ reaches from 1 bar to 100 TPa.
 
 A function of your own needs this statement too, for example `my_temperature.axis = 'radius'`. The code cannot find the axis by itself: a function that gives the same value at every sampled radius can still change between them.
 
-Two cases have no table and run on numpy. In the adiabatic modes, the passes of the [blend ramp](process_flow.md) between the linear first guess and the adiabat mix a $T(r)$ with a $T(P)$; the solver runs these passes on numpy and the others on JAX. For a `temperature_function` that states no axis or gives a temperature that is not finite and above 0 K, and for a central pressure above the table, `solve_structure` logs one warning and uses numpy for the rest of the `main` call.
+Each temperature must be finite and above 0 K.
+
+Two cases have no table and run on numpy:
+
+- **The [blend ramp](process_flow.md) of the adiabatic modes.** The passes between the linear first guess and the adiabat mix a $T(r)$ with a $T(P)$. The solver runs only these passes on numpy.
+- **A `temperature_function` without a valid table.** It states no axis, it gives an invalid temperature, or the central pressure lies above the table. `solve_structure` logs one warning and uses numpy for the rest of the `main` call.
 
 ## Performance hotspots
 

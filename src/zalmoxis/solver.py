@@ -1158,8 +1158,6 @@ def main(
         not catch it.
     """
     _interpolation_cache.pop('_jax_fell_back', None)  # set by solve_structure's numpy fallback
-    # The caller can reuse a function object whose temperatures changed since the last call.
-    _interpolation_cache.pop('_jax_adiabat_cache', None)
     drop_changed_tables(_interpolation_cache)
     _band_debug_seen.clear()
     # Validate outer-solver choice. Default is 'picard' (the damped
@@ -2354,7 +2352,9 @@ def _solve(
 
     # The cache of this process, which persists across coupling steps
     interpolation_cache = _interpolation_cache
-    if temperature_function is not None:
+    if arrays_give_T:
+        temperature_function = temperature_from_arrays(temperature_arrays)
+    elif temperature_function is not None:
         temperature_function = temperature_of_caller(temperature_function)
 
     # Load solidus and liquidus functions if the caller provided them.
@@ -2600,10 +2600,8 @@ def _solve(
         else:
             density = np.zeros(num_layers)
 
-        if arrays_give_T:
-            _temperature_func = temperature_from_arrays(temperature_arrays)
-        elif temperature_function is not None:
-            # External T(r,P) provided (e.g. from SPIDER/Aragog in memory).
+        if temperature_function is not None:
+            # External T(r,P) or T(r) profile (e.g. from SPIDER/Aragog in memory).
             # Skip internal mode dispatch and adiabat blending entirely.
             _temperature_func = temperature_function
         elif uses_Tdep:

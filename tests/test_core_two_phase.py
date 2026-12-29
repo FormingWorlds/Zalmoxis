@@ -1161,6 +1161,9 @@ def test_the_cmb_point_rule_takes_the_core_side_of_the_t_source():
     r_nan[22:], m_nan[22:] = np.nan, np.nan  # a failed stop past the core mass
     assert _cmb_point_rule(None, linear, r_nan, m_nan, cmb, nabla)(p_cmb, p[20], t[20]) == got
     assert _cmb_point_rule(None, None, r, m, cmb, nabla) is None
+    linear.core = lambda r_, P: 2000.0 + 1e-9 * P  # the core part gives the core side
+    got = _cmb_point_rule(None, linear, r, m, cmb, nabla)(1.3e11, 1.4e11, 6000.0)
+    assert got == pytest.approx(2130.0, rel=1e-12)
 
 
 def test_an_accept_off_the_full_adiabat_raises():
@@ -1177,18 +1180,3 @@ def test_an_accept_off_the_full_adiabat_raises():
             _check_full_adiabat_accept(True, True, f)
     for converged, asked, f in ((True, True, full), (False, True, ramp), (True, False, ramp)):
         _check_full_adiabat_accept(converged, asked, f)  # no error
-
-
-def test_the_cmb_point_reads_the_core_part_of_a_caller_function():
-    """A caller function with a core part gives the CMB point the temperature of the core side,
-    2130 K here, and not the 6000 K of the mantle."""
-    from zalmoxis import solver as zs
-
-    def tf(r, p):
-        return 6000.0
-
-    tf.core = lambda r, p: 2000.0 + 1e-9 * p
-    rule = zs._cmb_point_rule(
-        None, tf, [0.0, 3e6, 6e6], np.array([0.0, 1e24, 8e24]), 1e24, None
-    )
-    assert rule(1.3e11, 1.4e11, 6000.0) == pytest.approx(2130.0, rel=1e-12)
