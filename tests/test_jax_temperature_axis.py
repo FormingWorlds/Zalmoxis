@@ -241,6 +241,15 @@ def test_invalid_temperature_arrays_raise_before_any_solve(arrays, monkeypatch):
     assert jw._CALL_COUNT == calls
 
 
+def test_a_repeated_radius_is_a_step_in_the_profile():
+    """Radii that repeat are valid: T is 5000 K just below the step at 3e6 m and 4000 K just
+    above it, and each side is linear."""
+    radii = [0.0, 3e6, 3e6, 7e6]
+    f = temperature_from_arrays((radii, [6000.0, 5000.0, 4000.0, 3000.0]))
+    got = [f(r, 1e11) for r in (1.5e6, 3e6 - 1.0, 3e6 + 1.0, 5e6)]
+    np.testing.assert_allclose(got, [5500.0, 5000.0, 4000.0, 3500.0], rtol=1e-6)
+
+
 @pytest.mark.physics_invariant
 @settings(max_examples=100, deadline=None)
 @given(st.lists(st.floats(1.0, 1e6), min_size=2, max_size=30), st.integers(0, 2**32 - 1))
