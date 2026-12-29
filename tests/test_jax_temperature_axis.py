@@ -181,7 +181,7 @@ def test_a_planet_with_an_ice_layer_runs_on_numpy(caplog):
     np.testing.assert_array_equal(empty, bare)
 
 
-@pytest.mark.parametrize('p_c', [1.01e13, 5.1e13, 9.9e13])
+@pytest.mark.parametrize('p_c', [1.01e13, 5.1e13, 1e14])
 def test_a_central_pressure_inside_the_table_stays_on_jax(p_c):
     """The pressure search of a planet of 10 Earth masses tries central pressures up to about
     50 TPa; the JAX integration runs up to the top of the table at 100 TPa and matches numpy.
