@@ -245,6 +245,47 @@ def test_invalid_temperature_arrays_raise_before_any_solve(arrays, monkeypatch):
     assert jw._CALL_COUNT == calls and cache == {}  # the next solve can still use JAX
 
 
+@pytest.mark.parametrize(
+    ('use_jax', 'function', 'expected'),
+    [
+        (True, None, 3000.0),
+        (True, 2000.0, 3000.0),
+        (False, 2000.0, 2000.0),
+        (False, None, 3500.0),
+    ],
+)
+def test_the_arrays_give_the_temperature_on_jax_only(use_jax, function, expected, monkeypatch):
+    """With ``use_jax`` the arrays (3000 K) win over the function (2000 K). The numpy path ignores
+    the arrays: it takes the function, or without one the isothermal profile of ``main`` at 3500 K."""
+    world = _synthetic_jax_world(monkeypatch, True)
+    seen = []
+
+    def first_solve(*args, **kwargs):
+        seen.append(args[13](3e6, 1e11))
+        raise InterruptedError
+
+    monkeypatch.setattr(zs, 'solve_structure', first_solve)
+    cfg = _cfg(
+        use_jax=use_jax,
+        surface_temperature=3500.0,
+        layer_eos_config={'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'},
+    )
+    with pytest.raises(InterruptedError):
+        zs.main(
+            *(cfg, world['mats'], None, os.path.join(ROOT, 'input')),
+            temperature_function=None if function is None else lambda r, P: function,
+            temperature_arrays=([0.0, 9e6], [3000.0, 3000.0]),
+        )
+    assert seen == [expected]
+
+
+def test_a_core_part_of_none_counts_as_absent():
+    """A caller that sets ``core = None`` gives its one temperature to the core as well."""
+    f = _on('radius', lambda r, P: 3000.0)
+    f.core = None
+    assert not hasattr(sm.temperature_of_caller(f), 'core')
+
+
 def test_a_repeated_radius_is_a_step_in_the_profile():
     """Radii that repeat are valid: T is 5000 K just below the step at 3e6 m and 4000 K just
     above it, and each side is linear."""
