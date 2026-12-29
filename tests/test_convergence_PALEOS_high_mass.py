@@ -22,8 +22,8 @@ from tests._paleos_helpers import (
 from zalmoxis.constants import earth_mass, earth_radius
 from zalmoxis.structure_model import is_core
 
-# Limit on the miss over the layer mass. At 150 nodes the core misses by at most 6.5e-5, the
-# mantle by 2.6e-4 at 1 M_earth and by 2.5e-4 at 5 M_earth.
+# At 150 nodes on Linux and macOS, the largest errors are at most 6.5e-5 of the core mass
+# and 3.1e-4 of the mantle mass.
 PROFILE_MASS_TOL = 2e-3
 
 
@@ -35,8 +35,8 @@ def _layer_mass_misses(r, rho, m, cmb_mass):
     with the integral M(k-1) up to node k - 1. The mantle integral starts at ``r_cmb``.
 
     When the solve reaches the surface pressure inside the last cell, the last node is padded
-    (P = 0) and has the mass of that stop. In the solves at 1 and 5 M_earth this raises the
-    integral at the last node by 4.5e-4 and 3.3e-4 of the mantle mass.
+    (P = 0) and has the mass of that stop. At 1 and 5 M_earth the integral over the last
+    cell exceeds the increase in enclosed mass by up to 4.5e-4 of the mantle mass.
 
     Parameters
     ----------
@@ -96,7 +96,7 @@ def test_PALEOS_adiabatic_5Mearth_converges():
     M_calc = results['mass_enclosed'][-1]
     mass_error = abs(M_calc - mass * earth_mass) / (mass * earth_mass)
 
-    # Mass error should be < 1% (the tolerance_outer is 0.3%)
+    # The default outer mass tolerance is 0.1%.
     assert mass_error < 0.01, f'{mass} M_earth mass error {mass_error * 100:.2f}% exceeds 1%'
 
     # Physical checks
