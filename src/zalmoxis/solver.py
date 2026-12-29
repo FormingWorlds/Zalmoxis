@@ -7,8 +7,9 @@ integration (inner).
 
 Numerical solver parameters (tolerances, iteration limits, step sizes)
 are set internally via `_default_solver_params()` with mass-adaptive
-scaling. Callers do not need to provide them. If a first solve attempt
-fails to converge, `main()` automatically retries with tighter settings.
+scaling. Callers do not need to provide them, except a `relative_tolerance` of at most
+1e-7 with `outer_solver = "newton"`. If a first Picard solve attempt
+fails to converge, `main()` normally retries once with tighter settings.
 """
 
 from __future__ import annotations
@@ -1024,8 +1025,11 @@ def main(
     """Run the exoplanet internal structure model with automatic retry.
 
     Calls `_solve()` with mass-adaptive default parameters. If the first
-    attempt does not converge, automatically retries once with tighter
-    tolerances and doubled iteration limits.
+    Picard attempt does not converge, automatically retries once with tighter
+    tolerances and doubled iteration limits. A first attempt with converged
+    density and pressure (and inner-core boundary and full adiabat, where asked)
+    and a mass error below 7 % is accepted without a retry
+    (`accepted_on = "retry_skip"` or `"timeout"`), except in a ramp after a Newton root.
 
     Parameters
     ----------

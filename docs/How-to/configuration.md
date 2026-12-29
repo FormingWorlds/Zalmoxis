@@ -107,7 +107,7 @@ Rules:
 | `Seager2007:iron` | Seager et al. (2007)[^cite-seager2007] | Fe (epsilon phase) | Fixed 300 K | Yes | Vinet EOS + Thomas-Fermi-Dirac (TFD), tabulated $\rho(P)$. |
 | `Seager2007:MgSiO3` | Seager et al. (2007)[^cite-seager2007] | MgSiO3 perovskite | Fixed 300 K | Yes | 4th-order Birch-Murnaghan + DFT, tabulated $\rho(P)$. |
 | `Seager2007:H2O` | Seager et al. (2007)[^cite-seager2007] | Water ice (phases VII, VIII, X) | Fixed 300 K | Yes | Experimental + DFT, tabulated $\rho(P)$. |
-| `WolfBower2018:MgSiO3` | Wolf & Bower (2018)[^cite-wolf2018] | MgSiO3 (melt + solid) | T-dependent | Yes | RTpress EOS with phase-aware melting (solid EOS derived from Mosenfelder et al. (2009)[^cite-mosenfelder2009]). **Limited to $\leq 7\,M_\oplus$** (table max ~1 TPa; out-of-bounds pressures clamped; $T$ outside 0 to 16500 K raises an error; beyond the valid $T$ band of a pressure the band-edge density, see EOS physics). Requires `temperature_mode` configuration. Uses the solidus and liquidus curves of Monteux et al. (2016)[^cite-monteux2016]. |
+| `WolfBower2018:MgSiO3` | Wolf & Bower (2018)[^cite-wolf2018] | MgSiO3 (melt + solid) | T-dependent | Yes | RTpress EOS with phase-aware melting (solid EOS derived from Mosenfelder et al. (2009)[^cite-mosenfelder2009]). **Limited to $\leq 7\,M_\oplus$** (table max ~1 TPa; out-of-bounds pressures clamped; $T$ outside 0 to 16500 K gives no density and stops the solve; beyond the valid $T$ band of a pressure the band-edge density, see EOS physics). Requires `temperature_mode` configuration. Uses the curves that `rock_solidus` and `rock_liquidus` name (see [Melting curve selection](#melting-curve-selection)). |
 | `RTPress100TPa:MgSiO3` | Extended RTpress melt table | MgSiO3 (melt + solid) | T-dependent | Yes | Extended melt EOS to 100 TPa ($P$: $10^3$ to $10^{14}$ Pa, $T$: 400 to 50000 K). Solid phase uses the solid table of `WolfBower2018:MgSiO3`, derived from Mosenfelder et al. (2009)[^cite-mosenfelder2009] (clamped at 1 TPa, band-edge fill as for `WolfBower2018:MgSiO3`). **Limited to $\leq 50\,M_\oplus$**. Requires `temperature_mode` configuration. |
 | `PALEOS-2phase:MgSiO3` | PALEOS (Zenodo 25242964, v2.0.0) | MgSiO3 (solid + liquid) | T-dependent | Yes | Separate solid and liquid tables providing density and $\nabla_{\mathrm{ad}}$ (P: 1 bar to 100 TPa, T: 100 to 100000 K, 150 ppd log-uniform grid). Enables phase-aware adiabatic temperature profiles using nabla_ad from both phases. **Limited to $\leq 50\,M_\oplus$**. Requires `temperature_mode` configuration. |
 | `PALEOS:iron` | PALEOS (Zenodo 24929219, v2.0.0) | Fe (5 phases) | T-dependent | Yes | Unified single-file table with all stable Fe phases (alpha-bcc, delta-bcc, gamma-fcc, epsilon-hcp, liquid). P: 1 bar to 100 TPa, T: 100 to 100000 K. Phase boundary encoded in table. **Limited to $\leq 50\,M_\oplus$**. Enables T-dependent core with its own adiabat. |
@@ -137,7 +137,7 @@ where $\rho_0$ is the zero-pressure density, $c$ and $n$ are fitted constants. T
 
 **Temperature-dependent EOS.** Three families of T-dependent EOS are available:
 
-1. **Separate solid/liquid tables** (`WolfBower2018:MgSiO3`, `RTPress100TPa:MgSiO3`, `PALEOS-2phase:MgSiO3`): use separate $\rho(P, T)$ grids for solid and melt phases, with linear melt-fraction interpolation between external solidus and liquidus melting curves.
+1. **Separate solid/liquid tables** (`WolfBower2018:MgSiO3`, `RTPress100TPa:MgSiO3`, `PALEOS-2phase:MgSiO3`): use separate $\rho(P, T)$ grids for solid and melt phases. Between the external solidus and liquidus the density mixes the 2 specific volumes, with the smoothstep weight $f^2 (3 - 2f)$ of the melt fraction $f$ ([EOS physics](../Explanations/eos_physics.md)).
 2. **Unified PALEOS tables** (`PALEOS:iron`, `PALEOS:MgSiO3`, `PALEOS:H2O`): single file per material containing all stable phases. The thermodynamically stable phase at each $(P, T)$ is encoded in the table, and the phase boundary (liquidus) is extracted automatically. No external melting curves needed. A configurable `mushy_zone_factor` controls the width of an artificial mushy zone below the liquidus.
 3. **Chabrier H/He tables** (`Chabrier:H`): EOS of Chabrier et al. (2019)[^cite-chabrier2019], from the June 2021 release of its tables (DirEOS2021). Same 10-column format as unified PALEOS. Intended for use as a mixing component in sub-Neptune mantles, combined with binodal (miscibility) suppression.
 
@@ -148,10 +148,10 @@ When any T-dependent EOS is assigned to any layer, the `temperature_mode`, `surf
 | Field | Required | Default | Description |
 |---|---|---|---|
 | `mushy_zone_factor` | No | `1.0` | Global default cryoscopic depression factor for all unified PALEOS tables. Controls the width of the artificial mushy (mixed solid+liquid) zone below the liquidus extracted from the table. Valid range: [0.7, 1.0]. `1.0` = no mushy zone (sharp phase boundary). `< 1.0` = solidus at this fraction of the liquidus temperature ($T_\mathrm{sol} = T_\mathrm{liq} \times f$). Relevant for `PALEOS:iron`, `PALEOS:MgSiO3`, `PALEOS:H2O`, and for a two-phase mantle (below the table). |
-| `mushy_zone_factor_iron` | No | global value | Per-material override for `PALEOS:iron`. Same range and semantics as `mushy_zone_factor`. Only validated when `PALEOS:iron` is configured. |
+| `mushy_zone_factor_iron` | No | global value | Per-material override for `PALEOS:iron`. Same range and semantics as `mushy_zone_factor`. A value below 1.0 is refused when `PALEOS:iron` is in no layer. |
 | `mushy_zone_factor_MgSiO3` | No | global value | Per-material override for `PALEOS:MgSiO3`. |
 | `mushy_zone_factor_H2O` | No | global value | Per-material override for `PALEOS:H2O`. |
-| `mushy_zone_factor_chabrier_H` | No | global value | Per-material override for the `Chabrier:H` component. Same range and semantics as `mushy_zone_factor`. Only validated when `Chabrier:H` is present as a mixing component of a layer (a pure `Chabrier:H` layer is not supported). |
+| `mushy_zone_factor_chabrier_H` | No | global value | Per-material override for the `Chabrier:H` component. Same range and semantics as `mushy_zone_factor`. A value below 1.0 is refused when `Chabrier:H` is not a mixing component of a layer (a pure `Chabrier:H` layer is not supported). |
 
 **What the factor does.** In the mushy zone, the density is volume-averaged between the solid-side and the liquid-side table values. A factor of `0.8` gives a mushy zone similar to the Stixrude (2014)[^cite-stixrude2014] cryoscopic depression. Values below 0.7 are rejected, because unphysically wide mushy zones cause solver instabilities.
 
@@ -407,7 +407,7 @@ The solver has been systematically tested across 293 configurations spanning 9 t
     A mantle consisting entirely of `Chabrier:H` (100% H$_2$) is rejected. H$_2$ is a gas at surface pressure and cannot form a condensed layer on its own. Use H$_2$ as a mixing component in a silicate mantle, e.g., `mantle = "PALEOS:MgSiO3:0.97+Chabrier:H:0.03"`.
 
 !!! danger "Three-layer models require cold surfaces"
-    Three-layer models with an H$_2$O ice layer (`ice_layer = "PALEOS:H2O"`) are only valid when `surface_temperature` is below the H$_2$O critical temperature (647 K). At higher temperatures, H$_2$O is vapor or supercritical gas at the surface, not condensed ice. The solver will reject configurations with H$_2$O ice layers at $T_\mathrm{surf} \geq 647$ K.
+    Three-layer models with an H$_2$O ice layer (`ice_layer = "PALEOS:H2O"`) are only valid when `surface_temperature` is below the H$_2$O critical temperature (647 K). At higher temperatures, H$_2$O is vapor or supercritical gas at the surface, not condensed ice. The configuration check refuses an H$_2$O ice layer at $T_\mathrm{surf} \geq 647$ K in every temperature mode except `"isothermal"`; an isothermal model above 647 K loads, but its ice layer is not physical.
 
     To model water-bearing planets at high surface temperatures (magma ocean stage), represent water as a **mixing component in the mantle** instead:
     ```toml
@@ -471,7 +471,7 @@ Controls the three nested iteration loops (outer mass convergence, inner density
 | `relative_tolerance` | float | -- | 1e-5 | Relative tolerance for `solve_ivp` (ODE integrator). |
 | `absolute_tolerance` | float | -- | 1e-6 | Absolute tolerance for `solve_ivp`. |
 | `maximum_step` | float | m | $0.004\,R_\mathrm{est}$ | Maximum radial step size for `solve_ivp`. The default scales with the planet mass: $R_\mathrm{est} = 6335.439\,\mathrm{km}\,(M/M_\oplus)^{0.282}$, so the step is 25.3 km at 1 $M_\oplus$. |
-| `adaptive_radial_fraction` | float | -- | 0.98 | Fraction (0 to 1) of the radial domain where `solve_ivp` uses adaptive stepping before switching to fixed steps. Active for all T-dependent EOS. |
+| `adaptive_radial_fraction` | float | -- | 0.98 | Fraction (0 to 1) of the radial grid points after which the adaptive integrator limits its step. Active on the numpy path with a T-dependent EOS; the JAX path does not use it. |
 | `max_center_pressure_guess` | float | Pa | $10\,P_\mathrm{c,est}$ | Upper bound on the Brent solver's pressure bracket ($P_{\mathrm{high}}$). This caps the *central* pressure (at the center of the iron core, which uses the Seager2007 EOS valid to $10^{16}$ Pa), not the mantle pressure directly. The default scales with the planet mass, $P_\mathrm{c,est} = 365\,\mathrm{GPa}\,(M/M_\oplus)^{0.87}$: 3.65 TPa at 1 $M_\oplus$, above the WolfBower2018 table ceiling (~1 TPa), because it limits the core center, not the mantle. However, higher central pressures produce higher mantle pressures at the CMB, so capping $P_c$ indirectly prevents deep-mantle pressures from exceeding the WB2018 table by too much. Only active when `WolfBower2018:MgSiO3` is used; not needed for pure-Seager runs. |
 
 #### Guidance on reasonable parameter ranges
@@ -499,7 +499,7 @@ See the [process flow documentation](../Explanations/process_flow.md#pressure-so
 |---|---|---|---|---|
 | `target_surface_pressure` | float | Pa | 101325 | Target pressure at the planetary surface, > 0. Default is 1 atm. |
 | `pressure_tolerance` | float | Pa | 1e9 | Accept test of the pressure solve: the profile at the Brent root passes when $\lvert P_\mathrm{surface} - P_\mathrm{target} \rvert$ is below this value. A padded profile (integration stopped before the outer radius) has $P_\mathrm{surface} = 0$ and passes for any target below this value; the solve replaces a padded root by a reached one only within $P_\mathrm{target}$ of the target ([padded accepts](../Explanations/process_flow.md#padded-accepts)). |
-| `max_iterations_pressure` | int | -- | 200 | Maximum number of function evaluations for the Brent solver. Typical convergence requires 20 to 36 evaluations. |
+| `max_iterations_pressure` | int | -- | 100 | Maximum number of function evaluations for the Brent solver. Typical convergence requires 20 to 36 evaluations. |
 
 ---
 

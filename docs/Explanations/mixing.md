@@ -168,7 +168,7 @@ When the temperature is above the binodal, $\sigma_{\mathrm{binodal}} \approx 1$
 When below, $\sigma_{\mathrm{binodal}} \to 0$ and H$_2$ is excluded.
 The transition is smooth, controlled by the `binodal_T_scale` parameter (default 50 K, giving a ~200 K transition zone).
 
-Two independent binodal models are available. Both are evaluated automatically when `Chabrier:H` is present in a mixture. The most restrictive (lowest) suppression weight wins.
+Two independent binodal models are available. Each is evaluated when `Chabrier:H` shares a layer with its partner, which the 2 subsections below name. The most restrictive (lowest) suppression weight wins.
 For the full physics, see the [binodal documentation](binodal.md).
 
 ### H$_2$-MgSiO$_3$ miscibility
@@ -176,22 +176,22 @@ For the full physics, see the [binodal documentation](binodal.md).
 The H$_2$-MgSiO$_3$ binodal from Rogers et al. (2025)[^cite-rogers2025] defines the phase boundary between a miscible supercritical fluid (above) and immiscible gas + melt (below).
 The binodal temperature varies with H$_2$ mole fraction and pressure:
 
-- At 1 GPa, the peak binodal temperature is ~4100 K (at the critical mole fraction $x_\mathrm{c} = 0.74$).
+- At 1 GPa, the peak binodal temperature is 4064 K, near $x_{\mathrm{H_2}} = 0.836$ (the paper gives a critical mole fraction of 0.739).
 - At 10 GPa, it drops to ~3000 K (higher pressure promotes mixing).
 - Above 35 GPa, H$_2$ and MgSiO$_3$ are always miscible ($T_\mathrm{c} \leq 0$).
 
-This model applies when `Chabrier:H` coexists with any MgSiO$_3$ EOS in the same layer.
+This model applies when `Chabrier:H` shares a layer with a PALEOS, `WolfBower2018` or `RTPress100TPa` MgSiO$_3$ EOS ([activation](binodal.md)).
 
 ### H$_2$-H$_2$O miscibility
 
 The H$_2$-H$_2$O critical curve from Gupta et al. (2025)[^cite-gupta2025] uses an asymmetric Margules Gibbs free energy model.
 The critical temperature depends on pressure (via the interaction parameter $W(T, P)$).
 
-A floor of 647 K is imposed on the critical temperature.
+A floor of 647 K applies where the model gives a critical temperature, from 1 MPa to about 3400 GPa.
 Below 647 K, H$_2$O condenses to liquid or ice, and the Margules model (fitted to supercritical DFT-MD data) is not valid.
-H$_2$ and condensed H$_2$O are always immiscible, so the floor ensures correct suppression for cold sub-Neptune models with condensed water layers.
+Outside that pressure range the code takes H$_2$ and H$_2$O as fully mixed from 300 K up ([the 647 K floor](binodal.md#the-647-k-floor)), so shells below 1 MPa get no suppression there. Below 300 K H$_2$ is suppressed at every pressure.
 
-This model applies when `Chabrier:H` coexists with any H$_2$O EOS in the same layer.
+This model applies when `Chabrier:H` shares a layer with `PALEOS:H2O` or `Seager2007:H2O`.
 
 ---
 
@@ -206,7 +206,7 @@ w_i(r) = \phi(r)\, w_{\mathrm{liquid}}[i] + \bigl(1 - \phi(r)\bigr)\, w_{\mathrm
 $$
 
 The primary silicate carries the remainder, $w_{\mathrm{sil}}(r) = 1 - \sum_i w_i(r)$.
-The resulting per-shell $w_i(r)$ feed the same suppressed harmonic mean (and the same $\nabla_{\mathrm{ad}}$ mixing) as any single-composition layer, so a partition rule changes only how the bulk inventory is distributed with depth, not the density closure itself.
+The resulting per-shell $w_i(r)$ feed the same suppressed harmonic mean of the density as in a layer of fixed composition, so a partition rule changes only how the bulk inventory is distributed with depth, not the density closure itself. The adiabatic gradient uses the bulk fractions of the layer, not $w_i(r)$.
 
 Two rules are implemented, with two further hooks reserved for prescriptions that need additional physics.
 The bulk inventory $X_i$ is read from the mantle EOS-string fractions (e.g., `"PALEOS:MgSiO3:0.85+PALEOS:H2O:0.15"` gives $X_{\mathrm{H_2O}} = 0.15$); there is no separate inventory key.
@@ -322,7 +322,7 @@ How does a solve find an ICB that its temperature profile and its layers agree o
 The structure equations put a shell in the inner core by its enclosed mass, as they do at the core-mantle boundary.
 So a pass must know its ICB before it integrates, and the liquidus rule takes the ICB from the temperature profile of the pass before ([How the density solve reads the core temperature](adiabat_integration.md#how-the-density-solve-reads-the-core-temperature)). Core shells below the mass at $P_\mathrm{ICB}$ take `inner_core`, the others `core`. A liquidus solve converges only when its temperature profile and its layers share one ICB:
 
-- on an adiabat, the superheat $S = T_\mathrm{l}(P_\mathrm{ICB}) - T_\mathrm{liq}(P_\mathrm{ICB})$ at the ICB of the layers is at most 0.5 K in size;
+- on an adiabat, the superheat $S = T_\mathrm{l}(P_\mathrm{ICB}) - T_\mathrm{liq}(P_\mathrm{ICB})$ at the ICB of the layers is at most 0.5 K in size for a partial inner core, at least $-0.5$ K without an inner core, and at most 0.5 K for a fully solid core;
 - on a given profile, the ICB of the layers lies within `tolerance_outer` of the core mass from the root;
 - the ICB that the adiabat of the pass took lies within `tolerance_outer` of the core mass from the ICB of the layers.
 

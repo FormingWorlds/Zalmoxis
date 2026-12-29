@@ -14,7 +14,7 @@ Both models return a smooth sigmoid weight in [0, 1]:
 - ~1 above the binodal (miscible, H2 participates in the harmonic mean)
 - ~0 below the binodal (immiscible, H2 is suppressed)
 
-This module has no dependencies on the rest of Zalmoxis (pure thermodynamics).
+From the rest of Zalmoxis this module needs only `zalmoxis.constants`.
 
 References
 ----------
@@ -333,7 +333,8 @@ def gupta2025_critical_pressure(T):
 
     P_c = [2RT - (W_H - T * W_S)] / W_V(T)
 
-    Above this pressure, the system is in a single phase for all compositions.
+    Below 6131 K, where W_V > 0, the system is in a single phase for all
+    compositions below this pressure and separates above it.
 
     Parameters
     ----------

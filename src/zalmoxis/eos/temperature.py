@@ -185,7 +185,7 @@ def compute_adiabatic_temperature(
         Where the adiabat is anchored. ``'surface'`` (default) anchors
         ``T[n-1] = surface_temperature`` and integrates inward to the
         center. ``'cmb'`` anchors ``T[i_cmb] = cmb_temperature`` at the first
-        mantle shell and integrates outward to the surface (mantle only); shells below
+        mantle shell and integrates outward to the surface, ice layer included; shells below
         the CMB carry the surface anchor through, since the core
         adiabat is decoupled and the energetics solver computes T_core
         independently.

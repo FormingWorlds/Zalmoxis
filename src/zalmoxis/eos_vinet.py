@@ -2,7 +2,7 @@
 
 Implements the 3rd-order Vinet (Rose-Vinet) EOS used by White & Li
 (2025) and Boujibar et al. (2020) for computing density as a function
-of pressure. The Vinet EOS relates pressure to the Eulerian strain
+of pressure. The Vinet EOS relates pressure to the linear compression
 parameter f = (V/V_0)^(1/3):
 
     P(f) = 3 K_0 f^{-2} (1 - f) exp[eta (1 - f)]
@@ -12,17 +12,18 @@ modulus, and K_0' is its pressure derivative. Inversion to rho(P) uses
 Brent root-finding.
 
 Material parameters from:
-    - Fe (solid), ``iron_smith2018``: Smith et al. (2018), p. 453, the
-      isentrope of hcp iron from ramp compression at 60 to 1400 GPa.
-    - Fe (solid), ``iron``: Boujibar et al. (2020), Table 1, solid Fe.
-    - Fe (solid), ``iron_whiteli``: the script of White & Li (2025).
-    - Fe (liquid), ``iron_liquid``: Boujibar et al. (2020), Table 1, liquid
-      Fe, a model choice after the ramp data of Wicks et al. (2018) on solid
-      hcp Fe-7Si. It has no density reduction for heat or melting.
-    - MgSiO3 perovskite: Fei et al. (2021); the Boujibar et al. (2020) Table 1
-      values are the entry ``MgSiO3_boujibar``.
-    - MgSiO3 post-perovskite: Sakai et al. (2016).
-    - Peridotite: Stixrude & Lithgow-Bertelloni (2005).
+
+- Fe (solid), ``iron_smith2018``: Smith et al. (2018), p. 453, the
+  isentrope of hcp iron from ramp compression at 60 to 1400 GPa.
+- Fe (solid), ``iron``: Boujibar et al. (2020), Table 1, solid Fe.
+- Fe (solid), ``iron_whiteli``: the script of White & Li (2025).
+- Fe (liquid), ``iron_liquid``: Boujibar et al. (2020), Table 1, liquid
+  Fe, a model choice after the ramp data of Wicks et al. (2018) on solid
+  hcp Fe-7Si. It has no density reduction for heat or melting.
+- MgSiO3 perovskite: Fei et al. (2021); the Boujibar et al. (2020) Table 1
+  values are the entry ``MgSiO3_boujibar``.
+- MgSiO3 post-perovskite: Sakai et al. (2016).
+- Peridotite: Stixrude & Lithgow-Bertelloni (2005).
 
 Notes
 -----

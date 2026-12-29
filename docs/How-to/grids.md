@@ -1,6 +1,6 @@
 # Parameter grids
 
-To sweep over any combination of parameters, use the grid runner with a TOML specification file:
+The grid runner computes 1 planet structure for each combination of parameter values, for example a mass-radius relation over many planet masses. You give the values in a TOML file. Only the parameters in [Grid TOML format](#grid-toml-format) can vary; the runner refuses any other name.
 
 ```console
 python -m tools.grids.run_grid <grid.toml> -j <workers>
@@ -44,10 +44,20 @@ The available sweep parameter names and their mapping to TOML config sections ar
 | `condensed_rho_scale` | `[EOS]` | `condensed_rho_scale` |
 | `binodal_T_scale` | `[EOS]` | `binodal_T_scale` |
 | `mushy_zone_factor` | `[EOS]` | `mushy_zone_factor` |
+| `partition_rule` | `[EOS]` | `partition_rule` |
 | `rock_solidus` | `[EOS]` | `rock_solidus` |
 | `rock_liquidus` | `[EOS]` | `rock_liquidus` |
 | `num_layers` | `[Calculations]` | `num_layers` |
 | `target_surface_pressure` | `[PressureAdjustment]` | `target_surface_pressure` |
+| `outer_solver` | `[IterativeProcess]` | `outer_solver` |
+| `wall_timeout` | `[IterativeProcess]` | `wall_timeout` |
+| `relative_tolerance` | `[IterativeProcess]` | `relative_tolerance` |
+| `absolute_tolerance` | `[IterativeProcess]` | `absolute_tolerance` |
+
+Two of them need care in a grid:
+
+- `partition_rule` has no effect: the grid runner solves every point with the mass fractions of the mixture (`uniform`).
+- `outer_solver = "newton"` needs `relative_tolerance` at or below `1e-7`. The default is `1e-5`, and the point then ends with an error.
 
 ## Example: mass-radius curve
 
@@ -62,6 +72,7 @@ planet_mass = [0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0]
 
 [output]
 dir = "output/grid_mass_radius"
+save_profiles = true
 ```
 
 Run with 2 workers:
@@ -89,6 +100,7 @@ surface_temperature = [2000, 3000]
 
 [output]
 dir = "output/grid_h2_mixing"
+save_profiles = true
 ```
 
 This produces 4 x 3 x 2 = 24 models. Plotting with `--single-panel` shows how dissolved hydrogen inflates the radius at fixed mass:
@@ -112,6 +124,7 @@ surface_temperature = [2000, 3000]
 
 [output]
 dir = "output/grid_h2o_mixing"
+save_profiles = true
 ```
 
 This produces 4 x 3 x 2 = 24 models. Plotting with `--single-panel` shows the radius increase from water in the mantle:
@@ -132,6 +145,7 @@ surface_temperature = [1000, 2000, 3000, 4000]
 
 [output]
 dir = "output/grid_mass_temperature"
+save_profiles = true
 ```
 
 This produces 5 x 4 = 20 models. Plotting with `--single-panel` overlays all temperature curves on one panel:
@@ -145,11 +159,11 @@ Higher surface temperatures lead to larger radii through thermal expansion. The 
 Each grid run produces:
 
 - **`grid_summary.csv`**: One row per model with columns for all sweep parameters, calculated radius (R_earth), mass (M_earth), convergence flags, wall time, and any error messages.
-- **Per-run JSON files**: Individual `<label>.json` files with the same summary information, named by the parameter combination.
+- **Per-run JSON files**: Individual `<label>.json` files, named by the parameter combination, with `label`, `R_earth`, `M_earth`, `converged` and `time_s`. A run whose solve stops with an error writes no JSON file. The single convergence flags and the error message are only in `grid_summary.csv`.
 - **Per-run profile files** (optional, `[output].save_profiles = true`, default `false`): `<label>.csv` files containing the full radial structure of each grid point. Each CSV has an eight-column body and a `# key: value` comment header. The body contains six numeric SI columns (`radius_m`, `density_kg_m3`, `gravity_m_s2`, `pressure_Pa`, `temperature_K`, `mass_enclosed_kg`) plus two string columns labelling the dominant chemistry and its phase per radial shell:
 
     - `main_component`: the dominant (highest mass-fraction) chemistry of the layer the shell sits in (`Fe`, `MgSiO3`, `H2O`, `H2`, ...). For multi-component layers (e.g. `mantle = "PALEOS:MgSiO3:0.85+PALEOS:H2O:0.15"`) only the dominant component is reported.
-    - `phase`: the phase of that component at the shell's (P, T). One of `solid`, `liquid`, `gas`, `supercritical`, `mixed` (mushy zone for 2-phase silicate EOS), or `unknown`. Phase is read directly from the unified PALEOS table's per-cell phase column for `PALEOS:iron`, `PALEOS:MgSiO3`, `PALEOS:H2O`; from the configured solidus & liquidus for `PALEOS-2phase:*`, `WolfBower2018:*`, `RTPress100TPa:*`; hardcoded to `supercritical` for `Chabrier:H` (always above the H2 critical point at planetary interior conditions); and `solid` for `Seager2007:*` (300 K static lookup tables for solid-phase Fe/silicate/water).
+    - `phase`: the phase of that component at the shell's (P, T). One of `solid`, `liquid`, `gas`, `supercritical`, `mixed` (mushy zone for 2-phase silicate EOS), or `unknown`. Phase is read directly from the unified PALEOS table's per-cell phase column for `PALEOS:iron`, `PALEOS:MgSiO3`, `PALEOS:H2O`; from the configured solidus & liquidus for `PALEOS-2phase:*`, `WolfBower2018:*`, `RTPress100TPa:*`; `supercritical` above 1.3 MPa and 33 K and `gas` below for `Chabrier:H`; and `solid` for `Seager2007:*` (300 K static lookup tables for solid-phase Fe/silicate/water).
 
     The comment header carries:
 
@@ -207,7 +221,7 @@ Available columns include all sweep parameters (`planet_mass`, `surface_temperat
 
 ### Multi-parameter grids
 
-When the grid sweeps two or more parameters, the plotter automatically groups by the second sweep parameter and creates one subplot per group value:
+When the grid sweeps two or more parameters, the plotter groups by the first sweep parameter, in alphabetical order, that is not on the x axis, and creates one subplot per group value:
 
 ```console
 # 2D grid (mass x surface_temperature): one subplot per surface_temperature
@@ -337,7 +351,7 @@ Default output: `<grid_dir>/pt_trajectories.pdf`. Full CLI:
 | `--no-melting-curves` | off | Disable the solidus/liquidus overlay entirely |
 | `--dpi` | 200 | Raster DPI (ignored for vector formats) |
 
-The metadata fields the tool reads (`mantle_eos`, `rock_solidus_id`, `rock_liquidus_id`) are written into the CSV comment header by `run_grid` when `save_profiles = true`. If a grid was run with an older format that omits this metadata, the overlay is suppressed with a note pointing to the fix (re-run the grid).
+The metadata fields the tool reads (`mantle_eos`, `rock_solidus_id`, `rock_liquidus_id`) are written into the CSV comment header by `run_grid` when `save_profiles = true`. If a grid was run with an older format that omits this metadata, the overlay is suppressed with a note; run the grid again to write the fields. The automatic overlay also needs one mantle EOS and one pair of curves in the whole grid, and a mantle EOS that uses external melting curves. A unified table such as `PALEOS:MgSiO3` holds its phase boundary itself and gets no overlay unless you give `--solidus` or `--liquidus`; the one you leave out takes its `Monteux16` default.
 
 Python API:
 
@@ -354,7 +368,7 @@ plot_grid_pt(
 
 ### `plot_grid_composition`: layer composition bars
 
-Draws two horizontal stacked-bar panels: core / mantle / ice fractions **by mass** on the left, and **by radius** on the right, one bar per converged grid point. Core and mantle are always shown; the ice / envelope segment appears only for 3-layer runs (or when the mantle mass fraction plus ice layer add up to less than the total). Bars are sorted numerically by the labelling sweep parameter so the ordering is intuitive.
+Draws two horizontal stacked-bar panels: core / mantle / ice fractions **by mass** on the left, and **by radius** on the right, one bar per converged grid point. Core and mantle are always shown; the ice / envelope segment appears only for 3-layer runs. Bars are sorted numerically by the labelling sweep parameter so the ordering is intuitive.
 
 Useful for seeing at a glance how a composition sweep reshapes the layering (`h2_mixing`, `h2o_mixing` grids) or how self-compression shifts the core radius fraction at fixed composition (`mass_radius`, `mass_temperature` grids).
 

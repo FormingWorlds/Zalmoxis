@@ -118,8 +118,8 @@ def get_Tdep_density(
     The mantle phase is determined by comparing the input temperature to the
     solidus and liquidus temperatures at the given pressure.
 
-    In the mixed-phase region, the density is computed using linear melt
-    fraction and volume additivity.
+    In the mixed-phase region, the density is computed with volume additivity
+    and the smoothstep weight x^2 (3 - 2x) of the melt fraction x.
     """
 
     if interpolation_functions is None:

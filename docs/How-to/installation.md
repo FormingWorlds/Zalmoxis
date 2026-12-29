@@ -105,10 +105,10 @@ If you added the variable to your shell profile (Step 3) but still see the error
 ### Data files missing
 
 ```
-FileNotFoundError: [Errno 2] No such file or directory: '.../data/EOS_Seager2007/...'
+Data file .../data/EOS_Seager2007/... is missing; for a file under data/, run bash tools/setup/get_zalmoxis.sh, ...
 ```
 
-This error indicates that the tabulated EOS data files have not been downloaded. Run `bash tools/setup/get_zalmoxis.sh` from the Zalmoxis root directory to complete Step 4.
+This message means that the tabulated EOS data files have not been downloaded. For an EOS table it is an ERROR line in `zalmoxis.log`, and the run stops with a `StructureSolveError`. Run `bash tools/setup/get_zalmoxis.sh` from the Zalmoxis root directory to complete Step 4.
 
 ### A `data/` link points nowhere
 
@@ -138,17 +138,17 @@ conda activate proteus
 The Brent pressure solver is robust and typically converges in 20 to 36 evaluations.
 If the solver fails to converge, consider the following:
 
-- **Bracket error** (`ValueError: f(a) and f(b) must have different signs`): The initial pressure bracket does not straddle the root. This usually means the true central pressure is outside the bracket range. Try increasing `max_center_pressure_guess` (for WolfBower2018 EOS) or check that the planet mass and composition are physically plausible.
+- **No pressure bracket** (`converged_pressure` is `False`): The initial pressure bracket does not contain the root. This usually means the true central pressure is outside the bracket range. Try increasing `max_center_pressure_guess` (for WolfBower2018 EOS) or check that the planet mass and composition are physically plausible.
 - **WolfBower2018 mass limit**: The `WolfBower2018:MgSiO3` EOS is limited to $\leq 7\,M_\oplus$. For higher-mass planets, use `PALEOS:MgSiO3`, `RTPress100TPa:MgSiO3`, `Seager2007:MgSiO3`, or `Analytic:MgSiO3` instead.
 - **Tolerance parameters**: Relax the convergence tolerance in the input configuration file. Tighter tolerances require more iterations and may not converge for extreme planetary compositions or masses.
 - **Physical plausibility**: Verify that the input parameters (mass, composition fractions, core/mantle fractions) are physically plausible. Unphysical configurations (e.g., negative mass fractions, zero-thickness layers) will not converge.
 
 !!! tip "JAX determinism for fragile runs"
-    Numerically fragile coupled runs (wet 1 \(M_\oplus\) at IW+4, reduced 1 \(M_\oplus\) at IW-2) benefit from JAX 64-bit and a single-thread XLA. Set:
+    Numerically fragile coupled runs (wet 1 \(M_\oplus\) at IW+4, reduced 1 \(M_\oplus\) at IW-2) benefit from 64-bit JAX without the fast-math option of XLA. `proteus start --deterministic` sets both; for a run without PROTEUS, set:
 
     ```bash
     export JAX_ENABLE_X64=1
-    export XLA_FLAGS="--xla_force_host_platform_device_count=1"
+    export XLA_FLAGS="--xla_cpu_enable_fast_math=false"
     ```
 
-    Zalmoxis enables x64 by default at module import, so the env var is mostly a safety net for unusual harnesses.
+    Zalmoxis turns 64-bit mode on when it imports `zalmoxis.jax_eos`, at the first solve with `use_jax`. The variable matters for JAX arrays made before that.

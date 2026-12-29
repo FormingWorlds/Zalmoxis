@@ -1,8 +1,7 @@
 """EOS package for Zalmoxis.
 
-Re-exports all public and private functions from the submodules so that
-``from zalmoxis.eos import calculate_density`` works identically to the
-old monolithic ``eos_functions.py``.
+Re-exports the main functions of its submodules, so that
+``from zalmoxis.eos import calculate_density`` works.
 """
 
 from __future__ import annotations

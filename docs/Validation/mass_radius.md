@@ -170,10 +170,11 @@ The second table comes from the same 3 solves, on the side tables of 40 points p
 
 ## Reproducing the results
 
-The tests draw the plots of these cases. This command writes them again to `docs/assets/validation/`:
+The tests draw the plots of these cases. These commands write them again to `docs/assets/validation/`:
 
 ```console
-pytest -o "addopts=" tests/test_first_principles.py tests/test_polytrope_verification.py --validation-plots
+pytest -o "addopts=" tests/test_first_principles.py --validation-plots
+pytest -o "addopts=" tests/test_core_two_phase_solve.py -k prem --validation-plots
 ```
 
 Without `--validation-plots` the tests write nothing: each compares the data of its plot with the committed pair, and a missing or stale file fails the test.

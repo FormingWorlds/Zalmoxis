@@ -105,7 +105,7 @@ The EOS caches are written outside the output folder: the binary cache `<table>.
 
 ### Profile files
 
-When `data_enabled = true` (the default), the solver writes radial profiles as tab-separated text:
+When `data_enabled = true` (the default), the solver writes radial profiles as text with one space between the columns (the header line has tabs):
 
 - **`planet_profile.txt`**: Full radial profile for a single-mass run.
 - **`planet_profile{mass}.txt`**: Same format, with the planet mass (in Earth masses) appended. Produced by batch runs to distinguish between different masses.

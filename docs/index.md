@@ -19,7 +19,7 @@ Given a total mass, layer composition, and temperature mode, Zalmoxis iterativel
 - **Multi-material mixing**: volume-additive harmonic mean with per-component phase-aware suppression
 - **H$_2$ miscibility**: binodal suppression models for H$_2$-silicate and H$_2$-H$_2$O phase boundaries
 - **Temperature modes**: adiabatic (self-consistent), isothermal, linear, or prescribed profiles
-- **Parameter grids**: sweep any combination of input parameters via [TOML grid files](How-to/usage.md)
+- **Parameter grids**: sweep any combination of the [sweep parameters](How-to/grids.md) with a TOML grid file
 - **First-principles verified**: tests against exact analytical solutions (uniform/two-layer spheres, Gauss's law, hydrostatic balance, Earth benchmark, mass-radius scaling)
 
 !!! info "PROTEUS framework"

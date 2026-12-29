@@ -321,7 +321,8 @@ def coupled_odes(
         Liquidus melting curve interpolation function.
     mushy_zone_factors : dict or float or None
         Per-EOS mushy zone factors. Dict keyed by EOS name, a single
-        float (applied to all), or None (default 1.0 for all).
+        float (for the unified PALEOS and Chabrier tables; 1.0 for others), or
+        None (default 1.0 for all).
     condensed_rho_min : float
         Sigmoid center for phase-aware suppression (kg/m^3).
     condensed_rho_scale : float
@@ -440,7 +441,9 @@ def solve_structure(
     radii : numpy.ndarray
         Radial grid points [m].
     adaptive_radial_fraction : float
-        Fraction of radial domain for adaptive-to-fixed step transition.
+        Fraction of the radial grid points after which the step of the adaptive
+        integrator is limited to `maximum_step`; numpy path with a T-dependent
+        EOS only.
     relative_tolerance : float
         Relative tolerance for solve_ivp.
     absolute_tolerance : float
@@ -474,7 +477,8 @@ def solve_structure(
         JAX path and on numpy.
     mushy_zone_factors : dict or float or None
         Per-EOS mushy zone factors. Dict keyed by EOS name, a single
-        float (applied to all), or None (default 1.0 for all).
+        float (for the unified PALEOS and Chabrier tables; 1.0 for others), or
+        None (default 1.0 for all).
     condensed_rho_min : float
         Sigmoid center for phase-aware suppression (kg/m^3).
     condensed_rho_scale : float

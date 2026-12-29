@@ -6,8 +6,8 @@ Zalmoxis uses [setuptools-scm](https://setuptools-scm.readthedocs.io/) for autom
 
 Zalmoxis follows [Calendar Versioning](https://calver.org/) (CalVer) with the format `YY.MM.DD`:
 
-- **Release versions** (from tags): `25.09.07`, `26.03.02`
-- **Development versions** (between tags): `26.03.02.post1.dev5+gabc1234` (5 commits after the `26.03.02` tag, at commit `abc1234`)
+- **Release versions** (from the tags `25.09.07`, `26.03.02`): `25.9.7`, `26.3.2`
+- **Development versions** (between tags): `26.3.2.post1.dev5+gabc1234` (5 commits after the `26.03.02` tag, at commit `abc1234`)
 
 Dev builds carry the `.post1.devN` suffix, not `.devN` of a guessed next version. This is deliberate: the default `setuptools-scm` `guess-next-dev` scheme would label an untagged commit as `26.3.3.devN+...`, claiming a future date that would collide with the actual next daily release. The `version_scheme = "no-guess-dev"` setting in `pyproject.toml` keeps dev builds anchored on the most recent real tag.
 
@@ -34,7 +34,7 @@ git push origin 26.03.02
 ```
 
 !!! warning "Tag format"
-    Tags are bare CalVer dates with no leading `v` (`26.03.02`, not `v26.03.02`). setuptools-scm consumes the tag verbatim, so prefixed tags would produce a non-PEP-440 version string and fail the build.
+    Tags are bare CalVer dates with no leading `v` (`26.03.02`, not `v26.03.02`). setuptools-scm also reads a tag with a `v`, so the build does not show the mistake; keep to one form so that all release tags sort and read alike.
 
 ### 3. Create a GitHub Release
 
@@ -45,7 +45,7 @@ gh release create 26.03.02 --title "26.03.02" --generate-notes
 Or create the release manually at [github.com/FormingWorlds/Zalmoxis/releases/new](https://github.com/FormingWorlds/Zalmoxis/releases/new):
 
 1. Choose the tag you just pushed (`26.03.02`)
-2. Set the title to the version (`26.03.02`)
+2. Set the title to the tag (`26.03.02`)
 3. Click "Generate release notes" for an automatic changelog
 4. Click "Publish release"
 
@@ -64,7 +64,7 @@ The package appears on [pypi.org/project/fwl-zalmoxis](https://pypi.org/project/
 ```console
 pip install --upgrade fwl-zalmoxis
 python -c "from zalmoxis import __version__; print(__version__)"
-# Should print: 26.03.02
+# Should print: 26.3.2 (the version has no leading zeros)
 ```
 
 ## How versioning works
@@ -73,9 +73,9 @@ setuptools-scm reads the git history to determine the version:
 
 | Scenario | Example version |
 |----------|----------------|
-| Exactly on a tag (`26.03.02`) | `26.03.02` |
-| 5 commits after tag, dirty | `26.03.02.post1.dev5+gabc1234.d20260307` |
-| No tags in history | `0.0.0` (fallback) |
+| Exactly on a tag (`26.03.02`) | `26.3.2` |
+| 5 commits after tag, dirty | `26.3.2.post1.dev5+gabc1234.d20260307` |
+| No tags in history | `0.0.post1.devN+g<hash>`, with N the number of commits |
 
 The version is written to `src/zalmoxis/_version.py` at install time (this file is gitignored). At runtime, `__init__.py` imports it:
 
@@ -91,11 +91,11 @@ If you need a second release on the same day, append a patch number:
 git tag 26.03.02.1
 ```
 
-This produces version `26.03.02.1`.
+This produces version `26.3.2.1`.
 
 ## Troubleshooting
 
-### Version shows `0.0.0`
+### Version shows `0.0.post1.devN`
 
 setuptools-scm cannot find any tags. Check:
 

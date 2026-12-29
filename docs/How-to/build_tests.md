@@ -17,8 +17,8 @@ more than one tier marker. Run `bash tools/validate_test_structure.sh` locally.
 | Use ... | When ... |
 |---|---|
 | `@pytest.mark.unit` | < 100 ms, no real solver call. EOS helpers, config validators, mixing math, melting-curve evaluation, JAX-vs-numpy parity on a single point, isolated branch coverage with mocked density. |
-| `@pytest.mark.smoke` | One full-solver call at 1 $M_\oplus$ that finishes in seconds. Verifies the whole code path runs end to end at relaxed tolerance. |
-| `@pytest.mark.integration` | Full-solver call against a published-reference comparison (Zeng+2019 mass-radius, Seager+2007 density profile, PALEOS rocky 1 + 5 $M_\oplus$). |
+| `@pytest.mark.smoke` | One full-solver call at 1 $M_\oplus$, also against a published reference (Zeng+2019 mass-radius, Seager+2007 density profile). Verifies that the whole code path runs at relaxed tolerance. A test takes 5 to 10 min on the CI runner. |
+| `@pytest.mark.integration` | Full-solver calls at more than one planet mass or composition (for example PALEOS rocky 1 + 5 $M_\oplus$). |
 | `@pytest.mark.slow` | Composition grids, tolerance-convergence studies, anything that takes minutes per test. In a new file, tests with no dedicated mark run in the [nightly `slow` job](../Explanations/testing.md#nightly-jobs). |
 
 ### Tests with a dedicated nightly job
@@ -126,7 +126,7 @@ Inline comments and docstrings should explain *why* the test exists, never
 *when it was added* or *what it used to do*. Acceptable:
 
 ```python
-# Stixrude+14 cryoscopic depression sets mushy zone factor to 0.79.
+# Stixrude+14 cryoscopic depression (x0 = 0.79) sets the mushy zone factor to 0.809.
 # Below 0.7 the solidus crosses the core-mantle boundary at 5 M_E,
 # which is unphysical. Validate the rejection.
 ```

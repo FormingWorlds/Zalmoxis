@@ -300,9 +300,9 @@ def iron_melting_anzellini13(P):
     - Above 98.5 GPa (epsilon-Fe / liquid): Eq. 3 from Anzellini+2013
 
     Note: the gamma-Fe branch is parameterized relative to (P0=5.2 GPa,
-    T0=1991 K). Below P0, the formula extrapolates to lower temperatures
-    (non-physical: melting should increase with P). For P < 1 GPa, this
-    function clamps to the 1 atm melting point of pure iron (1811 K).
+    T0=1991 K). Below P0 the formula is an extrapolation, which still rises with P. The floor at
+    the 1 atm melting point of pure iron (1811 K) does not act for P >= 0:
+    the curve is 1822 K at P = 0.
     The epsilon-Fe branch (P > 98.5 GPa) is the relevant one for
     planetary cores.
 

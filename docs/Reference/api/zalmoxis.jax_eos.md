@@ -2,7 +2,7 @@
 
 The `zalmoxis.jax_eos` subpackage holds line-by-line JAX ports of the performance-critical EOS kernels and the structure ODE driver. The numpy implementations in `zalmoxis.eos` remain the reference; kernels here must match them within solver tolerance (rtol $\leq 10^{-12}$ on bilinear, rtol $\leq 10^{-6}$ on the full RHS, and $10^{-4}$ in the mass at the outer node on one integration at default tolerance).
 
-The path is gated by `config_params['use_jax']`; when False (the default) none of these modules are imported. Float64 is enforced at import via `jax.config.update('jax_enable_x64', True)` because JAX defaults to float32 and would otherwise lose ~$10^{-7}$ precision relative to the numpy reference. Scope today is the Stage-1b two-layer config (PALEOS:iron core + PALEOS-2phase:MgSiO$_3$ mantle); other configurations transparently fall back to the numpy path at the caller.
+`config_params['use_jax']` turns the path on; when False (the default) none of these modules are imported. Float64 is enforced at import via `jax.config.update('jax_enable_x64', True)` because JAX defaults to float32 and would otherwise lose ~$10^{-7}$ precision relative to the numpy reference. The path covers a core of one unified PALEOS table without light elements, a mantle of a unified or a 2-phase PALEOS table, and at most one volatile from a volatile profile, with a unified PALEOS table such as `PALEOS:H2O` (not `Chabrier:H`); other configurations fall back to the numpy path at the caller.
 
 | Submodule | Purpose |
 |---|---|

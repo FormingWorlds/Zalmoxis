@@ -421,7 +421,8 @@ def calculate_mixed_density(
     """Compute volume-additive mixed density for a layer mixture.
 
     For a single component, delegates directly to ``calculate_density()``.
-    For multiple components, evaluates each independently at (P, T) and
+    For a core alloy, evaluates the iron at (P, T) and applies the alloy law.
+    For other mixtures, evaluates each component independently at (P, T) and
     returns a suppressed harmonic mean where each component is weighted
     by the product of:
 
@@ -479,7 +480,8 @@ def calculate_mixed_density(
     Returns
     -------
     float or None
-        Mixed density in kg/m^3, or None if all components are gas-like.
+        Mixed density in kg/m^3, or None if a component with a mass fraction
+        above 0 has no density at (P, T) or no component has a weight.
     """
     from .eos import calculate_density
 

@@ -162,8 +162,8 @@ Two call sites in PROTEUS:
 - **Init solve**: `proteus.interior_struct.zalmoxis.zalmoxis_solver`,
   invoked once before the main loop.
 - **Time-evolution re-solve**: `proteus.interior_energetics.wrapper.update_structure_from_interior`,
-  gated by `update_interval`, `update_dphi_abs`, `update_dtmagma_frac`, and a
-  stale-time ceiling.
+  gated by `update_interval`, `update_dphi_abs`, `update_dtmagma_frac`,
+  `update_dw_comp_abs` or a stale ceiling.
 
 The `hf_row` reads and writes and the mesh handover to Aragog and SPIDER are in `docs/Explanations/proteus_coupling.md`.
 
@@ -180,10 +180,10 @@ Recommended PROTEUS-side settings (in priority order):
 1. `interior_struct.module = 'zalmoxis'` + `interior_energetics.module = 'aragog'`
    for new production runs; `'spider'` for legacy parity comparisons.
 2. `interior_struct.zalmoxis.update_interval`: 5e4 yr for dynamic structure
-   updates during evolution; ≥1e9 to freeze the mesh after the init solve.
+   updates during evolution; 0 turns the main-loop re-solves off.
 3. `interior_struct.zalmoxis.outer_solver = 'newton'` (PROTEUS default).
-4. `interior_energetics.aragog.phi_step_cap`: 0.05 for typical evolution;
-   leave at 0.0 unless mushy-zone melt-fraction oscillations show up early.
+4. `interior_energetics.aragog.phi_step_cap`: leave the key out (no cap); set
+   0.05 or less to study mushy-zone melt-fraction oscillations.
 5. `planet.prevent_warming = false`. Must stay false; the clamp is
    energy-non-conserving and produces a spurious T_magma plateau when true.
 6. `interior_struct.zalmoxis.mushy_zone_factor = 0.8` for paper-quality

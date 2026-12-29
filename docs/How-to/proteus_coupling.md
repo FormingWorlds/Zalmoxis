@@ -20,7 +20,7 @@ In a PROTEUS TOML config, set Zalmoxis as the structure module with:
 [interior_struct]
 module          = "zalmoxis"
 core_frac       = 0.325        # core mass fraction (0 < x < 1)
-core_frac_mode  = "mass"       # "mass" or "radius"
+core_frac_mode  = "mass"       # zalmoxis ignores "radius"
 core_density    = "self"       # let Zalmoxis compute self-consistently
 core_heatcap    = "self"
 
@@ -29,7 +29,7 @@ core_eos        = "PALEOS:iron"
 mantle_eos      = "PALEOS:MgSiO3"
 ice_layer_eos   = "none"       # "none" for 2-layer, or e.g. "PALEOS:H2O"
 mushy_zone_factor = 0.8        # cryoscopic depression in [0.7, 1.0]
-mantle_mass_fraction = 0.0     # 0 for PALEOS or Seager 2-layer; > 0 for 3-layer or WolfBower2018/RTPress100TPa mantle
+mantle_mass_fraction = 0.0     # 0 for a 2-layer model; > 0 with an ice layer (core + mantle <= 0.75)
 num_levels      = 150
 ```
 
@@ -48,21 +48,21 @@ Inside PROTEUS, the IC selection is governed by `[planet].temperature_mode`, **n
 
 | `[planet].temperature_mode` | Zalmoxis structure-solve mode | When to use |
 |---|---|---|
-| `"adiabatic_from_cmb"` | `adiabatic_from_cmb` (CMB-anchored) | Default. Integrates the adiabat upward from `tcmb_init` at the converged $R_\mathrm{cmb}$. |
-| `"liquidus_super"` | `adiabatic_from_cmb` (CMB-anchored, $T_\mathrm{cmb}$ from liquidus) | Recommended for hot magma-ocean ICs. Anchors $T_\mathrm{cmb} = T_\mathrm{liq}(P_\mathrm{cmb}) + \Delta T_\mathrm{super}$ from the Fei et al. (2021)[^cite-fei2021] liquidus. |
+| `"adiabatic_from_cmb"` | `adiabatic_from_cmb` (CMB-anchored) | Integrates the adiabat upward from `tcmb_init` at the converged $R_\mathrm{cmb}$. |
+| `"liquidus_super"` | `adiabatic_from_cmb` (CMB-anchored, $T_\mathrm{cmb}$ from liquidus) | Default; recommended for hot magma-ocean ICs. Takes the coolest adiabat that lies at least `delta_T_super` above the liquidus of the mantle EOS at every depth (for PALEOS its analytic liquidus, above 2.55 GPa the curve of Fei et al. (2021)[^cite-fei2021]); $T_\mathrm{cmb}$ is its temperature at $P_\mathrm{cmb}$. |
 | `"adiabatic"` | `adiabatic` (surface-anchored) | Surface-anchored adiabat. Pairs with `[planet].tsurf_init` and `[planet].tcenter_init`. |
 | `"isentropic"` | `adiabatic` (mapped) | Energetics consumes `ini_entropy`; Zalmoxis T-profile is used only for the structure solve. |
 | `"accretion"` | `adiabatic` (mapped) | White & Li (2025)[^cite-white2025] accretion thermal state. Energetics computes its own T(r) post-structure. |
-| `"isothermal"`, `"linear"`, `"prescribed"` | unchanged | Diagnostics only. Not for production coupled runs. |
+| `"isothermal"`, `"linear"` | unchanged | Diagnostics only. Not for production coupled runs. PROTEUS refuses the Zalmoxis mode `"prescribed"`. |
 
-For `liquidus_super`, set `[planet].delta_T_super` (default 500 K, validated `>= 0`). The `tsurf_init` and `tcenter_init` fields are ignored under `liquidus_super`: the adiabat is set by $T_\mathrm{liq}(P_\mathrm{cmb}) + \Delta T_\mathrm{super}$ at the CMB and integrated upward. Before Zalmoxis has populated `hf_row['P_cmb']` on the first call, the wrapper estimates $P_\mathrm{cmb}$ from a Noack & Lasbleis (2020)[^cite-noack2020] mass-aware scaling so super-Earth runs anchor at the correct deep-mantle pressure rather than at an Earth-only value. After one round-trip the converged Zalmoxis $P_\mathrm{cmb}$ replaces the estimate.
+For `liquidus_super`, set `[planet].delta_T_super` (default 500 K, validated `>= 0`). When the EOS table or the search window ends before that excess, PROTEUS takes the largest excess it can reach and logs a warning; without any fully molten adiabat it stops with an error. The solved adiabat sets the surface and CMB temperatures, not `tsurf_init` and `tcmb_init`. PROTEUS still reads these two in 2 cases: when the search fails for a PALEOS mantle with `spider` or `aragog` energetics and there is no earlier solved adiabat, and after a resume until the next search. In every mode, `tsurf_init` gives the first flux estimate when `interior_energetics.flux_guess` is below 0 (the default), and the `dummy` and `boundary` interiors start from it. Before Zalmoxis has populated `hf_row['P_cmb']` on the first call, the wrapper estimates $P_\mathrm{cmb}$ from a Noack & Lasbleis (2020)[^cite-noack2020] mass-aware scaling so super-Earth runs anchor at the correct deep-mantle pressure rather than at an Earth-only value. After one round-trip the converged Zalmoxis $P_\mathrm{cmb}$ replaces the estimate.
 
 ```toml
 [planet]
 mass_tot            = 5.0
 temperature_mode    = "liquidus_super"
-delta_T_super       = 200       # K above the Fei et al. (2021) liquidus at P_cmb
-# tsurf_init / tcenter_init are ignored under liquidus_super
+delta_T_super       = 200       # K, smallest excess above the liquidus over the mantle
+# the solved adiabat sets the surface and CMB temperatures
 ```
 
 See [the IC anchors theory section](../Explanations/proteus_coupling.md#initial-condition-anchors) for the derivation.
@@ -106,34 +106,33 @@ See [the equilibration explainer](../Explanations/proteus_coupling.md#initial-co
 
 ## Update triggers during coupled evolution
 
-Zalmoxis is not called every PROTEUS iteration. Re-solving structure is expensive (~tens of seconds per call) and the planet's bulk structure changes slowly. PROTEUS decides when to re-solve Zalmoxis from three composable triggers:
+Zalmoxis is not called every PROTEUS iteration. Re-solving structure is expensive (~tens of seconds per call) and the planet's bulk structure changes slowly. PROTEUS decides when to re-solve Zalmoxis from these triggers:
 
 ```toml
 [interior_struct.zalmoxis]
 update_interval        = 1e9     # max time between calls [yr]; default 1 Gyr (effectively a ceiling)
 update_min_interval    = 0       # min time between calls [yr]; default 0 (no floor)
-update_dtmagma_frac    = 0.05    # re-solve if |dT_magma/T_magma| > 5%
-update_dphi_abs        = 0.05    # re-solve if |dPhi| > 0.05
-update_stale_ceiling   = 2.5e4   # stale-aware ceiling [yr]; default 25 kyr
+update_dtmagma_frac    = 0.05    # re-solve if |dT_magma/T_magma| >= 5%
+update_dphi_abs        = 0.05    # re-solve if |dPhi| >= 0.05
+update_dw_comp_abs     = 0.05    # re-solve if |dw/w| >= 5% for the dissolved H2O or H2 fraction w
+update_stale_ceiling   = 2.5e4   # wait after a failed re-solve [yr]; default 25 kyr
 ```
 
-A re-solve fires when *any* of these conditions is satisfied AND the time since last call exceeds `update_min_interval`. Set `update_stale_ceiling = 0` to disable the stale-aware ceiling.
+With `update_interval` above 0, a re-solve fires when *any* of these conditions is satisfied AND the time since the last call is at least `update_min_interval`. While the mesh still follows a structure change, PROTEUS re-solves every `mesh_convergence_interval` without that lower limit. Set `update_stale_ceiling = 0` to turn off the extra attempt after a failed re-solve.
 
-The defaults are tuned for 1 to 10 $M_\oplus$ coupled runs. For very long evolutions (Gyr) where structure barely changes, raise `update_dphi_abs` to 0.1 and `update_dtmagma_frac` to 0.1 to cut wall time. For numerical-fragility investigations, set `update_min_interval` to your timestep so Zalmoxis fires every step.
+The defaults are tuned for 1 to 10 $M_\oplus$ coupled runs. For very long evolutions (Gyr) where structure barely changes, raise `update_dphi_abs` to 0.1 and `update_dtmagma_frac` to 0.1 to cut wall time. For numerical-fragility investigations, set `update_interval` to the shortest time step of the run (above 0) and `update_min_interval = 0`, so that Zalmoxis runs at every step.
 
 ---
 
 ## Mesh smoothing
 
-The Aragog mesh that Zalmoxis writes is read by Aragog inside `solver.reset()`. Large radius shifts between successive Zalmoxis calls (e.g., during a magma-ocean to crystallised-mantle transition) can produce non-physical Aragog initial conditions on the new mesh. PROTEUS smooths the transition by capping the per-call radius shift:
+The Aragog mesh that Zalmoxis writes is read by Aragog inside `solver.reset()`. Aragog takes each new mesh in full, so the 2 options below have no effect with `interior_energetics.module = "aragog"`. SPIDER reads a mesh file of its own, and there PROTEUS limits the change of the radii in one update:
 
 ```toml
 [interior_struct.zalmoxis]
 mesh_max_shift             = 0.05    # max fractional R shift per Zalmoxis call (5%)
-mesh_convergence_interval  = 10.0    # iterations between full mesh re-converges [yr]
+mesh_convergence_interval  = 10.0    # time between extra re-solves after a limited mesh shift [yr]
 ```
-
-A `mesh_max_shift = 0.05` keeps the Aragog initial-condition reload safely within the entropy-table interpolation domain in 99%+ of coupled runs.
 
 ---
 
@@ -221,7 +220,6 @@ num_levels           = 150
 outer_solver         = "newton"
 equilibrate_init     = true
 update_dphi_abs      = 0.05
-mesh_max_shift       = 0.05
 
 [interior_energetics]
 module     = "aragog"
@@ -232,7 +230,6 @@ atol       = 1e-10
 [interior_energetics.aragog]
 backend     = "jax"
 core_bc     = "energy_balance"
-phi_step_cap = 0.05
 ```
 
 Run with:
@@ -254,12 +251,12 @@ Every default is read directly from `proteus.config` (see `src/proteus/config/_s
 ### 1. `interior_struct.module` and `interior_energetics.module`
 
 **Defaults**: `interior_struct.module = "zalmoxis"`, `interior_energetics.module = "aragog"`.
-**Choices**: `interior_struct.module` is one of `"zalmoxis"`, `"spider"`, `"dummy"`; `interior_energetics.module` is one of `"aragog"`, `"spider"`, `"dummy"`.
+**Choices**: `interior_struct.module` is one of `"zalmoxis"`, `"spider"`, `"dummy"`; `interior_energetics.module` is one of `"aragog"`, `"spider"`, `"boundary"`, `"dummy"`.
 **Recommendation**: keep `"zalmoxis"` + `"aragog"` for new production runs.
 
-The structure module (Zalmoxis) and the energetics module (Aragog or SPIDER) are configured independently.
+The structure module and the energetics module have separate keys. PROTEUS refuses the SPIDER structure with the `dummy` or `boundary` energetics.
 Zalmoxis + Aragog is the default pairing because Aragog handles mushy-zone stiffness through the SUNDIALS CVODE + JAX-derived Jacobian path, and the Zalmoxis-side P-T tables for Aragog are full rectangular grids (no scipy fallback to unstructured interpolation).
-Use `interior_energetics.module = "spider"` only for SPIDER-parity comparisons, and only with `core_frac_mode = "radius"` because SPIDER does not accept mass-mode core fractions.
+Use `interior_energetics.module = "spider"` only for SPIDER-parity comparisons. The structure module `interior_struct.module = "spider"` needs `core_frac_mode = "radius"`; SPIDER energetics on a Zalmoxis structure also takes a core mass fraction.
 
 ### 2. `interior_struct.zalmoxis.update_interval` [yr]
 
@@ -267,13 +264,13 @@ Use `interior_energetics.module = "spider"` only for SPIDER-parity comparisons, 
 **Recommendation**: set to `5e4` (50 kyr) for evolutionary runs that traverse the magma-ocean to crystallised-mantle transition; set to `0` to freeze the mesh for clean atmosphere-interior parity tests.
 
 This is the longest model time between two Zalmoxis re-solves.
-Real re-solves still depend on the dynamic triggers (`update_dphi_abs`, `update_dtmagma_frac`, `update_stale_ceiling`) and respect the `update_min_interval` floor.
+Real re-solves still depend on the dynamic triggers (`update_dphi_abs`, `update_dtmagma_frac`, `update_dw_comp_abs`, `update_stale_ceiling`) and respect the `update_min_interval` floor.
 Setting `update_interval = 0` turns every re-solve in the main loop off, except one solve on the interior temperature at the start of the evolution (not with `temperature_mode = "liquidus_super"`, the default, unless SPIDER runs the interior) and the solve after each giant impact. This is the right setup for "static-Zalmoxis" diagnostic runs.
 The 50 kyr value is tight enough to track the rheological transition, loose enough not to dominate wall time.
 
 ### 3. `interior_struct.zalmoxis.outer_solver`
 
-**Default**: `"newton"` (`_struct.py:198`).
+**Default**: `"newton"`.
 **Choices**: `"newton"`, `"picard"`.
 **Recommendation**: stay on Newton.
 
@@ -284,13 +281,12 @@ Use `"picard"` only when reproducing a Picard fixed-point trajectory; expect 1.2
 
 ### 4. `interior_energetics.aragog.phi_step_cap` [$\Delta\phi$ fraction]
 
-**Default**: `0.0` (cap disabled).
-**Recommendation**: `0.05` for standard evolutionary runs; tighten to `0.001`-`0.01` only if mushy-zone oscillations appear in the first few snapshots.
+**Default**: no cap.
+**Recommendation**: leave the key out in a production run. The cap is a debugging control: at a normal freezing front it cuts the step into many small ones and can make the reported CMB heat flux negative for a short time. Set `0.05` or less to look at oscillations in the mushy zone.
 
-This is the per-call $|\Delta\phi|$ cap implemented as a SUNDIALS root function (Strategy B v3).
-CVODE evaluates `g(t, y) = cap - |Phi_global(t, y) - Phi_global(start)|` at every internal step and returns at the exact zero-crossing, so the integrator's adaptive step never overshoots a physically meaningful melt-fraction excursion.
-With `phi_step_cap = 0` the rootfn is not registered and Aragog runs with its native step control.
-Use the cap to keep the rheological transition trackable when interior structure or atmospheric flux changes quickly.
+This is the per-call $|\Delta\phi|$ cap implemented as a SUNDIALS root function.
+It acts when a cell is in, near or below the 2-phase range at the start of the call, but not with `core_bc = "gradient"`. CVODE then evaluates the change of the global melt fraction and of the melt fraction of each cell at every internal step, and ends the call where the larger of the two reaches the cap.
+Without the key, or with `phi_step_cap = -1.0`, the root function is not registered and Aragog runs with its native step control. PROTEUS refuses an explicit `0.0` at load.
 
 ### 5. `planet.prevent_warming`
 
@@ -338,7 +334,7 @@ The relative cost of the equilibration loop is small (typically 5-15 Zalmoxis ca
 | `interior_energetics.module` | `"aragog"` | `"aragog"` | CVODE + JAX-derived Jacobian, robust on stiff mushy-zone profiles. |
 | `interior_struct.zalmoxis.update_interval` | `1e9` | `5e4` | Tracks the rheological transition without dominating wall time. |
 | `interior_struct.zalmoxis.outer_solver` | `"newton"` | `"newton"` | Converges on hot super-Earths where damped Picard stalls. |
-| `interior_energetics.aragog.phi_step_cap` | `0.0` | `0.05` | SUNDIALS root function caps per-call $|\Delta\phi|$ excursion. |
+| `interior_energetics.aragog.phi_step_cap` | no cap | no cap | Debugging control: a SUNDIALS root function limits the change of the melt fraction in one call. |
 | `planet.prevent_warming` | `false` | `false` | The clamp is energy-non-conserving in warming sub-steps. |
 | `interior_struct.zalmoxis.mushy_zone_factor` | `0.8` | `0.8` | Stixrude (2014) cryoscopic depression for PALEOS MgSiO3. |
 | `interior_struct.zalmoxis.num_levels` | `150` | `150` | Zalmoxis structure mesh resolution. |
@@ -349,7 +345,6 @@ The relative cost of the equilibration loop is small (typically 5-15 Zalmoxis ca
 
 ## Worked example: minimal copy-paste TOML excerpt
 
-Anchored on `input/chili/chili_paleos_v1_1_0_1me_150res.toml` (the 1 $M_\oplus$ PALEOS reference run).
 This excerpt covers only the blocks that set up Zalmoxis and Aragog; merge it into a complete PROTEUS config with your own `[star]`, `[orbit]`, `[atmos_clim]`, `[outgas]`, `[escape]`, and `[params]` sections.
 
 ```toml
@@ -385,7 +380,6 @@ update_min_interval  = 100.0
 update_dphi_abs      = 0.05
 update_dtmagma_frac  = 0.05
 update_stale_ceiling = 25000.0
-mesh_max_shift       = 0.05
 equilibrate_init     = true
 equilibrate_tol      = 0.01
 dry_mantle           = true
@@ -407,19 +401,18 @@ backend                     = "jax"
 core_bc                     = "energy_balance"
 solver_method               = "cvode"
 atol_temperature_equivalent = 1e-8
-phi_step_cap                = 0.05
 ```
 
-For the full reference (with `[params.dt]`, `[params.stop]`, atmosphere, escape, and outgassing blocks), see `input/chili/chili_paleos_v1_1_0_1me_150res.toml` in the PROTEUS repo.
+For the full reference (with `[params.dt]`, `[params.stop]`, atmosphere, escape, and outgassing blocks), see `input/all_options.toml` in the PROTEUS repository.
 
 ---
 
 ## Common pitfalls
 
 - **Setting `[InputParameter]` in a PROTEUS config does nothing.** Those keys are read only by `python -m zalmoxis`. PROTEUS reads its own `[planet]` and `[interior_struct.zalmoxis]` blocks.
-- **Using `core_frac_mode = "mass"` with `module = "spider"` fails validation.** Mass-mode core fractions require Zalmoxis. SPIDER only accepts radius-mode.
+- **`core_frac_mode = "mass"` with `interior_struct.module = "spider"` fails validation.** The `spider` structure takes only a core radius fraction, the `zalmoxis` structure only a core mass fraction (it ignores `"radius"` with a warning), and the `dummy` structure takes both. SPIDER as the energetics module on a Zalmoxis structure accepts it.
 - **Picard convergence stalls at high mass + hot.** Switch to `outer_solver = "newton"` (already default). If still failing on a Newton run, check the helpfile for $\Delta T_\mathrm{cmb}$ noise patterns; a `--deterministic` rerun may be needed.
-- **`mantle_mass_fraction != 0` rejected by the validator.** Only the `WolfBower2018:MgSiO3` and `RTPress100TPa:MgSiO3` mantle EOS prefixes (legacy 2-phase tables) require a non-zero `mantle_mass_fraction`. For PALEOS, PALEOS-2phase, Seager2007, or analytic mantles in a 2-layer model, set `mantle_mass_fraction = 0` so the solver derives it as `1 - core_frac`. 3-layer models with an ice layer also require `mantle_mass_fraction > 0`.
+- **`mantle_mass_fraction` not 0 in a 2-layer model.** In a 2-layer model set `mantle_mass_fraction = 0` for every mantle EOS: the mantle is the rest above the core. With `WolfBower2018:MgSiO3` and `RTPress100TPa:MgSiO3` another value loads but has no effect. A 3-layer model with an ice layer needs `mantle_mass_fraction > 0` (PROTEUS does not check this: with 0 the planet has no mantle), and the core and mantle fractions together at most 0.75 (with `core_frac_mode = "radius"` the check takes 0.325 for the core).
 - **Equilibration warns "did not converge after 15 iterations".** Usually a sign that CALLIOPE is oscillating. Inspect $\Delta P/P$ trace; if it is dropping but slowly, raise `equilibrate_max_iter`. If it is non-monotonic, check the volatile inventory.
 
 For the why behind these, see the [Coupling to PROTEUS theory page](../Explanations/proteus_coupling.md).

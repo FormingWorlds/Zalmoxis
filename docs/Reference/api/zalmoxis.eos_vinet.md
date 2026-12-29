@@ -1,6 +1,6 @@
 # Vinet equation of state
 
-Implements the third-order Rose-Vinet EOS used by White & Li (2025)[^cite-white2025] and Boujibar et al. (2020)[^cite-boujibar2020]. The pressure is expressed in terms of the Eulerian strain parameter $f = (V/V_0)^{1/3}$ as $P(f) = 3 K_0 f^{-2}(1-f)\exp[\eta(1-f)]$ with $\eta = \tfrac{3}{2}(K_0' - 1)$, where $K_0$ is the zero-pressure isothermal bulk modulus and $K_0'$ its pressure derivative. Inversion to $\rho(P)$ uses Brent root-finding. Input is the pressure in Pa, output the density in kg/m$^3$.
+Implements the third-order Rose-Vinet EOS used by White & Li (2025)[^cite-white2025] and Boujibar et al. (2020)[^cite-boujibar2020]. The pressure is expressed in terms of the linear compression $f = (V/V_0)^{1/3}$ as $P(f) = 3 K_0 f^{-2}(1-f)\exp[\eta(1-f)]$ with $\eta = \tfrac{3}{2}(K_0' - 1)$, where $K_0$ is the zero-pressure isothermal bulk modulus and $K_0'$ its pressure derivative. Inversion to $\rho(P)$ uses Brent root-finding. Input is the pressure in Pa, output the density in kg/m$^3$.
 
 | Key | Material | Source of the fit |
 |---|---|---|

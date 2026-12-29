@@ -2,11 +2,11 @@
 
 This page is the **theory** of how Zalmoxis plugs into a PROTEUS coupled run: where the structure solver sits in the per-iteration sequence, what the wrapper does on init and on every dynamic update, which `hf_row` keys it consumes and produces, and which known coupling problems a user can meet. For the practical TOML recipe, see the [PROTEUS coupling how-to](../How-to/proteus_coupling.md).
 
-When Zalmoxis runs inside PROTEUS, the coupling is at the **function-call level**, not at the file level. PROTEUS does not write a Zalmoxis TOML, does not invoke `python -m zalmoxis`, and does not read `output/planet_profile.txt`. The wrapper in `proteus/interior_struct/zalmoxis.py` builds a Python dict from the PROTEUS configuration and calls `zalmoxis.solver.main()` (or `solve_miscible_interior()` when the global-miscibility path is active). State exchange happens through the shared `hf_row` dictionary, plus one file (`zalmoxis_output.dat`) that Aragog reads back as its mantle mesh.
+When Zalmoxis runs inside PROTEUS, the coupling is at the **function-call level**, not at the file level. PROTEUS does not write a Zalmoxis TOML, does not invoke `python -m zalmoxis`, and does not read `output/planet_profile.txt`. The wrapper in `proteus/interior_struct/zalmoxis.py` builds a Python dict from the PROTEUS configuration and calls `zalmoxis.solver.main()`. PROTEUS refuses the global-miscibility option at load, so a run does not call `solve_miscible_interior()`. State exchange happens through the shared `hf_row` dictionary, plus one file (`zalmoxis_output.dat`) that Aragog reads back as its mantle mesh.
 
 ## Where Zalmoxis sits in the iteration
 
-PROTEUS's main loop in `src/proteus/proteus.py` (the `start()` method, lines ~540 onwards) walks each module in a fixed order. Zalmoxis is invoked twice per loop family: once on init (via `solve_structure` and the equilibration loop), and during the main loop as an optional structure refresh **after the interior thermal solve and after `Time` has been advanced**. The relevant slice is:
+PROTEUS's main loop in `src/proteus/proteus.py` (the `start()` method) walks each module in a fixed order. Zalmoxis is invoked twice per loop family: once on init (via `solve_structure` and the equilibration loop), and during the main loop as an optional structure refresh **after the interior thermal solve and after `Time` has been advanced**. The relevant slice is:
 
 ```python
 # Per main-loop iteration (init_stage = False, post-equilibration)
@@ -43,7 +43,7 @@ run_outgassing(self.directories, self.config, self.hf_row)
 run_atmosphere(...)
 ```
 
-Two ordering details matter for how the wrapper reads `hf_row`. First, the interior thermal solver updates `T_magma`, `Phi_global`, `T_surf`, `T_core`, and `F_int` **before** the Zalmoxis trigger fires, so the structure update sees the most recent thermal state. Second, `Time` is advanced **before** the trigger, so any "elapsed since last update" comparison inside `update_structure_from_interior` is referenced against the new time. The `interior_o.last_successful_struct_time` clock is the partner anchor and is only advanced when a Zalmoxis re-solve actually converges.
+Two ordering details matter for how the wrapper reads `hf_row`. First, the interior thermal solver updates `T_magma`, `Phi_global`, `T_surf`, `T_core`, and `F_int` **before** the Zalmoxis trigger fires, so the structure update sees the most recent thermal state. Second, `Time` is advanced **before** the trigger, so any "elapsed since last update" comparison inside `update_structure_from_interior` is referenced against the new time. The reference is `hf_row['struct_ref_time']`, the time of the last attempt, also of an attempt that failed.
 
 Zalmoxis is the most expensive of the per-iteration submodules (5 to 60 s depending on mass and EOS; CALLIOPE is tens of milliseconds, AGNI seconds-to-minutes), so the wrapper re-solves it on physical-state-change triggers rather than at every iteration. See [dynamic update triggers](#dynamic-update-triggers) below.
 
@@ -51,28 +51,28 @@ Zalmoxis is the most expensive of the per-iteration submodules (5 to 60 s depend
 
 The wrapper is split between two files. `src/proteus/interior_struct/zalmoxis.py` builds the Zalmoxis input dict, resolves the EOS material dictionary, drives the structure solve (either `solve_miscible_interior` or the standard solver path), and writes the Aragog mesh file `zalmoxis_output.dat`. `src/proteus/interior_energetics/wrapper.py` contains the orchestration: `equilibrate_initial_state` (init-time CALLIOPE+Zalmoxis loop), `solve_structure` (initial structure solve dispatcher), and `update_structure_from_interior` (main-loop trigger evaluation, fall-back logic, mass-anchor check, mesh blending). The split is functional, not modular: the interior-struct file is the lower-level Zalmoxis adapter, and the interior-energetics wrapper is the orchestration glue that ties Zalmoxis to whichever energetics module is active. SPIDER and Aragog both call into the same `update_structure_from_interior`.
 
-The wrapper builds the Zalmoxis input dict fresh on every call from `config` and `hf_row`. PROTEUS does not mutate the shared `Config` object at runtime (the one documented exception is `config.orbit.module = 'dummy'` during the initial structure solve, restored in a `finally`). Where a temporary override is needed (for instance, SPIDER coupling forcing `adiabatic` mode for a T-dependent mantle EOS), the wrapper accepts a `temperature_mode_override` kwarg that takes effect for that single call only.
+The wrapper builds the Zalmoxis input dict fresh on every call from `config` and `hf_row`. PROTEUS does not change the shared `Config` object during a run, with 2 exceptions: `config.orbit.module = 'dummy'` during the initial structure solve, restored in a `finally`, and the planet mass and orbit after a giant impact. Where a temporary override is needed (for instance, SPIDER coupling forcing `adiabatic` mode for a T-dependent mantle EOS), the wrapper accepts a `temperature_mode_override` kwarg that takes effect for that single call only.
 
 ### 1. Initial structure solve
 
-`solve_structure(dirs, config, hf_all, hf_row, outdir)` dispatches on `config.interior_struct.module`. For `zalmoxis`, it calls `determine_interior_radius_with_zalmoxis`, which temporarily sets `config.orbit.module = 'dummy'` for the duration of the structure solve so orbital-feedback hooks do not fire on a planet whose radius has not yet converged. (This single mutation of the shared `Config` object is a known pattern documented in the project rules; the wrapper restores `config.orbit.module` in a `finally` block.) The result is a `hf_row` populated with `R_int`, `R_core`, `M_int`, `M_core`, `gravity`, `P_center`, `P_cmb`, `core_density`, `core_heatcap`, and the EOS-consistent T(r) anchors.
+`solve_structure(dirs, config, hf_all, hf_row, outdir)` dispatches on `config.interior_struct.module`. For `zalmoxis`, it calls `determine_interior_radius_with_zalmoxis`, which temporarily sets `config.orbit.module = 'dummy'` for the duration of the structure solve so orbital-feedback hooks do not fire on a planet whose radius has not yet converged. The wrapper restores `config.orbit.module` in a `finally` block. The result is a `hf_row` populated with `R_int`, `R_core`, `M_int`, `M_core`, `gravity`, `P_center`, `P_cmb`, `core_density`, `core_heatcap`, and the EOS-consistent T(r) anchors.
 
 ### 2. Init equilibration loop
 
-`equilibrate_initial_state(dirs, config, hf_row, outdir)` iterates CALLIOPE outgassing and Zalmoxis structure until the interior radius and surface pressure are mutually consistent. Each iteration calls `calc_target_elemental_inventories`, then `run_outgassing`, then `zalmoxis_solver`, and checks $|\Delta R / R| < $ tolerance and $|\Delta P / P| <$ tolerance (`equilibrate_tol`, default $0.01$). After convergence (or `equilibrate_max_iter` exhaustion, default 15), `generate_spider_tables()` regenerates the SPIDER P-S lookup tables against the final composition. See [the dedicated section](#initial-condition-equilibration-loop).
+`equilibrate_initial_state(dirs, config, hf_row, outdir)` iterates CALLIOPE outgassing and Zalmoxis structure until the interior radius and surface pressure are mutually consistent. Each iteration calls `calc_target_elemental_inventories`, then `run_outgassing`, then `zalmoxis_solver`, and checks that $|\Delta R / R|$ and $|\Delta P / P|$ are below `equilibrate_tol` (default $0.01$). After convergence (or `equilibrate_max_iter` exhaustion, default 15), `generate_spider_tables()` regenerates the SPIDER P-S lookup tables against the final composition. See [the dedicated section](#initial-condition-equilibration-loop).
 
 ### 3. Per-iteration update
 
-`update_structure_from_interior(dirs, config, hf_row, interior_o, last_struct_time, last_Tmagma, last_Phi)` is the function called from the main loop. It evaluates the trigger conditions (see [Dynamic update triggers](#dynamic-update-triggers)). When fired, it does the following in order.
+`update_structure_from_interior(dirs, config, hf_row, interior_o, force=False)` is the function called from the main loop. It evaluates the trigger conditions (see [Dynamic update triggers](#dynamic-update-triggers)). When fired, it does the following in order.
 
 1. Build an interpolating `temperature_function(r, P)` from `interior_o.radius` and `interior_o.temp` (staggered-node T from the energetics solver), holding T constant at `T_cmb` for $r \le R_\mathrm{cmb}$ to cover the core region.
 2. Build a sorted r-indexed `temperature_arrays = (r_arr, T_arr)` tuple by reversing `interior_o.radius` to ascending order and applying an explicit `argsort` so `jnp.interp` sees a strictly increasing $r$.
 3. Atomically snapshot `zalmoxis_output.dat` to `.prev`, snapshot `dirs['spider_mesh']` to `.prev`, and snapshot the current `hf_row` structure scalars (`R_int`, `M_int`, `M_core`, `M_core_solve`, `core_density`, `M_mantle`, `P_surf`, `R_core`, `P_center`, `P_cmb`, `gravity`, `rho_avg`) into a local `_saved_structure` dict.
 4. Call `zalmoxis_solver(config, outdir, hf_row, num_spider_nodes=..., temperature_function=temperature_function, temperature_arrays=(r_arr, T_arr))`. `zalmoxis_solver` forwards the callable to Zalmoxis, or `None` in its place on JAX-viable EOS and volatile layouts with `use_jax = true`. With `use_jax = true`, Zalmoxis takes T from the arrays and ignores `temperature_function`; with `use_jax = false`, it ignores the arrays and uses `temperature_function` (see [Outer solver and JAX path](#outer-solver-and-jax-path)).
 5. On success, run the mass-anchor check `|M_int / M_int_target - 1| < 3e-3` (`_ZALMOXIS_MASS_ANCHOR_TOL`). The limit equals the default of `solver_tol_outer` ($3 \times 10^{-3}$), the mass tolerance of the outer solve, and it also holds when `solver_tol_outer` is set looser. On a violation the wrapper raises `RuntimeError` and routes through the same fall-back path as a non-converged solve, so a too-loose-converged result never reaches the next iteration.
-6. Clear `hf_row['_structure_stale']` and update `interior_o.last_successful_struct_time` (the anchor for `update_stale_ceiling`).
+6. Clear `interior_o.structure_stale`.
 
-On any `RuntimeError` (Zalmoxis non-convergence, schema violation, mass-anchor violation), the wrapper restores the saved structure scalars, restores `zalmoxis_output.dat` and the SPIDER mesh from their `.prev` files, sets `hf_row['_structure_stale'] = True`, and increments a module-level `_zalmoxis_fail_count`. After 8 consecutive failures (`_ZALMOXIS_MAX_CONSECUTIVE_FAILS`) the run aborts. On the first success, the streak resets to 0 and is logged for post-hoc analysis.
+On any `RuntimeError` (Zalmoxis non-convergence, schema violation, mass-anchor violation), the wrapper restores the saved structure scalars, restores `zalmoxis_output.dat` and the SPIDER mesh from their `.prev` files, sets `interior_o.structure_stale = True`, and increments `interior_o.zalmoxis_fail_count`. After 8 consecutive failures (`_ZALMOXIS_MAX_CONSECUTIVE_FAILS`) the run aborts. On the first success, the streak resets to 0 and is logged for post-hoc analysis.
 
 ### 4. Mesh blending
 
@@ -91,11 +91,11 @@ Zalmoxis reads the current planet state from `hf_row`, runs its structure solve,
 | `M_int` | Interior mass [kg] | Used in fall-back accounting and mass-anchor check. |
 | `M_core` | Core mass [kg] | Same. |
 | `R_int` | Interior radius [m] | Equilibration convergence, scalar override for atmosphere BC. |
-| `P_cmb` | CMB pressure [Pa] | Resolves $T_\mathrm{cmb}$ in `liquidus_super` mode (Fei et al. (2021)[^cite-fei2021] liquidus at $P_\mathrm{cmb}$). On the very first call uses a Noack & Lasbleis (2020)[^cite-noack2020] mass-aware fallback. |
+| `P_cmb` | CMB pressure [Pa] | Sets the pressure range in which `liquidus_super` looks for the coolest adiabat that lies `delta_T_super` above the liquidus of the mantle EOS (above 2.55 GPa the curve of Fei et al. (2021)[^cite-fei2021] for PALEOS). On the very first call uses a Noack & Lasbleis (2020)[^cite-noack2020] mass-aware fallback. |
 | `P_surf` | Surface pressure [bar in `hf_row`, scaled to Pa internally] | Atmospheric BC for the structure solve, when finite and positive. |
-| `H2O_kg_total`, `CO2_kg_total`, ... | Volatile inventory [kg] | Subtracted from `mass_tot * M_earth` to give the dry interior `planet_mass` passed to Zalmoxis. |
+| `H_kg_total`, `O_kg_total`, ... or `H_kg_atm`, `O_kg_atm`, ... | Mass of each element in the planet (`_total`) or in the atmosphere (`_atm`) [kg] | The sum over the elements is subtracted from `mass_tot * M_earth + M_volatile_change` to give the `planet_mass` passed to Zalmoxis: `_total` with `dry_mantle = true`, `_atm` with `dry_mantle = false`. |
 | `H2O_kg_liquid`, `H2_kg_liquid` | Dissolved volatile masses [kg] | Build the `VolatileProfile` when `dry_mantle = false`. |
-| `T_eqm`, `f_accretion`, `f_differentiation` | Accretion-mode IC inputs | Drive the initial thermal state of White & Li (2025)[^cite-white2025] when `temperature_mode = "accretion"`. |
+| `T_eqm` | Equilibrium temperature [K] | With the options `planet.f_accretion` and `planet.f_differentiation`, sets the initial thermal state of White & Li (2025)[^cite-white2025] when `temperature_mode = "accretion"`. |
 
 ### Writes to `hf_row`
 
@@ -106,7 +106,7 @@ Zalmoxis reads the current planet state from `hf_row`, runs its structure solve,
 | `M_int` | Total interior mass [kg], reported by Zalmoxis |
 | `M_core` | Mass inside `R_core`, the first grid node at or above the core mass of the solve [kg] |
 | `M_core_solve` | Core mass of the solve (`cmb_mass`) [kg] |
-| `M_int_target` | The dry mass Zalmoxis was instructed to converge toward (= `mass_tot * M_earth - M_volatiles`) |
+| `M_int_target` | The mass Zalmoxis was instructed to converge toward (= `mass_tot * M_earth + M_volatile_change - M_volatiles`). `M_volatile_change` is the volatile mass that impacts and escape moved. `M_volatiles` is the whole volatile inventory with `dry_mantle = true`, and the part in the atmosphere with `dry_mantle = false` |
 | `gravity` | Surface gravity [m s$^{-2}$] |
 | `P_surf` | Atmospheric pressure at the structure-side top-of-mantle [bar] |
 | `P_center` | Center pressure [Pa] |
@@ -114,10 +114,9 @@ Zalmoxis reads the current planet state from `hf_row`, runs its structure solve,
 | `core_density` | `M_core` divided by the volume inside `R_core` [kg m$^{-3}$], the self-consistent core density |
 | `core_heatcap` | Either 450 J kg$^{-1}$ K$^{-1}$ (Dulong-Petit iron, when `core_heatcap = "self"`) or the configured numeric value |
 | `rho_avg` | Volume-averaged interior density [kg m$^{-3}$] |
-| `_structure_stale` | Flag consumed by `Aragog.setup_or_update_solver` to detect fall-back state |
 | `T_cmb_initial`, `T_surf_accr`, `T_surface_initial` | Accretion-mode thermal-state outputs (only when `temperature_mode = "accretion"`) |
 | `_initial_T_profile`, `_initial_T_radii`, `_initial_T_pressure` | Adiabatic T(r) profile arrays for the energetics solver IC |
-| `R_solvus`, `T_solvus`, `P_solvus`, `X_H2_int` | Global-miscibility binodal outputs (only when `global_miscibility = true`) |
+| `R_solvus`, `T_solvus`, `P_solvus`, `X_H2_int` | Global-miscibility binodal outputs; PROTEUS refuses `global_miscibility = true` at load, so a run does not write them |
 
 **Padded profiles in a coupled run.** A structure whose integration stops at $P = 0$ before the outer radius is padded: the nodes past the stop hold $P = 0$, and the result has `padded = True` ([Padded accepts](process_flow.md#padded-accepts)).
 PROTEUS does not read `padded`.
@@ -125,19 +124,19 @@ It reads the profiles and the convergence flags.
 On the JAX path with Aragog temperature arrays, `zalmoxis_solver` in `src/proteus/interior_struct/zalmoxis.py` rebuilds the density and temperature columns and evaluates a node with $P = 0$ at the target surface pressure; on the other paths a padded node keeps $P = 0$.
 Zalmoxis logs a warning when it returns a converged padded profile.
 
-The full set of TOML-derived inputs the wrapper translates is in `load_zalmoxis_configuration` (see `interior_struct/zalmoxis.py` lines ~420-564). Every TOML key from `[interior_struct]` and `[interior_struct.zalmoxis]` lands either in the Zalmoxis dict, in a derived helper (`mushy_zone_factors`, `_resolve_zalmoxis_temperature_mode`, `_resolve_zalmoxis_cmb_temperature`), or in a runtime check (the JAX-disable path on init / equilibration calls depends on whether the caller supplied `temperature_arrays`).
+The full set of TOML-derived inputs the wrapper translates is in `load_zalmoxis_configuration` in `interior_struct/zalmoxis.py`. Every TOML key from `[interior_struct]` and `[interior_struct.zalmoxis]` lands either in the Zalmoxis dict, in a derived helper (`_build_mushy_zone_factors`, `_resolve_zalmoxis_temperature_mode`, `_resolve_zalmoxis_anchor_temperatures`), or in a runtime check (a call with neither a temperature function nor `temperature_arrays` turns JAX off).
 
 ## Initial-condition anchors
 
 A coupled run's first iteration is the hardest. The structure solve and the energetics initial entropy must agree on $T(r)$, $P(r)$, $R_\mathrm{cmb}$, and $M_\mathrm{core}$ before SPIDER or Aragog takes its first time step. PROTEUS supports several IC (initial condition) modes. The default is `liquidus_super`, the most physically grounded option for hot magma-ocean ICs; the `dummy` input and the grid test setup of PROTEUS use `adiabatic_from_cmb`.
 
-`liquidus_super` mode anchors the CMB temperature to the MgSiO$_3$ liquidus at the converged $P_\mathrm{cmb}$, plus a configurable excess representing super-liquidus thermal state:
+`liquidus_super` mode takes the coolest adiabat $T_\mathrm{ad}(P)$ that lies at least `delta_T_super` above the liquidus of the mantle EOS at every depth of the mantle:
 
 $$
-T_\mathrm{cmb} = T_\mathrm{liq}^\mathrm{Fei2021}(P_\mathrm{cmb}) + \Delta T_\mathrm{super}
+\min_{P \le P_\mathrm{cmb}} \left[ T_\mathrm{ad}(P) - T_\mathrm{liq}(P) \right] = \Delta T_\mathrm{super}
 $$
 
-where $T_\mathrm{liq}^\mathrm{Fei2021}$ is the Belonoshko et al. (2005)[^cite-belonoshko2005] / Fei et al. (2021) piecewise Simon-Glatzel liquidus exposed via `zalmoxis.melting_curves.paleos_liquidus`, and `delta_T_super` defaults to 500 K (set to 0 to anchor the IC adiabat exactly at the liquidus).
+When the EOS table or the search window ends before that excess, it takes the largest excess it can reach and logs a warning; without any fully molten adiabat it stops with an error. The CMB temperature is the value of this adiabat at $P_\mathrm{cmb}$. The excess $T_\mathrm{ad} - T_\mathrm{liq}$ can be smallest at a depth shallower than the CMB; the CMB is then hotter than $T_\mathrm{liq}(P_\mathrm{cmb}) + \Delta T_\mathrm{super}$. For a PALEOS mantle, $T_\mathrm{liq}$ is the Belonoshko et al. (2005)[^cite-belonoshko2005] / Fei et al. (2021) piecewise Simon-Glatzel liquidus exposed via `zalmoxis.melting_curves.paleos_liquidus`, and `delta_T_super` defaults to 500 K (with 0 the adiabat touches the liquidus at 1 depth).
 Zalmoxis then integrates the adiabat *upward* from $(R_\mathrm{cmb}, T_\mathrm{cmb})$ rather than downward from a surface anchor.
 Only the mantle follows this adiabat: the core nodes carry the surface temperature $T_\mathrm{surf}$, because the energetics solver computes the core temperature itself.
 
@@ -207,11 +206,11 @@ Two convergence pathologies show up at the equilibration stage and indicate a de
 
 First, alternating $R_\mathrm{int}$ across iterations (oscillation rather than damped approach) usually means the volatile EOS extension and the dry mantle EOS produce inconsistent compressibility at the IC P-T, often when an ice-layer EOS is enabled with an inappropriate `mantle_mass_fraction`.
 
-Second, $P_\mathrm{surf}$ stuck at a hard ceiling (typically 1 GPa from the fallback path inside `_get_target_surface_pressure`) means CALLIOPE is producing a runaway pressure that the Zalmoxis structure cannot accommodate; this typically points at a `volatile_mode = "elements"` budget inconsistent with the planet's temperature mode (for instance, a 100-Earth-ocean H budget at $T_\mathrm{surf} = 4000$ K with a non-soluble fO$_2$ buffer).
+Second, a target surface pressure of 1 GPa in the first structure solve means that the partial pressures in `[planet.gas_prs]` sum to more than 1 GPa, the ceiling that `_get_target_surface_pressure` sets before the first outgassing step. A $P_\mathrm{surf}$ from the outgassing module has no such ceiling.
 
 ## Dynamic update triggers
 
-Re-solving Zalmoxis costs 5 to 60 seconds depending on mass and EOS, which is non-negligible if the coupling loop runs $10^4$ to $10^5$ iterations. PROTEUS decides whether to re-solve Zalmoxis from a small set of conditions evaluated at every iteration, composed with OR plus a time-floor AND. `elapsed` is the model time since the last attempt, successful or not:
+Re-solving Zalmoxis costs 5 to 60 seconds depending on mass and EOS, which is non-negligible if the coupling loop runs $10^4$ to $10^5$ iterations. PROTEUS decides whether to re-solve Zalmoxis from a small set of conditions evaluated at every iteration, composed with OR plus a time-floor AND. `elapsed` is the model time since the last attempt, successful or not. With `update_interval = 0` nothing in this block fires, and with `update_stale_ceiling = 0` its line does not:
 
 ```python
 fire_resolve = (
@@ -219,20 +218,20 @@ fire_resolve = (
     OR (structure_stale AND elapsed >= update_stale_ceiling)
     OR (|Phi_global - last_Phi| >= update_dphi_abs)
     OR (|T_magma - last_Tmagma| / last_Tmagma >= update_dtmagma_frac)
-    OR (|d w_volatile| / w_volatile >= 0.05)   # H2 / H2O dissolved fractions
+    OR (|d w_volatile| / w_volatile >= update_dw_comp_abs)   # H2, H2O
 ) AND (elapsed >= update_min_interval)
 fire_resolve = fire_resolve OR (mesh_shift_active AND elapsed >= mesh_convergence_interval)
 ```
 
 | Trigger | Default | Purpose |
 |---|---|---|
-| `update_interval` | $10^9$ yr | Ceiling on time since last call. The default effectively disables the ceiling for paper runs that update only on the dynamical triggers below; production CHILI runs use $10^4$ to $10^5$ yr. Setting `update_interval = 0` disables dynamic updates entirely. |
+| `update_interval` | $10^9$ yr | Ceiling on time since last call. The default effectively disables the ceiling for paper runs that update only on the dynamical triggers below; production CHILI runs use $10^4$ to $10^5$ yr. `update_interval = 0` turns off every trigger of this table; the solve after a giant impact remains, and one solve at the start of the evolution (not with `liquidus_super`, unless SPIDER runs the interior). |
 | `update_min_interval` | 0 yr | Floor on time since last call. Prevents thrashing when several triggers fire on consecutive iterations. Only the mesh-convergence trigger bypasses this floor. |
-| `update_dphi_abs` | 0.05 | Phase-change trigger on $\|\Delta\Phi_\mathrm{global}\|$. |
-| `update_dtmagma_frac` | 0.05 | Thermal trigger on $\|\Delta T_\mathrm{magma}\| / T_\mathrm{magma}$. |
+| `update_dphi_abs` | 0.05 | Phase-change trigger on $\lvert\Delta\Phi_\mathrm{global}\rvert$. |
+| `update_dtmagma_frac` | 0.05 | Thermal trigger on $\lvert\Delta T_\mathrm{magma}\rvert / T_\mathrm{magma}$. |
 | `update_stale_ceiling` | $2.5 \times 10^4$ yr | Recovery trigger: after a failed re-solve (`structure_stale`), solve again once this time has passed since the last attempt, also when nothing else changed. Set to 0 to disable. |
 | `mesh_convergence_interval` | 10 yr | When `mesh_max_shift` clamps the per-update radius shift, the resulting partial blend is itself a non-converged state. The wrapper sets `mesh_shift_active = True`, and on the next iteration this short-elapsed trigger fires (bypassing `update_min_interval`) so the mesh continues to converge. |
-| Composition (H$_2$, H$_2$O) | $\|\Delta w / w\| \ge 0.05$ | Triggers when the dissolved mass fraction of H$_2$ or H$_2$O shifts by 5% of its previous value, since the volatile-profile-extended mantle EOS density depends on $w$. |
+| `update_dw_comp_abs` | 0.05 | Composition trigger on $\lvert\Delta w\rvert / w$, the relative change of the dissolved mass fraction of H$_2$ or H$_2$O (for $w$ above $10^{-6}$), since the volatile-profile-extended mantle EOS density depends on $w$. |
 
 The triggers are evaluated only outside the init stage. During init equilibration, `equilibrate_initial_state` calls Zalmoxis directly and bypasses the trigger logic entirely.
 
@@ -259,7 +258,7 @@ Capping the per-update shift forces Zalmoxis and SPIDER to converge across sever
 The mesh-convergence trigger (above) ensures the unfinished blend gets refined on a fast cadence (default 10 yr) instead of waiting a full `update_interval`.
 
 !!! note "Resume + ULP radius drift"
-    Aragog's `_validate_eos_radius_range` in `aragog/src/aragog/solver/entropy_solver.py` (lines ~91-110) checks that the EOS-table radius range agrees with the live mesh `inner_radius` / `outer_radius`. The check uses the mesh tolerance of contract 3 above, $\max(1\,\mathrm{m}, 10^{-9} (R_\mathrm{int} - R_\mathrm{core}))$, in metres. When resuming from a saved snapshot, Zalmoxis recomputes `inner` and `outer` from the live planet state while the EOS table radii are frozen at the launch-time mesh, so single-ULP drift between the two is possible. If you see `External EOS radius range [..., ...] m inconsistent with mesh bounds [..., ...] m` on a resume, regenerate the mesh by re-running Zalmoxis with the current planet radius rather than reusing the stale table.
+    Aragog's `_validate_eos_radius_range` in `aragog/src/aragog/solver/entropy_solver.py` checks that the EOS-table radius range agrees with the live mesh `inner_radius` / `outer_radius`. The check uses the mesh tolerance of contract 3 above, $\max(1\,\mathrm{m}, 10^{-9} (R_\mathrm{int} - R_\mathrm{core}))$, in metres. When resuming from a saved snapshot, Zalmoxis recomputes `inner` and `outer` from the live planet state while the EOS table radii are frozen at the launch-time mesh, so single-ULP drift between the two is possible. If you see `External EOS radius range [..., ...] m inconsistent with mesh bounds [..., ...] m` on a resume, regenerate the mesh by re-running Zalmoxis with the current planet radius rather than reusing the stale table.
 
 ## EOS table generation
 
@@ -279,7 +278,7 @@ Inside Zalmoxis, `LayerMixture` mixes per-component density via the phase-aware 
 
 The default `dry_mantle = true` skips `build_volatile_profile()` entirely. The structure is then determined by the canonical solid + liquid mantle tables alone, regardless of dissolved inventory. This is the production setting for paper runs and for cleanly-decoupled module comparisons; it isolates the volatile contribution to the structure from all other physics. Volatile partitioning still happens in the outgassing module, the flag only controls whether dissolved volatile mass shifts the structure-side EOS density.
 
-When `global_miscibility = true`, the wrapper additionally calls `solve_miscible_interior()` instead of the standard structure solve, iterating the H$_2$-MgSiO$_3$ solvus radially until the bulk H$_2$ mass at the interior matches the dissolved inventory. The outputs `R_solvus`, `T_solvus`, `P_solvus`, `X_H2_int` are written to `hf_row`; AGNI subsequently reads the binodal surface as its lower boundary instead of the magma-ocean surface (see [coupling pitfalls](#coupling-pitfalls)).
+PROTEUS refuses `global_miscibility = true` at load, so a run does not reach the path described here. With the option on, the wrapper calls `solve_miscible_interior()` instead of the standard structure solve, iterating the H$_2$-MgSiO$_3$ solvus radially until the bulk H$_2$ mass at the interior matches the dissolved inventory. The outputs `R_solvus`, `T_solvus`, `P_solvus`, `X_H2_int` are written to `hf_row`; AGNI subsequently reads the binodal surface as its lower boundary instead of the magma-ocean surface (see [coupling pitfalls](#coupling-pitfalls)).
 
 ## Outer solver and JAX path
 
@@ -335,15 +334,15 @@ The function-call coupling is robust at the file boundary, but several edges hav
 
 ### `core_density` echo-back
 
-When Zalmoxis runs as the structure module with SPIDER as the energetics module, Zalmoxis writes a self-consistent `hf_row['core_density'] = M_core / (4/3 \pi R_\mathrm{cmb}^3)` from the converged structure (`interior_struct/zalmoxis.py` line ~1830).
-SPIDER's call sequence in `interior_energetics/spider.py` then passes `-rho_core <value>` to the SPIDER C binary (line ~1033), and SPIDER's internal core thermal-budget routine treats this density as authoritative.
+When Zalmoxis runs as the structure module with SPIDER as the energetics module, Zalmoxis writes a self-consistent `hf_row['core_density'] = M_core / (4/3 \pi R_\mathrm{cmb}^3)` from the converged structure (`interior_struct/zalmoxis.py`).
+SPIDER's call sequence in `interior_energetics/spider.py` then passes `-rho_core <value>` to the SPIDER C binary, and SPIDER's internal core thermal-budget routine treats this density as authoritative.
 The two values are usually consistent because both are derived from the same converged structure, but a divergence is possible if the SPIDER mesh and the Zalmoxis output drift (for instance, after a fall-back where `_saved_structure` has stale `M_core` while the on-disk mesh was rolled back to a `.prev` from one iteration earlier).
-The wrapper-level mass-anchor check `|M_int / M_int_target - 1| < 3 \times 10^{-3}` (`wrapper.py` lines ~1752-1768) catches gross mismatches by raising `RuntimeError`, which routes through the fall-back path.
+The wrapper-level mass-anchor check `|M_int / M_int_target - 1| < 3 \times 10^{-3}` (`wrapper.py`) catches gross mismatches by raising `RuntimeError`, which routes through the fall-back path.
 The check is loose enough to tolerate the $\sim 0.3$% margin built into Zalmoxis's outer solver tolerance but tight enough that a column-swap or mesh-blending bug shows up.
 
 ### `hf_row` temporary overrides for atmosphere BC
 
-When `global_miscibility = true` and Zalmoxis writes a sub-surface solvus, `proteus.py` overrides `T_surf`, `P_surf`, `R_int`, and `T_magma` in `hf_row` for the duration of the atmosphere step (so AGNI sees the binodal surface as its lower boundary), and restores the originals immediately after `run_atmosphere` returns.
+PROTEUS refuses `global_miscibility = true` at load, so this override does not act in a run at present. With the option on and a sub-surface solvus from Zalmoxis, `proteus.py` overrides `T_surf`, `P_surf`, `R_int`, and `T_magma` in `hf_row` for the duration of the atmosphere step (so AGNI sees the binodal surface as its lower boundary), and restores the originals immediately after `run_atmosphere` returns.
 Any new submodule that reads these keys *during* the atmosphere step gets the binodal values; outside the atmosphere step it gets the magma-ocean values.
 New code that reads structure quantities should read them where the override is not active, or at minimum check `R_solvus` to disambiguate.
 

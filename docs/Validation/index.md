@@ -78,10 +78,10 @@ The first-principles cases of these 3 steps are in [`tests/test_first_principles
 
 | Case | Target | Key metric | Result |
 |------|--------|------------|--------|
-| Uniform-density sphere | ODE integration | $\|M_\mathrm{num} - M_\mathrm{exact}\|/M_\mathrm{exact}$ | $2 \times 10^{-15}$ (test: $< 10^{-6}$) |
-| Two-layer sphere | Layer transitions | $\|M_\mathrm{num} - M_\mathrm{exact}\|/M_\mathrm{exact}$ | $3 \times 10^{-9}$ (test: $< 10^{-5}$) |
+| Uniform-density sphere | ODE integration | $\lvert M_\mathrm{num} - M_\mathrm{exact} \rvert/M_\mathrm{exact}$ | $2 \times 10^{-15}$ (test: $< 10^{-6}$) |
+| Two-layer sphere | Layer transitions | $\lvert M_\mathrm{num} - M_\mathrm{exact} \rvert/M_\mathrm{exact}$ | $3 \times 10^{-9}$ (test: $< 10^{-5}$) |
 | Conservation diagnostics | Gauss + hydrostatic | Pointwise residuals | $\le 1.45 \times 10^{-13}$ (test: $< 10^{-5}$, $< 10^{-4}$) |
-| Binding energy | Energy integral | $\|E_\mathrm{num} - E_\mathrm{exact}\|/\|E_\mathrm{exact}\|$ | $7 \times 10^{-6}$ (test: $< 1\%$) |
+| Binding energy | Energy integral | $\lvert E_\mathrm{num} - E_\mathrm{exact} \rvert/\lvert E_\mathrm{exact} \rvert$ | $7 \times 10^{-6}$ (test: $< 1\%$) |
 | Earth benchmark | Full solver | $R_p$, $P_c$, $g_\mathrm{surf}$ against 6371 km, 365 GPa, 9.81 m/s$^2$ | 4%, 7%, 9% |
 | Mass-radius scaling | Physics | $\alpha$ in $R \propto M^\alpha$, fit from 0.5 to 10 $M_\oplus$ | 0.289 (test: $0.27 \pm 0.04$) |
 | Grid and tolerance checks | Numerics | Mass error at $N = 50$ to 400 | $2$ to $3 \times 10^{-15}$ (round-off) |
@@ -105,10 +105,10 @@ A case with a plot pair shows the tested values against their reference in a lig
 pytest -o "addopts=" -m reference_pinned tests --validation-plots
 ```
 
-The first-principles cases and the scan of the ICB case are not `reference_pinned`; this command writes their pairs:
+The first-principles cases, the scan of the ICB case and the round-off start test are not `reference_pinned`; this command writes their pairs:
 
 ```console
-pytest -o "addopts=" tests/test_first_principles.py tests/test_polytrope_verification.py tests/test_core_two_phase.py --validation-plots
+pytest -o "addopts=" tests/test_first_principles.py tests/test_polytrope_verification.py tests/test_core_two_phase.py tests/test_adiabat_start_spread.py --validation-plots
 ```
 
 Without `--validation-plots` the tests write nothing: each compares the data of its plot with the committed pair, and a missing or stale file fails the test. 7 tests are the exceptions and make their plots only with the option:

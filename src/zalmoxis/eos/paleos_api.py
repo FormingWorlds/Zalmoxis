@@ -7,7 +7,7 @@ existing readers: ``zalmoxis.eos.interpolation.load_paleos_table`` (density +
 nabla_ad path) and ``zalmoxis.eos_export.load_paleos_all_properties``
 (SPIDER P-S export path).
 
-Two entry points:
+Three entry points:
 
 - ``generate_paleos_api_unified_table`` — one file per material, stable-phase
   dispatch (matches ``EOS_PALEOS_{iron,MgSiO3_unified,H2O}``).
@@ -18,6 +18,7 @@ Two entry points:
   ``eos_export.generate_spider_eos_tables`` as ``solid_eos_file`` and
   ``liquid_eos_file`` so that mushy-zone mixing uses phase-specific
   endpoints rather than interpolating across the melting curve.
+- ``generate_paleos_api_2phase_iron_tables`` writes the two files of iron.
 
 Cache / registry wiring is handled by ``paleos_api_cache.py`` and the
 ``PALEOS-API:*`` registry entries. This module contains pure producers

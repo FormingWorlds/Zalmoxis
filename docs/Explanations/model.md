@@ -66,7 +66,7 @@ ice_layer = ""   # empty = 2-layer model
 
 Layer boundaries are determined by cumulative mass fractions: a radial shell belongs to the core when $M(r) < M_{\mathrm{core}}$, to the mantle when $M_{\mathrm{core}} \le M(r) < M_{\mathrm{core}} + M_{\mathrm{mantle}}$, and to the outer ice layer (if present) otherwise.
 With the `[EOS]` key `inner_core` set, the core has 2 layers: a shell belongs to the inner core when $M(r) < M_\mathrm{ic}$, the inner-core mass. [Two-layer core](mixing.md#two-layer-core) explains where the inner-core boundary lies.
-The function `get_layer_mixture()` in `structure_model.py` maps the enclosed mass at each integration step to the appropriate per-layer EOS string, which is then dispatched to `calculate_density()`.
+The function `get_layer_mixture()` in `structure_model.py` maps the enclosed mass at each integration step to the `LayerMixture` of the layer, which goes to `calculate_mixed_density()`.
 
 The per-layer system allows arbitrary mixing of tabulated and analytic EOS across layers (for instance, an analytic iron core with a temperature-dependent silicate mantle) without modifying the solver.
 `parse_eos_config()` also reads a single `choice` key: a preset name that expands to the EOS of each layer ([legacy configuration](../How-to/configuration.md#legacy-configuration-backward-compatibility)).
@@ -107,14 +107,14 @@ See [Equations of State](eos_physics.md) for detailed physics of each EOS family
 | `Seager2007:iron` | 0 to $10^{16}$ Pa | 300 K (fixed) | ~50 $M_\oplus$ | Vinet + TFD |
 | `Seager2007:MgSiO3` | 0 to $10^{16}$ Pa | 300 K (fixed) | ~50 $M_\oplus$ | 4th-order BME + DFT + TFD |
 | `Seager2007:H2O` | 0 to $10^{16}$ Pa | 300 K (fixed) | ~50 $M_\oplus$ | Experimental + DFT + TFD |
-| `WolfBower2018:MgSiO3` | 0 to $10^{12}$ Pa (1 TPa) | 0 to 16500 K | 7 $M_\oplus$ | RTpress; $P$ clamped at table edge, $T$ outside 0 to 16500 K raises error; beyond the valid $T$ band of a pressure the band-edge density (see EOS physics) |
+| `WolfBower2018:MgSiO3` | 0 to $10^{12}$ Pa (1 TPa) | 0 to 16500 K | 7 $M_\oplus$ | RTpress; $P$ clamped at table edge, $T$ outside 0 to 16500 K gives no density and stops the solve; beyond the valid $T$ band of a pressure the band-edge density (see EOS physics) |
 | `RTPress100TPa:MgSiO3` | $10^3$ to $10^{14}$ Pa (100 TPa) | 400 to 50,000 K | 50 $M_\oplus$ | Extended melt table; solid from WB2018 (clamped at 1 TPa, band-edge fill) |
 | `PALEOS-2phase:MgSiO3` | 1 bar to 100 TPa | 100 to 100,000 K | 50 $M_\oplus$ | Solid + liquid with $\nabla_{\mathrm{ad}}$; 56%/30% grid fill |
 | `PALEOS:iron` | 1 bar to 100 TPa | 100 to 100,000 K | 50 $M_\oplus$ | Unified 5-phase Fe with $\nabla_{\mathrm{ad}}$ |
 | `PALEOS-API-2phase:iron-solid`, `-liquid` | 1 bar to 100 TPa (default side grid) | 300 to 100,000 K | 50 $M_\oplus$ | Solid and liquid side of Fe for a two-layer core, with $\nabla_{\mathrm{ad}}$ |
 | `PALEOS:MgSiO3` | 1 bar to 100 TPa | 100 to 100,000 K | 50 $M_\oplus$ | Unified 6-phase MgSiO$_3$ with $\nabla_{\mathrm{ad}}$ |
 | `PALEOS:H2O` | 0.1 Pa to 100 TPa | 100 to 100,000 K | 50 $M_\oplus$ | Unified 7-EOS H$_2$O with $\nabla_{\mathrm{ad}}$ |
-| `Chabrier:H` | 1 Pa to $10^{22}$ Pa | 100 to $10^8$ K | -- | Pure H$_2$; use as mixing component only |
+| `Chabrier:H` | 1 Pa to $10^{22}$ Pa | 100 to $10^8$ K | 50 $M_\oplus$ | Pure H$_2$; use as mixing component only |
 | `Analytic:*` | 0 to $10^{16}$ Pa | 300 K (fixed) | ~50 $M_\oplus$ | 2 to 12% accuracy vs. tabulated |
 | `Vinet:iron_smith2018` | data from 58 GPa to 1.4 TPa; extrapolated outside, clamped at $10^{16}$ Pa | none | data end at about 4 $M_\oplus$ (32.5% core) | see [Vinet fits](eos_physics.md#vinet-fits-to-compression-experiments) for the other iron options |
 
@@ -125,8 +125,7 @@ See [Equations of State](eos_physics.md) for detailed physics of each EOS family
   Above $\sim 50 \, M_{\oplus}$, the planet enters the gas-giant regime. The `Chabrier:H` EOS supports dissolved H$_2$ as a mixing component in the mantle, but Zalmoxis does not model a free H/He envelope as a separate structural layer.
 - **Pressure range:** The Seager et al. (2007) tabulated and analytic EOS are valid up to $P \sim 10^{16}$ Pa ($10^{10}$ GPa), which exceeds central pressures for all planets within the supported mass range.
   The WolfBower2018 tables are limited to ~1 TPa; out-of-bounds pressures are clamped to the table edge (see [EOS Physics > Wolf & Bower 2018](eos_physics.md#wolf-bower-2018-temperature-dependent-eos)).
-- **Temperature range, Wolf & Bower (2018) tables only:** The $P$-$T$ tables cover 0 to 16500 K; the code raises a `ValueError` if the requested temperature falls outside this grid.
-  Out-of-bounds *pressures* are clamped to the table edge (see above), but out-of-bounds *temperatures* are not.
+- **Temperature range, Wolf & Bower (2018) tables only:** The $P$-$T$ tables cover 0 to 16500 K. Out-of-bounds *pressures* are clamped to the table edge (see above), but *temperatures* are not: outside this grid the lookup logs an error and gives no density, and the solve stops with a `StructureSolveError`.
   The Seager et al. (2007) EOS (both tabulated and analytic) is evaluated at a fixed 300 K and carries no temperature dependence.
 - **Composition:** Multi-material volume-additive mixing is supported within layers (see [Multi-material mixing](mixing.md)). Layer boundaries (inner core/outer core/mantle/ice) remain sharp. Non-condensed volatile components are smoothly suppressed to prevent unphysical density deflation.
 

@@ -20,7 +20,7 @@ Zalmoxis computes self-consistent radial profiles of density, pressure, temperat
 - **Multi-material mixing**: volume-additive harmonic mean with per-component phase-aware suppression
 - **H2 miscibility**: binodal suppression models for H2-silicate and H2-H2O phase boundaries
 - **Temperature modes**: adiabatic (self-consistent), isothermal, linear, or prescribed profiles
-- **Parameter grids**: sweep any combination of input parameters via [TOML grid files](https://proteus-framework.org/Zalmoxis/How-to/usage.html#running-parameter-grids)
+- **Parameter grids**: sweep any combination of the [sweep parameters](https://proteus-framework.org/Zalmoxis/How-to/grids.html) with a TOML grid file
 
 ## Quick start
 

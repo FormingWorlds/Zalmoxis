@@ -30,7 +30,7 @@ In a PROTEUS coupled run, three submodules deliver mantle physics in a fixed per
 | **Zalmoxis** | Static structure: hydrostatic equilibrium, mass-radius, density, gravity, $R_\mathrm{cmb}$, $P_\mathrm{cmb}$ | $\rho(r)$, $g(r)$, $P(r)$ |
 | **Aragog** or **SPIDER** | Thermal evolution: entropy ODE, $T(r)$ trajectory, surface heat flux | $S(r)$, $T(r)$ |
 
-Zalmoxis is the slowest of the three, so in the main loop PROTEUS re-solves it when a trigger fires (a change $\Delta \phi$ in the global melt fraction, a change $\Delta T_\mathrm{magma}$ in the magma temperature, or a time-since-call ceiling), rather than at every iteration.
+Zalmoxis is the slowest of the three, so in the main loop PROTEUS re-solves it when a trigger fires (a change $\Delta \phi$ in the global melt fraction, a change $\Delta T_\mathrm{magma}$ in the magma temperature, a change in the dissolved H$_2$ or H$_2$O, the time since a failed solve, or the time since the last call), rather than at every iteration.
 
 The atmosphere is closed by AGNI, JANUS, or a dummy radiative-balance module, depending on the configuration; the surface temperature couples back into the entropy ODE.
 
@@ -50,7 +50,7 @@ The two pages dedicated to PROTEUS coupling are:
 
 -   :material-book-open-variant: **Theory of the coupling**
 
-    Per-iteration control flow with diagram, the dict the wrapper passes to `zalmoxis.solver.main()`, the `liquidus_super` IC anchored on the Fei et al. (2021)[^cite-fei2021] liquidus and the Noack & Lasbleis (2020)[^cite-noack2020] mass-aware super-Earth fallback, the `zalmoxis_output.dat` schema contract, volatile-profile $\phi(r)$ blending, the Newton outer-solver default, the JAX path subtleties.
+    Per-iteration control flow with diagram, the dict the wrapper passes to `zalmoxis.solver.main()`, the `liquidus_super` IC anchored on the liquidus of the mantle EOS (Fei et al. (2021)[^cite-fei2021] for PALEOS at depth) and the Noack & Lasbleis (2020)[^cite-noack2020] mass-aware super-Earth fallback, the `zalmoxis_output.dat` schema contract, volatile-profile $\phi(r)$ blending, the Newton outer-solver default, the JAX path subtleties.
 
     [Go to the explainer](Explanations/proteus_coupling.md)
 

@@ -4,8 +4,9 @@
       show_source: true
 
 Material property dictionaries defining which EOS tables are used for each
-planetary layer and phase. All EOS are registered in the `EOS_REGISTRY` dict,
+planetary layer and phase. The tabulated EOS are registered in `EOS_REGISTRY`,
 keyed by EOS identifier strings (e.g., `"Seager2007:iron"`, `"PALEOS:MgSiO3"`).
+Names that begin with `Analytic:`, `Vinet:` or `CoreAlloy:` are matched by their prefix and have no entry.
 
 All EOS file paths are constructed relative to the environment variable: `ZALMOXIS_ROOT`
 
@@ -13,7 +14,7 @@ All EOS file paths are constructed relative to the environment variable: `ZALMOX
 
 ## EOS Registry
 
-The `EOS_REGISTRY` is a flat dict mapping EOS identifier strings to material property dicts. The `calculate_density()` function uses this registry for dispatch.
+The `EOS_REGISTRY` maps EOS identifier strings to material property dicts. It is built at first use and has the read methods of a dict; `dict(EOS_REGISTRY)` gives a plain copy. The `calculate_density()` function uses this registry for dispatch.
 
 ### Seager2007 (300 K static)
 

@@ -62,25 +62,27 @@ The binodal defines the phase boundary in $(T, P, x_{\mathrm{H_2}})$ space betwe
 - **Above the binodal**: a single miscible supercritical phase where H$_2$ and MgSiO$_3$ mix at the molecular level.
 - **Below the binodal**: two immiscible phases (H$_2$-rich gas and silicate-rich melt) that separate gravitationally.
 
-The binodal temperature is computed from two generalized logistic branches: an ascending branch (small $x_{\mathrm{H_2}}$, rising toward $T_\mathrm{c}$) and a descending branch (large $x_{\mathrm{H_2}}$, falling from $T_\mathrm{c}$). Their natural crossing occurs near the critical mole fraction $x_\mathrm{c} \approx 0.739$. The implementation evaluates both branches at every composition and takes the minimum, $T_\mathrm{b} = \min(T_{\mathrm{asc}}, T_{\mathrm{desc}})$, which produces a smooth peak without an artificial kink at $x_\mathrm{c}$.
+The binodal temperature is computed from two generalized logistic branches: an ascending branch (small $x_{\mathrm{H_2}}$, rising toward $T_\mathrm{c}$) and a descending branch (large $x_{\mathrm{H_2}}$, falling from $T_\mathrm{c}$). The implementation evaluates both branches at every composition and takes the minimum, $T_\mathrm{b} = \min(T_{\mathrm{asc}}, T_{\mathrm{desc}})$. The two branches cross at $x \approx 0.836$, where $T_\mathrm{b}$ has its peak and a change of slope; the paper gives a critical mole fraction of $x_\mathrm{c} = 0.739$.
 
 ![Rogers et al. (2025) binodal](../img/rogers2025_binodal.png)
 
-Binodal temperature $T_\mathrm{b}$ as a function of H$_2$ mole fraction at seven pressures (0.5 to 30 GPa). The binodal drops with increasing pressure: at high P, H$_2$ and MgSiO$_3$ are compressed together and miscibility is easier. At P > 35 GPa, $T_\mathrm{c} < 0$ and the system is always miscible. The peak near $x_\mathrm{c} = 0.739$ (5.4% H$_2$ by mass) is the most difficult composition to mix.
+Binodal temperature $T_\mathrm{b}$ as a function of H$_2$ mole fraction at seven pressures (0.5 to 30 GPa). The binodal drops with increasing pressure: at high P, H$_2$ and MgSiO$_3$ are compressed together and miscibility is easier. At P > 35 GPa, $T_\mathrm{c} < 0$ and the system is always miscible. The peak near $x = 0.836$ (9.3% H$_2$ by mass) is the most difficult composition to mix.
 
 ### Pressure dependence
 
-The critical temperature $T_\mathrm{c}$ at the binodal peak decreases linearly with pressure:
+The temperature scale $T_\mathrm{c}$ of both branches decreases linearly with pressure. The peak of the binodal in the code, where the branches cross, lies at $0.991\,T_\mathrm{c}$:
 
 $$
 T_\mathrm{c}(P) = 4223 \times \left(1 - \frac{P}{35\,\mathrm{GPa}}\right) \; \mathrm{K}
 $$
 
-| Pressure | Peak $T_\mathrm{b}$ | Interpretation |
+| Pressure | $T_\mathrm{c}$ | Interpretation |
 |---|---|---|
 | 1 GPa | ~4100 K | Shallow mantle: H$_2$ miscible only at very high $T$ |
 | 10 GPa | ~3020 K | Mid-mantle: miscibility requires moderate $T$ |
 | 35 GPa | 0 K | Always miscible at any temperature |
+
+The peak of the computed $T_\mathrm{b}$ lies about 1 % below $T_\mathrm{c}$: 4064 K at 1 GPa and 2988 K at 10 GPa.
 
 Above 35 GPa, the binodal vanishes entirely, and H$_2$ and MgSiO$_3$ are always miscible regardless of temperature. This makes the binodal primarily relevant in the upper mantle of sub-Neptunes.
 
@@ -116,7 +118,7 @@ $$
 W = W_H - T \cdot W_S + P \cdot W_V(T)
 $$
 
-The critical pressure $P_\mathrm{c}(T)$ above which the system is always single-phase is given by Eq. A8. The critical temperature at a given pressure is obtained by inverting this relationship.
+Eq. A8 gives the critical pressure $P_\mathrm{c}(T)$. Below about 6131 K, where $W_V > 0$, the system is single-phase below $P_\mathrm{c}$ and separates above it. The critical temperature at a given pressure is obtained by inverting this relationship.
 
 ![Gupta et al. (2025) critical curve](../img/gupta2025_critical_curve.png)
 
@@ -129,7 +131,7 @@ The Gupta et al. (2025) Margules model is fitted to supercritical DFT-MD calcula
 - The Margules parameters ($W_V$ and $\lambda$ have $1/T^2$ and $1/T$ dependencies) extrapolate into physically meaningless territory.
 - H$_2$ and condensed H$_2$O are always immiscible, regardless of what the Margules model predicts.
 
-A floor of 647 K is imposed on the critical temperature returned by the model. If the Margules-derived critical temperature falls below 647 K, it is replaced by 647 K. This guarantees that H$_2$ is always suppressed below the H$_2$O condensation temperature.
+Where the model gives a critical temperature, from 1 MPa to about 3400 GPa, the suppression weight uses 647 K if that temperature is lower. H$_2$ is then suppressed below the H$_2$O condensation temperature. Outside this pressure range the model gives no critical temperature, and the code takes H$_2$ and H$_2$O as fully mixed from 300 K up, also in the outer shells below 1 MPa. Below 300 K the weight is 0 at every pressure, so H$_2$ is suppressed.
 
 ### Performance
 
@@ -137,9 +139,9 @@ The critical temperature $T_\mathrm{c}(P)$ is needed at every ODE step (~150,000
 
 ### Implementation
 
-The function `gupta2025_critical_temperature(P_GPa)` returns the critical temperature for a given pressure (with the 647 K floor applied). The suppression weight function `gupta2025_suppression_weight(P_Pa, T_K, w_H2, w_H2O, T_scale)` evaluates the critical temperature, applies the floor, and returns the sigmoid weight.
+The function `gupta2025_critical_temperature(P_GPa)` returns the critical temperature for a given pressure, without the 647 K floor, or `None` outside the pressure range of the model. The suppression weight function `gupta2025_suppression_weight(P_Pa, T_K, w_H2, w_H2O, T_scale)` evaluates the critical temperature, applies the floor, and returns the sigmoid weight.
 
-The function `gupta2025_coexistence_compositions(T, P_GPa)` computes the coexisting H$_2$ mole fractions from a common-tangent construction on the Gibbs energy surface. This is available for diagnostic purposes but is not used in the mixing hot path.
+The function `gupta2025_coexistence_compositions(T, P_GPa)` is meant to compute the coexisting H$_2$ mole fractions from a common-tangent construction on the Gibbs energy surface. At present it returns `None` at every state below 6131 K. The structure solve does not call it.
 
 ---
 
@@ -154,7 +156,7 @@ mantle          = "PALEOS:MgSiO3:0.97+Chabrier:H:0.03"
 binodal_T_scale = 50.0    # K, sigmoid width for binodal transition
 ```
 
-The binodal models are activated automatically when `Chabrier:H` coexists with MgSiO$_3$ or H$_2$O in the same layer. No additional configuration is needed.
+The binodal models act without further configuration when `Chabrier:H` shares a layer with a PALEOS, `WolfBower2018` or `RTPress100TPa` MgSiO$_3$, or with `PALEOS:H2O` or `Seager2007:H2O`. The other MgSiO$_3$ and H$_2$O names (`Seager2007:MgSiO3`, `PALEOS-API:H2O`, `Analytic:*` and `Vinet:*`) get no binodal suppression, and the code gives no message.
 
 For a sub-Neptune configuration example, see [configuration example 4](../How-to/configuration.md#configuration-examples).
 
@@ -166,7 +168,7 @@ The binodal suppression has been validated against:
 
 - Reproduction of the Rogers et al. (2025) Figure A1 binodal curve.
 - Convergence of the structure solver for 5 $M_\oplus$ planets with 3% H$_2$ by mass in the mantle.
-- Correct behavior at limiting cases: pure endmembers ($x_{\mathrm{H_2}} = 0$ or $1$), high pressure (always miscible above 35 GPa for H$_2$-MgSiO$_3$), and low temperature (always immiscible below 647 K for H$_2$-H$_2$O).
+- Correct behavior at limiting cases: pure endmembers ($x_{\mathrm{H_2}} = 0$ or $1$), high pressure (always miscible above 35 GPa for H$_2$-MgSiO$_3$), and low temperature (for H$_2$-H$_2$O immiscible below 300 K, and below 647 K from 1 MPa to about 3400 GPa).
 
 [^cite-gilmore2026]: T. Gilmore, L. Stixrude, *[Core-envelope miscibility in sub-Neptunes and super-Earths](https://doi.org/10.1038/s41586-025-09970-4)*, Nature, 650, 60-64, 2026. [SciX](https://scixplorer.org/abs/2026Natur.650...60G/abstract).
 [^cite-gupta2025]: A. Gupta, L. Stixrude, H. E. Schlichting, *[The miscibility of hydrogen and water in planetary atmospheres and interiors](https://doi.org/10.3847/2041-8213/adb631)*, The Astrophysical Journal Letters, 982, L35, 2025. [SciX](https://scixplorer.org/abs/2025ApJ...982L..35G/abstract).

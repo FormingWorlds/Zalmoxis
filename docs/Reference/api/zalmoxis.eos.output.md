@@ -1,6 +1,6 @@
 # EOS output
 
-Append-mode writer for per-iteration pressure and density profiles. Used by the inner solver loop to record every Picard iterate so post-run plotting can show the convergence trajectory of the radial structure.
+Append-mode writer for the pressure and density profiles of each trial central pressure. The solver calls it only with `debug_profile_dir` set and the log level at DEBUG.
 
 ::: zalmoxis.eos.output
     options:

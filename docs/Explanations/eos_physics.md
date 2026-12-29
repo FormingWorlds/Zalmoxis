@@ -22,13 +22,13 @@ This eliminates the phase-routing complexity required by the two-phase and WolfB
 ### How melting changes the density
 
 **Phase boundary.** The PALEOS MgSiO$_3$ liquidus has a well-defined analytic functional form: a piecewise Simon-Glatzel fit using Belonoshko et al. (2005)[^cite-belonoshko2005] below 2.55 GPa and Fei et al. (2021)[^cite-fei2021] above, with the crossover pressure chosen for continuity.
-This analytic liquidus is implemented as `paleos_liquidus(P)` in `melting_curves.py` and is used in the vectorized density and $\nabla_{\mathrm{ad}}$ code paths.
-At load time, the code also extracts a discrete liquidus boundary from the phase column (for each pressure row, the lowest temperature where the phase is `liquid`); this serves as a consistency reference and is used in the scalar code path.
+This analytic liquidus is implemented as `paleos_liquidus(P)` in `melting_curves.py` and is a melting curve that a two-phase mantle can use. The lookups in a unified table do not call it.
+At load time, the code extracts the liquidus from the phase column (for each pressure row, the lowest temperature where the phase is `liquid`). The density uses this curve only in a mushy zone ($f < 1$ below) and within the pressure range of the curve.
 
 The liquidus serves as the basis for an optional mushy zone controlled by the `mushy_zone_factor` parameter (global default) or per-material overrides (`mushy_zone_factor_iron`, `mushy_zone_factor_MgSiO3`, `mushy_zone_factor_H2O`):
 
 - $f = 1.0$ (default): no mushy zone; the density and $\nabla_{\mathrm{ad}}$ come directly from the table (sharp phase transition).
-- $f < 1.0$: a synthetic solidus is defined at $T_{\mathrm{sol}} = f \times T_{\mathrm{liq}}$. Between $T_{\mathrm{sol}}$ and $T_{\mathrm{liq}}$, density is computed from volume-additive mixing of specific volumes (density inverses) between the solid-side value at $T_{\mathrm{sol}}$ and the liquid-side value at $T_{\mathrm{liq}}$, weighted by the melt fraction $\phi = (T - T_{\mathrm{sol}}) / (T_{\mathrm{liq}} - T_{\mathrm{sol}})$. The adiabatic gradient $\nabla_{\mathrm{ad}}$ is linearly interpolated between the solid and liquid values with the same melt fraction.
+- $f < 1.0$: a synthetic solidus is defined at $T_{\mathrm{sol}} = f \times T_{\mathrm{liq}}$. The code keeps $T_{\mathrm{sol}}$ at least 1 K below and $T_{\mathrm{liq}}$ 1 K above the extracted curve, so that each lookup stays on its side of the phase boundary. Between $T_{\mathrm{sol}}$ and $T_{\mathrm{liq}}$, density is computed from volume-additive mixing of specific volumes (density inverses) between the solid-side value at $T_{\mathrm{sol}}$ and the liquid-side value at $T_{\mathrm{liq}}$, weighted by the melt fraction $\phi = (T - T_{\mathrm{sol}}) / (T_{\mathrm{liq}} - T_{\mathrm{sol}})$. The adiabatic gradient $\nabla_{\mathrm{ad}}$ is read from the table at $(P, T)$: `mushy_zone_factor` acts on the density only.
 
 Each PALEOS material can have its own mushy zone width. Per-material overrides take precedence over the global default. This is useful when mixing materials with different phase transition characteristics (e.g., a wider mushy zone for MgSiO$_3$ with a sharp boundary for iron).
 
@@ -36,7 +36,7 @@ Each PALEOS material can have its own mushy zone width. Per-material overrides t
 
 **Adiabatic gradient.** All three tables include the dimensionless adiabatic gradient $\nabla_{\mathrm{ad}} = (d \ln T / d \ln P)_S$.
 In an adiabatic mode the temperature profile integrates $d \ln T / d \ln P = \nabla_{\mathrm{ad}}$ from the surface inward or from the CMB outward; [How the adiabat is integrated](adiabat_integration.md) describes the step and its accuracy.
-Each material follows its own adiabat: with `PALEOS:iron`, the iron core is temperature-dependent and follows its own adiabat using $\nabla_{\mathrm{ad}}$ from the iron table, instead of being isothermal at the CMB temperature.
+In the `adiabatic` temperature mode each material follows its own adiabat: a `PALEOS:iron` core takes $\nabla_{\mathrm{ad}}$ from the iron table. In `adiabatic_from_cmb` the adiabat starts at the CMB and covers only the layers above the core.
 
 **Grid coverage.** Some cells at corners of the $P$-$T$ domain are missing where the thermodynamic solver did not converge.
 Per-cell temperature clamping restricts queries to the valid data range at each pressure, and a nearest-neighbor fallback handles remaining NaN results near the ragged domain boundary.
@@ -130,7 +130,7 @@ It is appropriate for cold, fully solidified structure models.
 The `WolfBower2018:MgSiO3` EOS implements the RTpress (Reciprocal Transform pressure) framework from Wolf & Bower (2018)[^cite-wolf2018], providing $\rho(P, T)$ for MgSiO$_3$ in both the solid and liquid phases.
 The solid-phase EOS is derived from Mosenfelder et al. (2009)[^cite-mosenfelder2009].
 
-Phase boundaries are defined using solidus and liquidus melting curves derived from Monteux et al. (2016)[^cite-monteux2016].
+The phase boundaries are the curves that `rock_solidus` and `rock_liquidus` name; `default.toml` takes those of Monteux et al. (2016)[^cite-monteux2016].
 At each radial shell, the code evaluates the local melt fraction:
 
 $$
@@ -141,10 +141,10 @@ Three phase regimes are distinguished:
 
 - **Solid** ($T \le T_{\mathrm{sol}}$, $f_{\mathrm{melt}} \le 0$): density from the solid-state EOS table.
 - **Melt** ($T \ge T_{\mathrm{liq}}$, $f_{\mathrm{melt}} \ge 1$): density from the liquid-state EOS table.
-- **Mixed / mush** ($T_{\mathrm{sol}} < T < T_{\mathrm{liq}}$): the solid-side density is evaluated at $(P, T_{\mathrm{sol}})$ and the liquid-side density at $(P, T_{\mathrm{liq}})$. The mixed density is computed from volume-additive mixing of their specific volumes (density inverses), weighted by melt fraction:
+- **Mixed / mush** ($T_{\mathrm{sol}} < T < T_{\mathrm{liq}}$): the solid and the liquid density are both read at the local $(P, T)$. The mixed density is computed from volume-additive mixing of their specific volumes (density inverses), with the smoothstep weight $s = f_{\mathrm{melt}}^2 (3 - 2 f_{\mathrm{melt}})$ of the melt fraction:
 
 $$
-\rho_{\mathrm{mixed}} = \left[ (1 - f_{\mathrm{melt}}) \, \rho_{\mathrm{solid}}^{-1} + f_{\mathrm{melt}} \, \rho_{\mathrm{liquid}}^{-1} \right]^{-1}
+\rho_{\mathrm{mixed}} = \left[ (1 - s) \, \rho_{\mathrm{solid}}^{-1} + s \, \rho_{\mathrm{liquid}}^{-1} \right]^{-1}
 $$
 
 **Mass limit.** Tables cover pressures up to ~1 TPa.
@@ -153,7 +153,7 @@ Beyond $7\,M_\oplus$, the code raises a `ValueError`.
 Use PALEOS or RTPress100TPa for higher-mass planets.
 
 **Valid band.** At each pressure the tables hold a band of valid temperatures; outside it the files carry a fill density of $10^{-15}$ kg m$^{-3}$ (56% of the melt table and 23% of the solid table).
-Temperatures outside the table axis, 0 to 16500 K, raise an error.
+For a temperature outside the table axis, 0 to 16500 K, the lookup logs an error and gives no density. Inside the planet this stops the solve with a `StructureSolveError`; at trial pressures near the surface the solve can still converge.
 Before it interpolates, Zalmoxis replaces the fill cells of each pressure row by the row's nearest valid value along $T$, so a query never returns a fill value and the density at fixed $T$ does not fall with pressure.
 Below and above a row's band the density is that of the nearer band edge.
 For material hotter than the band this overestimates the density by about $\alpha\,\Delta T\,\rho$: for the melt table about 23% per 1000 K above the edge near 1 bar (edge at 3815 K), 7.3% at 1 GPa, 5.5% at 10 GPa, 1.6% at 100 GPa and 0.5% at 500 GPa.
@@ -177,7 +177,7 @@ The `RTPress100TPa:MgSiO3` EOS extends the WolfBower2018 melt phase coverage fro
 The solid-phase EOS remains the Wolf & Bower (2018) table (valid to 1 TPa, clamped at boundary), with the band-edge fill and the band check described above.
 The extended melt table is not a regular grid and has no fill cells; above its local maximum temperature a query takes that maximum.
 At the high internal temperatures typical of massive rocky planets, the mantle is predominantly molten, so the solid table limitation is less constraining.
-The same Monteux et al. (2016) solidus/liquidus melting curves are used for phase determination.
+The same `rock_solidus` and `rock_liquidus` curves determine the phase.
 
 **Mass limit.** 50 $M_\oplus$. Unlike WolfBower2018, the central pressure is not capped by `max_center_pressure_guess`.
 
