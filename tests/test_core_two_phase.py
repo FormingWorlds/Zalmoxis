@@ -1177,3 +1177,18 @@ def test_an_accept_off_the_full_adiabat_raises():
             _check_full_adiabat_accept(True, True, f)
     for converged, asked, f in ((True, True, full), (False, True, ramp), (True, False, ramp)):
         _check_full_adiabat_accept(converged, asked, f)  # no error
+
+
+def test_the_cmb_point_reads_the_core_part_of_a_caller_function():
+    """A caller function with a core part gives the CMB point the temperature of the core side,
+    2130 K here, and not the 6000 K of the mantle."""
+    from zalmoxis import solver as zs
+
+    def tf(r, p):
+        return 6000.0
+
+    tf.core = lambda r, p: 2000.0 + 1e-9 * p
+    rule = zs._cmb_point_rule(
+        None, tf, [0.0, 3e6, 6e6], np.array([0.0, 1e24, 8e24]), 1e24, None
+    )
+    assert rule(1.3e11, 1.4e11, 6000.0) == pytest.approx(2130.0, rel=1e-12)

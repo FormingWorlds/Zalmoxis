@@ -302,6 +302,42 @@ def test_main_keeps_the_core_part_of_a_layered_temperature(use_jax, monkeypatch)
     assert res['mass_enclosed'][-1] < (1 - 3e-4) * run(mantle)['mass_enclosed'][-1]
 
 
+def test_main_reads_the_present_state_of_a_temperature_function(monkeypatch):
+    """A second solve with the same function objects, which now give other temperatures, equals
+    a solve with new objects; attributes with the names of solver flags change nothing."""
+    world = _synthetic_jax_world(monkeypatch, True)
+    cfg = _cfg(
+        outer_solver='picard',
+        use_jax=True,
+        max_iterations_outer=1,
+        max_iterations_inner=1,
+        _initial_radius_guess=6.4e6,
+        layer_eos_config={'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'},
+    )
+
+    def function(state):
+        f = _on('pressure', lambda r, P: state['mantle'])
+        f.core = _on('pressure', lambda r, P: state['core'])
+        return f
+
+    def mass(f):
+        calls = jw._CALL_COUNT
+        args = cfg, world['mats'], None, os.path.join(ROOT, 'input')
+        res = zs.main(*args, temperature_function=f)
+        assert jw._CALL_COUNT > calls
+        return res['mass_enclosed'][-1]
+
+    state = {'mantle': 2300.0, 'core': 5700.0}
+    f = function(state)
+    first = mass(f)
+    state.update(core=4000.0)
+    second = mass(f)
+    assert second == mass(function(state)) > (1 + 1e-5) * first
+    state.update(mantle=2600.0)
+    f.full, f.liquid = False, 'not a solver flag'
+    assert mass(f) == mass(function(state)) < (1 - 1e-5) * second
+
+
 def _depends_on(f):
     """Whether T(r, P) moves with r and with P between 2 mantle states."""
     a = f(4e6, 5e10)
@@ -320,8 +356,10 @@ def test_the_passes_that_blend_the_adiabat_run_on_numpy():
         if kwargs['use_jax']:
             on_radius = seen[-1][0]
             assert getattr(f, 'axis', None) == ('radius' if on_radius else 'pressure')
-            assert on_radius or getattr(f.core, 'axis', None) == 'pressure'
+            if not on_radius:
+                assert f.core.axis == 'pressure' and _depends_on(f.core) == (False, True)
         else:
+            assert not hasattr(f, 'axis')
             blended.add(f)
         return _canned_structure(*args, **kwargs)
 
