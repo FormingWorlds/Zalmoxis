@@ -1090,6 +1090,73 @@ def test_step_of_a_gas_much_thinner_than_its_top_pressure(monkeypatch):
     assert gas.step * hp._GAS_STEPS / 1e-12 == pytest.approx(-1, rel=1e-9)
 
 
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('material', [IRON, SILICATE, HYDROGEN])
+def test_each_layer_is_checked_against_its_own_table(material):
+    """The core, the mantle and the gas each stay inside the table of their material. A table
+    that ends 1 % below the hottest state of its layer stops the result with its name."""
+    problem, inner, gas = _accepted()
+    inner = replace(inner, temperature=np.array([5000.0, 4000.0]))
+    hottest = {IRON: 5000.0, SILICATE: 4000.0, HYDROGEN: 3000.0}
+    gas = replace(gas, temperature=np.array([3000.0, 1000.0]))
+    limits = dict(hottest)
+
+    def inside(name, P, T):
+        """Raise for a state that is hotter than the table of ``name``."""
+        assert P.shape == T.shape
+        if np.any(T > limits[name]):
+            raise RuntimeError(f'{name} table left')
+
+    problem.tables.require_inside = inside
+    problem.check(inner, gas)
+    limits[material] *= 0.99
+    with pytest.raises(RuntimeError, match=f'{material} table left'):
+        problem.check(inner, gas)
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+def test_gas_mass_that_no_base_can_hold():
+    """A gas that reaches only half of its mass at the highest base pressure is not bound. The
+    result is that status and never the structure at the limit."""
+    problem, _, _ = _accepted()
+    problem.rise = 1e9
+    half = replace(_accepted()[2], mass=np.array([0.0, 0.5]))
+    problem.layers = lambda rise, gas_mass: (None, None, half)
+    with pytest.raises(hp._NoStructure) as stop:
+        problem.structure(1.0)
+    assert stop.value.args == ('unbound_gas', problem.top_pressure + hp._DEEPEST)
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+def test_extrapolation_of_the_iteration_is_limited():
+    """Two steps of a linear iteration give its fixed point. An extrapolation by more than 0.3
+    in the logarithm of the state gives the plain step instead."""
+
+    def second(slope, offset):
+        """Return the second step of x -> slope x + offset from zero, and the plain step."""
+        past = []
+        first = hp._accelerate(past, np.zeros(1), np.full(1, offset))
+        plain = slope * first + offset
+        return hp._accelerate(past, first, plain)[0], plain[0]
+
+    accelerated, _ = second(0.5, 0.1)
+    assert accelerated == pytest.approx(0.2)  # the plain step gives 0.15
+    limited, plain = second(0.9, 0.1)
+    assert limited == plain == pytest.approx(0.19)  # the fixed point is 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize('kind', [np.float32, np.int64, int, float])
+def test_inputs_become_double_precision(kind):
+    """The searches need the resolution of double precision whatever number the caller has."""
+    got = hp._require('mass', kind(3), 0)
+    assert type(got) is float and got == 3
+
+
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 def test_state_outside_a_table_raises():
