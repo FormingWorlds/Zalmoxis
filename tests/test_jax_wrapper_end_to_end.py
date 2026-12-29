@@ -41,6 +41,7 @@ def test_solve_structure_via_jax_end_to_end_parity():
             return 3000.0
         return float(np.interp(np.log10(max(P, 1.0)), T_logP_grid, T_values))
 
+    numpy_temp.axis = 'pressure'
     M_planet = 5.972e24
     num_layers = 50
     radii = np.linspace(100.0, 6.37e6, num_layers)

@@ -107,6 +107,9 @@ def _t_func(r, P):
     return 3000.0
 
 
+_t_func.axis = 'pressure'
+
+
 class TestCoreFormatValidation:
     """Core EOS must be ``paleos_unified`` for the JAX path."""
 
@@ -608,7 +611,11 @@ class TestCacheKeyIdentity:
 
     @staticmethod
     def _make(value):
-        return lambda *args: value
+        def f(*args):
+            return value
+
+        f.axis = 'pressure'
+        return f
 
     def _solve_captured(self, cache, temperature_function, solidus_func, liquidus_func):
         captured = {}
@@ -642,9 +649,9 @@ class TestCacheKeyIdentity:
         still gets its own tabulation, and the same one again reuses its entry."""
         monkeypatch.setattr(jw, 'id', lambda obj: 7, raising=False)
         monkeypatch.setattr(jw, '_MELT_TABLE_CACHE', {})
-        tabulated, tabulate = [], jw._tabulate_adiabat
+        tabulated, tabulate = [], jw._tabulate_temperature
         monkeypatch.setattr(
-            jw, '_tabulate_adiabat', lambda *a: tabulated.append(1) or tabulate(*a)
+            jw, '_tabulate_temperature', lambda *a: tabulated.append(1) or tabulate(*a)
         )
         _, _, cache = _common_fixtures()
         funcs = [self._make(t) for t in (1000.0, 1001.0, 1002.0)]
@@ -674,14 +681,15 @@ class TestCacheKeyIdentity:
         @dataclasses.dataclass
         class Curve:
             value: float
+            axis = 'pressure'
 
             def __call__(self, *args):
                 return self.value
 
         monkeypatch.setattr(jw, '_MELT_TABLE_CACHE', {})
-        tabulated, tabulate = [], jw._tabulate_adiabat
+        tabulated, tabulate = [], jw._tabulate_temperature
         monkeypatch.setattr(
-            jw, '_tabulate_adiabat', lambda *a: tabulated.append(1) or tabulate(*a)
+            jw, '_tabulate_temperature', lambda *a: tabulated.append(1) or tabulate(*a)
         )
         _, _, cache = _common_fixtures()
         t, sol, liq = Curve(1000.0), Curve(2000.0), Curve(3000.0)
@@ -697,9 +705,9 @@ class TestCacheKeyIdentity:
     def test_cached_functions_stay_available(self, monkeypatch):
         """With real ids, earlier functions keep their entries while new ones are added."""
         monkeypatch.setattr(jw, '_MELT_TABLE_CACHE', {})
-        tabulated, tabulate = [], jw._tabulate_adiabat
+        tabulated, tabulate = [], jw._tabulate_temperature
         monkeypatch.setattr(
-            jw, '_tabulate_adiabat', lambda *a: tabulated.append(1) or tabulate(*a)
+            jw, '_tabulate_temperature', lambda *a: tabulated.append(1) or tabulate(*a)
         )
         _, _, cache = _common_fixtures()
         funcs = [self._make(t) for t in (1000.0, 1001.0, 1002.0)]
@@ -797,16 +805,17 @@ class TestLayeredTemperature:
 
     def test_the_core_table_of_a_layered_t_reaches_the_jax_core(self):
         """A temperature function with a ``.core`` function gives the JAX solve its values on
-        4000 pressures from 1e5 to 1e13 Pa (``core_T_P``, ``core_T_values``); a core table of
+        4500 pressures from 1e5 to 1e14 Pa (``core_T_P``, ``core_T_values``); a core table of
         the caller takes precedence, and a function without ``.core`` gives no core table."""
 
         def t_func(r, p):
             return 3000.0
 
         t_func.core = lambda r, p: 4000.0 + 1e-9 * p
+        t_func.axis = t_func.core.axis = 'pressure'
         kw = self._call(t_func)
         assert 'core_T_P' in kw
-        np.testing.assert_allclose(kw['core_T_P'], np.logspace(5.0, 13.0, 4000), rtol=1e-12)
+        np.testing.assert_allclose(kw['core_T_P'], np.logspace(5.0, 14.0, 4500), rtol=1e-12)
         np.testing.assert_allclose(
             kw['core_T_values'], 4000.0 + 1e-9 * kw['core_T_P'], rtol=1e-12
         )
