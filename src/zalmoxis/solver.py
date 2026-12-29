@@ -2647,6 +2647,7 @@ def _solve(
                         T_lin = _ltf(r)
                         return T_lin if P <= 0 else (1.0 - _b) * T_lin + _b * t_adi(P)
 
+                    t_of.axis = 'pressure'  # of blend 1; the passes below it run on numpy
                     return t_of
 
                 def _layered(T):
@@ -2665,8 +2666,6 @@ def _solve(
                     f.full = _adiabat_blend >= 1.0
                     if core is not None:
                         f.core = _table_t(*core, low=True)
-                        f.core.axis = 'pressure'
-                    f.axis = 'pressure'  # of blend 1; the passes below it run on numpy
                     return f
 
                 _temperature_func = _layered(adiabat_T)

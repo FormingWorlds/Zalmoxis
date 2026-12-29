@@ -8,6 +8,7 @@ temperature function at every step and is the reference.
 from __future__ import annotations
 
 import os
+from itertools import groupby
 
 import numpy as np
 import pytest
@@ -50,7 +51,7 @@ def _peak(x):
 
 
 def _layered(mantle, core):
-    """A temperature function with a core part, as the solver builds it for a full adiabat."""
+    """A temperature function whose core part gives the T of ``core`` plus 300 K."""
     f = _on(mantle.axis, lambda r, P: mantle(r, P))
     f.core = lambda r, P: core(r, P) + 300.0
     if hasattr(core, 'axis'):
@@ -109,9 +110,8 @@ def test_jax_and_numpy_integrate_the_same_temperature(temperature_function):
     jax, cache = _solve(temperature_function, use_jax=True)
     ref, _ = _solve(temperature_function, use_jax=False)
     assert '_jax_fell_back' not in cache
-    assert (
-        ref[2, -1] > 3e10 and ref[0, -1] > 2e24
-    )  # the profile crosses the CMB, not the surface
+    # the profile crosses the CMB, not the surface
+    assert ref[2, -1] > 3e10 and ref[0, -1] > 2e24
     np.testing.assert_allclose(jax[:, 1:], ref[:, 1:], rtol=1e-4)
     if temperature_function in (_linear, _prescribed):
         t_mid = temperature_function(0.5 * _R, 1e11)
@@ -180,14 +180,11 @@ def test_a_planet_with_an_ice_layer_runs_on_numpy(caplog):
 
 
 @pytest.mark.parametrize('p_c', [1.01e13, 5.1e13, 9.9e13])
-def test_a_central_pressure_inside_the_table_stays_on_jax(p_c, caplog):
+def test_a_central_pressure_inside_the_table_stays_on_jax(p_c):
     """The pressure search of a planet of 10 Earth masses tries central pressures up to about
     50 TPa; the JAX integration runs up to the top of the table at 100 TPa and matches numpy."""
-    calls = jw._CALL_COUNT
-    with caplog.at_level('WARNING', logger='fwl.zalmoxis.structure_model'):
-        jax, _ = _solve(_adiabat, use_jax=True, p_c=p_c)
-    assert jw._CALL_COUNT == calls + 1
-    assert not any('fell back to numpy' in m for m in caplog.messages)
+    jax, cache = _solve(_adiabat, use_jax=True, p_c=p_c)
+    assert '_jax_fell_back' not in cache
     ref, _ = _solve(_adiabat, use_jax=False, p_c=p_c)
     np.testing.assert_allclose(jax[:, 1:], ref[:, 1:], rtol=1e-4)
 
@@ -197,10 +194,10 @@ def test_a_central_pressure_inside_the_table_stays_on_jax(p_c, caplog):
 def test_an_invalid_temperature_raises_before_the_solve(axis, bad):
     """1 invalid value of T [K] in the whole table raises, and T just above 0 does not."""
     radii = _X * _R
-    top = {'radius': radii[20], 'pressure': 1e14}[axis]
+    bad_at = {'radius': radii[20], 'pressure': 1e14}[axis]
 
     def table(value):
-        f = _on(axis, lambda r, P: value if top in (r, P) else 2000.0)
+        f = _on(axis, lambda r, P: value if bad_at in (r, P) else 2000.0)
         return jw._tabulate_temperature(radii, f)
 
     assert np.sum(table(1e-3)[1] == 1e-3) == 1
@@ -211,7 +208,8 @@ def test_an_invalid_temperature_raises_before_the_solve(axis, bad):
 @pytest.mark.parametrize('bad', [np.nan, np.inf, 0.0, -300.0])
 def test_an_invalid_value_in_the_temperature_arrays_raises_before_the_solve(bad):
     """1 invalid T [K] in the arrays of the caller raises; the integration does not start."""
-    core, mantle, _ = (world := _synthetic_world())['eos']
+    world = _synthetic_world()
+    core, mantle, _ = world['eos']
     layers = parse_all_layer_mixtures({'core': core, 'mantle': mantle})
     curves, calls = (world['sol_func'], world['liq_func']), jw._CALL_COUNT
     args = (layers, world['cmb_mass'], 6e24, _X * _R, 0.98, 1e-7, 1e-8, 2.5e5, world['mats'])
@@ -314,7 +312,7 @@ def test_the_passes_that_blend_the_adiabat_run_on_numpy():
     """An adiabatic solve on the JAX path starts on T(r) and ends on T(P), both on JAX; the
     passes between them, at an adiabat blend of 0.25 to 0.75, blend the 2 and run on numpy.
     On JAX the function states its variable, and that of the core states the pressure."""
-    seen, blended = [], {}
+    seen, blended = [], set()
 
     def structure(*args, **kwargs):
         f = args[13]
@@ -323,7 +321,8 @@ def test_the_passes_that_blend_the_adiabat_run_on_numpy():
             on_radius = seen[-1][0]
             assert getattr(f, 'axis', None) == ('radius' if on_radius else 'pressure')
             assert on_radius or getattr(f.core, 'axis', None) == 'pressure'
-        blended.update({} if kwargs['use_jax'] else {id(args[13]): args[13]})
+        else:
+            blended.add(f)
         return _canned_structure(*args, **kwargs)
 
     r, _ = _analytic_ramp(
@@ -340,6 +339,5 @@ def test_the_passes_that_blend_the_adiabat_run_on_numpy():
         (True, True, False),
         (False, True, True),
     )
-    assert list(dict.fromkeys(seen)) == [radial_jax, blend_numpy, adiabat_jax]
-    assert seen == sorted(seen, key=[radial_jax, blend_numpy, adiabat_jax].index)
+    assert [state for state, _ in groupby(seen)] == [radial_jax, blend_numpy, adiabat_jax]
     assert len(blended) == 3

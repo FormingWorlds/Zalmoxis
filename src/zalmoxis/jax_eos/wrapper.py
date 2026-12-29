@@ -449,8 +449,7 @@ def solve_structure_via_jax(
         _PHASE_TIMES['cache_extract'] += _time.perf_counter() - _p_t0
         _p_t0 = _time.perf_counter()
 
-    # temperature_arrays win over temperature_function: the solver always passes the function
-    # of its own temperature mode, also when the caller gives arrays.
+    # Arrays win: with them the solver also passes a temperature_function, built from them.
     if temperature_arrays is not None:
         _r_arr, _T_arr = temperature_arrays
         T_axis_grid = np.asarray(_r_arr, dtype=float)
