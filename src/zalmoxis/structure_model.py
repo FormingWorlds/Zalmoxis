@@ -97,6 +97,38 @@ def pad_after_stop(radii, mass, gravity, pressure, y_stop, p_center, p_surface=0
     )
 
 
+def check_temperature_arrays(temperature_arrays):
+    """Return ``temperature_arrays`` as 2 float arrays, or raise ValueError.
+
+    Parameters
+    ----------
+    temperature_arrays : tuple of array_like
+        ``(r_arr, T_arr)``: radii [m], finite and not falling, and temperatures [K], finite and
+        above 0; 2 one-dimensional arrays of equal length >= 1.
+
+    Returns
+    -------
+    tuple of ndarray
+        ``(r_arr, T_arr)`` as float arrays.
+
+    Raises
+    ------
+    ValueError
+        For any other form or value.
+    """
+    r, t = (np.asarray(a, dtype=float) for a in temperature_arrays)
+    if r.shape != t.shape or r.ndim != 1 or r.size == 0:
+        raise ValueError(
+            'temperature_arrays must be two 1-D arrays of equal length, '
+            f'got shapes {r.shape} and {t.shape}.'
+        )
+    if not np.all(np.isfinite(r)) or np.any(np.diff(r) < 0):
+        raise ValueError('temperature_arrays needs finite radii in increasing order')
+    if not np.all((t > 0) & np.isfinite(t)):
+        raise ValueError('temperature_arrays needs temperatures that are finite and above 0 K')
+    return r, t
+
+
 def temperature_from_arrays(temperature_arrays):
     """Temperature function T(r, P) of an r-indexed profile, as the JAX path reads it.
 
@@ -110,13 +142,34 @@ def temperature_from_arrays(temperature_arrays):
     callable
         ``T(r, P)``, linear in r and held at the end values outside ``r_arr``;
         P is ignored.
+
+    Raises
+    ------
+    ValueError
+        For arrays that ``check_temperature_arrays`` refuses.
     """
-    r_arr, T_arr = (np.asarray(a, dtype=float) for a in temperature_arrays)
+    r_arr, T_arr = check_temperature_arrays(temperature_arrays)
 
     def temperature_function(r, P):
         return float(np.interp(r, r_arr, T_arr))
 
     temperature_function.axis = 'radius'
+    return temperature_function
+
+
+def temperature_of_caller(f):
+    """The T(r, P) [K] of a caller with its attributes ``axis`` and ``core`` and no other one.
+
+    The solver marks its own temperature functions with more attributes (``full``, ``liquid``),
+    which a function of the caller must not set.
+    """
+
+    def temperature_function(r, P):
+        return f(r, P)
+
+    for name in ('axis', 'core'):
+        if hasattr(f, name):
+            setattr(temperature_function, name, getattr(f, name))
     return temperature_function
 
 

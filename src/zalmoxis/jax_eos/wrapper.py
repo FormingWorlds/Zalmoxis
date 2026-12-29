@@ -34,7 +34,7 @@ import time as _time
 
 import numpy as np
 
-from ..structure_model import pad_after_stop, stop_is_surface
+from ..structure_model import check_temperature_arrays, pad_after_stop, stop_is_surface
 from .solver import solve_structure_jax
 
 _CALL_COUNT = 0
@@ -262,14 +262,14 @@ def solve_structure_via_jax(
     -----------------
     ``temperature_arrays`` or ``temperature_function`` carries the T profile:
 
-    * ``temperature_arrays = (r_arr, T_arr)`` — explicit r-indexed T
+    * ``temperature_arrays = (r_arr, T_arr)``: explicit r-indexed T
       profile. The JAX RHS interpolates T directly on radius
       (``T_axis_is_radius=True``). Use this when the caller's T is
       naturally a function of r alone (e.g. PROTEUS'
       ``update_structure_from_interior`` with SPIDER/Aragog's T(r)
       staggered grid).
 
-    * ``temperature_function(r, P) -> T`` — a Python callable whose
+    * ``temperature_function(r, P) -> T``: a Python callable whose
       attribute ``axis`` states the one variable T depends on, 'radius'
       or 'pressure'. The wrapper samples it there
       (``_tabulate_temperature``) and caches the table per function
@@ -451,16 +451,7 @@ def solve_structure_via_jax(
 
     # Arrays win: with them the solver also passes a temperature_function, built from them.
     if temperature_arrays is not None:
-        _r_arr, _T_arr = temperature_arrays
-        T_axis_grid = np.asarray(_r_arr, dtype=float)
-        T_values = np.asarray(_T_arr, dtype=float)
-        if T_axis_grid.shape != T_values.shape or T_axis_grid.ndim != 1:
-            raise ValueError(
-                'temperature_arrays must be two 1-D arrays of equal length, '
-                f'got shapes {T_axis_grid.shape} and {T_values.shape}.'
-            )
-        if not np.all((T_values > 0) & np.isfinite(T_values)):
-            raise ValueError('temperature_arrays must be finite and above 0 K')
+        T_axis_grid, T_values = check_temperature_arrays(temperature_arrays)
         T_axis_is_radius = True
     elif temperature_function is None:
         T_axis_grid = np.linspace(5.0, 13.0, 4)
@@ -477,7 +468,6 @@ def solve_structure_via_jax(
             _entry = _adia_cache.get(key)
             if _entry is None or _entry[0] is not f:
                 _entry = (f, *_tabulate_temperature(radii_arr, f))
-                # Persists across main() calls (solver._interpolation_cache): fills to the cap.
                 if len(_adia_cache) > 64:
                     _adia_cache.pop(next(iter(_adia_cache)))
                 _adia_cache[key] = _entry
@@ -486,9 +476,9 @@ def solve_structure_via_jax(
         T_axis_grid, T_values, T_axis_is_radius = _tab(temperature_function)
         core_tf = getattr(temperature_function, 'core', None)  # a layered T: its core table
         if core_temperature_arrays is None and core_tf is not None:
-            grid, values, on_radius = _tab(core_tf)
-            if on_radius:
+            if getattr(core_tf, 'axis', None) == 'radius':
                 raise ValueError('JAX path: the core temperature is on the radius')
+            grid, values, _ = _tab(core_tf)
             core_temperature_arrays = (10.0**grid, values)
 
     if _PROFILE:  # pragma: no cover - dev profiling, gated on ZALMOXIS_JAX_PROFILE

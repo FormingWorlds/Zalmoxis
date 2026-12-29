@@ -85,6 +85,7 @@ from .structure_model import (
     is_core,
     solve_structure,
     temperature_from_arrays,
+    temperature_of_caller,
 )
 
 logger = logging.getLogger('fwl.' + __name__)
@@ -692,8 +693,8 @@ def _cmb_point_rule(core_table, t_func, radii, mass, cmb_mass, core_nabla, ramp_
     with ``full`` set) the core gradient ``core_nabla(P, T)`` stepped from the last core node
     (``cmb_point_temperature``); None before the full adiabat of a solve that computes its own
     adiabat (``ramp_asked``: the linear first guess and the blend ramp) or without a T function;
-    else ``t_func`` at the CMB radius, with r^3 linear in the enclosed mass (a T function with a
-    step at the CMB radius can then return either side)."""
+    else ``t_func``, or its ``core`` part, at the CMB radius, with r^3 linear in the enclosed
+    mass (a T function with a step at the CMB radius can then return either side)."""
     if core_table is not None:
         return lambda p, *_: float(core_temperature(p, core_table))
     if getattr(t_func, 'full', False):
@@ -701,7 +702,8 @@ def _cmb_point_rule(core_table, t_func, radii, mass, cmb_mass, core_nabla, ramp_
     if ramp_asked or t_func is None:
         return None
     r_cmb = float(np.interp(cmb_mass, mass, np.asarray(radii) ** 3)) ** (1.0 / 3.0)
-    return lambda p, *_: float(t_func(r_cmb, p))
+    core = getattr(t_func, 'core', None) or t_func
+    return lambda p, *_: float(core(r_cmb, p))
 
 
 def _check_full_adiabat_accept(converged, ramp_asked, t_func):
@@ -1053,6 +1055,7 @@ def main(
         in memory. Its attribute ``axis``, 'radius' or 'pressure', states the
         one variable T depends on; without it the solve runs on numpy. Its
         attribute ``core``, if any, is the temperature function of the core nodes.
+        The solve also asks the function for T at P = 0, above the surface.
     temperature_arrays : tuple[ndarray, ndarray] or None, optional
         Explicit r-indexed T profile ``(r_arr, T_arr)``, ``r_arr`` increasing.
         Consumed only with ``config_params['use_jax']=True``; it then gives T
@@ -1155,6 +1158,8 @@ def main(
         not catch it.
     """
     _interpolation_cache.pop('_jax_fell_back', None)  # set by solve_structure's numpy fallback
+    # The caller can reuse a function object whose temperatures changed since the last call.
+    _interpolation_cache.pop('_jax_adiabat_cache', None)
     drop_changed_tables(_interpolation_cache)
     _band_debug_seen.clear()
     # Validate outer-solver choice. Default is 'picard' (the damped
@@ -2349,6 +2354,8 @@ def _solve(
 
     # The cache of this process, which persists across coupling steps
     interpolation_cache = _interpolation_cache
+    if temperature_function is not None:
+        temperature_function = temperature_of_caller(temperature_function)
 
     # Load solidus and liquidus functions if the caller provided them.
     # Unified PALEOS tables don't need external melting curves, so
@@ -2599,7 +2606,6 @@ def _solve(
             # External T(r,P) provided (e.g. from SPIDER/Aragog in memory).
             # Skip internal mode dispatch and adiabat blending entirely.
             _temperature_func = temperature_function
-            temperatures = _node_T(radii, pressure, mass_enclosed)
         elif uses_Tdep:
             # Build the radial temperature profile. For 'adiabatic' and
             # 'adiabatic_from_cmb' this is the linear initial guess; the
@@ -2647,7 +2653,8 @@ def _solve(
                         T_lin = _ltf(r)
                         return T_lin if P <= 0 else (1.0 - _b) * T_lin + _b * t_adi(P)
 
-                    t_of.axis = 'pressure'  # of blend 1; the passes below it run on numpy
+                    if _b >= 1.0:  # below it, T depends on r and P and the pass runs on numpy
+                        t_of.axis = 'pressure'
                     return t_of
 
                 def _layered(T):
