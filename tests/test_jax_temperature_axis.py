@@ -267,6 +267,14 @@ def test_the_arrays_give_the_temperature_on_jax_only(use_jax, function, expected
     assert seen == [expected]
 
 
+def test_a_numpy_solve_ignores_the_arrays():
+    """``solve_structure`` without ``use_jax`` integrates its function, whatever the arrays say."""
+    cold = ([0.0, 9e6], [300.0, 300.0])
+    np.testing.assert_array_equal(
+        _solve(_linear, use_jax=False, arrays=cold)[0], _solve(_linear, use_jax=False)[0]
+    )
+
+
 def test_a_core_part_of_none_counts_as_absent():
     """A caller that sets ``core = None`` gives its one temperature to the core as well."""
     f = _on('radius', lambda r, P: 3000.0)
