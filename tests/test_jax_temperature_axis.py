@@ -58,18 +58,19 @@ def _layered(mantle, core):
     return f
 
 
-def _solve(temperature_function, use_jax, cache=None, radii=_X * _R, p_c=_P_C):
+def _solve(temperature_function, use_jax, cache=None, radii=_X * _R, p_c=_P_C, ice_from=None):
     """Mass [kg], gravity [m/s2] and pressure [Pa] at ``radii`` [m] of 1 solve from the central
     pressure ``p_c`` [Pa], and its interpolation cache. A JAX solve that did not fall back has
-    run the JAX integration once."""
+    run the JAX integration once. ``ice_from`` is the mass [kg] below an ice layer, if any."""
     world = _synthetic_world()
-    core, mantle, _ = world['eos']
+    core, mantle, ice = world['eos']
+    layers = {'core': core, 'mantle': mantle} | ({'ice_layer': ice} if ice_from else {})
     cache = world['interp_cache'] if cache is None else cache
     calls = jw._CALL_COUNT
     out = solve_structure(
-        layer_mixtures=parse_all_layer_mixtures({'core': core, 'mantle': mantle}),
+        layer_mixtures=parse_all_layer_mixtures(layers),
         cmb_mass=world['cmb_mass'],
-        core_mantle_mass=6e24,
+        core_mantle_mass=ice_from or 6e24,
         radii=radii,
         adaptive_radial_fraction=0.98,
         relative_tolerance=1e-7,
@@ -155,6 +156,27 @@ def test_a_temperature_the_tables_cannot_carry_runs_on_numpy(
     assert len(warned) == 1 and message in warned[0]
     np.testing.assert_array_equal(jax, ref)
     np.testing.assert_array_equal(again, ref)
+
+
+@pytest.mark.physics_invariant
+def test_a_planet_with_an_ice_layer_runs_on_numpy(caplog):
+    """The JAX integration has a core and a mantle only. With an ice layer the solve warns once
+    and returns the numpy profile, bit for bit, whose light outer shells hold less mass than
+    the mantle does in their place; an ice layer above the last node changes no value."""
+    with caplog.at_level('WARNING', logger='fwl.zalmoxis.structure_model'):
+        jax, cache = _solve(_adiabat, use_jax=True, ice_from=3e24)
+        again, _ = _solve(_adiabat, use_jax=True, ice_from=3e24, cache=cache)
+    warned = [m for m in caplog.messages if 'fell back to numpy' in m]
+    assert len(warned) == 1 and 'ice_layer' in warned[0]
+    ref, _ = _solve(_adiabat, use_jax=False, ice_from=3e24)
+    np.testing.assert_array_equal(jax, ref)
+    np.testing.assert_array_equal(again, ref)
+    bare, _ = _solve(_adiabat, use_jax=False)
+    inside = bare[0] < 2.9e24
+    np.testing.assert_allclose(ref[:, inside], bare[:, inside], rtol=1e-4)
+    assert ref[0, -1] < 0.97 * bare[0, -1]
+    empty, _ = _solve(_adiabat, use_jax=True, ice_from=6e24)
+    np.testing.assert_array_equal(empty, bare)
 
 
 @pytest.mark.parametrize('p_c', [1.01e13, 5.1e13, 9.9e13])
