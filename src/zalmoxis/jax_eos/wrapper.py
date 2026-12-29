@@ -285,6 +285,7 @@ def solve_structure_via_jax(
     Raises
     ------
     ValueError
+        When the planet has a layer or a mixture outside the scope of this module.
         When a temperature function states no axis or gives an invalid T, when that of the
         core is on the radius, or when the central pressure is above a pressure table.
         When the solve stops before ``radii[-1]`` and the stop is not the
@@ -304,6 +305,8 @@ def solve_structure_via_jax(
     core_lm = layer_mixtures['core']
     if 'inner_core' in layer_mixtures:
         raise ValueError('JAX path requires a one-layer core, got an inner_core layer')
+    if 'ice_layer' in layer_mixtures:
+        raise ValueError('JAX path requires a core and a mantle only, got an ice_layer')
     # The core kernel reads one EOS table; a core with light elements solves on numpy.
     core_eos = core_lm.components[0]
     if is_alloy_mixture(core_lm):
