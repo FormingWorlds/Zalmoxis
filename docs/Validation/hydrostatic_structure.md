@@ -322,8 +322,8 @@ The dry case divides the absolute differences in $dM/dr$ and $dP/dr$ by the magn
 | `linear` | radius | 6348.798 | 6348.799 | $-1.2 \times 10^{-7}$ |
 | `prescribed` | radius | 6416.172 | 6416.158 | $2.2 \times 10^{-6}$ |
 | `isothermal` | radius | 6304.729 | 6304.833 | $-1.6 \times 10^{-5}$ |
-| `adiabatic` | radius in the first pass, then pressure | 6326.657 | 6326.665 | $-1.3 \times 10^{-6}$ |
-| `adiabatic_from_cmb` | radius in the first pass, then pressure | 6431.150 | 6431.153 | $-4.4 \times 10^{-7}$ |
+| `adiabatic` | radius in the first pass, then pressure | 6326.614 | 6326.613 | $1.9 \times 10^{-7}$ |
+| `adiabatic_from_cmb` | radius in the first pass, then pressure | 6431.212 | 6431.211 | $1.7 \times 10^{-7}$ |
 
 All 10 solves end in a surface stop ([terms](#terms-used-on-this-page)), so both paths end in the same way, and this table does not test the pressure at the surface.
 
@@ -337,7 +337,7 @@ The unit tests in `tests/test_jax_temperature_axis.py` compare the mass, the gra
 
 ??? info "Test details"
     - Reference: the numpy path (cross-code check).
-    - Tolerance: $R$ and $P_c$ agree to a relative $10^{-4}$, on 75 nodes, at `tolerance_outer` $10^{-4}$ and `relative_tolerance` $10^{-7}$. With the default `tolerance_outer` of $10^{-3}$ on the mass, the 2 radii of these 5 cases differ by up to $4 \times 10^{-4}$.
+    - Tolerance: $R$ and $P_c$ agree to a relative $10^{-4}$, on 75 nodes, at `tolerance_outer` $10^{-4}$ and `relative_tolerance` $10^{-7}$. With the default `tolerance_outer` of $10^{-3}$ on the mass, the 2 radii of these 5 cases differ by up to $2.3 \times 10^{-4}$.
     - Test id: `tests/test_jax_temperature_modes.py::test_jax_and_numpy_give_the_same_radius`
     - Command: `pytest -o "addopts=" -m reference_pinned tests/test_jax_temperature_modes.py`
 
