@@ -28,8 +28,8 @@ jobs:
   nightly:
     name: Zalmoxis-nightly ${{ matrix.suite }} (ubuntu-latest)
     runs-on: ubuntu-latest
-    # Own jobs: the Wolf & Bower solves, the adiabatic PALEOS solves, the other slow
-    # tests, the real accept solves (one job per file, 5 whole-tree jobs for the longest), the grid
+    # Own jobs: the Wolf & Bower solves, the adiabatic PALEOS solves, two jobs for the remaining
+    # slow tests, the real accept solves (one job per file, 5 whole-tree jobs for the longest), the grid
     # start-up reference, the two-layer core solves and the default bit-identity solve (alone).
     strategy:
       fail-fast: false
@@ -45,7 +45,11 @@ jobs:
             job_timeout: 170
           - suite: slow
             select: slow and not wolfbower and not paleos_adiabat and not accept_solves and not accept_solves_long and not accept_solves_newton_setups and not accept_solves_reference and not core_two_phase and not default_invariance
-            args: --dist loadgroup --loadscope-reorder --cov-fail-under=0 --durations=0 -v
+            args: --dist loadgroup --loadscope-reorder --cov-fail-under=0 --durations=0 -v --ignore=tests/test_convergence.py --ignore=tests/test_convergence_RTPress100TPa.py
+            job_timeout: 170
+          - suite: slow_convergence
+            select: slow and not wolfbower and not paleos_adiabat and not accept_solves and not accept_solves_long and not accept_solves_newton_setups and not accept_solves_reference and not core_two_phase and not default_invariance
+            args: --dist loadgroup --loadscope-reorder --cov-fail-under=0 --durations=0 -v tests/test_convergence.py tests/test_convergence_RTPress100TPa.py
             job_timeout: 170
           - suite: paleos_adiabat
             select: paleos_adiabat and not wolfbower
@@ -102,7 +106,7 @@ jobs:
           - suite: default_invariance
             select: default_invariance and not wolfbower and not paleos_adiabat and not accept_solves and not accept_solves_long and not accept_solves_newton_setups and not core_two_phase and not accept_solves_reference
             args: --cov-fail-under=0 --durations=0
-    # 90 min per job, 170 min for main, wolfbower, slow and each Newton setup job, 150 min for
+    # 90 min per job, 170 min for main, wolfbower, both slow jobs and each Newton setup job, 150 min for
     # accept_solves_long and accept_solves_reference, 170 and 120 min for the 2 core jobs; the Newton
     # setup sweep is split over 4 jobs by test id (-k).
     timeout-minutes: ${{ matrix.job_timeout || 90 }}
@@ -194,7 +198,7 @@ jobs:
             ${{ matrix.args }} $split
 
       - name: Print the kernel out-of-memory lines
-        if: ${{ always() && (matrix.suite == 'slow' || startsWith(matrix.suite, 'core_two_phase')) }}
+        if: ${{ always() && (startsWith(matrix.suite, 'slow') || startsWith(matrix.suite, 'core_two_phase')) }}
         continue-on-error: true
         run: |
           # read the log first: a failed dmesg must not read as a run without an OOM kill
