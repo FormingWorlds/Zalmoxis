@@ -16,6 +16,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 import zalmoxis.solver as zs
+import zalmoxis.structure_model as sm
 from tests.test_accepted_on import WALL, _analytic_ramp, _canned_structure
 from tests.test_failed_structure_solve import ROOT, _cfg, _synthetic_jax_world
 from tests.test_jax_parity_synthetic import _synthetic_world
@@ -59,7 +60,7 @@ def _layered(mantle, core):
     return f
 
 
-def _solve(temperature_function, use_jax, cache=None, radii=_X * _R, p_c=_P_C, ice_from=None):
+def _solve(f, use_jax, cache=None, radii=_X * _R, p_c=_P_C, ice_from=None, arrays=None):
     """Mass [kg], gravity [m/s2] and pressure [Pa] at ``radii`` [m] of 1 solve from the central
     pressure ``p_c`` [Pa], and its interpolation cache. A JAX solve that did not fall back has
     run the JAX integration once. ``ice_from`` is the mass [kg] below an ice layer, if any."""
@@ -82,7 +83,8 @@ def _solve(temperature_function, use_jax, cache=None, radii=_X * _R, p_c=_P_C, i
         y0=[0.0, 0.0, p_c],
         solidus_func=world['sol_func'],
         liquidus_func=world['liq_func'],
-        temperature_function=temperature_function,
+        temperature_function=f,
+        temperature_arrays=arrays,
         mushy_zone_factors=world['mushy_zone_factors'],
         use_jax=use_jax,
     )
@@ -182,10 +184,12 @@ def test_a_planet_with_an_ice_layer_runs_on_numpy(caplog):
 @pytest.mark.parametrize('p_c', [1.01e13, 5.1e13, 9.9e13])
 def test_a_central_pressure_inside_the_table_stays_on_jax(p_c):
     """The pressure search of a planet of 10 Earth masses tries central pressures up to about
-    50 TPa; the JAX integration runs up to the top of the table at 100 TPa and matches numpy."""
-    jax, cache = _solve(_adiabat, use_jax=True, p_c=p_c)
+    50 TPa; the JAX integration runs up to the top of the table at 100 TPa and matches numpy.
+    T stays below the 10000 K where the EOS tables end, so each part of the T table counts."""
+    warm = _on('pressure', lambda r, P: 1000.0 * (max(P, 1e5) / 1e5) ** 0.1)
+    jax, cache = _solve(warm, use_jax=True, p_c=p_c)
     assert '_jax_fell_back' not in cache
-    ref, _ = _solve(_adiabat, use_jax=False, p_c=p_c)
+    ref, _ = _solve(warm, use_jax=False, p_c=p_c)
     np.testing.assert_allclose(jax[:, 1:], ref[:, 1:], rtol=1e-4)
 
 
@@ -205,20 +209,37 @@ def test_an_invalid_temperature_raises_before_the_solve(axis, bad):
         table(bad)
 
 
-@pytest.mark.parametrize('bad', [np.nan, np.inf, 0.0, -300.0])
-def test_an_invalid_value_in_the_temperature_arrays_raises_before_the_solve(bad):
-    """1 invalid T [K] in the arrays of the caller raises; the integration does not start."""
-    world = _synthetic_world()
-    core, mantle, _ = world['eos']
-    layers = parse_all_layer_mixtures({'core': core, 'mantle': mantle})
-    curves, calls = (world['sol_func'], world['liq_func']), jw._CALL_COUNT
-    args = (layers, world['cmb_mass'], 6e24, _X * _R, 0.98, 1e-7, 1e-8, 2.5e5, world['mats'])
-    arrays = _X * _R, np.where(np.arange(40) == 20, bad, 3000.0)
-    with pytest.raises(ValueError, match='finite and above 0 K'):
-        jw.solve_structure_via_jax(
-            *args, world['interp_cache'], [0.0, 0.0, _P_C], *curves, temperature_arrays=arrays
-        )
-    assert jw._CALL_COUNT == calls
+_FLAT = np.full(3, 3000.0)
+
+
+@pytest.mark.parametrize(
+    'arrays',
+    [
+        ([], []),
+        ([0.0, 3e6, 7e6], _FLAT[:2]),
+        ([[0.0, 7e6]], [[3000.0, 3000.0]]),
+        ([0.0, 7e6, 3e6], _FLAT),
+        ([0.0, np.nan, 7e6], _FLAT),
+        ([0.0, 3e6, np.inf], _FLAT),
+        *(([0.0, 3e6, 7e6], [3000.0, bad, 3000.0]) for bad in (np.nan, np.inf, 0.0, -300.0)),
+    ],
+)
+def test_invalid_temperature_arrays_raise_before_any_solve(arrays, monkeypatch):
+    """``main`` and ``solve_structure`` raise for arrays that are empty, of 2 lengths or of 2
+    dimensions, for radii that fall or are not finite, and for a T that is not finite and above
+    0 K; no integration starts, on JAX or on numpy."""
+    world = _synthetic_jax_world(monkeypatch, True)
+    cfg = _cfg(
+        use_jax=True, layer_eos_config={'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'}
+    )
+    started = []
+    monkeypatch.setattr(sm, 'solve_ivp', lambda *a, **k: started.append(a))
+    calls, args = jw._CALL_COUNT, (cfg, world['mats'], None, os.path.join(ROOT, 'input'))
+    with pytest.raises(ValueError, match='temperature_arrays'):
+        zs.main(*args, temperature_arrays=arrays)
+    with pytest.raises(ValueError, match='temperature_arrays'):
+        _solve(None, use_jax=True, arrays=arrays)
+    assert jw._CALL_COUNT == calls and not started
 
 
 @pytest.mark.physics_invariant
