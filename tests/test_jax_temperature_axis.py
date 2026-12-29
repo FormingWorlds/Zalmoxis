@@ -221,13 +221,16 @@ _FLAT = np.full(3, 3000.0)
         ([0.0, 7e6, 3e6], _FLAT),
         ([0.0, np.nan, 7e6], _FLAT),
         ([0.0, 3e6, np.inf], _FLAT),
+        3000.0,
+        ([0.0, 7e6],),
+        ([0.0, 7e6], [True, True]),
         *(([0.0, 3e6, 7e6], [3000.0, bad, 3000.0]) for bad in (np.nan, np.inf, 0.0, -300.0)),
     ],
 )
 def test_invalid_temperature_arrays_raise_before_any_solve(arrays, monkeypatch):
     """``main`` and ``solve_structure`` raise for arrays that are empty, of 2 lengths or of 2
-    dimensions, for radii that fall or are not finite, and for a T that is not finite and above
-    0 K; no integration starts, on JAX or on numpy."""
+    dimensions, for another form or type, for radii that fall or are not finite, and for a T that
+    is not finite and above 0 K; no integration starts, on JAX or on numpy."""
     world = _synthetic_jax_world(monkeypatch, True)
     cfg = _cfg(
         use_jax=True, layer_eos_config={'core': 'PALEOS:iron', 'mantle': 'PALEOS:MgSiO3'}
@@ -236,9 +239,10 @@ def test_invalid_temperature_arrays_raise_before_any_solve(arrays, monkeypatch):
     calls, args = jw._CALL_COUNT, (cfg, world['mats'], None, os.path.join(ROOT, 'input'))
     with pytest.raises(ValueError, match='temperature_arrays'):
         zs.main(*args, temperature_arrays=arrays)
+    cache = {}
     with pytest.raises(ValueError, match='temperature_arrays'):
-        _solve(None, use_jax=True, arrays=arrays)
-    assert jw._CALL_COUNT == calls
+        _solve(None, use_jax=True, arrays=arrays, cache=cache)
+    assert jw._CALL_COUNT == calls and cache == {}  # the next solve can still use JAX
 
 
 def test_a_repeated_radius_is_a_step_in_the_profile():
@@ -264,6 +268,16 @@ def test_the_radius_table_holds_every_node(steps, seed):
     np.testing.assert_array_equal(grid[::10], radii)
     np.testing.assert_array_equal(values[::10], temperature)
     assert grid.size == 10 * (radii.size - 1) + 1
+
+
+def test_a_core_on_the_radius_is_refused_before_any_table():
+    """The JAX path reads no temperature and stores no table when it refuses a core part on the
+    radius: only the numpy solve calls the functions, at the pressures of its steps."""
+    asked = []
+    mantle = _on('pressure', lambda r, P: asked.append(P) or _adiabat(r, P))
+    _, cache = _solve(_layered(mantle, _linear), use_jax=True)
+    assert cache['_jax_fell_back'] and cache.get('_jax_adiabat_cache', {}) == {}
+    assert asked and max(asked) <= _P_C
 
 
 @pytest.mark.parametrize('temperature_function', [_linear, _adiabat], ids=['r', 'P'])
@@ -359,6 +373,15 @@ def test_main_reads_the_present_state_of_a_temperature_function(monkeypatch):
     state.update(mantle=2600.0)
     f.full, f.liquid = False, 'not a solver flag'
     assert mass(f) == mass(function(state)) < (1 - 1e-5) * second
+
+
+def test_main_asks_a_temperature_only_where_the_pressure_is_positive(monkeypatch):
+    """A JAX solve reads T(P) at P > 0 only: it makes no call before the first pressures exist."""
+    asked = []
+    f = _on('pressure', lambda r, P: asked.append(P) or 2300.0)
+    f.core = _on('pressure', lambda r, P: asked.append(P) or 5700.0)
+    assert not _main_runner(monkeypatch, True)(f)['padded']
+    assert asked and min(asked) > 0
 
 
 def _depends_on(f):
