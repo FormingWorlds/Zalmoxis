@@ -100,6 +100,8 @@ def pad_after_stop(radii, mass, gravity, pressure, y_stop, p_center, p_surface=0
 def _two_columns(columns, name, form, min_size):
     """The 2 one-dimensional numeric arrays of ``columns`` as float arrays; ValueError with the
     argument ``name`` and its ``form`` for another type, form or a length below ``min_size``."""
+    if isinstance(columns, np.ndarray) and columns.ndim == 2:
+        columns = tuple(columns)
     if isinstance(columns, (tuple, list)) and len(columns) == 2:
         x, y = (np.asarray(a) for a in columns)
         numeric = x.dtype.kind in 'iuf' and y.dtype.kind in 'iuf'
@@ -174,14 +176,18 @@ def temperature_of_caller(f):
     the new object, also for ``core``, gives each solve a table of the present temperatures.
     """
 
-    def temperature_function(r, P):
-        return f(r, P)
+    def copy_of(part):
+        def temperature_function(r, P):
+            return part(r, P)
 
-    if hasattr(f, 'axis'):
-        temperature_function.axis = f.axis
+        if hasattr(part, 'axis'):
+            temperature_function.axis = part.axis
+        return temperature_function
+
+    copy = copy_of(f)
     if getattr(f, 'core', None) is not None:
-        temperature_function.core = temperature_of_caller(f.core)
-    return temperature_function
+        copy.core = copy_of(f.core)
+    return copy
 
 
 def check_core_temperature_arrays(core_temperature_arrays):
