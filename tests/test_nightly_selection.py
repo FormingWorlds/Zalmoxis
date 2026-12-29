@@ -66,12 +66,18 @@ def _keyword(job):
 
 
 def _jobs(workflow):
-    """(select, test files named in the job) of each nightly suite; the entries that split one
-    select by ``-k`` or by ``split`` count once (``_newton_faults`` and ``_split_faults``
-    check that they split it)."""
+    """Return (marker expression, test files) for each nightly selection.
+
+    Count jobs split by keyword or ID once. Treat both slow jobs as one
+    selection over the whole tree and check their file split separately.
+    """
     jobs = []
-    for job in _suites(workflow).values():
+    for name, job in _suites(workflow).items():
+        if name == 'slow_convergence':
+            continue
         entry = _entry(job)
+        if name == 'slow':
+            entry = (entry[0], [])
         if (_keyword(job) is None and _split(job) is None) or entry not in jobs:
             jobs.append(entry)
     return jobs
@@ -135,19 +141,35 @@ def _wolfbower_covered(workflow):
     return whole and 'not wolfbower' in _accept_select(workflow)
 
 
-def _marked(tests_dir, select):
-    """Files under ``tests_dir``, as paths below it, with a test that ``-m select`` collects.
-    A file that skips at import (a module-level importorskip) is not collected."""
+_COLLECT_IDS = """
+import sys, pytest
+class Collected:
+    def pytest_collection_finish(self, session):
+        for item in session.items:
+            print('NODEID', item.nodeid)
+sys.exit(pytest.main(sys.argv[1:], plugins=[Collected()]))
+"""
+
+
+def _collected_ids(tests_dir, select, *paths, timeout=600):
+    """Count complete pytest IDs, with a timeout in seconds for the collection process."""
     done = subprocess.run(
-        [sys.executable, '-m', 'pytest', '--collect-only', '-q', '-m', select]
-        + ['-o', 'addopts=', '-p', 'no:cacheprovider', '--rootdir', str(tests_dir), '.'],
+        [sys.executable, '-c', _COLLECT_IDS, '--collect-only', '-q', '-m', select]
+        + ['-o', 'addopts=', '-p', 'no:cacheprovider', '--rootdir', str(tests_dir), *paths],
         cwd=tests_dir,
         capture_output=True,
         text=True,
-        timeout=600,
+        timeout=timeout,
     )
     assert done.returncode in (0, 5), done.stdout[-2000:] + done.stderr[-2000:]
-    return {line.split('::')[0] for line in done.stdout.splitlines() if '::' in line}
+    ids = Counter(line[7:] for line in done.stdout.splitlines() if line.startswith('NODEID '))
+    assert ids or done.returncode == 5, done.stdout[-2000:]
+    return ids
+
+
+def _marked(tests_dir, select):
+    """Files under ``tests_dir`` with a collected test that matches ``-m select``."""
+    return {node.split('::')[0] for node in _collected_ids(tests_dir, select, '.')}
 
 
 def _unselected(marked, workflow):
@@ -314,9 +336,10 @@ def _partition_faults(workflow):
 
 @pytest.mark.unit
 def test_the_nightly_jobs_select_each_marked_test_once():
-    """Every combination of marks a test can carry runs in exactly one nightly job; every
-    select is set and names only registered marks that the partition enumerates, and every
-    named file exists."""
+    """Each marker combination belongs to one selection.
+
+    Each expression uses registered markers and each named file exists.
+    """
     import tomllib
 
     workflow = WORKFLOW.read_text()
@@ -400,7 +423,10 @@ def _argument_faults(workflow):
     faults += sorted(name for name, count in counts.items() if count > 1)
     for name, job in _suites(workflow).items():
         args = re.search(r'^\s*args:(.*)$', job, re.M)
-        if not args or not re.fullmatch(rf'(\s+({_KNOWN_ARGS}))*\s*', args.group(1)):
+        allowed = _KNOWN_ARGS
+        if name == 'slow':
+            allowed += r'|--ignore=tests/\w+\.py'
+        if not args or not re.fullmatch(rf'(\s+({allowed}))*\s*', args.group(1)):
             faults.append(name)
     return faults
 
@@ -675,14 +701,28 @@ def test_only_the_newton_setup_sweep_carries_its_mark():
     }
 
 
+def _check_nightly_steps(workflow):
+    """Check the shared pytest, coverage, CPU and kernel log steps."""
+    pattern = r'(?ms)^      - name: ([^\n]+)\n(.*?)(?=^      - |\Z)'
+    steps = re.findall(pattern, workflow)
+    run, upload = re.findall(pattern, (ROOT / 'tests/data/nightly_steps.yml').read_text())
+    for name, body in (run, upload):
+        assert [text.rstrip('\n') for key, text in steps if key == name] == [body.rstrip('\n')]
+    cpu = dict(steps)['Show the runner CPU']
+    assert 'if:' not in cpu and 'lscpu' in cpu and 'Model name' in cpu
+    kernel = dict(steps)['Print the kernel out-of-memory lines']
+    assert re.findall(r'^        if: (.*)', kernel, re.M) == [
+        "${{ always() && (startsWith(matrix.suite, 'slow')"
+        " || startsWith(matrix.suite, 'core_two_phase')) }}"
+    ]
+    for name in ('slow', 'slow_convergence'):
+        assert '-v' in _slow_args(_suites(workflow)[name])
+
+
 @pytest.mark.unit
 def test_a_dead_test_process_ends_each_nightly_job():
-    """No nightly job replaces a dead worker, and the ``slow`` job logs the name of each test."""
-    workflow = WORKFLOW.read_text()
-    command = re.search(r'\n +pytest (.*?[^\\])\n', workflow, re.S).group(1)
-    assert re.findall(r'--max-worker-restart=(\S+)', command) == ['0']
-    args = re.search(r'^\s*args:(.*)', _suites(workflow)['slow'], re.M).group(1)
-    assert '-v' in shlex.split(args, comments=True)
+    """No job replaces dead workers. Both slow jobs print test names and request kernel logs."""
+    _check_nightly_steps(WORKFLOW.read_text())
 
 
 @pytest.mark.unit
@@ -750,3 +790,150 @@ def test_the_shared_wolf_bower_solves_run_once_in_the_wolfbower_job():
     cls = next(c for c in tree.body if getattr(c, 'name', '') == 'TestWolfBowerSolves')
     groups = [ast.unparse(d) for d in cls.decorator_list if 'xdist_group' in ast.unparse(d)]
     assert groups == ["pytest.mark.xdist_group('wb_solves')"], groups
+
+
+def _slow_args(job):
+    """Return the arguments from a slow job in the nightly matrix."""
+    return shlex.split(re.search(r'^ +args:(.*)$', job, re.M).group(1))
+
+
+def _slow_paths(job):
+    """Return the file arguments that pytest receives from a slow job."""
+    return [arg for arg in _slow_args(job) if arg.startswith(('tests/', '--ignore='))]
+
+
+def _check_slow_jobs(workflow):
+    """Check the file split, worker distribution and time limits of the slow jobs."""
+    jobs = _suites(workflow)
+    rest, part = jobs['slow'], jobs['slow_convergence']
+    assert _entry(rest)[0] == _entry(part)[0], 'markers'
+    assert _job_limit(rest) == _job_limit(part) == 170, 'job limit'
+    for job in (rest, part):
+        args = _slow_args(job)
+        assert not any(a.startswith(('-n', '--numprocesses')) for a in args), 'workers'
+        assert not re.search(r'^ +test_timeout:', job, re.M), 'test limit'
+        limits = [a for a in args if a.startswith('--cov-fail-under')]
+        assert limits == ['--cov-fail-under=0'], 'coverage'
+        assert args.count('--dist') == 1, 'distribution'
+        assert args[args.index('--dist') + 1] == 'loadgroup', 'distribution'
+    files = _slow_paths(part)
+    assert files and len(files) == len(set(files)), 'duplicate or empty file list'
+    assert all((ROOT / f).is_file() for f in files)
+    assert sorted(_slow_paths(rest)) == sorted(f'--ignore={f}' for f in files), 'complement'
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+def test_the_two_slow_jobs_select_complementary_files():
+    """The jobs split the files and share the markers, time limits and worker settings."""
+    _check_slow_jobs(WORKFLOW.read_text())
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+@pytest.mark.parametrize(
+    'suite, old, new, fault',
+    [
+        ('slow', '--dist loadgroup', '--dist loadfile', 'distribution'),
+        ('slow_convergence', '--dist loadgroup', '--dist loadfile', 'distribution'),
+        ('slow', 'args:', 'args: -n 1', 'workers'),
+        ('slow_convergence', 'args:', 'args: -n 1', 'workers'),
+        ('slow', 'job_timeout: 170', 'job_timeout: 90', 'job limit'),
+        ('slow_convergence', 'job_timeout: 170', 'job_timeout: 90', 'job limit'),
+        ('slow', 'args:', 'test_timeout: 60\n            args:', 'test limit'),
+        ('slow_convergence', '--cov-fail-under=0', '--cov-fail-under=90', 'coverage'),
+        ('slow_convergence', 'select: slow and', 'select: slow and unit and', 'markers'),
+        ('slow_convergence', ' tests/test_convergence.py', '', 'complement'),
+        ('slow', ' --ignore=tests/test_convergence.py', '', 'complement'),
+        ('slow', 'args:', 'args: --ignore=tests/test_convergence_TdepEOS.py', 'complement'),
+        ('slow_convergence', 'args:', 'args: tests/test_convergence.py', 'duplicate'),
+    ],
+)
+def test_a_fault_in_the_slow_jobs_is_found(suite, old, new, fault):
+    """Check that each change fails for the expected reason."""
+    workflow = WORKFLOW.read_text()
+    job = _suites(workflow)[suite]
+    assert workflow.count(job) == job.count(old) == 1
+    assert old != new
+    with pytest.raises(AssertionError, match=fault):
+        _check_slow_jobs(workflow.replace(job, job.replace(old, new)))
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+@pytest.mark.parametrize(
+    'old, new',
+    [
+        ('-n auto -o', '-n 1 -o'),
+        ('run: nproc', 'if: false\n        run: nproc'),
+        ('always() && (startsWith', 'false && (startsWith'),
+        ('!cancelled()', "matrix.suite == 'main'"),
+        ('        env:', "        if: matrix.suite == 'main'\n        env:"),
+        ('codecov/codecov-action@v4', 'actions/checkout@v4'),
+    ],
+    ids=['one_worker', 'no_cpu', 'no_kernel_log', 'only_main_uploads', 'skip_slow', 'action'],
+)
+def test_a_fault_in_the_shared_steps_is_found(old, new):
+    """Reject a fault in the shared steps of the slow jobs."""
+    workflow = WORKFLOW.read_text()
+    assert workflow.count(old) == 1 and old != new
+    with pytest.raises(AssertionError):
+        _check_nightly_steps(workflow.replace(old, new))
+
+
+def _check_slow_ids(full, part, rest):
+    """Reject an empty job, a missing ID or more than one copy of any ID."""
+    assert part and rest
+    assert full == part + rest
+    assert max(full.values()) == 1
+
+
+@pytest.mark.smoke
+@pytest.mark.timeout(600)
+def test_each_slow_id_runs_once():
+    """Compare both jobs with the complete slow selection, including parametrized tests."""
+    jobs = _suites(WORKFLOW.read_text())
+    full = _collected_ids(ROOT, _entry(jobs['slow'])[0], timeout=180)
+    part, rest = (
+        _collected_ids(ROOT, _entry(job)[0], *_slow_paths(job), timeout=180)
+        for job in (jobs['slow_convergence'], jobs['slow'])
+    )
+    _check_slow_ids(full, part, rest)
+
+
+@pytest.mark.unit
+@pytest.mark.timeout(30)
+def test_invalid_slow_id_counts_are_rejected():
+    """Reject an empty job and any repeated, missing or shared ID."""
+    part, rest = Counter(['a', 'b']), Counter(['c'])
+    full = part + rest
+    _check_slow_ids(full, part, rest)
+    for fault in (
+        (full, Counter(), full),
+        (full, full, Counter()),
+        (full + rest, part, rest + rest),  # c twice in the full selection
+        (full, Counter(a=1), rest),  # b in neither job
+        (full, part, rest + part),  # a and b in both jobs
+    ):
+        with pytest.raises(AssertionError):
+            _check_slow_ids(*fault)
+
+
+@pytest.mark.smoke
+@pytest.mark.timeout(60)
+def test_new_slow_file_joins_the_other_slow_tests(tmp_path):
+    """Collect a new file beside the convergence files without editing the workflow."""
+    jobs = _suites(WORKFLOW.read_text())
+    paths = _slow_paths(jobs['slow_convergence'])
+    select = _entry(jobs['slow'])[0]
+    (tmp_path / 'tests').mkdir()
+    for name in [*paths, 'tests/test_new.py']:
+        (tmp_path / name).write_text(
+            'import pytest\n@pytest.mark.slow\n@pytest.mark.parametrize("i", [1, 2])\n'
+            'def test_value(i): pass\n'
+        )
+    full = _collected_ids(tmp_path, select, 'tests', timeout=15)
+    part = _collected_ids(tmp_path, select, *paths, timeout=15)
+    rest = _collected_ids(tmp_path, select, *_slow_paths(jobs['slow']), timeout=15)
+    assert rest == Counter(f'tests/test_new.py::test_value[{i}]' for i in (1, 2))
+    _check_slow_ids(full, part, rest)
