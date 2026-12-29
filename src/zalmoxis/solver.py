@@ -1055,9 +1055,10 @@ def main(
         in memory. Its attribute ``axis``, 'radius' or 'pressure', states the
         one variable T depends on; without it the solve runs on numpy. Its
         attribute ``core``, if any, is the temperature function of the core nodes.
-        The solve also asks the function for T at P = 0, above the surface.
+        The solve can also ask for T at P <= 0: in trial steps of the numpy
+        integration and at nodes above the surface.
     temperature_arrays : tuple[ndarray, ndarray] or None, optional
-        Explicit r-indexed T profile ``(r_arr, T_arr)``, ``r_arr`` increasing.
+        Explicit r-indexed T profile ``(r_arr, T_arr)``, ``r_arr`` not falling.
         Consumed only with ``config_params['use_jax']=True``; it then gives T
         everywhere, in place of ``temperature_function`` and the temperature
         mode: in the JAX structure solves, their numpy fallback, the density

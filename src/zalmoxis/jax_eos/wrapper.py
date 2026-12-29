@@ -473,11 +473,13 @@ def solve_structure_via_jax(
                 _adia_cache[key] = _entry
             return _entry[1:]
 
+        core_tf = None  # the core part of a layered T, unless a core table replaces it
+        if core_temperature_arrays is None:
+            core_tf = getattr(temperature_function, 'core', None)
+        if getattr(core_tf, 'axis', None) == 'radius':
+            raise ValueError('JAX path: the core temperature is on the radius')
         T_axis_grid, T_values, T_axis_is_radius = _tab(temperature_function)
-        core_tf = getattr(temperature_function, 'core', None)  # a layered T: its core table
-        if core_temperature_arrays is None and core_tf is not None:
-            if getattr(core_tf, 'axis', None) == 'radius':
-                raise ValueError('JAX path: the core temperature is on the radius')
+        if core_tf is not None:
             grid, values, _ = _tab(core_tf)
             core_temperature_arrays = (10.0**grid, values)
 
