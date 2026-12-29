@@ -582,6 +582,19 @@ def test_hydrogen_is_conserved_at_each_state(P, T, melt, gas):
         assert got.dissolved == (gas if got.status == 'undersaturated' else 0.0)
 
 
+@pytest.mark.unit
+@pytest.mark.physics_invariant
+def test_liquidus_of_an_ideal_mixture():
+    """Marcum et al. (2026), Eqs. 17 and 18, by hand: with equal amounts of H2 and of the 2
+    silicate units, and no interaction, the activity of MgSiO3 is 1/4 and its melting entropy
+    7.5 R, so the liquidus is 1/(1 + ln(4)/7.5) of the dry one."""
+    ideal = GILMORE2026._replace(a=0.0, b=0.0)
+    hydrogen = 2 * hs.MU_H2
+    w = hydrogen / (hydrogen + hs.MU_MGSIO3)
+    got = liquidus_factor(w, 2 * GPA, 3000.0, ideal)
+    assert got == pytest.approx(1 / (1 + math.log(4) / 7.5), rel=1e-12)
+
+
 @pytest.mark.physics_invariant
 @settings(max_examples=200, deadline=None)
 @given(
