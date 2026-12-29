@@ -1050,7 +1050,9 @@ def main(
         is temperature in K. When provided, bypasses the internal
         temperature mode dispatch (isothermal/linear/prescribed/adiabatic).
         Used by PROTEUS to pass SPIDER/Aragog T(r) profiles directly
-        in memory.
+        in memory. Its attribute ``axis``, 'radius' or 'pressure', states the
+        one variable T depends on; without it the solve runs on numpy. Its
+        attribute ``core``, if any, is the temperature function of the core nodes.
     temperature_arrays : tuple[ndarray, ndarray] or None, optional
         Explicit r-indexed T profile ``(r_arr, T_arr)``, ``r_arr`` increasing.
         Consumed only with ``config_params['use_jax']=True``; it then gives T
@@ -1058,10 +1060,8 @@ def main(
         mode: in the JAX structure solves, their numpy fallback, the density
         update at the nodes and the output temperature. Preferred
         over ``temperature_function`` when the caller's T is naturally
-        r-indexed (e.g. SPIDER/Aragog-coupled runs): the P-indexed
-        tabulation inside ``jax_eos.wrapper`` collapses to a constant
-        for P-ignoring callables and breaks convergence. See
-        ``tools/benchmarks/bench_coupled_tempfunc.py``.
+        r-indexed (e.g. SPIDER/Aragog-coupled runs): the JAX solves then
+        read the caller's own nodes, not a table sampled from a callable.
     initial_density : numpy.ndarray or None, optional
         Density profile from a previous solve, used to seed the Picard
         iteration. Must be paired with ``initial_radii``. Interpolated
@@ -2598,14 +2598,8 @@ def _solve(
         elif temperature_function is not None:
             # External T(r,P) provided (e.g. from SPIDER/Aragog in memory).
             # Skip internal mode dispatch and adiabat blending entirely.
-            _ext_tf = temperature_function  # avoid shadowing in nested defs
-
-            def _temperature_func(r, P, _f=_ext_tf):
-                return _f(r, P)
-
-            temperatures = np.array(
-                [_temperature_func(radii[i], pressure[i]) for i in range(num_layers)]
-            )
+            _temperature_func = temperature_function
+            temperatures = _node_T(radii, pressure, mass_enclosed)
         elif uses_Tdep:
             # Build the radial temperature profile. For 'adiabatic' and
             # 'adiabatic_from_cmb' this is the linear initial guess; the
@@ -2671,6 +2665,8 @@ def _solve(
                     f.full = _adiabat_blend >= 1.0
                     if core is not None:
                         f.core = _table_t(*core, low=True)
+                        f.core.axis = 'pressure'
+                    f.axis = 'pressure'  # of blend 1; the passes below it run on numpy
                     return f
 
                 _temperature_func = _layered(adiabat_T)
@@ -2707,6 +2703,7 @@ def _solve(
                 def _temperature_func(r, P, _tf=_linear_tf):
                     return _tf(r)
 
+                _temperature_func.axis = 'radius'
                 temperatures = _linear_tf(radii)
         else:
             # T-independent EOS path: density does not depend on T, so the
@@ -2748,6 +2745,9 @@ def _solve(
                 cmb_point_rule=_cmb_T(prev_radii, prev_mass_enclosed),
             )[0]
         pressure[0] = earth_center_pressure
+
+        # A pass that blends T(r) with the adiabat T(P) has no 1-D table for the JAX path.
+        pass_on_jax = use_jax and getattr(_temperature_func, 'full', True)
 
         # Adaptive Picard blending: start at 0.5, reduce if mass oscillates
         _picard_alpha = 0.5
@@ -2846,7 +2846,7 @@ def _solve(
                     condensed_rho_min,
                     condensed_rho_scale,
                     binodal_T_scale,
-                    use_jax=use_jax,
+                    use_jax=pass_on_jax,
                     temperature_arrays=temperature_arrays,
                     core_temperature_arrays=core_temperature_arrays,
                     volatile_profile=volatile_profile,
@@ -2975,7 +2975,7 @@ def _solve(
                     condensed_rho_min,
                     condensed_rho_scale,
                     binodal_T_scale,
-                    use_jax=use_jax,
+                    use_jax=pass_on_jax,
                     temperature_arrays=temperature_arrays,
                     core_temperature_arrays=core_temperature_arrays,
                     volatile_profile=volatile_profile,

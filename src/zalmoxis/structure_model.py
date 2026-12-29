@@ -116,6 +116,7 @@ def temperature_from_arrays(temperature_arrays):
     def temperature_function(r, P):
         return float(np.interp(r, r_arr, T_arr))
 
+    temperature_function.axis = 'radius'
     return temperature_function
 
 
@@ -402,8 +403,9 @@ def solve_structure(
         Liquidus melting curve interpolation function.
     temperature_function : callable or None
         Function returning temperature [K]. Signature: ``f(r, P) -> T``
-        where ``r`` is radius in m and ``P`` is pressure in Pa. For
-        non-adiabatic modes the pressure argument is ignored.
+        where ``r`` is radius in m and ``P`` is pressure in Pa. The JAX path
+        needs its attribute ``axis``, 'radius' or 'pressure': the one variable
+        that T depends on. Without it the solve runs on numpy.
     temperature_arrays : tuple[ndarray, ndarray] or None
         Optional ``(r_arr, T_arr)`` for an explicit r-indexed T profile,
         ``r_arr`` ascending. Consumed only with ``use_jax=True``: by the JAX
