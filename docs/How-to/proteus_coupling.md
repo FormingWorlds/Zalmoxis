@@ -169,15 +169,15 @@ How the melt and solid tables are filled at the liquidus and the solidus is in [
 
 ## JAX structure path
 
-Zalmoxis runs the structure solve through a JAX + diffrax path by default, with an opt-in Anderson Type-II Picard accelerator. The numpy path is selectable for bit-identical reproduction of the legacy trajectory or on systems without a JAX-compatible backend.
+Zalmoxis runs the structure solve through a JAX + diffrax path by default, with an Anderson Type-II Picard accelerator. The numpy path is selectable for bit-identical reproduction of the legacy trajectory or on systems without a JAX-compatible backend.
 
 ```toml
 [interior_struct.zalmoxis]
 use_jax       = true     # default
-use_anderson  = false    # default
+use_anderson  = true     # default
 ```
 
-In coupled mode, the wrapper auto-disables `use_jax` and `use_anderson` for any Zalmoxis call where neither a `temperature_function` nor a `temperature_arrays` argument is supplied (initialisation and equilibration calls), because the JAX RHS path collapses on P-ignoring callables. See the [JAX path explainer](../Explanations/proteus_coupling.md#outer-solver-and-jax-path) for why.
+In coupled mode, PROTEUS turns `use_jax` off for a Zalmoxis call without a `temperature_function` and without `temperature_arrays` (initialisation and equilibration calls). The [JAX path explainer](../Explanations/proteus_coupling.md#outer-solver-and-jax-path) lists the path of each call.
 
 ---
 
@@ -264,11 +264,11 @@ Use `interior_energetics.module = "spider"` only for SPIDER-parity comparisons, 
 ### 2. `interior_struct.zalmoxis.update_interval` [yr]
 
 **Default**: `1e9` (effectively a ceiling).
-**Recommendation**: set to `5e4` (50 kyr) for evolutionary runs that traverse the magma-ocean to crystallised-mantle transition; raise to `>= 1e9` to freeze the mesh for clean atmosphere-interior parity tests.
+**Recommendation**: set to `5e4` (50 kyr) for evolutionary runs that traverse the magma-ocean to crystallised-mantle transition; set to `0` to freeze the mesh for clean atmosphere-interior parity tests.
 
-This is the maximum wall time between two Zalmoxis re-solves.
+This is the longest model time between two Zalmoxis re-solves.
 Real re-solves still depend on the dynamic triggers (`update_dphi_abs`, `update_dtmagma_frac`, `update_stale_ceiling`) and respect the `update_min_interval` floor.
-Setting `update_interval >= 1e9` together with `update_dphi_abs = 1.0` and `update_dtmagma_frac = 1.0` reduces Zalmoxis to a one-shot pre-main-loop solve, which is the right setup for "static-Zalmoxis" diagnostic runs.
+Setting `update_interval = 0` turns every re-solve in the main loop off, except one solve on the interior temperature at the start of the evolution. This is the right setup for "static-Zalmoxis" diagnostic runs.
 The 50 kyr value is tight enough to track the rheological transition, loose enough not to dominate wall time.
 
 ### 3. `interior_struct.zalmoxis.outer_solver`
