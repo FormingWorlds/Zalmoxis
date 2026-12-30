@@ -194,6 +194,12 @@ def solve_planet(
         plotting_enabled=False,
     )
     adiabat = melt_adiabat(t_surface, p_surface)
+
+    def temperature(r, p):
+        """Return the melt temperature [K] at pressure p [Pa], independent of radius r [m]."""
+        return adiabat(p) if np.ndim(p) else float(adiabat(p))
+
+    temperature.axis = 'pressure'
     profile = None
     if fractions:
         profile = VolatileProfile(w_liquid=dict(fractions), w_solid={}, primary_component=MELT)
@@ -217,7 +223,7 @@ def solve_planet(
             melting_curves_functions=(lambda p: 1000.0, lambda p: 1500.0),  # molten everywhere
             input_dir=os.path.join(root, 'input'),
             volatile_profile=profile,
-            temperature_function=lambda r, p: adiabat(p) if np.ndim(p) else float(adiabat(p)),
+            temperature_function=temperature,
         )
     assert result['converged']
     assert paths == {'jax' if use_jax else 'numpy'}
