@@ -99,7 +99,7 @@ Package layout and module responsibilities: `docs/Explanations/code_architecture
 
 ## Solver architecture
 
-Three nested fixed-point loops: outer mass-radius search, middle density Picard, inner structure ODE. `docs/Explanations/code_architecture.md` describes each loop, the Anderson mixing and the adiabat anchor; its JAX section names an older support envelope. The Newton tolerances and the current JAX envelope:
+Three nested fixed-point loops: outer mass-radius search, middle density Picard, inner structure ODE. `docs/Explanations/code_architecture.md` describes them, the Anderson mixing, the adiabat anchor and the JAX path. Newton tolerances and JAX envelope:
 
 - `outer_solver = 'newton'` (PROTEUS schema default, `proteus.config._struct`) auto-tightens the integrator tolerances (rel=1e-9, abs=1e-10) so the central-difference dM/dR is smooth. In an adiabatic mode where Zalmoxis computes T, the Newton root seeds the Picard blend ramp (radius, central pressure, density, at `min(tolerance_outer, newton_tol)`); only the full adiabat is accepted.
 - **JAX path (opt-in, `use_jax = True`):** dispatches to `jax_eos/` for the
@@ -117,6 +117,8 @@ ported in `jax_eos/rhs.py`; the `volatiles` argument holds one entry per
 volatile), on top of either mantle. Profiles outside that envelope
 (`global_miscibility`, `x_interior`), an ice layer and other unsupported configs
 fall back to numpy automatically.
+JAX needs a `temperature_function` with an `axis` of 'radius' or 'pressure'.
+The core part of a layered function must depend on pressure.
 
 ## Standalone execution
 

@@ -4,8 +4,8 @@
 In the PROTEUS coupled loop, ``update_structure_from_interior`` hands a fresh
 closure to Zalmoxis on every structure update, with a slightly different
 ``T(r)`` each time. ``bench_performance.py`` runs ``main()`` without a
-``temperature_function``, so the JAX wrapper exercises the 3000-K fallback at
-``jax_eos/wrapper.py:_tabulate_adiabat`` and never touches the adiabat cache.
+``temperature_function``, so the JAX wrapper gets the T table of a temperature mode and
+never a table of a caller function.
 
 This script reproduces the per-call closure stress standalone. Use the
 ``ZALMOXIS_JAX_PROFILE=1`` env var to see the phase breakdown
@@ -87,6 +87,7 @@ def make_temperature_function(r_arr: np.ndarray, T_arr: np.ndarray, r_cmb: float
             return _T_cmb
         return float(np.interp(r, _r, _T))
 
+    _temperature_function.axis = 'radius'
     return _temperature_function
 
 
