@@ -117,8 +117,8 @@ ported in `jax_eos/rhs.py`; the `volatiles` argument holds one entry per
 volatile), on top of either mantle. Profiles outside that envelope
 (`global_miscibility`, `x_interior`), an ice layer and other unsupported configs
 fall back to numpy automatically.
-JAX needs a `temperature_function` with an `axis` of 'radius' or 'pressure'.
-The core part of a layered function must depend on pressure.
+JAX requires `temperature_function.axis` to be 'radius' or 'pressure'.
+A separate core function must use pressure.
 
 ## Standalone execution
 
