@@ -116,8 +116,8 @@ included (the phi-blended mixture density of `calculate_mixed_density`,
 ported in `jax_eos/rhs.py`; the `volatiles` argument holds one entry per
 volatile), on top of either mantle. Profiles outside that envelope
 (`global_miscibility`, `x_interior`), an ice layer and other unsupported configs
-fall back to numpy automatically.
-JAX requires `temperature_function.axis` to be 'radius' or 'pressure'.
+fall back to numpy.
+JAX requires `temperature_function.axis`, 'radius' or 'pressure': its one variable.
 A separate core function must use pressure.
 
 ## Standalone execution
