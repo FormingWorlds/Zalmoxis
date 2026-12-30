@@ -313,9 +313,11 @@ The dry case divides the absolute differences in $dM/dr$ and $dP/dr$ by the magn
 
 ## JAX and numpy radius in each temperature mode
 
-**Why this check exists.** The JAX path cannot call the Python temperature function while it integrates, so it first samples that function into a table with one axis, the pressure or the radius, as the function states. On the wrong axis every shell gets the same temperature: a `linear` profile tabulated on the pressure makes the planet of this test too large by 2.9 %. The check of the right-hand sides above does not see this, because it hands the same temperature to both codes.
+**Why this check exists.** The JAX path cannot call the Python temperature function while it integrates, so it first samples that function into a table with one axis, the pressure or the radius, as the function states. On the wrong axis every shell gets the same temperature, that of the one radius at which the profile is sampled. For a `linear` profile the planet of this test is then too small by 0.7 % with the surface temperature, or too large by 3.0 % with the temperature at half the radius. The check of the right-hand sides above does not see this, because it hands the same temperature to both codes.
 
 **What it tests.** The test solves a planet of 1 Earth mass on both paths, in each of the 5 temperature modes, and compares the outer radius $R$ and the central pressure $P_c$. The core is PALEOS iron and the mantle unified PALEOS MgSiO$_3$. In 4 of the modes the temperature is 1500 K at the surface, and in `linear` and `prescribed` it is 6000 K at the centre; the prescribed profile is $T = 6000 - 4500\,(r/R)^3$ K. In `adiabatic_from_cmb` the core is at 1500 K, the adiabat starts at 4500 K at the bottom of the mantle, and the surface temperature is a result. The JAX solve must run the JAX integration and must not fall back to numpy.
+
+For `linear` and `prescribed` the test also solves the planet with one temperature in every shell, as a table on the wrong axis gives it. It takes the surface temperature (1500 K, where the table on the pressure axis samples the function) and the temperature at half the radius (3750 K and 5437.5 K). Each of these radii must differ from the JAX radius by more than $5 \times 10^{-3}$, 50 times the tolerance.
 
 | Temperature mode | Table axis | $R$ on JAX (km) | $R$ on numpy (km) | Relative difference |
 |---|---|---|---|---|
@@ -325,7 +327,7 @@ The dry case divides the absolute differences in $dM/dr$ and $dP/dr$ by the magn
 | `adiabatic` | radius in the first pass, then pressure | 6326.614 | 6326.613 | $1.9 \times 10^{-7}$ |
 | `adiabatic_from_cmb` | radius in the first pass, then pressure | 6431.212 | 6431.211 | $1.7 \times 10^{-7}$ |
 
-All 10 solves end in a surface stop ([terms](#terms-used-on-this-page)), so both paths end in the same way, and this table does not test the pressure at the surface.
+All 10 solves of the table end in a surface stop ([terms](#terms-used-on-this-page)), so both paths end in the same way, and this table does not test the pressure at the surface.
 
 The passes of an adiabatic solve that blend the linear first guess with the adiabat have a temperature of both variables and run on numpy.
 
@@ -335,11 +337,16 @@ The unit tests in `tests/test_jax_temperature_axis.py` compare the mass, the gra
 
 **Why it matters.** The radius of a planet with a given temperature profile must not depend on which of the 2 codes integrates it.
 
+![Relative radius difference between the JAX and the numpy path in each temperature mode](../assets/validation/jax_temperature_modes_radius.svg#only-light){ width="80%" }
+![Relative radius difference between the JAX and the numpy path in each temperature mode](../assets/validation/jax_temperature_modes_radius_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** Each circle is the relative difference between the JAX and the numpy radius in one temperature mode, without its sign. A difference below $10^{-6}$ is drawn at $10^{-6}$, because its exact value changes between platforms. The dashed line is the tolerance, $10^{-4}$. The other marks show the same difference for the planet with one temperature in every shell, that at half the radius (crosses) or at the surface (triangles). A pass means that every circle lies below the dashed line and the other marks lie far above it. The central pressure is asserted but not drawn.
+
 ??? info "Test details"
     - Reference: the numpy path (cross-code check).
-    - Tolerance: $R$ and $P_c$ agree to a relative $10^{-4}$, on 75 nodes, at `tolerance_outer` $10^{-4}$ and `relative_tolerance` $10^{-7}$. With the default `tolerance_outer` of $10^{-3}$ on the mass, the 2 radii of these 5 cases differ by up to $2.3 \times 10^{-4}$.
+    - Tolerance: $R$ and $P_c$ agree to a relative $10^{-4}$, and one temperature in every shell moves $R$ by more than $5 \times 10^{-3}$, on 75 nodes, at `tolerance_outer` $10^{-4}$ and `relative_tolerance` $10^{-7}$. With the default `tolerance_outer` of $10^{-3}$ on the mass, the 2 radii of these 5 cases differ by up to $2.3 \times 10^{-4}$.
     - Test id: `tests/test_jax_temperature_modes.py::test_jax_and_numpy_give_the_same_radius`
-    - Command: `pytest -o "addopts=" -m reference_pinned tests/test_jax_temperature_modes.py`
+    - Command: `pytest -o "addopts=" -m reference_pinned tests/test_jax_temperature_modes.py --validation-plots`
 
 ## Surface boundary condition of the pressure solve
 
