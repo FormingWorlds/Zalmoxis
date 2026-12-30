@@ -264,7 +264,7 @@ def test_the_arrays_give_the_temperature_on_jax_only(use_jax, function, expected
     f = None if function is None else lambda r, P: function
     with pytest.raises(InterruptedError):
         run(f, temperature_arrays=([0.0, 9e6], [3000.0, 3000.0]))
-    assert seen == [expected]
+    assert seen == [pytest.approx(expected, rel=1e-12)]
 
 
 def test_a_numpy_solve_ignores_the_arrays():
@@ -288,13 +288,14 @@ def test_a_function_can_be_its_own_core_part():
     f.core = f
     got = sm.temperature_of_caller(f)
     assert got.axis == got.core.axis == 'pressure'
-    assert got(3e6, 1e11) == got.core(3e6, 1e11) == 2100.0
+    # above the round-off of about 1e-16, far below any temperature step of these tests
+    assert [got(3e6, 1e11), got.core(3e6, 1e11)] == pytest.approx([2100.0, 2100.0], rel=1e-12)
 
 
 def test_the_arrays_can_be_the_rows_of_one_array():
     """A 2-row array gives the profile of its rows; one with 2 columns and 3 rows is refused."""
     rows = np.array([[0.0, 3e6, 7e6], [6000.0, 5000.0, 3000.0]])
-    assert temperature_from_arrays(rows)(5e6, 1e11) == 4000.0
+    assert temperature_from_arrays(rows)(5e6, 1e11) == pytest.approx(4000.0, rel=1e-12)
     with pytest.raises(ValueError, match='temperature_arrays'):
         temperature_from_arrays(rows.T)
 
@@ -398,7 +399,8 @@ def test_main_keeps_the_core_part_of_a_layered_temperature(use_jax, monkeypatch)
     res = run(_layered(mantle, _on('pressure', lambda r, P: 5700.0)))
     core = is_core(res['mass_enclosed'], res['cmb_mass'])
     assert 5 < core.sum() < 45
-    np.testing.assert_array_equal(res['temperature'], np.where(core, 6000.0, 2300.0))
+    expected = np.where(core, 6000.0, 2300.0)
+    np.testing.assert_allclose(res['temperature'], expected, rtol=1e-12)
     assert res['mass_enclosed'][-1] < (1 - 3e-4) * run(mantle)['mass_enclosed'][-1]
 
 
