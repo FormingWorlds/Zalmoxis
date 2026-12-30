@@ -97,26 +97,97 @@ def pad_after_stop(radii, mass, gravity, pressure, y_stop, p_center, p_surface=0
     )
 
 
+def _two_columns(columns, name, form, min_size):
+    """The 2 one-dimensional numeric arrays of ``columns`` as float arrays; ValueError with the
+    argument ``name`` and its ``form`` for another type, form or a length below ``min_size``."""
+    if isinstance(columns, np.ndarray) and columns.ndim == 2:
+        columns = tuple(columns)
+    if isinstance(columns, (tuple, list)) and len(columns) == 2:
+        x, y = (np.asarray(a) for a in columns)
+        numeric = x.dtype.kind in 'iuf' and y.dtype.kind in 'iuf'
+        if numeric and x.ndim == 1 and x.shape == y.shape and x.size >= min_size:
+            return x.astype(float), y.astype(float)
+    raise ValueError(
+        f'{name} must be {form}: 2 one-dimensional numeric arrays of equal length >= {min_size}'
+    )
+
+
+def check_temperature_arrays(temperature_arrays):
+    """Return ``temperature_arrays`` as 2 float arrays, or raise ValueError.
+
+    Parameters
+    ----------
+    temperature_arrays : tuple of array_like
+        ``(r_arr, T_arr)``: radii [m], finite and not falling (a repeated radius is a step),
+        and temperatures [K], finite and above 0; 2 one-dimensional numeric arrays of equal
+        length >= 1.
+
+    Returns
+    -------
+    tuple of ndarray
+        ``(r_arr, T_arr)`` as float arrays.
+
+    Raises
+    ------
+    ValueError
+        For any other form or value.
+    """
+    r, t = _two_columns(temperature_arrays, 'temperature_arrays', '(r_arr, T_arr)', 1)
+    if not np.all(np.isfinite(r)) or np.any(np.diff(r) < 0):
+        raise ValueError('temperature_arrays needs finite radii that do not fall')
+    if not np.all((t > 0) & np.isfinite(t)):
+        raise ValueError('temperature_arrays needs temperatures that are finite and above 0 K')
+    return r, t
+
+
 def temperature_from_arrays(temperature_arrays):
     """Temperature function T(r, P) of an r-indexed profile, as the JAX path reads it.
 
     Parameters
     ----------
     temperature_arrays : tuple of array_like
-        ``(r_arr, T_arr)``: radii [m] in increasing order and temperatures [K].
+        ``(r_arr, T_arr)``: radii [m] that do not fall and temperatures [K].
 
     Returns
     -------
     callable
         ``T(r, P)``, linear in r and held at the end values outside ``r_arr``;
         P is ignored.
+
+    Raises
+    ------
+    ValueError
+        For arrays that ``check_temperature_arrays`` refuses.
     """
-    r_arr, T_arr = (np.asarray(a, dtype=float) for a in temperature_arrays)
+    r_arr, T_arr = check_temperature_arrays(temperature_arrays)
 
     def temperature_function(r, P):
         return float(np.interp(r, r_arr, T_arr))
 
+    temperature_function.axis = 'radius'
     return temperature_function
+
+
+def temperature_of_caller(f):
+    """The T(r, P) [K] of a caller as a new function with its ``axis`` and ``core`` only.
+
+    The solver marks its own temperature functions with more attributes (``full``, ``liquid``),
+    which a function of the caller must not set. The JAX path keeps 1 table per function object:
+    the new object, also for ``core``, gives each solve a table of the present temperatures.
+    """
+
+    def copy_of(part):
+        def temperature_function(r, P):
+            return part(r, P)
+
+        if hasattr(part, 'axis'):
+            temperature_function.axis = part.axis
+        return temperature_function
+
+    copy = copy_of(f)
+    if getattr(f, 'core', None) is not None:
+        copy.core = copy_of(f.core)
+    return copy
 
 
 def check_core_temperature_arrays(core_temperature_arrays):
@@ -139,21 +210,7 @@ def check_core_temperature_arrays(core_temperature_arrays):
     ValueError
         For any other form or value.
     """
-    form = (
-        'core_temperature_arrays must be (P_arr, T_arr): 2 one-dimensional numeric arrays '
-        'of equal length >= 2'
-    )
-    if (
-        not isinstance(core_temperature_arrays, (tuple, list))
-        or len(core_temperature_arrays) != 2
-    ):
-        raise ValueError(form)
-    raw = [np.asarray(a) for a in core_temperature_arrays]
-    if any(a.dtype.kind not in 'iuf' or a.ndim != 1 or a.size < 2 for a in raw):
-        raise ValueError(form)
-    if raw[0].shape != raw[1].shape:
-        raise ValueError(form)
-    p, t = (a.astype(float) for a in raw)
+    p, t = _two_columns(core_temperature_arrays, 'core_temperature_arrays', '(P_arr, T_arr)', 2)
     if not (np.all(np.isfinite(p)) and np.all(np.isfinite(t))):
         raise ValueError('core_temperature_arrays must be finite')
     if p[0] <= 0 or np.any(np.diff(p) <= 0) or np.any(t <= 0) or np.any(np.diff(t) < 0):
@@ -402,8 +459,9 @@ def solve_structure(
         Liquidus melting curve interpolation function.
     temperature_function : callable or None
         Function returning temperature [K]. Signature: ``f(r, P) -> T``
-        where ``r`` is radius in m and ``P`` is pressure in Pa. For
-        non-adiabatic modes the pressure argument is ignored.
+        where ``r`` is radius in m and ``P`` is pressure in Pa. The JAX path
+        needs its attribute ``axis``, 'radius' or 'pressure': the one variable
+        that T depends on. Without it the solve runs on numpy.
     temperature_arrays : tuple[ndarray, ndarray] or None
         Optional ``(r_arr, T_arr)`` for an explicit r-indexed T profile,
         ``r_arr`` ascending. Consumed only with ``use_jax=True``: by the JAX
@@ -445,6 +503,9 @@ def solve_structure(
     further one is NaN, so a solve that creeps along the edge of a failed
     region ends.
     """
+    if use_jax and temperature_arrays is not None:  # invalid arrays raise here, on both paths
+        temperature_function = temperature_from_arrays(temperature_arrays)
+
     # JAX fast path — dispatch to the diffrax-based implementation when
     # requested. Falls back to numpy path on any ValueError (unsupported
     # config: 3-layer ice, unsupported mixtures, a mantle in neither the
@@ -489,8 +550,6 @@ def solve_structure(
                 'JAX solve_structure fell back to numpy path: %s',
                 exc,
             )
-    if use_jax and temperature_arrays is not None:
-        temperature_function = temperature_from_arrays(temperature_arrays)  # as on JAX
 
     uses_Tdep = any_component_is_tdep(layer_mixtures)
 

@@ -1161,6 +1161,9 @@ def test_the_cmb_point_rule_takes_the_core_side_of_the_t_source():
     r_nan[22:], m_nan[22:] = np.nan, np.nan  # a failed stop past the core mass
     assert _cmb_point_rule(None, linear, r_nan, m_nan, cmb, nabla)(p_cmb, p[20], t[20]) == got
     assert _cmb_point_rule(None, None, r, m, cmb, nabla) is None
+    linear.core = lambda r_, P: 2000.0 + 1e-9 * P  # the core part gives the core side
+    got = _cmb_point_rule(None, linear, r, m, cmb, nabla)(1.3e11, 1.4e11, 6000.0)
+    assert got == pytest.approx(2130.0, rel=1e-12)
 
 
 def test_an_accept_off_the_full_adiabat_raises():

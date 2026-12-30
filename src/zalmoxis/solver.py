@@ -85,6 +85,7 @@ from .structure_model import (
     is_core,
     solve_structure,
     temperature_from_arrays,
+    temperature_of_caller,
 )
 
 logger = logging.getLogger('fwl.' + __name__)
@@ -692,8 +693,8 @@ def _cmb_point_rule(core_table, t_func, radii, mass, cmb_mass, core_nabla, ramp_
     with ``full`` set) the core gradient ``core_nabla(P, T)`` stepped from the last core node
     (``cmb_point_temperature``); None before the full adiabat of a solve that computes its own
     adiabat (``ramp_asked``: the linear first guess and the blend ramp) or without a T function;
-    else ``t_func`` at the CMB radius, with r^3 linear in the enclosed mass (a T function with a
-    step at the CMB radius can then return either side)."""
+    else ``t_func``, or its ``core`` part, at the CMB radius, with r^3 linear in the enclosed
+    mass (a T function with a step at the CMB radius can then return either side)."""
     if core_table is not None:
         return lambda p, *_: float(core_temperature(p, core_table))
     if getattr(t_func, 'full', False):
@@ -701,7 +702,8 @@ def _cmb_point_rule(core_table, t_func, radii, mass, cmb_mass, core_nabla, ramp_
     if ramp_asked or t_func is None:
         return None
     r_cmb = float(np.interp(cmb_mass, mass, np.asarray(radii) ** 3)) ** (1.0 / 3.0)
-    return lambda p, *_: float(t_func(r_cmb, p))
+    core = getattr(t_func, 'core', None) or t_func
+    return lambda p, *_: float(core(r_cmb, p))
 
 
 def _check_full_adiabat_accept(converged, ramp_asked, t_func):
@@ -1050,18 +1052,20 @@ def main(
         is temperature in K. When provided, bypasses the internal
         temperature mode dispatch (isothermal/linear/prescribed/adiabatic).
         Used by PROTEUS to pass SPIDER/Aragog T(r) profiles directly
-        in memory.
+        in memory. Its attribute ``axis``, 'radius' or 'pressure', states the
+        one variable T depends on; without it the solve runs on numpy. Its
+        attribute ``core``, if any, is the temperature function of the core nodes.
+        The solve can also ask for T at P <= 0: in trial steps of the numpy
+        integration and at nodes above the surface.
     temperature_arrays : tuple[ndarray, ndarray] or None, optional
-        Explicit r-indexed T profile ``(r_arr, T_arr)``, ``r_arr`` increasing.
+        Explicit r-indexed T profile ``(r_arr, T_arr)``, ``r_arr`` not falling.
         Consumed only with ``config_params['use_jax']=True``; it then gives T
         everywhere, in place of ``temperature_function`` and the temperature
         mode: in the JAX structure solves, their numpy fallback, the density
         update at the nodes and the output temperature. Preferred
         over ``temperature_function`` when the caller's T is naturally
-        r-indexed (e.g. SPIDER/Aragog-coupled runs): the P-indexed
-        tabulation inside ``jax_eos.wrapper`` collapses to a constant
-        for P-ignoring callables and breaks convergence. See
-        ``tools/benchmarks/bench_coupled_tempfunc.py``.
+        r-indexed (e.g. SPIDER/Aragog-coupled runs): the JAX solves then
+        read the caller's own nodes, not a table sampled from a callable.
     initial_density : numpy.ndarray or None, optional
         Density profile from a previous solve, used to seed the Picard
         iteration. Must be paired with ``initial_radii``. Interpolated
@@ -2349,6 +2353,10 @@ def _solve(
 
     # The cache of this process, which persists across coupling steps
     interpolation_cache = _interpolation_cache
+    if arrays_give_T:
+        temperature_function = temperature_from_arrays(temperature_arrays)
+    elif temperature_function is not None:
+        temperature_function = temperature_of_caller(temperature_function)
 
     # Load solidus and liquidus functions if the caller provided them.
     # Unified PALEOS tables don't need external melting curves, so
@@ -2593,19 +2601,10 @@ def _solve(
         else:
             density = np.zeros(num_layers)
 
-        if arrays_give_T:
-            _temperature_func = temperature_from_arrays(temperature_arrays)
-        elif temperature_function is not None:
-            # External T(r,P) provided (e.g. from SPIDER/Aragog in memory).
+        if temperature_function is not None:
+            # External T(r,P) or T(r) profile (e.g. from SPIDER/Aragog in memory).
             # Skip internal mode dispatch and adiabat blending entirely.
-            _ext_tf = temperature_function  # avoid shadowing in nested defs
-
-            def _temperature_func(r, P, _f=_ext_tf):
-                return _f(r, P)
-
-            temperatures = np.array(
-                [_temperature_func(radii[i], pressure[i]) for i in range(num_layers)]
-            )
+            _temperature_func = temperature_function
         elif uses_Tdep:
             # Build the radial temperature profile. For 'adiabatic' and
             # 'adiabatic_from_cmb' this is the linear initial guess; the
@@ -2653,6 +2652,8 @@ def _solve(
                         T_lin = _ltf(r)
                         return T_lin if P <= 0 else (1.0 - _b) * T_lin + _b * t_adi(P)
 
+                    if _b >= 1.0:  # below it, T depends on r and P and the pass runs on numpy
+                        t_of.axis = 'pressure'
                     return t_of
 
                 def _layered(T):
@@ -2707,6 +2708,7 @@ def _solve(
                 def _temperature_func(r, P, _tf=_linear_tf):
                     return _tf(r)
 
+                _temperature_func.axis = 'radius'
                 temperatures = _linear_tf(radii)
         else:
             # T-independent EOS path: density does not depend on T, so the
@@ -2748,6 +2750,9 @@ def _solve(
                 cmb_point_rule=_cmb_T(prev_radii, prev_mass_enclosed),
             )[0]
         pressure[0] = earth_center_pressure
+
+        # A pass that blends T(r) with the adiabat T(P) has no 1-D table for the JAX path.
+        pass_on_jax = use_jax and getattr(_temperature_func, 'full', True)
 
         # Adaptive Picard blending: start at 0.5, reduce if mass oscillates
         _picard_alpha = 0.5
@@ -2846,7 +2851,7 @@ def _solve(
                     condensed_rho_min,
                     condensed_rho_scale,
                     binodal_T_scale,
-                    use_jax=use_jax,
+                    use_jax=pass_on_jax,
                     temperature_arrays=temperature_arrays,
                     core_temperature_arrays=core_temperature_arrays,
                     volatile_profile=volatile_profile,
@@ -2975,7 +2980,7 @@ def _solve(
                     condensed_rho_min,
                     condensed_rho_scale,
                     binodal_T_scale,
-                    use_jax=use_jax,
+                    use_jax=pass_on_jax,
                     temperature_arrays=temperature_arrays,
                     core_temperature_arrays=core_temperature_arrays,
                     volatile_profile=volatile_profile,
