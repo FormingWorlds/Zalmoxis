@@ -80,7 +80,7 @@ The choice holds for the whole Python process, and the order of the calls is fre
 - 0 and every value from 0.01 to 24 wt% are accepted. Another value stops with a `ValueError`.
 - Above 15 wt% Zalmoxis logs a warning, because no liquidus of MgSiO$_3$ is measured there.
 - The structure solve, the entropy adiabat and the export of the pressure-entropy tables stop with a `ValueError` when the curve is not `'equilibrium'`, or when their liquidus was read for another water content.
-- This export also stops when the solidus is not the same share of the liquidus at each pressure, or when $\Delta S$ of its melt and solid differs from the law by more than 6 %. The second happens for tables that reach beyond 2070 GPa.
+- This export also stops when the solidus is not the same share of the liquidus at each pressure, or when $\Delta S$ of its melt and solid differs from the law by more than 6 %. The second happens for tables that reach beyond 2070 GPa. The structure solve does not compare $\Delta S$ with the tables, so do not use the option for a planet with a higher pressure in the mantle.
 
 ## What the option assumes
 
