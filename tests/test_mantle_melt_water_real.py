@@ -305,7 +305,7 @@ def _planet(wt_pct, jax):
     water.set_mantle_melt_water(wt_pct)
     cfg = load_zalmoxis_config(_CONFIG)
     cfg.update(rock_liquidus='PALEOS-liquidus', mushy_zone_factor=_SOLIDUS, use_jax=jax)
-    cfg.update(relative_tolerance=1e-8, absolute_tolerance=1e-9)
+    cfg.update(relative_tolerance=1e-8, absolute_tolerance=1e-9, tolerance_outer=1e-5)
     curves = load_solidus_liquidus_functions(
         cfg['layer_eos_config'], cfg['rock_solidus'], cfg['rock_liquidus'], _SOLIDUS
     )
@@ -326,11 +326,11 @@ def _planet(wt_pct, jax):
 @pytest.mark.physics_invariant
 def test_the_structure_follows_the_wet_curve_on_both_solvers():
     """At the same temperatures 4 wt% of water melts more of a mantle that lies between the 2
-    curves, so the planet is 0.39 % larger. The JAX and the NumPy solve agree within 1e-4."""
+    curves, so the planet is 0.38 % larger. The JAX and the NumPy solve agree within 1e-4."""
     dry = _planet(0.0, jax=True)
     jax, numpy = _planet(4.0, jax=True), _planet(4.0, jax=False)
     assert jax == pytest.approx(numpy, rel=1e-4)
-    assert jax[0] / dry[0] - 1.0 == pytest.approx(3.9e-3, abs=2e-4)
+    assert jax[0] / dry[0] - 1.0 == pytest.approx(3.76e-3, abs=5e-5)
     assert jax[1] < dry[1]  # a larger planet of the same mass has a lower central pressure
 
 
