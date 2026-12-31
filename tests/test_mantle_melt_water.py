@@ -492,8 +492,10 @@ def test_samples_with_and_without_crystals(equilibrium, validation_plot):
             first = ax is axes[0]
             curve = [_code(p, v) - 273.15 for v in x]
             ax.plot(x, curve, color='C1', label='liquidus with water' if first else None)
-            dry = np.full(x.size, equilibrium_liquidus(p * 1e9) - 273.15)
-            ax.plot(x, dry, color='C2', ls='--', label='dry liquidus' if first else None)
+            dry = [equilibrium_liquidus(p * 1e9) - 273.15] * 2
+            ax.plot(
+                x[[0, -1]], dry, color='C2', ls='--', label='dry liquidus' if first else None
+            )
             for held, face, name in (
                 (crystals, ink, 'crystals and melt'),
                 (~crystals, 'none', 'melt only'),
