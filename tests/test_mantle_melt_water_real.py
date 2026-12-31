@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from scipy.integrate import cumulative_trapezoid
+from scipy.integrate import trapezoid
 
 import zalmoxis.eos.mantle_melt_water as water
 from tests._converged_solve import assert_finished
@@ -13,7 +13,8 @@ from tests._core_table_helpers import _key
 from tests._plot_checks import assert_text_clear, legend_below
 from tests.test_eos_export_melt_window_real import _tables
 from tests.test_jax_temperature_arrays import _CONFIG, _INPUT_DIR
-from tests.test_mantle_melting_curve_real import _reader
+from tests.test_mantle_melting_curve_real import _melting, _reader
+from tests.test_melt_heat_real import _read_ps
 from zalmoxis import solver
 from zalmoxis.config import (
     load_material_dictionaries,
@@ -111,30 +112,52 @@ def test_the_entropy_of_melting_is_that_of_the_tables(validation_plot):
     validation_plot(figure, 'mantle_melt_water_entropy')
 
 
+@pytest.mark.physics_invariant
+def test_the_curve_against_the_gibbs_energies_of_the_wet_tables():
+    """The law keeps the entropy of melting of the dry liquidus. At the temperature where the melt
+    with its entropy of dilution and the solid of the tables balance, this entropy is larger, so
+    the law is too hot: at 25 and 135 GPa by 5 and 11 K at 4 wt%, 17 and 31 K at 8 wt%, 46 and
+    76 K at 15 wt%, and 89 and 141 K at 24 wt%. Without water it is within 0.5 K."""
+    melt = _reader(load_paleos_all_properties(_tables()['liquid']))
+    solid = _reader(load_paleos_all_properties(_tables()['solid']), ('solid-brg',))
+    P, T = np.array([25e9, 135e9]), np.linspace(1500.0, 6000.0, 4501)
+    dry = np.array([_melting(melt, solid, np.full(T.size, p), T)[0] for p in P]) - 2.2984e6
+    for wt_pct, excess in (
+        (0.0, 0),
+        (4.0, (5, 11)),
+        (8.0, (17, 31)),
+        (15.0, (46, 76)),
+        (24.0, (89, 141)),
+    ):
+        water.set_mantle_melt_water(wt_pct)
+        wet = dry - T * water.dilution_entropy()  # G(melt) - G(solid) [J/kg], falls with T
+        balance = np.array([np.interp(0.0, -g, T) for g in wet])
+        np.testing.assert_allclose(mantle_liquidus()(P) - balance, excess, atol=0.6)
+
+
 def _interval_heat(P, wt_pct):
     """Heat to take 1 kg from the solid at the solidus to the melt at the liquidus [J/kg]: that
     of the P-S tables, the mean temperature times the entropy step, and that of the enthalpies.
 
-    The enthalpies come from the heat capacities and the step at the dry liquidus. An ideal
-    mixture has no heat of mixing, so water changes them only by the lower temperatures.
+    The enthalpies come from the dry tables: the heat capacities and the step at the dry liquidus.
+    An ideal mixture has no heat of mixing, so water changes them only by the lower temperatures.
     """
+    water.set_mantle_melt_water(0.0)
+    s_dry, cp_melt = _entropy_and_heat('liquid')
     water.set_mantle_melt_water(wt_pct)
-    (s_melt, cp_melt), (s_solid, cp_solid) = (
-        _entropy_and_heat(name) for name in ('liquid', 'solid')
-    )
+    (s_melt, _), (s_solid, cp_solid) = _entropy_and_heat('liquid'), _entropy_and_heat('solid')
     T_dry, T_liq = equilibrium_liquidus(P), mantle_liquidus()(P)
     T_sol = _SOLIDUS * T_liq
-    lam = water.dilution_entropy()
     tables, exact = [], []
     for p, t0, tl, ts in zip(P, T_dry, T_liq, T_sol):
 
         def heat(cp, end):
             T = np.linspace(t0, end, 20001)
-            return cumulative_trapezoid(cp(p, T), T)[-1] if end != t0 else 0.0
+            return trapezoid(cp(p, T), T)
 
         step = float(s_melt(p, tl) - s_solid(p, ts))
         tables.append(0.5 * (tl + ts) * step)
-        fusion = t0 * float(s_melt(p, t0) - lam - s_solid(p, t0))
+        fusion = t0 * float(s_dry(p, t0) - s_solid(p, t0))
         exact.append(fusion + heat(cp_melt, tl) - heat(cp_solid, ts))
     return np.array(tables), np.array(exact)
 
@@ -154,7 +177,7 @@ def test_the_heat_of_melting_falls_as_the_enthalpies_do(validation_plot):
     P = np.array([1e-4, 5.0, 25.0, 60.0, 135.0, 300.0, 800.0]) * 1e9
     dry, dry_exact = _interval_heat(P, 0.0)
     np.testing.assert_allclose(dry[0] / 1e6, 1.205, atol=0.005)
-    changes, lost = {}, {}
+    changes = {}  # per content: tables, enthalpies, tables without dilution [%]
     contents = (1.0, 2.0, 4.0, 8.0, 16.0, 24.0)
     for wt_pct in contents:
         tables, exact = _interval_heat(P, wt_pct)
@@ -162,14 +185,15 @@ def test_the_heat_of_melting_falls_as_the_enthalpies_do(validation_plot):
         due = 100.0 * (exact / dry_exact - 1.0)
         T_mean = 0.5 * (1.0 + _SOLIDUS) * mantle_liquidus()(P)
         without = change - 100.0 * T_mean * water.dilution_entropy() / dry
-        changes[wt_pct], lost[wt_pct] = (change, due), without
+        changes[wt_pct] = change, due, without
         limit = 0.5 if wt_pct <= 4 else 1.0 if wt_pct <= 8 else 3.5
         assert np.abs(change - due).max() < limit, wt_pct
         assert (due < 0).all() and (np.diff(np.r_[0.0, due[0]]) < 0).all()
     for wt_pct in (4.0, 8.0):
-        gap = changes[wt_pct][1] - lost[wt_pct]
+        change, due, without = changes[wt_pct]
+        gap = due - without
         assert 2.5 < gap.min() and gap.max() < 7.8
-        assert (gap > 2.0 * np.abs(changes[wt_pct][0] - changes[wt_pct][1])).all()
+        assert (gap > 2.0 * np.abs(change - due)).all()
 
     def figure():
         import matplotlib.pyplot as plt
@@ -178,13 +202,8 @@ def test_the_heat_of_melting_falls_as_the_enthalpies_do(validation_plot):
         for ax, i in zip(axes, (0, 4)):
             first = ax is axes[0]
             x = np.r_[0.0, contents]
-            due, change, without = (
-                np.r_[0.0, [y[i] for y in series]]
-                for series in (
-                    [changes[w][1] for w in contents],
-                    [changes[w][0] for w in contents],
-                    [lost[w] for w in contents],
-                )
+            change, due, without = (
+                np.r_[0.0, [changes[w][k][i] for w in contents]] for k in range(3)
             )
             ink = plt.rcParams['text.color']
             for y, style, label in (
@@ -202,10 +221,10 @@ def test_the_heat_of_melting_falls_as_the_enthalpies_do(validation_plot):
     validation_plot(figure, 'mantle_melt_water_heat')
 
 
-def _build(folder):
-    """Write the P-S tables of the selected curve to ``folder``; return the liquidus."""
-    paths, liquidus = _tables(), mantle_liquidus()
-    common = {
+def _inputs(folder, liquidus):
+    """Arguments of both exports for the liquidus and its solidus."""
+    paths = _tables()
+    return {
         'solidus_func': derive_solidus_from_liquidus(liquidus, _SOLIDUS),
         'liquidus_func': liquidus,
         'eos_file': paths['solid'],
@@ -216,16 +235,14 @@ def _build(folder):
         'liquid_eos_file': paths['liquid'],
         'liquidus_curve': 'exact',
     }
-    generate_spider_phase_boundaries(**common)
-    generate_spider_eos_tables(n_S=120, **common)
+
+
+def _build(folder):
+    """Write the P-S tables of the selected curve to ``folder``; return the liquidus."""
+    liquidus = mantle_liquidus()
+    generate_spider_phase_boundaries(**_inputs(folder, liquidus))
+    generate_spider_eos_tables(n_S=120, **_inputs(folder, liquidus))
     return liquidus
-
-
-def _curve(folder, name):
-    """Pressure [Pa] and entropy [J/(kg K)] of a written phase boundary."""
-    with open(folder / f'{name}_P-S.dat') as file:
-        scale = [file.readline() for _ in range(5)][4].lstrip('#').split()
-    return (np.loadtxt(folder / f'{name}_P-S.dat') * np.array(scale, float)).T
 
 
 @pytest.mark.physics_invariant
@@ -246,10 +263,10 @@ def test_the_written_tables_hold_the_wet_curve(tmp_path):
         water.set_mantle_melt_water(wt_pct)
         folder = tmp_path / str(i)
         liquidus = _build(folder)
-        P, S = _curve(folder, 'liquidus')
+        P, S = _read_ps(folder, 'liquidus_P-S.dat')
         some = np.unique(np.linspace(0, P.size - 1, 20).astype(int))
         assert np.abs(S[some] - expected(P[some], liquidus)).max() < 0.1
-        assert (S > np.interp(P, *_curve(folder, 'solidus'))).all()
+        assert (S > np.interp(P, *_read_ps(folder, 'solidus_P-S.dat'))).all()
         if wt_pct == 0.01:
             dry = held[0][some] - expected(P[some], liquidus)
             assert np.abs(dry).min() > 0.19
@@ -261,13 +278,24 @@ def test_the_written_tables_hold_the_wet_curve(tmp_path):
 
 
 @pytest.mark.physics_invariant
-def test_another_table_set_stops_a_wet_build(tmp_path, monkeypatch):
-    """With an entropy of melting in the code that is 7 % off the tables, a wet build stops before
-    it writes a file; the dry build does not read this number."""
-    monkeypatch.setattr(water, '_DS_NODES', 1.07 * water._DS_NODES)
+@pytest.mark.parametrize(
+    'export', [generate_spider_phase_boundaries, generate_spider_eos_tables]
+)
+def test_a_wet_build_that_does_not_fit_stops_before_it_writes(tmp_path, monkeypatch, export):
+    """Both exports write no file with the solidus of dry rock, and none with an entropy of melting
+    in the code that is 7 % off the tables. A liquidus that takes 1 pressure at a time is no
+    reason to stop the tables: they reach the check of the entropy."""
+    dry = derive_solidus_from_liquidus(mantle_liquidus(), _SOLIDUS)
     water.set_mantle_melt_water(4.0)
+    liquidus = mantle_liquidus()
+    inputs = _inputs(tmp_path, liquidus)
+    with pytest.raises(ValueError, match='same share of the liquidus'):
+        export(**inputs | {'solidus_func': dry})
+    if export is generate_spider_eos_tables:
+        inputs['liquidus_func'] = lambda P: liquidus(float(P))
+    monkeypatch.setattr(water, '_DS_NODES', 1.07 * water._DS_NODES)
     with pytest.raises(ValueError, match='entropy of melting'):
-        _build(tmp_path)
+        export(**inputs)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -300,7 +328,7 @@ def test_the_structure_follows_the_wet_curve_on_both_solvers():
     """At the same temperatures 4 wt% of water melts more of a mantle that lies between the 2
     curves, so the planet is 0.39 % larger. The JAX and the NumPy solve agree within 1e-4."""
     dry = _planet(0.0, jax=True)
-    jax, numpy = (_planet(4.0, jax=jax) for jax in (True, False))
+    jax, numpy = _planet(4.0, jax=True), _planet(4.0, jax=False)
     assert jax == pytest.approx(numpy, rel=1e-4)
     assert jax[0] / dry[0] - 1.0 == pytest.approx(3.9e-3, abs=2e-4)
     assert jax[1] < dry[1]  # a larger planet of the same mass has a lower central pressure
@@ -310,7 +338,8 @@ def test_the_reader_of_the_other_tests_sees_the_dilution():
     """The melt table that is read for 8 wt% is 63.5 J/(kg K) above the dry one at each pressure
     and equal in density."""
     path = _tables()['liquid']
-    P, T = np.geomspace(1e6, 1e12, 50), 1.1 * equilibrium_liquidus(np.geomspace(1e6, 1e12, 50))
+    P = np.geomspace(1e6, 1e12, 50)
+    T = 1.1 * equilibrium_liquidus(P)
     dry = _reader(load_paleos_all_properties(path))(P, T)
     water.set_mantle_melt_water(8.0)
     wet = _reader(load_paleos_all_properties(path))(P, T)

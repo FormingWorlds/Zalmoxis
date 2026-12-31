@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import logging
 import math
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -275,8 +276,8 @@ def test_one_function_per_water_content(equilibrium, monkeypatch):
 
 @pytest.mark.parametrize('wt_pct', [0.01, 8.0])
 def test_a_dry_liquidus_is_refused_in_a_wet_process(equilibrium, wt_pct):
-    """The structure solve and both exports stop before they read a file when the caller holds
-    the dry curve, or that of another water content."""
+    """The structure solve, both exports and both adiabats stop before they read a file when the
+    caller holds the dry curve, or that of another water content."""
     dry = mantle_liquidus()
     water.set_mantle_melt_water(24.0)
     other = mantle_liquidus()
@@ -296,6 +297,12 @@ def test_a_dry_liquidus_is_refused_in_a_wet_process(equilibrium, wt_pct):
         ):
             with pytest.raises(ValueError, match='needs the liquidus of mantle_liquidus'):
                 export(eos_file='no.dat', liquidus_curve='exact', **curves, **files)
+        for adiabat in (
+            eos_export.compute_surface_entropy,
+            partial(eos_export.compute_entropy_adiabat, P_cmb=135e9),
+        ):
+            with pytest.raises(ValueError, match='needs the liquidus of mantle_liquidus'):
+                adiabat(eos_file='no.dat', T_surface=3000.0, **curves, **files)
 
 
 # The melt of the tables
@@ -359,14 +366,16 @@ def test_solid_and_unselected_melt_stay_dry(tmp_path):
 
 
 def _tables_with(dS_factor):
-    """Solid and melt tables whose entropy of melting is ``dS_factor`` times that of the code."""
+    """Entropy of a solid and a melt whose difference is ``dS_factor`` times that of the code."""
     log_p, log_t = np.linspace(5.0, 12.2, 200), np.linspace(3.0, 4.2, 40)
     cells = np.ones((200, 40), bool)
     melt = twostate_grids(log_p.tobytes(), log_t.tobytes(), cells.tobytes())['s']
     dS = np.interp(np.log1p(10.0**log_p / 1e10), np.log1p(np.array(_P_GPA) / 10.0), _DS)
-    axes = {'unique_log_p': log_p, 'unique_log_t': log_t}
     lam = _dilution(water.get_mantle_melt_water())
-    return axes | {'s': melt - dS_factor * dS[:, None]}, axes | {'s': melt + lam}
+    return tuple(
+        eos_export._build_interpolator(log_p, log_t, s)
+        for s in (melt - dS_factor * dS[:, None], melt + lam)
+    )
 
 
 @pytest.mark.physics_invariant
@@ -376,33 +385,49 @@ def test_a_table_set_with_another_entropy_of_melting_is_refused(equilibrium, wt_
     and stops for 7 % less, 7 % more and a gap. A dry build checks nothing."""
     P = np.geomspace(1e5, 1.5e12, 300)
     water.set_mantle_melt_water(wt_pct)
-    curve = mantle_liquidus()
+    curves = 0.8 * mantle_liquidus()(P), mantle_liquidus()(P)
     for factor in (1.0, 0.95, 1.05):
-        eos_export._check_wet_curve(P, curve, *_tables_with(factor))
-    gap = _tables_with(1.0)
-    gap[0]['s'][100:110] = np.nan
-    for wrong in (_tables_with(0.93), _tables_with(1.07), gap):
-        with pytest.raises(ValueError, match='entropy of melting'):
-            eos_export._check_wet_curve(P, curve, *wrong)
+        eos_export._check_wet_curve(P, *curves, *_tables_with(factor))
+    solid, melt = _tables_with(1.0)
+
+    def gap(state):
+        """The solid without states around 100 GPa."""
+        return np.where(np.abs(state[:, 0] - 11.0) < 0.1, np.nan, solid(state))
+
+    for wrong, off in (
+        (_tables_with(0.93), '7'),
+        (_tables_with(1.07), '7'),
+        ((gap, melt), 'nan'),
+    ):
+        with pytest.raises(ValueError, match=f'entropy of melting .* is {off}'):
+            eos_export._check_wet_curve(P, *curves, *wrong)
     water.set_mantle_melt_water(0.0)
-    assert eos_export._check_wet_curve(P, equilibrium_liquidus, *gap) is None
+    assert eos_export._check_wet_curve(P, *curves, gap, melt) is None
 
 
 @pytest.mark.physics_invariant
-def test_a_wet_curve_that_falls_or_is_above_the_dry_one_is_refused(equilibrium):
-    """The build stops for a curve that falls with pressure and for one above the dry curve."""
+def test_a_build_takes_the_2_curves_of_one_water_content(equilibrium, monkeypatch):
+    """The build stops for a liquidus that is right at 25 GPa alone, for the curve of 8.01 wt%, for
+    one that falls with pressure, and for a solidus of dry rock, also where it is below the
+    liquidus."""
     P = np.geomspace(1e5, 1.5e12, 300)
+    water.set_mantle_melt_water(8.01)
+    other = mantle_liquidus()(P)
     water.set_mantle_melt_water(8.0)
-    good, tables = mantle_liquidus(), _tables_with(1.0)
-    for wrong in (
-        lambda p: good(p) - 200.0 * (p > 50e9),
-        lambda p: 1.2 * good(p),
-        lambda p: -good(p),
-        lambda p: np.full(np.shape(p), np.nan),
-    ):
-        with pytest.raises(ValueError, match='rise with pressure'):
-            eos_export._check_wet_curve(P, wrong, *tables)
-    eos_export._check_wet_curve(P, good, *tables)
+    good, tables = mantle_liquidus()(P), _tables_with(1.0)
+    dry = equilibrium_liquidus(P)
+    share = mantle_liquidus()(25e9) / equilibrium_liquidus(25e9)
+    for wrong in (share * dry, other, np.full(P.size, np.nan)):
+        with pytest.raises(ValueError, match='must be that of mantle_liquidus'):
+            eos_export._check_wet_curve(P, 0.8 * wrong, wrong, *tables)
+    for solidus in (0.8 * dry, np.full(P.size, np.nan)):
+        with pytest.raises(ValueError, match='same share of the liquidus'):
+            eos_export._check_wet_curve(P, solidus, good, *tables)
+    eos_export._check_wet_curve(P, 0.8 * good, good, *tables)
+    falling = good - 200.0 * (P > 50e9)
+    monkeypatch.setattr(eos_export, 'mantle_liquidus', lambda: lambda p: falling)
+    with pytest.raises(ValueError, match='rise with pressure'):
+        eos_export._check_wet_curve(P, 0.8 * falling, falling, *tables)
 
 
 # Measured melting temperatures
@@ -477,7 +502,7 @@ def test_samples_with_and_without_crystals(equilibrium, validation_plot):
                 label = name if first else None
                 ax.plot(w[k], T[k] - 273.15, 'o', color=ink, mfc=face, ms=5, label=label)
             ax.set_title(f'{p:.0f} GPa', fontweight='normal')
-            ax.set_xlabel('Water in the melt [wt%]')
+            ax.set_xlabel('Water in the sample [wt%]')
         axes[0].set_ylabel(r'Temperature [$^\circ$C]')
         legend_below(fig, ncol=4)
         return assert_text_clear(fig)
