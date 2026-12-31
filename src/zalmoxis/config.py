@@ -24,7 +24,7 @@ from .constants import (
 )
 from .eos import get_solidus_liquidus_functions
 from .eos.core_alloy import ALLOY_PREFIX, IRON_SIDES, is_alloy_mixture, split_alloy
-from .eos.mantle_melting_curve import get_mantle_melting_curve
+from .eos.mantle_melting_curve import check_mantle_melting_curve, get_mantle_melting_curve
 from .eos.temperature import _T_MAX, _T_MIN_CMB, _is_real
 from .eos_analytic import USER_SELECTABLE_MATERIALS
 from .eos_properties import EOS_REGISTRY
@@ -1067,6 +1067,7 @@ def load_solidus_liquidus_functions(
         not use it, or the selected tables do not fit it
         (:func:`zalmoxis.eos.mantle_melting_curve.check_mantle_melting_curve`).
     """
+    check_mantle_melting_curve()
     all_comps, rock = set(), set()
     for layer, v in layer_eos_config.items():
         if v:

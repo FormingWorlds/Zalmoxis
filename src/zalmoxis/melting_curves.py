@@ -44,12 +44,14 @@ from __future__ import annotations
 
 import logging
 import os
+from functools import lru_cache
 
 import numpy as np
 from scipy.interpolate import interp1d
 
 from . import get_zalmoxis_root
 from .eos.interpolation import require_eos_file
+from .eos.mantle_melt_water import dilution_entropy, get_mantle_melt_water, melting_entropy
 from .eos.mantle_melting_curve import check_mantle_melting_curve, get_mantle_melting_curve
 
 logger = logging.getLogger('fwl.' + __name__)
@@ -359,6 +361,20 @@ def equilibrium_liquidus(P):
     return T
 
 
+@lru_cache(maxsize=None)
+def _wet_liquidus(wt_pct):
+    """The liquidus of a melt with ``wt_pct`` of water [wt%], one function for each content, as
+    the caches of the solvers know a curve by its function."""
+    dilution = dilution_entropy(wt_pct)
+
+    def wet_liquidus(P):
+        """Liquidus [K] of a pressure [Pa]: the dry one over 1 + lambda / dS."""
+        T = equilibrium_liquidus(P) / (1.0 + dilution / melting_entropy(P))
+        return float(T) if np.ndim(P) == 0 else T
+
+    return wet_liquidus
+
+
 def mantle_liquidus():
     """The liquidus function of a PALEOS MgSiO3 mantle that the process has selected.
 
@@ -368,15 +384,18 @@ def mantle_liquidus():
     -------
     callable
         :func:`paleos_liquidus` or :func:`equilibrium_liquidus`, pressure [Pa] to
-        temperature [K].
+        temperature [K]. With water in the melt (:mod:`zalmoxis.eos.mantle_melt_water`) the
+        second one, lowered by its dilution of the melt.
 
     Raises
     ------
     ValueError
-        When the selected curve does not belong to the selected melt and bridgmanite
+        When the selected curve does not belong to the selected melt, bridgmanite and water
         (:func:`zalmoxis.eos.mantle_melting_curve.check_mantle_melting_curve`).
     """
     check_mantle_melting_curve()
+    if water := get_mantle_melt_water():
+        return _wet_liquidus(water)
     curves = {'paleos': paleos_liquidus, 'equilibrium': equilibrium_liquidus}
     return curves[get_mantle_melting_curve()]
 

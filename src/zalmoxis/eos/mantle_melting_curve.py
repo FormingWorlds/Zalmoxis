@@ -12,6 +12,7 @@ identifier ``'PALEOS-liquidus'`` give the selected curve to every reader.
 
 from __future__ import annotations
 
+from .mantle_melt_water import get_mantle_melt_water
 from .melt_overlay import get_melt_heat
 from .paleos_overlay import get_brg_entropy
 
@@ -50,15 +51,23 @@ def get_mantle_melting_curve():
 
 
 def check_mantle_melting_curve():
-    """Refuse ``'equilibrium'`` with another melt or bridgmanite than the ones it is made from.
+    """Refuse ``'equilibrium'`` with another melt or bridgmanite than the ones it is made from,
+    and water in the melt with another curve.
 
     Raises
     ------
     ValueError
         When the curve is ``'equilibrium'`` and ``melt_heat`` is not ``'twostate'`` or
         ``brg_entropy`` is not ``'debye893'``. The Gibbs energies of the 2 phases are then equal
-        at a temperature that is 631 to 1474 K above the curve at 25 GPa.
+        at a temperature that is 631 to 1474 K above the curve at 25 GPa. Also when
+        :func:`zalmoxis.eos.mantle_melt_water.get_mantle_melt_water` is not 0 and the curve is
+        ``'paleos'``: the fall of the curve uses the entropy of melting of these 2 phases.
     """
+    if _selected != 'equilibrium' and (water := get_mantle_melt_water()):
+        raise ValueError(
+            f"mantle_melt_water = {water} needs mantle_melting_curve = 'equilibrium', "
+            f'not {_selected!r}'
+        )
     melt, brg = get_melt_heat(), get_brg_entropy()
     if _selected == 'equilibrium' and (melt, brg) != ('twostate', 'debye893'):
         raise ValueError(

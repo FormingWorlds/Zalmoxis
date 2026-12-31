@@ -24,6 +24,7 @@ from scipy.interpolate import (
     RegularGridInterpolator,
 )
 
+from .mantle_melt_water import get_mantle_melt_water
 from .melt_overlay import get_melt_heat, melt_grids, refuse_unified_melt
 from .paleos_overlay import as_in_file, brg_cells, nabla_ad_factor
 from .registry_guard import StaleTableError, file_md5, verify, verify_digest
@@ -838,10 +839,11 @@ if hasattr(os, 'register_at_fork'):  # not on Windows
 
 def table_version(eos_file):
     """Return the resolved path and the :func:`_stat_key` of ``eos_file``, for a table that
-    cannot be read also that of the binary cache that stands in for it, and the selected melt,
-    so a table that was read with another melt counts as changed."""
+    cannot be read also that of the binary cache that stands in for it, and the selected melt
+    with its water, so a table that was read with another melt counts as changed."""
     cache = None if os.access(eos_file, os.R_OK) else _stat_key(cache_path_for(eos_file))
-    return os.path.realpath(eos_file), _stat_key(eos_file), cache, get_melt_heat()
+    melt = get_melt_heat(), get_mantle_melt_water()
+    return os.path.realpath(eos_file), _stat_key(eos_file), cache, melt
 
 
 def shared_table(eos_file, read):

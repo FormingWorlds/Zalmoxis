@@ -28,11 +28,16 @@ import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 
 from zalmoxis.eos.interpolation import ROW_DTYPE, read_table_columns, require_eos_file
+from zalmoxis.eos.mantle_melt_water import (
+    dilution_entropy,
+    get_mantle_melt_water,
+    melting_entropy,
+)
 from zalmoxis.eos.mantle_melting_curve import get_mantle_melting_curve
 from zalmoxis.eos.melt_overlay import get_melt_heat, melt_grids, refuse_unified_melt
 from zalmoxis.eos.paleos_overlay import as_in_file, shift_table
 from zalmoxis.eos.registry_guard import verify
-from zalmoxis.melting_curves import check_liquidus
+from zalmoxis.melting_curves import check_liquidus, equilibrium_liquidus
 
 logger = logging.getLogger('fwl.' + __name__)
 
@@ -116,15 +121,16 @@ def load_paleos_all_properties(eos_file):
     verify(eos_file)
     st = os.stat(path)  # a fetch in verify may have replaced the file
     file_id = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-    cached = _parse_paleos_table(path, file_id, as_in_file(), get_melt_heat())
+    melt = get_melt_heat(), get_mantle_melt_water()
+    cached = _parse_paleos_table(path, file_id, as_in_file(), melt)
     return {k: v.view() if isinstance(v, np.ndarray) else v for k, v in cached.items()}
 
 
 @lru_cache(maxsize=_TABLE_CACHE_SIZE)
-def _parse_paleos_table(eos_file, file_id, in_file, melt_heat):
+def _parse_paleos_table(eos_file, file_id, in_file, selected_melt):
     """Parse one table file, with its own bridgmanite entropy when ``in_file`` and else with
-    the higher one, and a liquid table with the selected melt; ``file_id`` and ``melt_heat``
-    only key the cache."""
+    the higher one, and a liquid table with the selected melt; ``file_id`` and
+    ``selected_melt`` only key the cache."""
     rows = np.atleast_1d(read_table_columns(eos_file, range(10), dtype=ROW_DTYPE))
     if np.char.str_len(rows['phase']).max(initial=0) >= 32:
         raise ValueError(f'{eos_file}: a phase label is 32 characters or longer')
@@ -305,6 +311,9 @@ LIQUIDUS_CURVES = ('flat', 'exact')
 #: Largest relative error of the melt temperature at the exact liquidus.
 _LIQUIDUS_RTOL = 0.01
 
+#: Largest relative error of the entropy of melting that the water in the melt acts on.
+_MELTING_ENTROPY_RTOL = 0.06
+
 
 def _check_liquidus_curve(liquidus_curve, liquidus_func, solid_eos_file, liquid_eos_file):
     """Raise ValueError unless the given tables and the selected melting curve allow
@@ -335,6 +344,47 @@ def _check_exact_liquidus(P, S_solidus, S_liquidus):
         raise ValueError(
             'the exact liquidus needs a liquid entropy above the solidus entropy at each '
             f'pressure: {bad.size} of {P.size} have none, first at P = {P[bad[0]]:.4g} Pa'
+        )
+
+
+def _check_wet_curve(P, liquidus_func, solid_table, liquid_table):
+    """Stop a build with water in the melt whose curve does not belong to the tables.
+
+    Parameters
+    ----------
+    P : ndarray
+        Rising pressures of the tables [Pa].
+    liquidus_func : callable
+        Liquidus [K] of a pressure [Pa].
+    solid_table, liquid_table : dict
+        The 2-phase tables as :func:`load_paleos_all_properties` gives them.
+
+    Raises
+    ------
+    ValueError
+        Unless the liquidus rises with pressure between 0 K and the dry one, and the entropy of
+        melting that lowers it is within 6 % of that of the tables at each pressure.
+    """
+    if not (water := get_mantle_melt_water()):
+        return
+    T_dry, T = equilibrium_liquidus(P), liquidus_func(P)
+    if not ((T > 0).all() and (T < T_dry).all() and (np.diff(T) > 0).all()):  # also for NaN
+        raise ValueError(
+            f'the liquidus with {water:g} wt% of water in the melt must rise with pressure and '
+            'lie between 0 K and the dry liquidus'
+        )
+    state = np.column_stack([np.log10(P), np.log10(T_dry)])
+    s_solid, s_melt = (
+        _build_interpolator(t['unique_log_p'], t['unique_log_t'], t['s'])(state)
+        for t in (solid_table, liquid_table)
+    )
+    miss = np.abs((s_melt - dilution_entropy() - s_solid) / melting_entropy(P) - 1.0)
+    if not (miss < _MELTING_ENTROPY_RTOL).all():
+        worst = np.argmax(np.nan_to_num(miss, nan=np.inf))
+        raise ValueError(
+            'the entropy of melting that lowers the liquidus for the water in the melt is '
+            f'{100 * miss[worst]:.1f} % off the tables at P = {P[worst]:.4g} Pa; the limit is '
+            f'{100 * _MELTING_ENTROPY_RTOL:.0f} %'
         )
 
 
@@ -475,6 +525,7 @@ def generate_spider_phase_boundaries(
         solid_tab = _load_melt_table(solid_eos_file)
         liquid_tab = _load_melt_table(liquid_eos_file)
         if solid_tab is not None and liquid_tab is not None:
+            _check_wet_curve(np.geomspace(*P_range, n_P), liquidus_func, solid_tab, liquid_tab)
             s_sol_interp = _build_interpolator(
                 solid_tab['unique_log_p'], solid_tab['unique_log_t'], solid_tab['s']
             )
@@ -1303,6 +1354,7 @@ def generate_spider_eos_tables(
         solid_tab = _load_melt_table(solid_eos_file)
         liquid_tab = _load_melt_table(liquid_eos_file)
         if solid_tab is not None and liquid_tab is not None:
+            _check_wet_curve(np.geomspace(*P_range, n_P), liquidus_func, solid_tab, liquid_tab)
             sol_lp = solid_tab['unique_log_p']
             sol_lt = solid_tab['unique_log_t']
             liq_lp = liquid_tab['unique_log_p']

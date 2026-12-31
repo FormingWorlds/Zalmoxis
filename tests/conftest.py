@@ -77,6 +77,14 @@ def _default_mantle_melting_curve(monkeypatch):
     monkeypatch.setattr(mantle_melting_curve, '_selected', mantle_melting_curve._selected)
 
 
+@pytest.fixture(autouse=True)
+def _default_mantle_melt_water(monkeypatch):
+    """After each test the water in the melt is the one that was selected before it."""
+    from zalmoxis.eos import mantle_melt_water
+
+    monkeypatch.setattr(mantle_melt_water, '_selected', mantle_melt_water._selected)
+
+
 @pytest.fixture(scope='session')
 def zalmoxis_root():
     """Root directory of the Zalmoxis repository.
