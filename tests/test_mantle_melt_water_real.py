@@ -175,7 +175,7 @@ def test_the_heat_of_melting_falls_as_the_enthalpies_do(validation_plot):
                 ax.plot(x, y, **style, label=label if first else None)
             ax.set_title('1 bar' if first else f'{P[i] / 1e9:.0f} GPa', fontweight='normal')
             ax.set_xlabel('Water in the melt [wt%]')
-        axes[0].set_ylabel('Change of the heat of melting [%]')
+        axes[0].set_ylabel('Change of heat [%]')
         legend_below(fig, ncol=3)
         return assert_text_clear(fig)
 
