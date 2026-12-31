@@ -326,9 +326,14 @@ def test_the_melt_gains_the_entropy_of_dilution(tmp_path):
         np.testing.assert_array_equal(again[name], dry[name], err_msg=name)
         if name != 's':
             np.testing.assert_array_equal(wet[name], dry[name], err_msg=name)
-    for name in ('density_grid', 'nabla_ad_grid'):
-        np.testing.assert_array_equal(wet_entry[name], dry_entry[name], err_msg=name)
+    states = np.isfinite(dry_entry['s_grid'])
+    gain = (wet_entry['s_grid'] - dry_entry['s_grid'])[states]
+    np.testing.assert_allclose(gain, _dilution(8.0), rtol=1e-9)
+    assert states.sum() == np.isfinite(dry['rho']).sum() > 100
+    for name in ('density_grid', 'nabla_ad_grid', 's_grid', 'cp_grid'):
         np.testing.assert_array_equal(again_entry[name], dry_entry[name], err_msg=name)
+        if name != 's_grid':
+            np.testing.assert_array_equal(wet_entry[name], dry_entry[name], err_msg=name)
 
 
 @pytest.mark.physics_invariant
@@ -363,6 +368,29 @@ def test_solid_and_unselected_melt_stay_dry(tmp_path):
         wet = eos_export.load_paleos_all_properties(path)
         for name in _COLUMNS:
             np.testing.assert_array_equal(wet[name], dry[name], err_msg=name)
+
+
+@pytest.mark.physics_invariant
+def test_the_aragog_tables_hold_the_diluted_melt(tmp_path):
+    """In the P-T tables of Aragog 8 wt% of water adds lambda to the entropy of the melt and
+    changes no other file."""
+    solid, liquid = _table(tmp_path, 'solid.dat', label='solid-lpcen'), _table(tmp_path)
+    set_melt_heat('twostate')
+
+    def written(wt_pct):
+        water.set_mantle_melt_water(wt_pct)
+        folder = tmp_path / f'{wt_pct:g}'
+        eos_export.generate_aragog_pt_tables_2phase(
+            solid, liquid, P_range=(1e10, 1e11), n_P=6, n_T=8, output_dir=folder
+        )
+        return {file.name: np.genfromtxt(file) for file in folder.iterdir()}
+
+    dry, wet = written(0.0), written(8.0)
+    gain = wet.pop('entropy_melt.dat') - dry.pop('entropy_melt.dat')
+    np.testing.assert_allclose(gain[:, 2], _dilution(8.0), rtol=1e-4)
+    assert wet.keys() == dry.keys() and {'entropy_solid.dat', 'density_melt.dat'} < dry.keys()
+    for name, rows in dry.items():
+        np.testing.assert_array_equal(wet[name], rows, err_msg=name)
 
 
 def _tables_with(dS_factor):
@@ -428,6 +456,30 @@ def test_a_build_takes_the_2_curves_of_one_water_content(equilibrium, monkeypatc
     monkeypatch.setattr(eos_export, 'mantle_liquidus', lambda: lambda p: falling)
     with pytest.raises(ValueError, match='rise with pressure'):
         eos_export._check_wet_curve(P, 0.8 * falling, falling, *tables)
+
+
+@pytest.mark.parametrize('name', ['phase boundaries', 'P-S tables'])
+def test_an_export_that_does_not_fit_writes_no_file(equilibrium, tmp_path, name):
+    """With water both exports stop before the first file for the solidus of dry rock, and for
+    made tables whose entropy of melting is not that of the curve."""
+    export = {
+        'phase boundaries': eos_export.generate_spider_phase_boundaries,
+        'P-S tables': eos_export.generate_spider_eos_tables,
+    }[name]
+    solid = _table(tmp_path, 'solid.dat', label='solid-lpcen', shift=-900.0)
+    dry = derive_solidus_from_liquidus(mantle_liquidus(), 0.8)
+    water.set_mantle_melt_water(4.0)
+    liquidus, out = mantle_liquidus(), tmp_path / 'out'
+    inputs = {'eos_file': solid, 'liquidus_func': liquidus, 'output_dir': out, 'n_P': 5}
+    inputs |= {'solid_eos_file': solid, 'liquid_eos_file': _table(tmp_path)}
+    inputs |= {'P_range': (1e9, 1e11), 'liquidus_curve': 'exact'}
+    for solidus, reason in (
+        (dry, 'same share of the liquidus'),
+        (derive_solidus_from_liquidus(liquidus, 0.8), 'entropy of melting'),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            export(solidus_func=solidus, **inputs)
+        assert not list(out.glob('*'))
 
 
 # Measured melting temperatures
