@@ -56,7 +56,16 @@ def _entropy_and_heat(name):
     table = load_paleos_all_properties(_tables()[name])
     axes = table['unique_log_p'], table['unique_log_t']
     s, cp = (_build_interpolator(*axes, table[column]) for column in ('s', 'cp'))
-    at = lambda f: lambda P, T: f(np.stack(np.broadcast_arrays(np.log10(P), np.log10(T)), -1))  # noqa: E731
+
+    def at(read):
+        """``read`` as a function of P [Pa] and T [K] that returns their shape."""
+
+        def value(P, T):
+            nodes = np.stack(np.broadcast_arrays(np.log10(P), np.log10(T)), -1)
+            return read(nodes).reshape(nodes.shape[:-1])
+
+        return value
+
     return at(s), at(cp)
 
 
