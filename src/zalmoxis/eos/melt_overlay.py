@@ -264,7 +264,7 @@ def melt_state(P, T, p=TWOSTATE):
 
 
 @lru_cache(maxsize=2)
-def twostate_grids(log_p, log_t, cells, dilution=0.0):
+def twostate_grids(log_p, log_t, cells):
     """The columns of :func:`melt_state` on the nodes of a table, calculated once per grid.
 
     Parameters
@@ -274,8 +274,6 @@ def twostate_grids(log_p, log_t, cells, dilution=0.0):
     cells : bytes
         The states that the file holds, as the bytes of a boolean (n_p, n_t) array. No other
         state gets a value.
-    dilution : float
-        Entropy [J/(kg K)] added to each state, that of the water in the melt.
 
     Returns
     -------
@@ -293,7 +291,6 @@ def twostate_grids(log_p, log_t, cells, dilution=0.0):
     for it, column in enumerate(held.T):
         for name, values in melt_state(P[column], T[it]).items():
             grids[name][column, it] = values
-    grids['s'] += dilution
     calculated = np.isfinite(grids['rho'])
     bounds = (grids['cp'] > grids['cv']) & (grids['cv'] > 0) & (grids['alpha'] > 0)
     broken = calculated & ~bounds
@@ -350,9 +347,10 @@ def melt_grids(log_p, log_t, s, labels, name):
     Returns
     -------
     dict or None
-        The grids of :func:`twostate_grids` for a table of MgSiO3 melt alone with the option
-        ``'twostate'``. None for a table with another phase, for one that already holds this
-        melt when the melt has no water, and with the option ``'paleos'``.
+        The grids of :func:`twostate_grids`, with the entropy of the water in the melt, for a
+        table of MgSiO3 melt alone with the option ``'twostate'``. None for a table with another
+        phase, for one that already holds this melt when the melt has no water, and with the
+        option ``'paleos'``.
 
     Raises
     ------
@@ -367,8 +365,7 @@ def melt_grids(log_p, log_t, s, labels, name):
     if _is_twostate(log_p, log_t, s, name) and not get_mantle_melt_water():
         return None
     held = np.isfinite(s)
-    axes = log_p.tobytes(), log_t.tobytes()
-    grids = twostate_grids(*axes, held.tobytes(), dilution_entropy())
+    grids = twostate_grids(log_p.tobytes(), log_t.tobytes(), held.tobytes())
     ip, it = np.nonzero(held & np.isnan(grids['rho']))
     if ip.size:
         P, T = 10.0 ** log_p[ip] / 1e9, 10.0 ** log_t[it]
@@ -383,6 +380,8 @@ def melt_grids(log_p, log_t, s, labels, name):
             T.min(),
             T.max(),
         )
+    if dilution := dilution_entropy():
+        return grids | {'s': grids['s'] + dilution}
     return grids
 
 

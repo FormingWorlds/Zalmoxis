@@ -37,7 +37,7 @@ from zalmoxis.eos.mantle_melting_curve import get_mantle_melting_curve
 from zalmoxis.eos.melt_overlay import get_melt_heat, melt_grids, refuse_unified_melt
 from zalmoxis.eos.paleos_overlay import as_in_file, shift_table
 from zalmoxis.eos.registry_guard import verify
-from zalmoxis.melting_curves import check_liquidus, equilibrium_liquidus
+from zalmoxis.melting_curves import check_liquidus, equilibrium_liquidus, mantle_liquidus
 
 logger = logging.getLogger('fwl.' + __name__)
 
@@ -347,44 +347,46 @@ def _check_exact_liquidus(P, S_solidus, S_liquidus):
         )
 
 
-def _check_wet_curve(P, liquidus_func, solid_table, liquid_table):
+def _check_wet_curve(P, T_solidus, T_liquidus, s_solid, s_melt):
     """Stop a build with water in the melt whose curve does not belong to the tables.
 
     Parameters
     ----------
     P : ndarray
-        Rising pressures of the tables [Pa].
-    liquidus_func : callable
-        Liquidus [K] of a pressure [Pa].
-    solid_table, liquid_table : dict
-        The 2-phase tables as :func:`load_paleos_all_properties` gives them.
+        Rising pressures [Pa].
+    T_solidus, T_liquidus : ndarray
+        Melting curves of the build at these pressures [K].
+    s_solid, s_melt : callable
+        Entropy [J/(kg K)] of each phase of the tables at rows of log10 Pa and log10 K.
 
     Raises
     ------
     ValueError
-        Unless the liquidus rises with pressure between 0 K and the dry one, and the entropy of
-        melting that lowers it is within 6 % of that of the tables at each pressure.
+        Unless the liquidus is the selected one and rises with pressure, the solidus is one share
+        of it, and the entropy of melting that lowers it is within 6 % of that of the tables.
     """
     if not (water := get_mantle_melt_water()):
         return
-    T_dry, T = equilibrium_liquidus(P), liquidus_func(P)
-    if not ((T > 0).all() and (T < T_dry).all() and (np.diff(T) > 0).all()):  # also for NaN
+    selected = np.allclose(T_liquidus, mantle_liquidus()(P), rtol=1e-6, atol=0.0)
+    if not (selected and (np.diff(T_liquidus) > 0).all()):  # also for NaN
         raise ValueError(
-            f'the liquidus with {water:g} wt% of water in the melt must rise with pressure and '
-            'lie between 0 K and the dry liquidus'
+            f'the liquidus with {water:g} wt% of water in the melt must be that of '
+            'mantle_liquidus() and rise with pressure'
         )
-    state = np.column_stack([np.log10(P), np.log10(T_dry)])
-    s_solid, s_melt = (
-        _build_interpolator(t['unique_log_p'], t['unique_log_t'], t['s'])(state)
-        for t in (solid_table, liquid_table)
-    )
-    miss = np.abs((s_melt - dilution_entropy() - s_solid) / melting_entropy(P) - 1.0)
+    if not np.ptp(T_solidus / T_liquidus) < 1e-6:
+        raise ValueError(
+            f'the solidus with {water:g} wt% of water in the melt must be the same share of the '
+            'liquidus at each pressure'
+        )
+    state = np.column_stack([np.log10(P), np.log10(equilibrium_liquidus(P))])
+    dS = s_melt(state) - dilution_entropy() - s_solid(state)
+    miss = np.abs(dS / melting_entropy(P) - 1.0)
     if not (miss < _MELTING_ENTROPY_RTOL).all():
         worst = np.argmax(np.nan_to_num(miss, nan=np.inf))
         raise ValueError(
             'the entropy of melting that lowers the liquidus for the water in the melt is '
-            f'{100 * miss[worst]:.1f} % off the tables at P = {P[worst]:.4g} Pa; the limit is '
-            f'{100 * _MELTING_ENTROPY_RTOL:.0f} %'
+            f'{100 * miss[worst]:.1f} % off the tables at P = {P[worst]:.4g} Pa (nan: no melt or '
+            f'solid there); the limit is {100 * _MELTING_ENTROPY_RTOL:.0f} %'
         )
 
 
@@ -525,7 +527,6 @@ def generate_spider_phase_boundaries(
         solid_tab = _load_melt_table(solid_eos_file)
         liquid_tab = _load_melt_table(liquid_eos_file)
         if solid_tab is not None and liquid_tab is not None:
-            _check_wet_curve(np.geomspace(*P_range, n_P), liquidus_func, solid_tab, liquid_tab)
             s_sol_interp = _build_interpolator(
                 solid_tab['unique_log_p'], solid_tab['unique_log_t'], solid_tab['s']
             )
@@ -541,6 +542,7 @@ def generate_spider_phase_boundaries(
     # Compute melting curve temperatures
     T_sol = np.atleast_1d(solidus_func(P_grid))
     T_liq = np.atleast_1d(liquidus_func(P_grid))
+    _check_wet_curve(P_grid, T_sol, T_liq, s_sol_interp, s_liq_interp)
 
     # Look up entropy at (P, T_solidus) from solid table
     # and at (P, T_liquidus) from liquid table
@@ -1354,7 +1356,6 @@ def generate_spider_eos_tables(
         solid_tab = _load_melt_table(solid_eos_file)
         liquid_tab = _load_melt_table(liquid_eos_file)
         if solid_tab is not None and liquid_tab is not None:
-            _check_wet_curve(np.geomspace(*P_range, n_P), liquidus_func, solid_tab, liquid_tab)
             sol_lp = solid_tab['unique_log_p']
             sol_lt = solid_tab['unique_log_t']
             liq_lp = liquid_tab['unique_log_p']
@@ -2207,11 +2208,13 @@ def compute_surface_entropy(
     FileNotFoundError
         If ``eos_file`` cannot be loaded.
     ValueError
-        If ``T_surface`` is not above 0 K and finite, or if the entropy lookup at
-        (P_surface, T_surface) returns NaN. The second is a genuine out-of-table
+        If ``liquidus_func`` is not the selected curve (:func:`check_liquidus`), if
+        ``T_surface`` is not above 0 K and finite, or if the entropy lookup at
+        (P_surface, T_surface) returns NaN. The last is a genuine out-of-table
         call (rare at surface conditions) and indicates a config mismatch or a
         corrupt table.
     """
+    check_liquidus(liquidus_func)
     curves = solidus_func is not None and liquidus_func is not None
     files = eos_file, solid_eos_file, liquid_eos_file
     table = _load_entropy_table(*files, curves)
@@ -2350,7 +2353,8 @@ def compute_entropy_adiabat(
     Raises
     ------
     ValueError
-        If ``n_points`` is below 2, if ``T_surface`` is not above 0 K and finite, or if it is
+        If ``liquidus_func`` is not the selected curve (:func:`check_liquidus`), if
+        ``n_points`` is below 2, if ``T_surface`` is not above 0 K and finite, or if it is
         below the start of a table that starts above 300 K.
     FileNotFoundError
         If the PALEOS table is not found.
@@ -2360,6 +2364,7 @@ def compute_entropy_adiabat(
     if n_points < 2:
         raise ValueError('n_points must be >= 2')
 
+    check_liquidus(liquidus_func)
     curves = solidus_func is not None and liquidus_func is not None
     files = eos_file, solid_eos_file, liquid_eos_file
     table = _load_entropy_table(*files, curves)
