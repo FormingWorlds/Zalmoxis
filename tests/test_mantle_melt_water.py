@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import logging
 import math
-from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -291,18 +290,44 @@ def test_a_dry_liquidus_is_refused_in_a_wet_process(equilibrium, wt_pct):
             'solidus_func': derive_solidus_from_liquidus(curve, 0.8),
             'liquidus_func': curve,
         }
-        for export in (
-            eos_export.generate_spider_eos_tables,
-            eos_export.generate_spider_phase_boundaries,
+        for reader, own in (
+            (eos_export.generate_spider_eos_tables, {'liquidus_curve': 'exact'}),
+            (eos_export.generate_spider_phase_boundaries, {'liquidus_curve': 'exact'}),
+            (eos_export.compute_surface_entropy, {'T_surface': 3000.0}),
+            (eos_export.compute_entropy_adiabat, {'T_surface': 3000.0}),
         ):
             with pytest.raises(ValueError, match='needs the liquidus of mantle_liquidus'):
-                export(eos_file='no.dat', liquidus_curve='exact', **curves, **files)
-        for adiabat in (
-            eos_export.compute_surface_entropy,
-            partial(eos_export.compute_entropy_adiabat, P_cmb=135e9),
-        ):
-            with pytest.raises(ValueError, match='needs the liquidus of mantle_liquidus'):
-                adiabat(eos_file='no.dat', T_surface=3000.0, **curves, **files)
+                reader(eos_file='no.dat', **own, **curves, **files)
+
+
+@pytest.mark.parametrize('wt_pct', [0.01, 8.0])
+def test_2_curves_that_do_not_belong_together_are_refused(equilibrium, wt_pct):
+    """The structure solve and both adiabats stop for the wet liquidus with the solidus of dry
+    rock or with a solidus above it, and for a liquidus that is right at 25 GPa alone. They read
+    the file for the 2 wet curves, and for any solidus of dry rock."""
+    dry, dry_solidus = mantle_liquidus(), derive_solidus_from_liquidus(mantle_liquidus(), 0.8)
+    adiabats = eos_export.compute_surface_entropy, eos_export.compute_entropy_adiabat
+    water.set_mantle_melt_water(wt_pct)
+    wet = mantle_liquidus()
+    share = wet(25e9) / dry(25e9)
+    for solidus, liquidus, reason in (
+        (dry_solidus, wet, 'same share of the liquidus'),
+        (lambda P: 1.05 * wet(P), wet, 'same share of the liquidus .* at most 1'),
+        (lambda P: np.nan, wet, 'same share of the liquidus'),
+        (lambda P: 0.8 * share * dry(P), lambda P: share * dry(P), 'at 0.0001 GPa'),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            solver.main({'layer_eos_config': _TWO_PHASE}, {}, (solidus, liquidus), None)
+        for adiabat in adiabats:
+            with pytest.raises(ValueError, match=reason):
+                adiabat('no.dat', 3000.0, solidus_func=solidus, liquidus_func=liquidus)
+    good = derive_solidus_from_liquidus(wet, 0.8)
+    for adiabat in adiabats:
+        with pytest.raises(FileNotFoundError):
+            adiabat('no.dat', 3000.0, solidus_func=good, liquidus_func=wet)
+    water.set_mantle_melt_water(0.0)
+    with pytest.raises(FileNotFoundError):
+        adiabats[0]('no.dat', 3000.0, solidus_func=lambda P: 0.7 * P, liquidus_func=dry)
 
 
 # The melt of the tables
@@ -386,24 +411,24 @@ def test_the_aragog_tables_hold_the_diluted_melt(tmp_path):
         return {file.name: np.genfromtxt(file) for file in folder.iterdir()}
 
     dry, wet = written(0.0), written(8.0)
-    gain = wet.pop('entropy_melt.dat') - dry.pop('entropy_melt.dat')
-    np.testing.assert_allclose(gain[:, 2], _dilution(8.0), rtol=1e-4)
-    assert wet.keys() == dry.keys() and {'entropy_solid.dat', 'density_melt.dat'} < dry.keys()
+    assert wet.keys() == dry.keys() and len(dry) == 8
     for name, rows in dry.items():
-        np.testing.assert_array_equal(wet[name], rows, err_msg=name)
+        gain = [0.0, 0.0, _dilution(8.0) if name == 'entropy_melt.dat' else 0.0]  # P, T, value
+        gain = np.broadcast_to(gain, rows.shape)
+        np.testing.assert_allclose(wet[name] - rows, gain, rtol=1e-4, err_msg=name)
 
 
 def _tables_with(dS_factor):
-    """Entropy of a solid and a melt whose difference is ``dS_factor`` times that of the code."""
+    """Entropy of a solid and a melt whose difference on the dry liquidus is ``dS_factor`` times
+    that of the code. At the liquidus of 24 wt% the difference is 17 to 45 % smaller."""
     log_p, log_t = np.linspace(5.0, 12.2, 200), np.linspace(3.0, 4.2, 40)
     cells = np.ones((200, 40), bool)
     melt = twostate_grids(log_p.tobytes(), log_t.tobytes(), cells.tobytes())['s']
     dS = np.interp(np.log1p(10.0**log_p / 1e10), np.log1p(np.array(_P_GPA) / 10.0), _DS)
     lam = _dilution(water.get_mantle_melt_water())
-    return tuple(
-        eos_export._build_interpolator(log_p, log_t, s)
-        for s in (melt - dS_factor * dS[:, None], melt + lam)
-    )
+    T_ratio = 10.0**log_t / equilibrium_liquidus(10.0**log_p)[:, None]
+    solid = melt - dS_factor * dS[:, None] - 600.0 * np.log(T_ratio)
+    return tuple(eos_export._build_interpolator(log_p, log_t, s) for s in (solid, melt + lam))
 
 
 @pytest.mark.physics_invariant
@@ -436,8 +461,8 @@ def test_a_table_set_with_another_entropy_of_melting_is_refused(equilibrium, wt_
 @pytest.mark.physics_invariant
 def test_a_build_takes_the_2_curves_of_one_water_content(equilibrium, monkeypatch):
     """The build stops for a liquidus that is right at 25 GPa alone, for the curve of 8.01 wt%, for
-    one that falls with pressure, and for a solidus of dry rock, also where it is below the
-    liquidus."""
+    one that falls with pressure, for a solidus of dry rock, also where it is below the
+    liquidus, and for a solidus above the liquidus."""
     P = np.geomspace(1e5, 1.5e12, 300)
     water.set_mantle_melt_water(8.01)
     other = mantle_liquidus()(P)
@@ -448,7 +473,7 @@ def test_a_build_takes_the_2_curves_of_one_water_content(equilibrium, monkeypatc
     for wrong in (share * dry, other, np.full(P.size, np.nan)):
         with pytest.raises(ValueError, match='must be that of mantle_liquidus'):
             eos_export._check_wet_curve(P, 0.8 * wrong, wrong, *tables)
-    for solidus in (0.8 * dry, np.full(P.size, np.nan)):
+    for solidus in (0.8 * dry, 1.05 * good, np.full(P.size, np.nan)):
         with pytest.raises(ValueError, match='same share of the liquidus'):
             eos_export._check_wet_curve(P, solidus, good, *tables)
     eos_export._check_wet_curve(P, 0.8 * good, good, *tables)
