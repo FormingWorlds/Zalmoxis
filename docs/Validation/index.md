@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-This page lists the validation cases of Zalmoxis by process (hydrostatic structure, mass-radius relation, equation of state, entropy of bridgmanite, heat of the MgSiO$_3$ melt, melting curve of the mantle, water in its melt, thermal state), with the test id, the reference and the tier of each, and summarises the first-principles cases.
+This page lists the validation cases of Zalmoxis with the test id, the reference and the tier of each, and summarises the first-principles cases. The cases are grouped by process: hydrostatic structure, mass-radius relation, equation of state, entropy of bridgmanite, heat of the MgSiO$_3$ melt, melting curve of the mantle, water in its melt, and thermal state.
 
 Each page states the tests with their limits, and values that were measured once. The measured values of solves with a PALEOS mantle on the pages Hydrostatic structure, Mass-radius relation and Thermal state hold the bridgmanite entropy of the PALEOS files. At 1 Earth mass the default entropy changes such a solve by less than repeated solves of one planet differ ([What changes in the structure](../Explanations/bridgmanite_entropy.md#what-changes-in-the-structure)); every test runs with the default entropy unless its page names another one. The comparison of the PALEOS table loader with a second reader uses the entropy of the files.
 

@@ -341,5 +341,5 @@ P [GPa]    dry   4 wt%    dry   4 wt%      dry   4 wt%
 ```
 
 The liquidus falls by 142 K at 1 GPa and by 271 K at 134.9 GPa.
-Its entropy falls by 68 to 100 J/(kg K), because the melt at the colder liquidus has less heat; the dilution with OH gives 34 J/(kg K) of it back.
-The distance to the solidus changes by at most 6 J/(kg K), because the solidus falls by the same factor.
+The entropy at the liquidus falls by 68 to 100 J/(kg K): the melt at the colder liquidus has less entropy, and the dilution with OH gives 34 J/(kg K) of it back.
+The difference `S_liq - S_sol` changes by at most 6 J/(kg K). The step between the 2 colder curves is smaller, and the 34 J/(kg K), which only the melt gets, make up for it.

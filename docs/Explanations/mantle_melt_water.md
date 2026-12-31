@@ -2,9 +2,9 @@
 
 At which temperature does a mantle start to crystallise when its melt holds water?
 
-At a lower one than a dry mantle. Water goes into the melt and hardly into the crystals, and a diluted melt freezes at a lower temperature, as salt water does. With 4 wt% of water in the melt, the [melting curve of a MgSiO$_3$ mantle](mantle_melting_curve.md) falls by 136 K at 1 bar and by 271 K at 135 GPa.
+At a lower one than a dry mantle. Water goes into the melt and hardly into the crystals, and a diluted melt freezes at a lower temperature, as salt water does. With 4 wt% of water in the melt, the [melting curve of a MgSiO$_3$ mantle](mantle_melting_curve.md) falls by 136 K at 1 bar and by 271 K at 135 GPa. A cooling mantle with water therefore starts to crystallise at a lower temperature, and at the same melt fraction it is colder.
 
-The option `mantle_melt_water` lowers the liquidus, the temperature above which the rock is fully molten, by this amount. It takes the mass of the water per mass of the melt with its water, in wt%. The default is 0, which leaves every curve and every table as it is.
+The option `mantle_melt_water` lowers the liquidus, the temperature above which the rock is fully molten, by this amount. You set it in Python ([how](#how-to-select-the-water-content)), not in the config file. It takes the mass of the water per mass of the melt with its water, in wt%. The default is 0, which leaves every curve and every table as it is.
 
 ## The law
 
@@ -16,7 +16,7 @@ $$
 
 with
 
-- $T_\mathrm{dry}$, the liquidus without water, from the option `'equilibrium'`;
+- $T_\mathrm{dry}$, the liquidus without water, from the melting curve `'equilibrium'`;
 - $\Delta S$, the entropy of melting in J kg$^{-1}$ K$^{-1}$: the entropy of the melt minus that of the solid;
 - $\lambda$, the entropy that 1 kg of silicate gains when it is diluted;
 - $R$, the gas constant, and $M = 59$ g mol$^{-1}$, the mean mass of 1 mol of oxides in a silicate melt;
@@ -28,9 +28,11 @@ This is Eq. 13 and 14 of Hirschmann et al. (2009)[^cite-hirschmann2009] for an i
 
 ## The entropy of melting comes from the tables
 
-Hirschmann et al. (2009) use a constant $\Delta S$ of 400 J kg$^{-1}$ K$^{-1}$ for the upper mantle. In the tables of melt and solid $\Delta S$ rises from 424 at 1 bar to 503 at 25 GPa and 711 at 135 GPa. A constant 400 would lower the liquidus at 135 GPa by 465 K in place of 271 K, so Zalmoxis uses the values of its own tables: straight lines in $\ln(1 + P/10\,\mathrm{GPa})$ between 9 pressures from 0 to 1700 GPa. They are within 4.5 % of the tables.
+Hirschmann et al. (2009) use a constant $\Delta S$ of 400 J kg$^{-1}$ K$^{-1}$ for the upper mantle. In the tables of melt and solid $\Delta S$ changes with pressure, and Zalmoxis follows them: with straight lines in $\ln(1 + P/10\,\mathrm{GPa})$ between 9 pressures from 0 to 1700 GPa. This fit gives 424 J kg$^{-1}$ K$^{-1}$ at 1 bar, 503 at 25 GPa and 711 at 135 GPa. It falls to 529 at 1700 GPa and stays there at higher pressures. It is within 4.5 % of the tables up to 1700 GPa. A constant 400 would lower the liquidus at 135 GPa by 465 K in place of 271 K.
 
 ## How far the curve falls
+
+The table gives $\lambda$ and, at 4 pressures, how far the liquidus falls.
 
 | Water \[wt%\] | $\lambda$ \[J kg$^{-1}$ K$^{-1}$\] | 1 bar \[K\] | 25 GPa \[K\] | 60 GPa \[K\] | 135 GPa \[K\] |
 |---|---|---|---|---|---|
@@ -41,21 +43,23 @@ Hirschmann et al. (2009) use a constant $\Delta S$ of 400 J kg$^{-1}$ K$^{-1}$ f
 | 15 | 108.3 | 372 | 531 | 658 | 784 |
 | 24 | 158.0 | 497 | 717 | 901 | 1079 |
 
-The solidus of a two-phase mantle is `mushy_zone_factor` times the liquidus, so it falls by the same share. The figure compares the law with melting runs of peridotite by Tenner et al. (2012)[^cite-tenner2012].
+The solidus is the temperature below which the rock is fully solid. In a two-phase mantle it is `mushy_zone_factor` times the liquidus, so it falls by the same share. The figure compares the law with melting runs of peridotite, a mantle rock, by Tenner et al. (2012)[^cite-tenner2012].
 
 <figure markdown="span">
   ![Fall of the melting temperature of peridotite at 3.5 GPa against the water in the melt](../assets/validation/mantle_melt_water_peridotite.svg#only-light)
   ![Fall of the melting temperature of peridotite at 3.5 GPa against the water in the melt](../assets/validation/mantle_melt_water_peridotite_dark.svg#only-dark)
-  <figcaption>Fall of the melting temperature at 3.5 GPa. The dots are melting runs of peridotite, the lines are 2 forms of the law.</figcaption>
+  <figcaption>Fall of the melting temperature at 3.5 GPa. Dots: melting runs of peridotite. Full line: the law of the code. Dashed line: the law with water as molecules.</figcaption>
 </figure>
 
-## The melt also gains entropy
+## What changes in the heat of melting
 
-A mantle that cools from the liquidus to the solidus must lose the heat of melting. In the pressure-entropy tables for SPIDER and Aragog this heat follows from the entropies of melt and solid, so the tables need the entropy of a diluted melt. Zalmoxis adds $\lambda$ to the entropy of every melt state. Density, heat capacity and the solid stay as they are.
+A mantle that cools from the liquidus to the solidus must lose the heat of melting. SPIDER and Aragog, 2 codes that follow this cooling, read pressure-entropy tables. In these tables the heat follows from the entropies of melt and solid. So the tables need the entropy of a diluted melt, and Zalmoxis adds $\lambda$ to every melt state. Density, heat capacity and the solid stay as they are.
 
-With 4 wt% of water the heat of melting falls by 7 % at 1 bar and by 5 % at 135 GPa, because both ends of the melting interval are colder. Without $\lambda$ it would fall by 11 % and 8 %.
+With 4 wt% of water the heat of melting falls by 7 % at 1 bar and by 5 % at 135 GPa, because both the liquidus and the solidus are colder. Without $\lambda$ it would fall by 11 % and 8 %.
 
 ## How to select the water content
+
+The option needs the two-phase mantle `PALEOS-2phase:MgSiO3`; the default mantle stops with a `StaleTableError` ([why](melt_heat.md#how-to-select-the-melt)). A structure solve also needs `rock_liquidus = "PALEOS-liquidus"` in the config ([melting curve selection](../How-to/configuration.md#melting-curve-selection)).
 
 Call 4 functions in Python before Zalmoxis reads the first table or curve ([API](../Reference/api/zalmoxis.eos.mantle_melt_water.md)):
 
@@ -75,21 +79,22 @@ The choice holds for the whole Python process, and the order of the calls is fre
 
 - 0 and every value from 0.01 to 24 wt% are accepted. Another value stops with a `ValueError`.
 - Above 15 wt% Zalmoxis logs a warning, because no liquidus of MgSiO$_3$ is measured there.
-- With another curve than `'equilibrium'`, or a liquidus that was read for another water content, Zalmoxis stops with a `ValueError`.
-- An export of tables stops before it writes a file when $\Delta S$ of its melt and solid differs from the law by more than 6 %, or when the wet curve does not rise with pressure.
+- The structure solve, the entropy adiabat and the export of the pressure-entropy tables stop with a `ValueError` when the curve is not `'equilibrium'`, or when their liquidus was read for another water content.
+- This export also stops when the solidus is not the same share of the liquidus at each pressure, or when $\Delta S$ of its melt and solid differs from the law by more than 6 %. The second happens for tables that reach beyond 2070 GPa.
 
 ## What the option assumes
 
-- **All water is OH.** With H$_2$O molecules in place of OH the curve falls too little: it misses 13 of 49 melting runs by more than 50 K, against 1 run for OH.
+- **All water is OH.** If the law counted the water as H$_2$O molecules, the curve would fall too little. That form misses 13 of 49 samples of MgSiO$_3$ by more than 50 K. The form with OH misses 1 sample by more than 50 K.
 - **The crystals hold no water.**
 - **One water content holds at every pressure and at every time.** In a planet the melt that remains becomes wetter while the mantle crystallises. The option does not follow this. Choose the content for the stage that matters.
-- **Water changes no density, heat capacity or viscosity.**
+- **Water changes no density, heat capacity or viscosity.** Water that a structure solve [mixes into the mantle](mixing.md) changes the density and is a separate setting. Zalmoxis does not take the water content of one from the other.
 
 ## Limits
 
-- **The law is tested up to 24 GPa.** We know of no melting point with a known water content at higher pressures. In the lower mantle the law rests on the ideal mixture and on $\Delta S$ of the tables.
+- **Above 13 GPa the law is hardly tested.** Samples of MgSiO$_3$ test it at 6 and 13 GPa, and runs of peridotite at 3.5 GPa. The only point at 24 GPa is 1 run with an estimated water content. We know of no melting point with a known water content at higher pressures. In the lower mantle the law rests on the ideal mixture and on $\Delta S$ of the tables.
+- **The law keeps $\Delta S$ of the dry liquidus.** In the tables $\Delta S$ is smaller at a lower temperature. The temperature at which the Gibbs energies of the diluted melt and the solid of the tables are equal is therefore a little lower than the law: at 135 GPa by 11 K with 4 wt%, 31 K with 8 wt% and 141 K with 24 wt%, at 25 GPa by 5, 17 and 89 K.
 - **At high water contents the law is too strong for peridotite.** At 3.5 GPa it is within 38 K of 12 runs with less than 13 wt% and falls up to 91 K too far for 4 runs with 16.5 to 23.4 wt%.
-- **1 run of MgSiO$_3$ does not fit.** At 13 GPa and 1700 $^\circ$C a sample with 11.9 wt% held no crystals, 171 K below the curve.
+- **1 sample of MgSiO$_3$ does not fit.** At 13 GPa and 1700 $^\circ$C a sample with 11.9 wt% held no crystals, 171 K below the curve.
 - **Liquidus and solidus fall by the same share.** In a rock with a fixed amount of water, the first melt holds most of the water, so the true solidus falls further.
 
 **Where this is checked.** [Water in the melt of the mantle](../Validation/mantle_melt_water.md) compares the law with melting runs, with its source paper and with the heat of melting.

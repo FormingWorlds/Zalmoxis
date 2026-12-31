@@ -115,7 +115,7 @@ def test_the_entropy_of_melting_is_that_of_the_tables(validation_plot):
 @pytest.mark.physics_invariant
 def test_the_curve_against_the_gibbs_energies_of_the_wet_tables():
     """The law keeps the entropy of melting of the dry liquidus. At the temperature where the melt
-    with its entropy of dilution and the solid of the tables balance, this entropy is larger, so
+    with its entropy of dilution and the solid of the tables balance, this entropy is smaller, so
     the law is too hot: at 25 and 135 GPa by 5 and 11 K at 4 wt%, 17 and 31 K at 8 wt%, 46 and
     76 K at 15 wt%, and 89 and 141 K at 24 wt%. Without water it is within 0.5 K."""
     melt = _reader(load_paleos_all_properties(_tables()['liquid']))
