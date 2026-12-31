@@ -1,0 +1,554 @@
+"""Water in the melt of the mantle: the option, the lower melting curve and its readers."""
+
+from __future__ import annotations
+
+import csv
+import logging
+import math
+from pathlib import Path
+
+import numpy as np
+import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
+
+import zalmoxis.eos.mantle_melt_water as water
+from tests._plot_checks import assert_text_clear, legend_below
+from tests.test_melt_overlay import _COLUMNS, _entry, _table
+from zalmoxis import eos_export, solver
+from zalmoxis.config import load_solidus_liquidus_functions
+from zalmoxis.eos.mantle_melting_curve import set_mantle_melting_curve
+from zalmoxis.eos.melt_overlay import set_melt_heat, twostate_grids
+from zalmoxis.eos.paleos_overlay import set_brg_entropy
+from zalmoxis.jax_eos import wrapper
+from zalmoxis.melting_curves import (
+    derive_solidus_from_liquidus,
+    equilibrium_liquidus,
+    mantle_liquidus,
+    paleos_liquidus,
+)
+
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
+
+_DATA = Path(__file__).parent / 'validation/data'
+_R = 8.314462618  # J/(mol K)
+_TWO_PHASE = {'core': 'PALEOS:iron', 'mantle': 'PALEOS-2phase:MgSiO3'}
+# Entropy of melting [J/(kg K)] of the tables at 9 pressures [GPa], linear in ln(1 + P / 10 GPa)
+_P_GPA = (0.0, 3.0, 10.0, 25.0, 60.0, 135.0, 300.0, 800.0, 1700.0)
+_DS = (424.0, 442.0, 481.3, 503.1, 639.7, 710.8, 709.3, 629.0, 529.4)
+
+
+@pytest.fixture
+def equilibrium():
+    """The curve ``'equilibrium'`` with the melt and the bridgmanite that it needs."""
+    set_melt_heat('twostate')
+    set_brg_entropy('debye893')
+    set_mantle_melting_curve('equilibrium')
+
+
+def _dilution(wt_pct, silicate=59.0, per_water=2.0):
+    """Entropy [J/(kg K)] that 1 kg of silicate gains with ``wt_pct`` of water in the melt, for
+    ``silicate`` g/mol and ``per_water`` OH for each H2O (1: molecules of water)."""
+    solute, rock = per_water * wt_pct / 18.015, (100.0 - wt_pct) / silicate
+    return _R / (1e-3 * silicate) * np.log((rock + solute) / rock)
+
+
+def _wet(T_dry, P_GPa, wt_pct, dS=None, **unit):
+    """The law written again: the liquidus [K] at which crystals and diluted melt agree."""
+    x = np.log(1.0 + np.asarray(P_GPa) / 10.0)
+    dS = np.interp(x, np.log(1.0 + np.array(_P_GPA) / 10.0), _DS) if dS is None else dS
+    return T_dry / (1.0 + _dilution(wt_pct, **unit) / dS)
+
+
+# The option
+
+
+@given(value=st.one_of(st.none(), st.booleans(), st.integers(), st.floats(), st.text()))
+@example(value=0)
+@example(value=-0.0)
+@example(value=0.01)
+@example(value=24.0)
+@example(value=np.float32(4.0))
+@example(value=True)
+@example(value=np.True_)
+@example(value='4.0')
+@example(value=np.array(4.0))
+@example(value=1e-300)
+@example(value=np.nextafter(0.01, 0.0))
+@example(value=np.nextafter(24.0, 25.0))
+@example(value=-4.0)
+@example(value=10**400)
+def test_only_a_water_content_in_range_is_taken(value):
+    """0 and 0.01 to 24 wt% are taken as a float, 0 without a sign. Every other value of any type
+    raises ValueError and keeps the selection."""
+    number = isinstance(value, (int, float, np.floating)) and not isinstance(value, bool)
+    for before in (4.0, 0.0):
+        water.set_mantle_melt_water(before)
+        if number and (value == 0 or 0.01 <= value <= 24):
+            water.set_mantle_melt_water(value)
+            assert repr(water.get_mantle_melt_water()) == repr(abs(float(value)))
+        else:
+            with pytest.raises(ValueError, match='mantle_melt_water must be 0 or 0.01 to 24'):
+                water.set_mantle_melt_water(value)
+            assert repr(water.get_mantle_melt_water()) == repr(before)
+
+
+def test_the_process_starts_dry_and_warns_beyond_the_measurements(caplog):
+    """No water is selected at the start. A value above 15 wt% gives a warning with the value,
+    15 wt% gives none."""
+    assert water.get_mantle_melt_water() == 0
+    with caplog.at_level(logging.WARNING, logger='fwl'):
+        water.set_mantle_melt_water(15.0)
+        assert not caplog.records
+        water.set_mantle_melt_water(15.1)
+    assert ['15.1 wt%' in r.getMessage() for r in caplog.records] == [True]
+
+
+# The law
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('wt_pct', [0.01, 1.0, 4.0, 15.0, 24.0, 36.0])
+def test_the_curve_is_the_law_of_ideal_dilution(equilibrium, monkeypatch, wt_pct):
+    """At 3,000 pressures the liquidus is T_dry / (1 + lambda / dS), as an array and one by one,
+    in the 3 parts of the dry curve and 1 step beside their joints. It rises with pressure and
+    stays between 0 K and the dry curve. The factor twice, water as molecules and a silicate
+    unit of 1 oxygen all miss it."""
+    monkeypatch.setattr(water, 'MAX_WT_PCT', 36.0)
+    water.set_mantle_melt_water(wt_pct)
+    curve = mantle_liquidus()
+    joints = np.array([21.6393084037e9, 150e9])
+    beside = np.r_[np.nextafter(joints, 0.0), joints, np.nextafter(joints, 1e12)]
+    P = np.sort(np.r_[np.geomspace(1e5, 1.6e12, 3000), beside])
+    dry, wet = equilibrium_liquidus(P), curve(P)
+    np.testing.assert_allclose(wet, _wet(dry, P / 1e9, wt_pct), rtol=1e-12)
+    np.testing.assert_allclose([curve(float(p)) for p in P], wet, rtol=1e-14)
+    assert (np.diff(wet) > 0).all() and (0 < wet).all() and (wet < dry).all()
+    for wrong in (
+        _wet(wet, P / 1e9, wt_pct),
+        _wet(dry, P / 1e9, wt_pct, per_water=1.0),
+        _wet(dry, P / 1e9, wt_pct, silicate=100.4 / 3),
+    ):
+        assert np.abs(wrong / wet - 1).max() > 1e-6
+    assert isinstance(curve(1e9), float)
+
+
+@pytest.mark.physics_invariant
+def test_the_size_of_the_drop(equilibrium):
+    """The entropy of dilution at 6 water contents and the drop at 1 bar and 135 GPa have the
+    values of a calculation by hand: 4 wt% is 0.8904 mol OH against 1.6271 mol of silicate for
+    100 g of melt. More water always gives a lower curve."""
+    found = [water.dilution_entropy(w) for w in (1.0, 2.0, 4.0, 8.0, 15.0, 24.0)]
+    np.testing.assert_allclose(found, (9.0, 17.7, 34.0, 63.5, 108.3, 158.0), atol=0.05)
+    by_hand = _R / 0.059 * math.log(1.0 + (2 * 4 / 18.015) / (96 / 59))
+    assert water.dilution_entropy(4.0) == pytest.approx(by_hand, rel=1e-12)
+    drops = []
+    for w in (4.0, 8.0):
+        water.set_mantle_melt_water(w)
+        assert water.dilution_entropy() == water.dilution_entropy(w)
+        drops.append([equilibrium_liquidus(P) - mantle_liquidus()(P) for P in (1e5, 135e9)])
+    np.testing.assert_allclose(drops, [(135.9, 271.0), (238.5, 487.2)], atol=1.0)
+
+
+@example(P=5e-324)
+@given(P=st.floats(allow_nan=True, allow_infinity=True))
+def test_every_number_as_a_pressure(P):
+    """A single pressure and an array give one value: 0 K at and below 0 Pa and NaN for NaN, as
+    with the dry curve, and a positive temperature below the dry one at a finite pressure."""
+    set_melt_heat('twostate'), set_brg_entropy('debye893')
+    set_mantle_melting_curve('equilibrium')
+    water.set_mantle_melt_water(8.0)
+    curve = mantle_liquidus()
+    one, dry = curve(P), equilibrium_liquidus(P)
+    assert isinstance(one, float)
+    np.testing.assert_allclose(curve(np.array([P, 25e9]))[0], one, rtol=1e-14)
+    if np.isnan(P):
+        assert np.isnan(one)
+    elif P <= 0:
+        assert one == dry == 0
+    elif np.isfinite(P):
+        assert 0 < one < dry
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_the_law_gives_the_water_contents_of_the_source():
+    """The dilution with an entropy of melting of 400 J/(kg K) needs the water that Hirschmann
+    et al. (2009, p. 65 and 66) state for 4 drops below the solidus of dry peridotite.
+
+    They give about 6, 5, 11.5 and 14.5 to 17 wt% for 190 K at 90 km, 170 K at 110 km, 370 K at
+    220 km and 500 K at 300 to 400 km, from Eq. 13 and 14 with 59 g/mol for the silicate. The
+    solidus is that of their Eq. 2a and of Hirschmann (2000); the pressures of the depths are
+    2.8, 3.45, 7.2 and 13.4 GPa. Water as molecules needs over 3 wt% more in each case.
+
+    Reference: Hirschmann et al. 2009, https://doi.org/10.1016/j.pepi.2009.04.001.
+    """
+    P = np.array([2.8, 3.45, 7.2, 13.4])
+    low = 1120.7 + 132.9 * P - 5.1 * P**2
+    high = -1.092 * (P - 10.0) ** 2 + 32.39 * (P - 10.0) + 1935.0
+    solidus = np.where(P < 10.0, low, high) + 273.15
+    w = np.linspace(0.1, 40.0, 4000)
+
+    def need(entropy):
+        drops = solidus[:, None] * (1.0 - 1.0 / (1.0 + entropy / 400.0))
+        return np.array([np.interp(d, row, w) for d, row in zip((190, 170, 370, 500), drops)])
+
+    stated = np.array([6.0, 5.0, 11.5, 15.75])
+    found = need(np.array([water.dilution_entropy(x) for x in w]))
+    assert (np.abs(found - stated) < (0.5, 0.5, 0.5, 1.25)).all()
+    assert (need(_dilution(w, per_water=1.0)) - stated > 3.0).all()
+
+
+# The readers of the curve
+
+
+def test_water_needs_the_equilibrium_curve(equilibrium):
+    """With water the default curve, another melt and another bridgmanite are refused where the
+    curve is read and where the layers of a structure are loaded, for any mantle. Without water
+    the 2 functions of the code come back."""
+    assert mantle_liquidus() is equilibrium_liquidus
+    water.set_mantle_melt_water(4.0)
+    assert load_solidus_liquidus_functions(_TWO_PHASE)[1] is mantle_liquidus()
+    for change, back in ((set_melt_heat, 'twostate'), (set_brg_entropy, 'debye893')):
+        change('paleos')
+        with pytest.raises(ValueError, match="needs melt_heat = 'twostate'"):
+            mantle_liquidus()
+        change(back)
+    set_mantle_melting_curve('paleos')
+    for read in (
+        mantle_liquidus,
+        lambda: load_solidus_liquidus_functions(_TWO_PHASE),
+        lambda: load_solidus_liquidus_functions({'mantle': 'Seager2007:MgSiO3'}),
+    ):
+        with pytest.raises(ValueError, match="mantle_melt_water = 4.0 needs .*'equilibrium'"):
+            read()
+    water.set_mantle_melt_water(0.0)
+    assert mantle_liquidus() is paleos_liquidus
+
+
+def test_one_function_per_water_content(equilibrium, monkeypatch):
+    """0, 8 and 0 wt% in one process: the liquidus, the solidus and the curve tables of the JAX
+    structure solve follow, and the dry ones come back bit for bit."""
+    monkeypatch.setattr(wrapper, '_MELT_TABLE_CACHE', {})
+    P, held = np.geomspace(1e8, 5e12, 4096), []
+    for w in (0.0, 8.0, 0.0, 8.0):
+        water.set_mantle_melt_water(w)
+        solidus, liquidus = load_solidus_liquidus_functions(_TWO_PHASE, mushy_zone_factor=0.8)
+        table = wrapper._melt_curve_tables(solidus, liquidus)
+        np.testing.assert_allclose(10.0 ** table['log_T_liq_table'], liquidus(P), rtol=1e-9)
+        np.testing.assert_allclose(
+            table['log_T_sol_table'], table['log_T_liq_table'] + np.log10(0.8), rtol=1e-12
+        )
+        held.append((liquidus, table))
+    for name in ('log_T_liq_table', 'log_T_sol_table'):
+        np.testing.assert_array_equal(held[0][1][name], held[2][1][name])
+        assert (held[1][1][name] < held[0][1][name]).all()
+    assert held[0][0] is held[2][0] and held[1][0] is held[3][0]
+
+
+@pytest.mark.parametrize('wt_pct', [0.01, 8.0])
+def test_a_dry_liquidus_is_refused_in_a_wet_process(equilibrium, wt_pct):
+    """The structure solve and both exports stop before they read a file when the caller holds
+    the dry curve, or that of another water content."""
+    dry = mantle_liquidus()
+    water.set_mantle_melt_water(24.0)
+    other = mantle_liquidus()
+    water.set_mantle_melt_water(wt_pct)
+    config = {'layer_eos_config': _TWO_PHASE}
+    files = {'solid_eos_file': 'no_solid.dat', 'liquid_eos_file': 'no_liquid.dat'}
+    for curve in (dry, other):
+        with pytest.raises(ValueError, match='needs the liquidus of mantle_liquidus'):
+            solver.main(config, {}, (curve, curve), None)
+        curves = {
+            'solidus_func': derive_solidus_from_liquidus(curve, 0.8),
+            'liquidus_func': curve,
+        }
+        for export in (
+            eos_export.generate_spider_eos_tables,
+            eos_export.generate_spider_phase_boundaries,
+        ):
+            with pytest.raises(ValueError, match='needs the liquidus of mantle_liquidus'):
+                export(eos_file='no.dat', liquidus_curve='exact', **curves, **files)
+
+
+# The melt of the tables
+
+
+@pytest.mark.physics_invariant
+def test_the_melt_gains_the_entropy_of_dilution(tmp_path):
+    """Both readers add lambda to the entropy of each melt state and change no other column.
+    0 wt% gives the dry bits again in the same process."""
+    path = _table(tmp_path)
+    set_melt_heat('twostate')
+
+    def read(wt_pct):
+        water.set_mantle_melt_water(wt_pct)
+        return eos_export.load_paleos_all_properties(path), _entry(path)
+
+    (dry, dry_entry), (wet, wet_entry), (again, again_entry) = map(read, (0.0, 8.0, 0.0))
+    gain = (wet['s'] - dry['s'])[np.isfinite(dry['rho'])]
+    np.testing.assert_allclose(gain, _dilution(8.0), rtol=1e-9)
+    for name in _COLUMNS:
+        np.testing.assert_array_equal(again[name], dry[name], err_msg=name)
+        if name != 's':
+            np.testing.assert_array_equal(wet[name], dry[name], err_msg=name)
+    for name in ('density_grid', 'nabla_ad_grid'):
+        np.testing.assert_array_equal(wet_entry[name], dry_entry[name], err_msg=name)
+        np.testing.assert_array_equal(again_entry[name], dry_entry[name], err_msg=name)
+
+
+@pytest.mark.physics_invariant
+def test_a_file_that_holds_the_calculated_melt_gains_it_too(tmp_path):
+    """A liquid table with the entropies of the ``'twostate'`` melt is read as it is without
+    water. With water both readers give the same diluted melt as for the PALEOS table."""
+    calculated, paleos = _table(tmp_path, 'new.dat', column=3), _table(tmp_path)
+    file = eos_export.load_paleos_all_properties(calculated)
+    set_melt_heat('twostate')
+    dry = eos_export.load_paleos_all_properties(calculated)
+    np.testing.assert_array_equal(dry['s'], file['s'])
+    water.set_mantle_melt_water(8.0)
+    wet = eos_export.load_paleos_all_properties(calculated)
+    for name in _COLUMNS:
+        expected = eos_export.load_paleos_all_properties(paleos)[name]
+        np.testing.assert_array_equal(wet[name], expected, err_msg=name)
+    np.testing.assert_array_equal(
+        _entry(calculated)['density_grid'], _entry(paleos)['density_grid']
+    )
+
+
+def test_solid_and_unselected_melt_stay_dry(tmp_path):
+    """Water changes no solid table, and no liquid table that is read with ``'paleos'``."""
+    solid = _table(tmp_path, 'solid.dat', label='solid-brg')
+    liquid = _table(tmp_path)
+    for melt, path in (('twostate', solid), ('paleos', liquid)):
+        set_melt_heat(melt)
+        water.set_mantle_melt_water(0.0)
+        dry = eos_export.load_paleos_all_properties(path)
+        water.set_mantle_melt_water(24.0)
+        wet = eos_export.load_paleos_all_properties(path)
+        for name in _COLUMNS:
+            np.testing.assert_array_equal(wet[name], dry[name], err_msg=name)
+
+
+def _tables_with(dS_factor):
+    """Solid and melt tables whose entropy of melting is ``dS_factor`` times that of the code."""
+    log_p, log_t = np.linspace(5.0, 12.2, 200), np.linspace(3.0, 4.2, 40)
+    cells = np.ones((200, 40), bool)
+    melt = twostate_grids(log_p.tobytes(), log_t.tobytes(), cells.tobytes())['s']
+    dS = np.interp(np.log1p(10.0**log_p / 1e10), np.log1p(np.array(_P_GPA) / 10.0), _DS)
+    axes = {'unique_log_p': log_p, 'unique_log_t': log_t}
+    lam = _dilution(water.get_mantle_melt_water())
+    return axes | {'s': melt - dS_factor * dS[:, None]}, axes | {'s': melt + lam}
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('wt_pct', [0.01, 24.0])
+def test_a_table_set_with_another_entropy_of_melting_is_refused(equilibrium, wt_pct):
+    """A wet build passes for tables whose entropy of melting is within 6 % of that of the curve
+    and stops for 7 % less, 7 % more and a gap. A dry build checks nothing."""
+    P = np.geomspace(1e5, 1.5e12, 300)
+    water.set_mantle_melt_water(wt_pct)
+    curve = mantle_liquidus()
+    for factor in (1.0, 0.95, 1.05):
+        eos_export._check_wet_curve(P, curve, *_tables_with(factor))
+    gap = _tables_with(1.0)
+    gap[0]['s'][100:110] = np.nan
+    for wrong in (_tables_with(0.93), _tables_with(1.07), gap):
+        with pytest.raises(ValueError, match='entropy of melting'):
+            eos_export._check_wet_curve(P, curve, *wrong)
+    water.set_mantle_melt_water(0.0)
+    assert eos_export._check_wet_curve(P, equilibrium_liquidus, *gap) is None
+
+
+@pytest.mark.physics_invariant
+def test_a_wet_curve_that_falls_or_is_above_the_dry_one_is_refused(equilibrium):
+    """The build stops for a curve that falls with pressure and for one above the dry curve."""
+    P = np.geomspace(1e5, 1.5e12, 300)
+    water.set_mantle_melt_water(8.0)
+    good, tables = mantle_liquidus(), _tables_with(1.0)
+    for wrong in (
+        lambda p: good(p) - 200.0 * (p > 50e9),
+        lambda p: 1.2 * good(p),
+        lambda p: -good(p),
+        lambda p: np.full(np.shape(p), np.nan),
+    ):
+        with pytest.raises(ValueError, match='rise with pressure'):
+            eos_export._check_wet_curve(P, wrong, *tables)
+    eos_export._check_wet_curve(P, good, *tables)
+
+
+# Measured melting temperatures
+
+
+def _rows(name):
+    """The rows of a data file, without its comments."""
+    with open(_DATA / name) as file:
+        return list(csv.DictReader(line for line in file if not line.startswith('#')))
+
+
+def _code(P_GPa, wt_pct):
+    """Liquidus of the code [K] for a water content."""
+    water.set_mantle_melt_water(wt_pct)
+    return mantle_liquidus()(P_GPa * 1e9)
+
+
+_WRONG = {
+    'dry': lambda P, w: equilibrium_liquidus(P * 1e9),
+    'Katz': lambda P, w: equilibrium_liquidus(P * 1e9) - 43.0 * w**0.75,
+    'molecules': lambda P, w: _wet(equilibrium_liquidus(P * 1e9), P, w, per_water=1.0),
+    '111 g/mol': lambda P, w: _wet(equilibrium_liquidus(P * 1e9), P, w, silicate=111.0),
+}
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_samples_with_and_without_crystals(equilibrium, validation_plot):
+    """43 of 49 samples of MgSiO3 with 4 to 15 wt% of water at 6 and 13 GPa lie on the right side
+    of the liquidus: colder with crystals, hotter without. 5 others miss it by at most 50 K, the
+    error of the temperature. The sample at 13 GPa, 1700 C and 11.9 wt% misses it by 171 K.
+
+    The dry curve misses 13 samples by more than 50 K, water as molecules 13, the fall of Katz
+    et al. (2003) at 1 bar 12, and a silicate unit of 111 g/mol 9.
+
+    Reference: Novella 2013, Tables 5.1 to 5.3, https://epub.uni-bayreuth.de/1799, and Novella
+    et al. 2017, https://doi.org/10.1016/j.gca.2016.12.042. See
+    ``docs/Validation/mantle_melting_curve.md``.
+    """
+    rows = _rows('mgsio3_water_melting.csv')
+    P, T, w = (np.array([float(r[k]) for r in rows]) for k in ('p_gpa', 't_c', 'water_wt_pct'))
+    T, crystals = T + 273.15, np.array([r['state'] == 'crystals' for r in rows])
+
+    def misses(curve):
+        """Kelvin on the wrong side of the curve, for each sample on it."""
+        above = np.array([curve(p, x) for p, x in zip(P, w)]) - T
+        return np.sort(np.abs(above[(above > 0) != crystals]))[::-1]
+
+    found = misses(_code)
+    assert len(rows) == 49 and len(found) == 6
+    np.testing.assert_allclose(found, (171, 34, 34, 25, 17, 15), atol=1.0)
+    assert (found[1:] < 50.0).all()
+    large = {name: int((misses(curve) > 50.0).sum()) for name, curve in _WRONG.items()}
+    assert large == {'dry': 13, 'Katz': 12, 'molecules': 13, '111 g/mol': 9}
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, axes = plt.subplots(1, 2, figsize=(9.0, 4.6), sharey=True)
+        ink, x = plt.rcParams['text.color'], np.linspace(0.01, 16.0, 60)
+        for ax, p in zip(axes, (6.0, 13.0)):
+            first = ax is axes[0]
+            curve = [_code(p, v) - 273.15 for v in x]
+            ax.plot(x, curve, color='C1', label='liquidus with water' if first else None)
+            dry = np.full(x.size, equilibrium_liquidus(p * 1e9) - 273.15)
+            ax.plot(x, dry, color='C2', ls='--', label='dry liquidus' if first else None)
+            for held, face, name in (
+                (crystals, ink, 'crystals and melt'),
+                (~crystals, 'none', 'melt only'),
+            ):
+                k = held & (P == p)
+                label = name if first else None
+                ax.plot(w[k], T[k] - 273.15, 'o', color=ink, mfc=face, ms=5, label=label)
+            ax.set_title(f'{p:.0f} GPa', fontweight='normal')
+            ax.set_xlabel('Water in the melt [wt%]')
+        axes[0].set_ylabel(r'Temperature [$^\circ$C]')
+        legend_below(fig, ncol=4)
+        return assert_text_clear(fig)
+
+    validation_plot(figure, 'mantle_melt_water_samples')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_drop_of_the_melting_temperature_of_peridotite(equilibrium, validation_plot):
+    """At 3.5 GPa the fall of the melting temperature of peridotite agrees with 12 runs with less
+    than 13 wt% of water: mean within 15 K, each within 50 K. The 4 runs with 16.5 to 23.4 wt%
+    are at most 100 K off: the law is too strong there.
+
+    The dry curve, the fall of Katz et al. (2003) at 1 bar, water as molecules and a silicate
+    unit of 1 oxygen (33.5 g/mol) miss a limit.
+
+    Reference: Tenner et al. 2012, Table 5, https://doi.org/10.1029/2011GC003942. See
+    ``docs/Validation/mantle_melting_curve.md``.
+    """
+    rows = _rows('peridotite_water_melting.csv')
+    T, w, drop = (
+        np.array([float(r[k]) for r in rows]) for k in ('t_c', 'water_wt_pct', 'drop')
+    )
+    dry = T + 273.15 + drop  # K, peridotite without water and with the same melt fraction
+    low = w < 13.0
+
+    def miss(curve):
+        """Fall of the law minus the measured one [K]; the ratio wet to dry is that of MgSiO3."""
+        ratio = np.array([curve(3.5, x) for x in w]) / equilibrium_liquidus(3.5e9)
+        return dry * (1.0 - ratio) - drop
+
+    found = miss(_code)
+    assert low.sum() == 12 and w[~low].min() == pytest.approx(16.5)
+    assert abs(found[low].mean()) < 15.0 and np.abs(found[low]).max() < 50.0
+    assert np.abs(found[~low]).max() < 100.0
+    pinned = found[low].mean(), np.abs(found[low]).max(), np.abs(found[~low]).max()
+    np.testing.assert_allclose(pinned, (4.0, 38.0, 91.0), atol=1.0)
+    others = _WRONG | {
+        '33.5 g/mol': lambda P, w: _wet(equilibrium_liquidus(P * 1e9), P, w, silicate=33.5)
+    }
+    for name in ('dry', 'Katz', 'molecules', '33.5 g/mol'):
+        wrong = miss(others[name])[low]
+        assert abs(wrong.mean()) > 15.0 and np.abs(wrong).max() > 50.0, name
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.5, 4.6))
+        x, at = np.linspace(0.01, 24.0, 80), float(np.median(dry))
+        for name, curve, color, style in (
+            ('law of the code', _code, 'C1', '-'),
+            ('water as molecules', _WRONG['molecules'], 'C2', '--'),
+        ):
+            ratio = np.array([curve(3.5, v) for v in x]) / equilibrium_liquidus(3.5e9)
+            ax.plot(x, at * (1.0 - ratio), color=color, ls=style, label=name)
+        ax.plot(w, drop, 'o', color=plt.rcParams['text.color'], ms=5, label='measured')
+        ax.set_xlabel('Water in the melt [wt%]')
+        ax.set_ylabel('Fall of the melting temperature [K]')
+        legend_below(fig, ncol=3)
+        return assert_text_clear(fig)
+
+    validation_plot(figure, 'mantle_melt_water_peridotite')
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.reference_pinned
+def test_the_wet_point_at_24_gpa(equilibrium, validation_plot):
+    """At 24 GPa and about 13 wt% of water the liquidus is within 100 K of 2100 C, where a melt was
+    found beside bridgmanite and stishovite; the dry curve is over 250 K hotter.
+
+    The case is weak: the melt is that of a peridotite, 2 solids are present, and its water is
+    an estimate. No melting point with a known water content exists above 26 GPa.
+
+    Reference: Xie et al. 2024, Table 1, run S7705, and p. 5,
+    https://doi.org/10.1016/j.epsl.2024.118651. See ``docs/Validation/mantle_melting_curve.md``.
+    """
+    measured = 2100.0
+    found = _code(24.0, 13.0) - 273.15
+    assert abs(found - measured) < 100.0
+    assert found == pytest.approx(2037.0, abs=1.0)
+    assert equilibrium_liquidus(24e9) - 273.15 - measured > 250.0
+    assert abs(_WRONG['molecules'](24.0, 13.0) - 273.15 - measured) > 100.0
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.5, 4.6))
+        x = np.unique(np.r_[np.linspace(0.01, 30.0, 60), 21.6393])
+        for wt_pct, color, style in ((0.0, 'C2', '--'), (13.0, 'C1', '-')):
+            label = (
+                'dry liquidus' if wt_pct == 0 else f'liquidus with {wt_pct:.0f} wt% of water'
+            )
+            ax.plot(x, _code(x, wt_pct) - 273.15, color=color, ls=style, label=label)
+        ink = plt.rcParams['text.color']
+        ax.plot([24.0], [measured], 'o', color=ink, ms=6, label='run with about 13 wt%')
+        ax.set_xlabel('Pressure [GPa]')
+        ax.set_ylabel(r'Temperature [$^\circ$C]')
+        legend_below(fig, ncol=3)
+        return assert_text_clear(fig)
+
+    validation_plot(figure, 'mantle_melt_water_24_gpa')

@@ -1,0 +1,22 @@
+# Partial melting of peridotite with water at 3.5 GPa: 16 runs in a multi-anvil press.
+# Tenner, Hirschmann & Humayun (2012, https://doi.org/10.1029/2011GC003942), Table 5, p. 12.
+# water_wt_pct: water in the melt from the mass balance of the run [wt% of the melt with its water].
+# drop: temperature of dry peridotite with the same melt fraction minus that of the run [K], Eq. 6,
+#   which also corrects for the Mg number of the sample and for CO2 in the melt.
+run,t_c,water_wt_pct,drop
+M384,1350,8.1,221
+M388,1375,6.7,221
+M387,1425,5.3,180
+M382,1450,4.9,157
+M418,1450,4.5,157
+M399,1275,12.3,294
+M396,1300,11.7,266
+M402,1325,9.9,275
+M412,1325,9.5,259
+M395,1350,9.2,237
+M411,1350,8.8,260
+M417,1350,8.0,234
+M423,1200,23.4,390
+M422,1225,19.0,377
+M426,1250,19.7,358
+M434,1275,16.5,329

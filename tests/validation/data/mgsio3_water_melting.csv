@@ -1,0 +1,57 @@
+# Melting of MgSiO3 with water in a multi-anvil press: 49 samples of 16 runs.
+# Novella (2013), PhD thesis, Universitaet Bayreuth, https://epub.uni-bayreuth.de/1799/1/Novella_thesis.pdf:
+#   Table 5.1, p. 109 (water of the mixtures En A to En H, wt% of the sample with its water),
+#   Table 5.2, p. 114 (6 GPa) and Table 5.3, p. 115 (13 GPa): the part MgSiO3-H2O.
+# The same runs: Novella et al. (2017), https://doi.org/10.1016/j.gca.2016.12.042.
+# state: crystals = enstatite with melt, also with stishovite or forsterite; melt = melt alone.
+# from_power = 1: the temperature is an estimate from the heating power.
+p_gpa,run,t_c,mixture,water_wt_pct,state,from_power
+6,V732,1050,D,15.2,crystals,1
+6,V732,1050,C,11.9,crystals,1
+6,V732,1050,B,8.2,crystals,1
+6,V732,1050,A,4.3,crystals,1
+6,V702,1250,C,11.9,crystals,0
+6,V702,1250,H,13.6,crystals,0
+6,V731,1250,D,15.2,crystals,0
+6,V704,1300,F,6.3,crystals,1
+6,V704,1300,G,10.1,crystals,1
+6,V704,1300,H,13.6,crystals,1
+6,V704,1300,D,15.2,crystals,1
+6,V738B,1500,A,4.3,crystals,0
+6,V738B,1500,B,8.2,crystals,0
+6,V738B,1500,C,11.9,crystals,0
+6,Z1023B,1500,G,10.1,crystals,0
+6,Z1023B,1500,C,11.9,crystals,0
+6,Z1023B,1500,H,13.6,crystals,0
+6,Z1023B,1500,D,15.2,crystals,0
+6,Z1020B,1550,C,11.9,crystals,0
+6,Z1020B,1550,H,13.6,crystals,0
+6,Z1020B,1550,D,15.2,melt,0
+6,V703B,1600,G,10.1,crystals,0
+6,V703B,1600,C,11.9,melt,0
+6,V703B,1600,H,13.6,melt,0
+6,V703B,1600,D,15.2,melt,0
+6,V730B,1600,F,6.3,crystals,1
+6,V730B,1600,G,10.1,crystals,1
+6,V730B,1600,H,13.6,melt,1
+6,V709B,1600,G,10.1,crystals,0
+6,V709B,1600,C,11.9,melt,0
+6,V709B,1600,H,13.6,melt,0
+6,V709B,1600,D,15.2,melt,0
+6,V737B,1650,F,6.3,crystals,0
+6,V737B,1650,G,10.1,melt,0
+6,V737B,1650,C,11.9,melt,0
+13,Z825B,1300,D,15.2,crystals,0
+13,Z825B,1300,G,10.1,crystals,0
+13,Z825B,1300,F,6.3,crystals,0
+13,Z824B,1500,D,15.2,crystals,0
+13,Z824B,1500,C,11.9,crystals,0
+13,Z824B,1500,B,8.2,crystals,0
+13,Z837B,1600,D,15.2,crystals,0
+13,Z837B,1600,G,10.1,crystals,0
+13,Z837B,1600,F,6.3,crystals,0
+13,Z826A,1700,C,11.9,melt,0
+13,Z826A,1700,F,6.3,crystals,0
+13,Z836B,1900,D,15.2,melt,0
+13,Z836B,1900,G,10.1,melt,0
+13,Z836B,1900,A,4.3,crystals,0
