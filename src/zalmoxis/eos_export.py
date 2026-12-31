@@ -37,7 +37,12 @@ from zalmoxis.eos.mantle_melting_curve import get_mantle_melting_curve
 from zalmoxis.eos.melt_overlay import get_melt_heat, melt_grids, refuse_unified_melt
 from zalmoxis.eos.paleos_overlay import as_in_file, shift_table
 from zalmoxis.eos.registry_guard import verify
-from zalmoxis.melting_curves import check_liquidus, equilibrium_liquidus, mantle_liquidus
+from zalmoxis.melting_curves import (
+    check_liquidus,
+    check_wet_solidus,
+    equilibrium_liquidus,
+    mantle_liquidus,
+)
 
 logger = logging.getLogger('fwl.' + __name__)
 
@@ -357,7 +362,8 @@ def _check_wet_curve(P, T_solidus, T_liquidus, s_solid, s_melt):
     T_solidus, T_liquidus : ndarray
         Melting curves of the build at these pressures [K].
     s_solid, s_melt : callable
-        Entropy [J/(kg K)] of each phase of the tables at rows of log10 Pa and log10 K.
+        Entropy [J/(kg K)] of each phase of the tables, that of the melt with its water, at rows
+        of log10 Pa and log10 K.
 
     Raises
     ------
@@ -373,11 +379,7 @@ def _check_wet_curve(P, T_solidus, T_liquidus, s_solid, s_melt):
             f'the liquidus with {water:g} wt% of water in the melt must be that of '
             'mantle_liquidus() and rise with pressure'
         )
-    if not np.ptp(T_solidus / T_liquidus) < 1e-6:
-        raise ValueError(
-            f'the solidus with {water:g} wt% of water in the melt must be the same share of the '
-            'liquidus at each pressure'
-        )
+    check_wet_solidus(T_solidus, T_liquidus)
     state = np.column_stack([np.log10(P), np.log10(equilibrium_liquidus(P))])
     dS = s_melt(state) - dilution_entropy() - s_solid(state)
     miss = np.abs(dS / melting_entropy(P) - 1.0)
@@ -2208,13 +2210,13 @@ def compute_surface_entropy(
     FileNotFoundError
         If ``eos_file`` cannot be loaded.
     ValueError
-        If ``liquidus_func`` is not the selected curve (:func:`check_liquidus`), if
+        If the curves are not the selected ones (:func:`check_liquidus`), if
         ``T_surface`` is not above 0 K and finite, or if the entropy lookup at
         (P_surface, T_surface) returns NaN. The last is a genuine out-of-table
         call (rare at surface conditions) and indicates a config mismatch or a
         corrupt table.
     """
-    check_liquidus(liquidus_func)
+    check_liquidus(liquidus_func, solidus_func)
     curves = solidus_func is not None and liquidus_func is not None
     files = eos_file, solid_eos_file, liquid_eos_file
     table = _load_entropy_table(*files, curves)
@@ -2353,7 +2355,7 @@ def compute_entropy_adiabat(
     Raises
     ------
     ValueError
-        If ``liquidus_func`` is not the selected curve (:func:`check_liquidus`), if
+        If the curves are not the selected ones (:func:`check_liquidus`), if
         ``n_points`` is below 2, if ``T_surface`` is not above 0 K and finite, or if it is
         below the start of a table that starts above 300 K.
     FileNotFoundError
@@ -2364,7 +2366,7 @@ def compute_entropy_adiabat(
     if n_points < 2:
         raise ValueError('n_points must be >= 2')
 
-    check_liquidus(liquidus_func)
+    check_liquidus(liquidus_func, solidus_func)
     curves = solidus_func is not None and liquidus_func is not None
     files = eos_file, solid_eos_file, liquid_eos_file
     table = _load_entropy_table(*files, curves)

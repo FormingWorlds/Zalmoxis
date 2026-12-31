@@ -75,12 +75,12 @@ set_mantle_melting_curve('equilibrium')
 set_mantle_melt_water(4.0)                # wt% of the melt with its water
 ```
 
-The choice holds for the whole Python process, and the order of the calls is free. Take the curve from `zalmoxis.melting_curves.mantle_liquidus()` after the calls. The last step of the tutorial [Build the SPIDER P-S tables](../Tutorials/spider_tables.md#step-9-water-in-the-melt) builds tables with water. No key of the Zalmoxis config file selects the water content.
+The choice holds for the whole Python process, and the order of the calls is free. After the calls, take the liquidus from `zalmoxis.melting_curves.mantle_liquidus()` and derive the solidus from it. The last step of the tutorial [Build the SPIDER P-S tables](../Tutorials/spider_tables.md#step-9-water-in-the-melt) builds tables with water. No key of the Zalmoxis config file selects the water content.
 
 - 0 and every value from 0.01 to 24 wt% are accepted. Another value stops with a `ValueError`.
 - Above 15 wt% Zalmoxis logs a warning, because no liquidus of MgSiO$_3$ is measured there.
-- The structure solve, the entropy adiabat and the export of the pressure-entropy tables stop with a `ValueError` when the curve is not `'equilibrium'`, or when their liquidus was read for another water content.
-- This export also stops when the solidus is not the same share of the liquidus at each pressure, or when $\Delta S$ of its melt and solid differs from the law by more than 6 %. The second happens for tables that reach beyond 2070 GPa. The structure solve does not compare $\Delta S$ with the tables, so do not use the option for a planet with a higher pressure in the mantle.
+- The structure solve, the entropy adiabat and the export of the pressure-entropy tables stop with a `ValueError` when the curve is not `'equilibrium'`, when their liquidus was read for another water content, or when their solidus is not the same share of the liquidus at each pressure.
+- This export also stops when $\Delta S$ of its melt and solid differs from the law by more than 6 %. This happens for tables that reach beyond 2070 GPa. The structure solve does not compare $\Delta S$ with the tables, so do not use the option for a planet with a higher pressure in the mantle.
 
 ## What the option assumes
 

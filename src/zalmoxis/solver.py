@@ -1188,7 +1188,8 @@ def main(
         if not any_component_is_tdep({k: v for k, v in mixes.items() if k in CORE_LAYERS}):
             logger.info('The core EOS reads no temperature; core_temperature_arrays is unused.')
             core_temperature_arrays = None
-    check_liquidus((melting_curves_functions or (None, None))[1])
+    solidus_func, liquidus_func = melting_curves_functions or (None, None)
+    check_liquidus(liquidus_func, solidus_func)
     # the layer and ICB checks also for callers that skip validate_config
     _check_two_layer_core(config_params['layer_eos_config'])
     _check_icb_rule(config_params, core_table=table is not None)

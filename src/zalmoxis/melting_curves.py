@@ -400,28 +400,57 @@ def mantle_liquidus():
     return curves[get_mantle_melting_curve()]
 
 
-def check_liquidus(liquidus_func):
+def check_wet_solidus(T_solidus, T_liquidus):
+    """Refuse a solidus that does not belong to the liquidus of a melt with water.
+
+    Parameters
+    ----------
+    T_solidus, T_liquidus : array_like
+        Melting curves at the same pressures [K].
+
+    Raises
+    ------
+    ValueError
+        Unless the solidus is the same share, at most 1, of the liquidus at each pressure.
+    """
+    share = np.asarray(T_solidus) / np.asarray(T_liquidus)
+    if not (np.ptp(share) < 1e-6 and share.max() < 1.0 + 1e-6):  # also for NaN
+        raise ValueError(
+            f'the solidus with {get_mantle_melt_water():g} wt% of water in the melt must be the '
+            'same share of the liquidus at each pressure, at most 1'
+        )
+
+
+def check_liquidus(liquidus_func, solidus_func=None):
     """Refuse a liquidus of the caller that is not the selected one, when that is ``'equilibrium'``.
 
     Parameters
     ----------
     liquidus_func : callable or None
         Temperature [K] of a pressure [Pa]; None where no layer needs a melting curve.
+    solidus_func : callable or None
+        Solidus [K] of a pressure [Pa] that is used with it. Read only with water in the melt.
 
     Raises
     ------
     ValueError
-        When it is more than 0.01 K off at 25 GPa, or for a reason of :func:`mantle_liquidus`.
+        When the liquidus is more than 0.01 K off at 25 GPa, or with water in the melt also at
+        1 bar or 135 GPa; for a reason of :func:`check_wet_solidus` or :func:`mantle_liquidus`.
     """
     selected = mantle_liquidus()
     if selected is paleos_liquidus or liquidus_func is None:
         return
-    found, wanted = float(np.ravel(liquidus_func(25e9))[0]), selected(25e9)
-    if not abs(found - wanted) < 0.01:
-        raise ValueError(
-            f"mantle_melting_curve = 'equilibrium' needs the liquidus of mantle_liquidus(): the "
-            f'given one gives {found:.2f} K at 25 GPa, not {wanted:.2f} K'
-        )
+    wet = get_mantle_melt_water() > 0
+    pressures = (1e5, 25e9, 135e9) if wet else (25e9,)
+    found = [float(np.ravel(liquidus_func(P))[0]) for P in pressures]
+    for P, T in zip(pressures, found):
+        if not abs(T - selected(P)) < 0.01:
+            raise ValueError(
+                f"mantle_melting_curve = 'equilibrium' needs the liquidus of mantle_liquidus(): "
+                f'the given one gives {T:.2f} K at {P / 1e9:g} GPa, not {selected(P):.2f} K'
+            )
+    if wet and solidus_func is not None:
+        check_wet_solidus([float(np.ravel(solidus_func(P))[0]) for P in pressures], found)
 
 
 # ── Iron melting curves ────────────────────────────────────────────────
