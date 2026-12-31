@@ -10,12 +10,13 @@ You will see:
 - how the entropy of bridgmanite sets the solidus;
 - how hot the default liquidus is at high pressure;
 - how the calculated melt moves the liquidus;
-- how a colder melting curve moves both boundaries.
+- how a colder melting curve moves both boundaries;
+- how water in the melt lowers both boundaries further.
 
 [Phase tables for SPIDER and Aragog](../Explanations/ps_tables.md#phase-windows-of-the-p-s-tables) explains the method.
 
 You need a working installation with the PALEOS tables under `data/` (see [First run](firstrun.md), Step 1).
-Run every block from the repository root, in one Python session, in the order of the steps; all 8 steps together take about 90 seconds.
+Run every block from the repository root, in one Python session, in the order of the steps; all 9 steps together take about 2 minutes.
 
 ## Step 1: build the tables
 
@@ -296,3 +297,49 @@ P [GPa]   paleos   equilibrium   paleos   equil.    paleos   equil.
 At 24.9 GPa the liquidus is 836 K colder and its entropy 478 J/(kg K) lower.
 The distance to the solidus is 14 % smaller there, and almost equal at 134.9 GPa.
 A melt that starts on the published liquidus must therefore lose more heat before it starts to crystallise on the colder curve.
+
+## Step 9: water in the melt
+
+Water that dissolves in the melt lowers the melting curve ([why](../Explanations/mantle_melt_water.md)).
+`set_mantle_melt_water` takes the water content of the melt in wt% and needs the melt and the curve of step 8.
+The block builds the tables without water and with 4 wt%.
+
+```python
+from zalmoxis.eos.mantle_melt_water import set_mantle_melt_water
+
+wet = {}
+set_melt_heat('twostate')
+set_mantle_melting_curve('equilibrium')
+try:
+    for water in (0.0, 4.0):
+        set_mantle_melt_water(water)
+        liquidus = mantle_liquidus()  # read it after the choice of the water content
+        curves = derive_solidus_from_liquidus(liquidus, 0.8), liquidus
+        both = generate_spider_eos_tables(unified, *curves, n_S=280, liquidus_curve='exact', **kw)
+        wet[water] = liquidus(P), both['S_curve']['melt'], both['S_curve']['solid']
+finally:
+    set_mantle_melt_water(0.0)  # the default
+    set_mantle_melting_curve('paleos')
+    set_melt_heat('paleos')
+
+print('            T_liq [K]        S_liq         S_liq - S_sol')
+print('P [GPa]    dry   4 wt%    dry   4 wt%      dry   4 wt%')
+for target in (1.0, 25.0, 60.0, 135.0):
+    i = np.argmin(np.abs(P - target * 1e9))
+    (T1, liq1, sol1), (T2, liq2, sol2) = ([x[i] for x in wet[water]] for water in wet)
+    print(f'{P[i] / 1e9:7.1f}  {T1:5.0f}   {T2:5.0f}  {liq1:5.0f}   {liq2:5.0f}', end='')
+    print(f'    {liq1 - sol1:5.0f}   {liq2 - sol2:5.0f}')
+```
+
+```text
+            T_liq [K]        S_liq         S_liq - S_sol
+P [GPa]    dry   4 wt%    dry   4 wt%      dry   4 wt%
+    1.0   1946    1804   3279    3179      744     747
+   24.9   2994    2804   3643    3553      817     816
+   59.9   4547    4317   4148    4075      947     945
+  134.9   5931    5660   4307    4239     1001     995
+```
+
+The liquidus falls by 142 K at 1 GPa and by 271 K at 134.9 GPa.
+Its entropy falls by 68 to 100 J/(kg K), because the melt at the colder liquidus has less heat; the dilution with OH gives 34 J/(kg K) of it back.
+The distance to the solidus changes by at most 6 J/(kg K), because the solidus falls by the same factor.

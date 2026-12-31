@@ -71,11 +71,14 @@ def _entropy_and_heat(name):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_the_entropy_of_melting_is_that_of_the_tables():
+def test_the_entropy_of_melting_is_that_of_the_tables(validation_plot):
     """At 1,200 pressures from 1 bar to 1,700 GPa the entropy of melting of the code is within
     4.5 % of the melt minus the solid of the tables at the dry liquidus. The error of the curve is
     at most 6.5 K at 4 wt% and 10.8 K at 8 wt% below 400 GPa. A constant 400 J/(kg K), the value
-    of Tenner et al. (2012, https://doi.org/10.1029/2011GC003942), is over 40 % off."""
+    of Tenner et al. (2012, https://doi.org/10.1029/2011GC003942), is over 40 % off.
+
+    Reference: the 2 tables of the mantle. See ``docs/Validation/mantle_melt_water.md``.
+    """
     P = np.geomspace(1e5, 1.7e12, 1200)
     T = equilibrium_liquidus(P)
     (melt, _), (solid, _) = _entropy_and_heat('liquid'), _entropy_and_heat('solid')
@@ -89,6 +92,23 @@ def test_the_entropy_of_melting_is_that_of_the_tables():
         lam = water.dilution_entropy(wt_pct)
         off = T / (1.0 + lam / water.melting_entropy(P)) - T / (1.0 + lam / dS)
         assert np.abs(off[low]).max() < limit + 0.1
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.5, 4.6))
+        x = P[::15] / 1e9
+        ax.plot(x, dS[::15], color='C1', label='tables')
+        ink = {'color': plt.rcParams['text.color'], 'ls': '--'}
+        ax.plot(x, water.melting_entropy(P[::15]), **ink, label='law of the code')
+        ax.axhline(400.0, color='C2', ls=':', label='constant value')
+        ax.set(xscale='log', ylim=(300.0, 800.0), xlabel='Pressure [GPa]')
+        ax.minorticks_off()  # keeps the SVG small
+        ax.set_ylabel(r'$\Delta S$ [J kg$^{-1}$ K$^{-1}$]')
+        legend_below(fig, ncol=3)
+        return assert_text_clear(fig)
+
+    validation_plot(figure, 'mantle_melt_water_entropy')
 
 
 def _interval_heat(P, wt_pct):
@@ -129,7 +149,7 @@ def test_the_heat_of_melting_falls_as_the_enthalpies_do(validation_plot):
 
     Reference: the enthalpy of an ideal mixture is the sum of those of its parts, so the heat
     follows from the heat capacities of the dry tables. See
-    ``docs/Validation/mantle_melting_curve.md``.
+    ``docs/Validation/mantle_melt_water.md``.
     """
     P = np.array([1e-4, 5.0, 25.0, 60.0, 135.0, 300.0, 800.0]) * 1e9
     dry, dry_exact = _interval_heat(P, 0.0)

@@ -94,7 +94,7 @@ The choice holds for the whole Python process. No key of the Zalmoxis config fil
 
 The option needs the solid and the liquid table as 2 files, the mantle `PALEOS-2phase:MgSiO3`. The default mantle, the unified table `PALEOS:MgSiO3`, holds the melting curve of the PALEOS melt, so Zalmoxis stops with a `StaleTableError` when a run reads it with `'twostate'`. An export accepts it as the first argument when both 2-phase files are given, because it then takes no entropy from it; `compute_surface_entropy` and `compute_entropy_adiabat` need the 2 melting curves too. It is never accepted in the place of the solid or the liquid file. The [API page](../Reference/api/zalmoxis.eos.melt_overlay.md) lists the liquid tables that the option accepts.
 
-Zalmoxis calculates the melt on the nodes of the liquid table when it reads the table, which takes about 3 s once per process. The files on disk do not change.
+Zalmoxis calculates the melt on the nodes of the liquid table when it reads the table, which takes about 3 s once per process. The files on disk do not change. With [water in the melt](mantle_melt_water.md) the entropy of every melt state rises by the entropy of dilution.
 
 ## Where the melt has no value
 

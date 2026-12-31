@@ -64,7 +64,7 @@ The heat of melting is in MJ kg$^{-1}$: the entropy of melting of the tables, wi
   <figcaption>The 2 liquidus curves and measured melting points of MgSiO<sub>3</sub>. Triangles that point down are samples that held liquid, so the true curve lies below them.</figcaption>
 </figure>
 
-At 5 GPa the liquidus is 2226 K in place of 2523 K. With a two-phase mantle the solidus is `mushy_zone_factor` times the liquidus, so it moves with the curve. A mantle that cools then starts to crystallise at a lower temperature, and at the same melt fraction it is colder.
+At 5 GPa the liquidus is 2226 K in place of 2523 K. With a two-phase mantle the solidus is `mushy_zone_factor` times the liquidus, so it moves with the curve. A mantle that cools then starts to crystallise at a lower temperature, and at the same melt fraction it is colder. [Water in the melt](mantle_melt_water.md) lowers both curves further.
 
 ## How to select the curve
 

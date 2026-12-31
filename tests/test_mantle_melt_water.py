@@ -137,7 +137,7 @@ def test_the_curve_is_the_law_of_ideal_dilution(equilibrium, monkeypatch, wt_pct
 @pytest.mark.physics_invariant
 def test_the_size_of_the_drop(equilibrium):
     """The entropy of dilution at 6 water contents and the drop at 1 bar and 135 GPa have the
-    values of a calculation by hand: 4 wt% is 0.8904 mol OH against 1.6271 mol of silicate for
+    values of a calculation by hand: 4 wt% is 0.4441 mol OH against 1.6271 mol of silicate for
     100 g of melt. More water always gives a lower curve."""
     found = [water.dilution_entropy(w) for w in (1.0, 2.0, 4.0, 8.0, 15.0, 24.0)]
     np.testing.assert_allclose(found, (9.0, 17.7, 34.0, 63.5, 108.3, 158.0), atol=0.05)
@@ -173,7 +173,7 @@ def test_every_number_as_a_pressure(P):
 
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
-def test_the_law_gives_the_water_contents_of_the_source():
+def test_the_law_gives_the_water_contents_of_the_source(validation_plot):
     """The dilution with an entropy of melting of 400 J/(kg K) needs the water that Hirschmann
     et al. (2009, p. 65 and 66) state for 4 drops below the solidus of dry peridotite.
 
@@ -182,7 +182,8 @@ def test_the_law_gives_the_water_contents_of_the_source():
     solidus is that of their Eq. 2a and of Hirschmann (2000); the pressures of the depths are
     2.8, 3.45, 7.2 and 13.4 GPa. Water as molecules needs over 3 wt% more in each case.
 
-    Reference: Hirschmann et al. 2009, https://doi.org/10.1016/j.pepi.2009.04.001.
+    Reference: Hirschmann et al. 2009, https://doi.org/10.1016/j.pepi.2009.04.001. See
+    ``docs/Validation/mantle_melt_water.md``.
     """
     P = np.array([2.8, 3.45, 7.2, 13.4])
     low = 1120.7 + 132.9 * P - 5.1 * P**2
@@ -196,8 +197,33 @@ def test_the_law_gives_the_water_contents_of_the_source():
 
     stated = np.array([6.0, 5.0, 11.5, 15.75])
     found = need(np.array([water.dilution_entropy(x) for x in w]))
-    assert (np.abs(found - stated) < (0.5, 0.5, 0.5, 1.25)).all()
-    assert (need(_dilution(w, per_water=1.0)) - stated > 3.0).all()
+    limit = np.array([0.5, 0.5, 0.5, 1.25])
+    assert (np.abs(found - stated) < limit).all()
+    molecules = need(_dilution(w, per_water=1.0))
+    assert (molecules - stated > 3.0).all()
+
+    def figure():
+        import matplotlib.pyplot as plt
+
+        fig, ax = plt.subplots(figsize=(6.5, 4.6))
+        ax.errorbar(
+            range(4),
+            stated,
+            limit,
+            fmt='o',
+            color=plt.rcParams['text.color'],
+            capsize=4,
+            label='source paper',
+        )
+        ax.plot(range(4), found, 'D', color='C1', mfc='none', ms=9, label='law of the code')
+        ax.plot(range(4), molecules, 's', color='C2', ms=6, label='water as molecules')
+        ax.set_xticks(range(4), [f'{p:g} GPa' for p in P])
+        ax.set_ylim(0.0, None)
+        ax.set_ylabel('Water in the melt [wt%]')
+        legend_below(fig, ncol=3)
+        return assert_text_clear(fig)
+
+    validation_plot(figure, 'mantle_melt_water_source')
 
 
 # The readers of the curve
@@ -414,7 +440,7 @@ def test_samples_with_and_without_crystals(equilibrium, validation_plot):
 
     Reference: Novella 2013, Tables 5.1 to 5.3, https://epub.uni-bayreuth.de/1799, and Novella
     et al. 2017, https://doi.org/10.1016/j.gca.2016.12.042. See
-    ``docs/Validation/mantle_melting_curve.md``.
+    ``docs/Validation/mantle_melt_water.md``.
     """
     rows = _rows('mgsio3_water_melting.csv')
     P, T, w = (np.array([float(r[k]) for r in rows]) for k in ('p_gpa', 't_c', 'water_wt_pct'))
@@ -470,7 +496,7 @@ def test_drop_of_the_melting_temperature_of_peridotite(equilibrium, validation_p
     unit of 1 oxygen (33.5 g/mol) miss a limit.
 
     Reference: Tenner et al. 2012, Table 5, https://doi.org/10.1029/2011GC003942. See
-    ``docs/Validation/mantle_melting_curve.md``.
+    ``docs/Validation/mantle_melt_water.md``.
     """
     rows = _rows('peridotite_water_melting.csv')
     T, w, drop = (
@@ -527,7 +553,7 @@ def test_the_wet_point_at_24_gpa(equilibrium, validation_plot):
     an estimate. No melting point with a known water content exists above 26 GPa.
 
     Reference: Xie et al. 2024, Table 1, run S7705, and p. 5,
-    https://doi.org/10.1016/j.epsl.2024.118651. See ``docs/Validation/mantle_melting_curve.md``.
+    https://doi.org/10.1016/j.epsl.2024.118651. See ``docs/Validation/mantle_melt_water.md``.
     """
     dry, measured = 2480.0, 2100.0
 

@@ -149,7 +149,7 @@ When any T-dependent EOS is assigned to any layer, the `temperature_mode`, `surf
 
 **What the factor does.** In the mushy zone, the density is volume-averaged between the solid-side and the liquid-side table values. A factor of `0.8` gives a mushy zone similar to the Stixrude (2014)[^cite-stixrude2014] cryoscopic depression. Values below 0.7 are rejected, because unphysically wide mushy zones cause solver instabilities.
 
-**Two-phase mantle.** For a two-phase mantle (`PALEOS-2phase:MgSiO3`, `PALEOS-2phase:MgSiO3-highres` or `PALEOS-API-2phase:MgSiO3`) the factor applies only with `rock_liquidus = "PALEOS-liquidus"`, which sets the solidus to `mushy_zone_factor * liquidus`. The option for a [colder melting curve](../Explanations/mantle_melting_curve.md) needs this liquidus.
+**Two-phase mantle.** For a two-phase mantle (`PALEOS-2phase:MgSiO3`, `PALEOS-2phase:MgSiO3-highres` or `PALEOS-API-2phase:MgSiO3`) the factor applies only with `rock_liquidus = "PALEOS-liquidus"`, which sets the solidus to `mushy_zone_factor * liquidus`. The options for a [colder melting curve](../Explanations/mantle_melting_curve.md) and for [water in the melt](../Explanations/mantle_melt_water.md) need this liquidus.
 With any other liquidus a value below 1.0 is rejected, unless a unified PALEOS table (for example a `PALEOS:iron` core) is also configured.
 The two-phase mantle then uses its configured curves, and the factor has no effect on it.
 
