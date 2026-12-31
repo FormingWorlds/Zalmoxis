@@ -8,10 +8,18 @@ import pytest
 from scipy.integrate import cumulative_trapezoid
 
 import zalmoxis.eos.mantle_melt_water as water
-from tests._core_table_helpers import _key, _solve
+from tests._converged_solve import assert_finished
+from tests._core_table_helpers import _key
 from tests._plot_checks import assert_text_clear, legend_below
 from tests.test_eos_export_melt_window_real import _tables
+from tests.test_jax_temperature_arrays import _CONFIG, _INPUT_DIR
 from tests.test_mantle_melting_curve_real import _reader
+from zalmoxis import solver
+from zalmoxis.config import (
+    load_material_dictionaries,
+    load_solidus_liquidus_functions,
+    load_zalmoxis_config,
+)
 from zalmoxis.eos.mantle_melting_curve import set_mantle_melting_curve
 from zalmoxis.eos.melt_overlay import melt_state, set_melt_heat
 from zalmoxis.eos.paleos_overlay import set_brg_entropy
@@ -234,17 +242,39 @@ def test_another_table_set_stops_a_wet_build(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
 
+def _planet(wt_pct, jax):
+    """Radius [m], central and core-mantle boundary pressure [Pa] and central density [kg/m3] of
+    1 Earth mass with a mantle from 4300 K at the core to 1900 K at the surface."""
+    water.set_mantle_melt_water(wt_pct)
+    cfg = load_zalmoxis_config(_CONFIG)
+    cfg.update(rock_liquidus='PALEOS-liquidus', mushy_zone_factor=_SOLIDUS, use_jax=jax)
+    cfg.update(relative_tolerance=1e-8, absolute_tolerance=1e-9)
+    curves = load_solidus_liquidus_functions(
+        cfg['layer_eos_config'], cfg['rock_solidus'], cfg['rock_liquidus'], _SOLIDUS
+    )
+    r = np.linspace(3.46e6, 6.6e6, 80)
+    T = np.linspace(4300.0, 1900.0, 80)
+    result = solver.main(
+        cfg,
+        load_material_dictionaries(),
+        curves,
+        _INPUT_DIR,
+        temperature_function=lambda r_, p_: float(np.interp(r_, r, T)),
+        temperature_arrays=(r, T),
+    )
+    assert_finished(result)
+    return _key(result)
+
+
 @pytest.mark.physics_invariant
 def test_the_structure_follows_the_wet_curve_on_both_solvers():
-    """1 Earth mass with a mantle at the dry solidus of a magma ocean: with 24 wt% the JAX and
-    the NumPy solve agree within 1e-4, and the planet is larger than the dry one, because more
-    of its mantle is melt."""
-    ode = {'relative_tolerance': 1e-8, 'absolute_tolerance': 1e-9}
-    dry = _key(_solve(jax=True, **ode)[0])
-    water.set_mantle_melt_water(24.0)
-    jax, numpy = (_key(_solve(jax=jax, **ode)[0]) for jax in (True, False))
+    """At the same temperatures 4 wt% of water melts more of a mantle that lies between the 2
+    curves, so the planet is 0.39 % larger. The JAX and the NumPy solve agree within 1e-4."""
+    dry = _planet(0.0, jax=True)
+    jax, numpy = (_planet(4.0, jax=jax) for jax in (True, False))
     assert jax == pytest.approx(numpy, rel=1e-4)
-    assert jax[0] / dry[0] - 1.0 > 1e-3
+    assert jax[0] / dry[0] - 1.0 == pytest.approx(3.9e-3, abs=2e-4)
+    assert jax[1] < dry[1]  # a larger planet of the same mass has a lower central pressure
 
 
 def test_the_reader_of_the_other_tests_sees_the_dilution():
