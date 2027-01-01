@@ -132,8 +132,10 @@ def test_the_curve_against_the_gibbs_energies_of_the_wet_tables():
         water.set_mantle_melt_water(wt_pct)
         melt = _reader(load_paleos_all_properties(_tables()['liquid']))
         gibbs = _melting(melt, solid, P[:, None], T)[0] - zero  # falls with T
-        assert (np.nanmax(gibbs, axis=1) > 0).all() and (np.nanmin(gibbs, axis=1) < 0).all()
-        balance = np.array([np.interp(0.0, -g, T) for g in gibbs])
+        balance = []
+        for g in gibbs:
+            (i,) = np.flatnonzero((g[:-1] > 0) & (g[1:] <= 0))  # 1 crossing, between 2 states
+            balance.append(T[i] + (T[i + 1] - T[i]) * g[i] / (g[i] - g[i + 1]))
         np.testing.assert_allclose(mantle_liquidus()(P) - balance, excess, atol=0.6)
 
 

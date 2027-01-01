@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import itertools
 import logging
 import math
 from pathlib import Path
@@ -303,8 +304,8 @@ def test_a_dry_liquidus_is_refused_in_a_wet_process(equilibrium, wt_pct):
 @pytest.mark.parametrize('wt_pct', [0.01, 8.0])
 def test_2_curves_that_do_not_belong_together_are_refused(equilibrium, wt_pct):
     """The structure solve and both adiabats stop for the wet liquidus with the solidus of dry
-    rock or with a solidus above it, and for a liquidus that is right at 25 GPa alone. They read
-    the file for the 2 wet curves. Without water the solidus is not checked."""
+    rock or with a solidus above it, and for a curve that is wrong at 1 bar or 135 GPa alone. They
+    read the file for 2 wet curves, also equal ones. Without water the solidus is not checked."""
     dry, dry_solidus = mantle_liquidus(), derive_solidus_from_liquidus(mantle_liquidus(), 0.8)
     adiabats = eos_export.compute_surface_entropy, eos_export.compute_entropy_adiabat
     water.set_mantle_melt_water(wt_pct)
@@ -313,18 +314,20 @@ def test_2_curves_that_do_not_belong_together_are_refused(equilibrium, wt_pct):
     for solidus, liquidus, reason in (
         (dry_solidus, wet, 'same share of the liquidus'),
         (lambda P: 1.05 * wet(P), wet, 'same share of the liquidus .* at most 1'),
+        (lambda P: 1.0000005 * wet(P), wet, 'same share of the liquidus .* at most 1'),
+        (lambda P: (0.8 if P < 1e11 else 0.7) * wet(P), wet, 'same share of the liquidus'),
         (lambda P: np.nan, wet, 'same share of the liquidus'),
         (lambda P: 0.8 * share * dry(P), lambda P: share * dry(P), 'at 0.0001 GPa'),
+        (wet, lambda P: wet(P) if P < 1e11 else 1.01 * wet(P), 'at 135 GPa'),
     ):
         with pytest.raises(ValueError, match=reason):
             solver.main({'layer_eos_config': _TWO_PHASE}, {}, (solidus, liquidus), None)
         for adiabat in adiabats:
             with pytest.raises(ValueError, match=reason):
                 adiabat('no.dat', 3000.0, solidus_func=solidus, liquidus_func=liquidus)
-    good = derive_solidus_from_liquidus(wet, 0.8)
-    for adiabat in adiabats:
+    for adiabat, solidus in itertools.product(adiabats, (lambda P: 0.8 * wet(P), wet)):
         with pytest.raises(FileNotFoundError):
-            adiabat('no.dat', 3000.0, solidus_func=good, liquidus_func=wet)
+            adiabat('no.dat', 3000.0, solidus_func=solidus, liquidus_func=wet)
     water.set_mantle_melt_water(0.0)
     with pytest.raises(FileNotFoundError):
         adiabats[0]('no.dat', 3000.0, solidus_func=lambda P: 0.7 * P, liquidus_func=dry)
@@ -411,7 +414,7 @@ def test_the_aragog_tables_hold_the_diluted_melt(tmp_path):
         return {file.name: np.genfromtxt(file) for file in folder.iterdir()}
 
     dry, wet = written(0.0), written(8.0)
-    assert wet.keys() == dry.keys() and len(dry) == 8
+    assert wet.keys() == dry.keys() and len(dry) == 8 and 'entropy_melt.dat' in dry
     for name, rows in dry.items():
         gain = np.zeros_like(rows)
         if name == 'entropy_melt.dat':
@@ -483,6 +486,23 @@ def test_a_build_takes_the_2_curves_of_one_water_content(equilibrium, monkeypatc
     monkeypatch.setattr(eos_export, 'mantle_liquidus', lambda: lambda p: falling)
     with pytest.raises(ValueError, match='rise with pressure'):
         eos_export._check_wet_curve(P, 0.8 * falling, falling, *tables)
+
+
+@pytest.mark.parametrize(
+    'export',
+    [eos_export.generate_spider_phase_boundaries, eos_export.generate_spider_eos_tables],
+)
+def test_an_export_to_a_low_pressure_refuses_the_solidus_of_dry_rock(equilibrium, export):
+    """Up to 0.1 GPa the solidus of dry rock is one share of the liquidus of 0.01 wt%. Both
+    exports stop all the same, before they read a table."""
+    dry_solidus = derive_solidus_from_liquidus(mantle_liquidus(), 0.8)
+    water.set_mantle_melt_water(0.01)
+    curves = {'solidus_func': dry_solidus, 'liquidus_func': mantle_liquidus()}
+    P = np.geomspace(1e5, 1e8, 30)
+    assert np.ptp(dry_solidus(P) / mantle_liquidus()(P)) < 1e-6
+    files = dict.fromkeys(('eos_file', 'solid_eos_file', 'liquid_eos_file'), 'no.dat')
+    with pytest.raises(ValueError, match='same share of the liquidus'):
+        export(P_range=(1e5, 1e8), liquidus_curve='exact', **curves, **files)
 
 
 @pytest.mark.parametrize('name', ['phase boundaries', 'P-S tables'])
