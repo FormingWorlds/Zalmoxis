@@ -69,7 +69,7 @@ def _wet(T_dry, P_GPa, wt_pct, dS=None, **unit):
 @example(value=0)
 @example(value=-0.0)
 @example(value=0.01)
-@example(value=24.0)
+@example(value=40.0)
 @example(value=np.float32(4.0))
 @example(value=True)
 @example(value=np.True_)
@@ -77,46 +77,52 @@ def _wet(T_dry, P_GPa, wt_pct, dS=None, **unit):
 @example(value=np.array(4.0))
 @example(value=1e-300)
 @example(value=np.nextafter(0.01, 0.0))
-@example(value=np.nextafter(24.0, 25.0))
+@example(value=np.nextafter(40.0, 41.0))
+@example(value=40.1)
 @example(value=-4.0)
 @example(value=10**400)
 def test_only_a_water_content_in_range_is_taken(value):
-    """0 and 0.01 to 24 wt% are taken as a float, 0 without a sign. Every other value of any type
+    """0 and 0.01 to 40 wt% are taken as a float, 0 without a sign. Every other value of any type
     raises ValueError and keeps the selection."""
     number = isinstance(value, (int, float, np.floating)) and not isinstance(value, bool)
     for before in (4.0, 0.0):
         water.set_mantle_melt_water(before)
-        if number and (value == 0 or 0.01 <= value <= 24):
+        if number and (value == 0 or 0.01 <= value <= 40):
             water.set_mantle_melt_water(value)
             assert repr(water.get_mantle_melt_water()) == repr(abs(float(value)))
         else:
-            with pytest.raises(ValueError, match='mantle_melt_water must be 0 or 0.01 to 24'):
+            with pytest.raises(
+                ValueError, match='mantle_melt_water must be 0 or 0.01 to 40 wt%'
+            ):
                 water.set_mantle_melt_water(value)
             assert repr(water.get_mantle_melt_water()) == repr(before)
 
 
 def test_the_process_starts_dry_and_warns_beyond_the_measurements(caplog):
     """No water is selected at the start. A value above 15 wt% gives a warning with the value,
-    15 wt% gives none."""
+    and one above 24 wt% a second line with the error of the curve. 15 wt% gives none."""
     assert water.get_mantle_melt_water() == 0
-    with caplog.at_level(logging.WARNING, logger='fwl'):
-        water.set_mantle_melt_water(15.0)
-        assert not caplog.records
-        water.set_mantle_melt_water(15.1)
-    assert ['15.1 wt%' in r.getMessage() for r in caplog.records] == [True]
+    texts = {}
+    for wt_pct in (0.0, 15.0, 15.1, 24.0, 24.1, 40.0):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger='fwl'):
+            water.set_mantle_melt_water(wt_pct)
+        texts[wt_pct] = [r.getMessage() for r in caplog.records]
+    assert [len(lines) for lines in texts.values()] == [0, 0, 1, 1, 2, 2]
+    assert all(f'= {w:g} wt%' in line for w, lines in texts.items() for line in lines)
+    assert all('220 K above 24 wt%' in texts[w][1] for w in (24.1, 40.0))
 
 
 # The law
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('wt_pct', [0.01, 1.0, 4.0, 15.0, 24.0, 36.0])
-def test_the_curve_is_the_law_of_ideal_dilution(equilibrium, monkeypatch, wt_pct):
+@pytest.mark.parametrize('wt_pct', [0.01, 1.0, 4.0, 15.0, 24.0, 29.0, 36.0, 40.0])
+def test_the_curve_is_the_law_of_ideal_dilution(equilibrium, wt_pct):
     """At 3,000 pressures the liquidus is T_dry / (1 + lambda / dS), as an array and one by one,
     in the 3 parts of the dry curve and 1 step beside their joints. It never falls and
     stays between 0 K and the dry curve. The factor twice, water as molecules and a silicate
     unit of 1 oxygen all miss it."""
-    monkeypatch.setattr(water, 'MAX_WT_PCT', 36.0)
     water.set_mantle_melt_water(wt_pct)
     curve = mantle_liquidus()
     joints = np.array([21.6393084037e9, 150e9])
@@ -137,11 +143,14 @@ def test_the_curve_is_the_law_of_ideal_dilution(equilibrium, monkeypatch, wt_pct
 
 @pytest.mark.physics_invariant
 def test_the_size_of_the_drop(equilibrium):
-    """The entropy of dilution at 6 water contents and the drop at 1 bar and 135 GPa have the
+    """The entropy of dilution at 9 water contents and the drop at 1 bar and 135 GPa have the
     values of a calculation by hand: 4 wt% is 0.4441 mol OH against 1.6271 mol of silicate for
     100 g of melt. More water always gives a lower curve."""
-    found = [water.dilution_entropy(w) for w in (1.0, 2.0, 4.0, 8.0, 15.0, 24.0)]
-    np.testing.assert_allclose(found, (9.0, 17.7, 34.0, 63.5, 108.3, 158.0), atol=0.05)
+    found = [
+        water.dilution_entropy(w) for w in (1.0, 2.0, 4.0, 8.0, 15.0, 24.0, 29.0, 36.0, 40.0)
+    ]
+    due = (9.0, 17.7, 34.0, 63.5, 108.3, 158.0, 183.4, 217.6, 236.8)
+    np.testing.assert_allclose(found, due, atol=0.05)
     by_hand = _R / 0.059 * math.log(1.0 + (2 * 4 / 18.015) / (96 / 59))
     assert water.dilution_entropy(4.0) == pytest.approx(by_hand, rel=1e-12)
     drops = []
