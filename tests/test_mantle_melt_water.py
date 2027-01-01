@@ -788,7 +788,8 @@ def test_mantle_rock_with_up_to_60_wt_pct_of_water(validation_plot):
     assert len(groups) == 10 and len(means) == 6 and np.abs(means).max() < 90.0
     wet = (wt_pct > 24.0) & (wt_pct < 40.0)
     assert {rows[i]['study'] for i in np.flatnonzero(wet)} == {'Kawamoto (2004)'}
-    assert wet.sum() == 10 and (low[wet] > 13.9).all() and (high[wet] < 24.1).all()
+    assert wet.sum() == 10 and set(zip(low[wet], high[wet])) == {(14.0, 17.0), (20.0, 24.0)}
+    assert len(rows) == 90 and wt_pct.max() == pytest.approx(60.2, abs=0.1)
     assert law[wet].mean() == pytest.approx(-164.0, abs=1.5)
     assert law[wet].min() == pytest.approx(-225.0, abs=1.5)
     assert law[wet].max() < 0.0

@@ -8,7 +8,7 @@ The water content is the mass of the water per mass of the melt with its water, 
 
 | Constant | Water \[wt%\] | Effect |
 |---|---|---|
-| `MIN_WT_PCT` | 0.01 | The smallest content above 0. A smaller one raises a `ValueError`. |
+| `MIN_WT_PCT` | 0.01 | The smallest content above 0. A value between 0 and this one raises a `ValueError`, and so does a negative one. |
 | `WARN_WT_PCT` | 15 | Above it, `set_mantle_melt_water` logs a warning. |
 | `HOT_WT_PCT` | 24 | Above it, 2 more warnings. `known_errors` returns the sentences. |
 | `MAX_WT_PCT` | 40 | The largest content. A larger one raises a `ValueError`. |

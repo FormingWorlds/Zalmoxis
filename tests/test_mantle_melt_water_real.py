@@ -311,6 +311,7 @@ def test_the_tables_of_a_very_wet_melt_for_8_earth_masses(tmp_path, wt_pct):
     P_sol, S_sol, _, read_T = _read_solidus(tmp_path)
     np.testing.assert_allclose(read_T((S_sol, P_sol)), _SOLIDUS * liquidus(P_sol), rtol=1e-6)
     *_, P_table, read_T = _read_solidus(tmp_path, 'melt')
+    assert P_table[-1] == pytest.approx(P[-1])
     np.testing.assert_allclose(read_T((S, P.clip(*P_table[[0, -1]]))), T, rtol=0.01)
     assert (S - np.interp(P, P_sol, S_sol)).min() > 600.0
 
@@ -324,6 +325,7 @@ def test_the_wet_melt_reaches_as_far_below_its_liquidus_as_the_dry_one():
     Without these states a mantle with 15 wt% has a gap from 15 to 23 GPa, and one with 36 wt%
     from 3 to 37 GPa.
     """
+    columns = ('rho', 's', 'cp', 'nabla_ad')
     path = _tables()['liquid']
     dry = load_paleos_all_properties(path)
     P, T = 10.0 ** dry['unique_log_p'], 10.0 ** dry['unique_log_t']
@@ -344,7 +346,7 @@ def test_the_wet_melt_reaches_as_far_below_its_liquidus_as_the_dry_one():
         gap = P[edge > _SOLIDUS * liquidus] / 1e9
         assert gap.min() == pytest.approx(lowest, abs=0.02)
         assert gap.max() == pytest.approx(highest, abs=0.1)
-        cells = np.isfinite(wet['s'][near])
+        cells = np.all([np.isfinite(wet[name][near]) for name in columns], axis=0)
         end = T[cells.argmax(axis=1)]
         assert (end < _SOLIDUS * liquidus).all()
         above_floor = end > T[0]  # the axis ends at 926 K
