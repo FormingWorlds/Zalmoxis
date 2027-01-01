@@ -42,6 +42,7 @@ The table gives $\lambda$ and, at 4 pressures, how far the liquidus falls.
 | 8 | 63.5 | 239 | 336 | 411 | 487 |
 | 15 | 108.3 | 372 | 531 | 658 | 784 |
 | 24 | 158.0 | 497 | 717 | 901 | 1079 |
+| 36 | 217.6 | 621 | 906 | 1155 | 1391 |
 
 The solidus is the temperature below which the rock is fully solid. In a two-phase mantle it is `mushy_zone_factor` times the liquidus, so it falls by the same share. The figure compares the law with melting runs of peridotite, a mantle rock, by Tenner et al. (2012)[^cite-tenner2012].
 
@@ -56,6 +57,12 @@ The solidus is the temperature below which the rock is fully solid. In a two-pha
 A mantle that cools from the liquidus to the solidus must lose the heat of melting. SPIDER and Aragog, 2 codes that follow this cooling, read pressure-entropy tables. In these tables the heat follows from the entropies of melt and solid. So the tables need the entropy of a diluted melt, and Zalmoxis adds $\lambda$ to every melt state. Density, heat capacity and the solid stay as they are.
 
 With 4 wt% of water the heat of melting falls by 7 % at 1 bar and by 5 % at 135 GPa, because both the liquidus and the solidus are colder. Without $\lambda$ it would fall by 11 % and 8 %.
+
+## Colder melt than in the PALEOS file
+
+The PALEOS file of the melt ends at a lowest temperature at each pressure, at 0.50 to 0.68 of the liquidus without water. With water the liquidus is colder, and above 12 wt% a part of the melt of a partly molten mantle would be colder than the file near 20 GPa. Zalmoxis therefore calculates the melt at colder temperatures too, from the same [free energy](melt_heat.md). At each pressure it goes down to the share of the wet liquidus at which the file ends for the dry one. With 36 wt% of water the solidus at 20 GPa is 1511 K, 309 K below the end of the file. From the one to the other the density rises by 2 %, the heat capacity by 6 %, and the entropy falls by 14 %.
+
+Without water, no state is added.
 
 ## How to select the water content
 
@@ -77,8 +84,9 @@ set_mantle_melt_water(4.0)                # wt% of the melt with its water
 
 The choice holds for the whole Python process, and the order of the calls is free. After the calls, take the liquidus from `zalmoxis.melting_curves.mantle_liquidus()` and derive the solidus from it. The last step of the tutorial [Build the SPIDER P-S tables](../Tutorials/spider_tables.md#step-9-water-in-the-melt) builds tables with water. No key of the Zalmoxis config file selects the water content.
 
-- 0 and every value from 0.01 to 24 wt% are accepted. Another value stops with a `ValueError`.
+- 0 and every value from 0.01 to 40 wt% are accepted. Another value stops with a `ValueError`.
 - Above 15 wt% Zalmoxis logs a warning, because no liquidus of MgSiO$_3$ is measured there.
+- Above 24 wt% it logs 2 more warnings: how much the law puts the melting temperature too high, and how much the heat of melting of the tables is too high ([limits](#limits)). The function `known_errors` returns these sentences.
 - The structure solve, the entropy adiabat and the export of the pressure-entropy tables stop with a `ValueError` when the curve is not `'equilibrium'`, when their liquidus was read for another water content, or when their solidus is not the same share, at most 1, of the liquidus at each pressure. Read the curves again after each call that changes an option: without water and with the curve `'paleos'` these functions accept any curve.
 - This export also stops when $\Delta S$ of its melt and solid differs from the law by more than 6 %. This happens for tables that reach beyond about 2060 GPa. The structure solve does not compare $\Delta S$ with the tables, so do not use the option for a planet with a higher pressure in the mantle.
 
@@ -91,13 +99,26 @@ The choice holds for the whole Python process, and the order of the calls is fre
 
 ## Limits
 
-- **Above 13 GPa the law is hardly tested.** Samples of MgSiO$_3$ test it at 6 and 13 GPa, and runs of peridotite at 3.5 GPa. The only point at 24 GPa is 1 run with an estimated water content. We know of no melting point with a known water content at higher pressures. In the lower mantle the law rests on the ideal mixture and on $\Delta S$ of the tables.
-- **The law keeps $\Delta S$ of the dry liquidus.** In the tables $\Delta S$ is smaller at a lower temperature. The temperature at which the Gibbs energies of the diluted melt and the solid of the tables are equal is therefore a little lower than the law: at 135 GPa by 11 K with 4 wt%, 31 K with 8 wt% and 141 K with 24 wt%, at 25 GPa by 5, 17 and 89 K.
-- **At high water contents the law is too strong for peridotite.** At 3.5 GPa it is within 38 K of 12 runs with less than 13 wt% and falls up to 91 K too far for 4 runs with 16.5 to 23.4 wt%.
+- **Above 13 GPa the law is hardly tested.** Samples of MgSiO$_3$ test it at 6 and 13 GPa, and runs of peridotite at 3.5 GPa. Between 14 and 25 GPa there are experiments on mantle rock with large errors of the water content. We know of no melting point with a known water content at higher pressures. In the lower mantle the law rests on the ideal mixture and on $\Delta S$ of the tables.
+- **Above 24 wt% the curve is too hot at 14 to 24 GPa.** In 10 experiments of Kawamoto (2004)[^cite-kawamoto2004] with 24 to 40 wt% mantle rock melts at a lower temperature than the law gives, by 164 K in the mean and 225 K at most ([all experiments](../Validation/mantle_melt_water.md#mantle-rock-with-up-to-60-wt-of-water)). In 7 experiments of Litasov & Ohtani (2002)[^cite-litasov2002] at 19.5 to 25 GPa with 2 to 10 wt% the law falls too far instead, by 85 K in the mean.
+- **The law keeps $\Delta S$ of the dry liquidus.** In the tables $\Delta S$ is smaller at a lower temperature. The temperature at which the Gibbs energies of the diluted melt and the solid of the tables are equal is therefore lower than the law:
+
+    | Water \[wt%\] | 25 GPa \[K\] | 135 GPa \[K\] |
+    |---|---|---|
+    | 4 | 5 | 11 |
+    | 8 | 17 | 31 |
+    | 24 | 89 | 141 |
+    | 36 | 152 | 232 |
+
+- **Water lowers the heat of melting of the tables too little.** With 25 to 36 wt% the heat is 2 to 8 % higher below 800 GPa than the enthalpies of melt and solid give, and at most 1.2 % higher with 8 wt%. The cause is the limit above: the curve is too hot, so the melt at the liquidus and the solid at the solidus are too hot. At 1400 GPa, the deepest mantle of 8 Earth masses, the heat is 14 % too high with 36 wt%.
+- **The melt of a very wet mantle is colder than every simulation of the melt.** The coldest simulated state behind the melt of the tables has 2200 K. Without water the solidus is below this temperature up to 22 GPa, and with 36 wt% up to 39 GPa. No data test the density, the entropy and the heat capacity of the melt there.
+- **Between 13 and 24 wt% the law is too strong for peridotite at 3.5 GPa.** It is within 38 K of 12 runs with less than 13 wt% and falls up to 91 K too far for 4 runs with 16.5 to 23.4 wt%.
 - **1 sample of MgSiO$_3$ does not fit.** At 13 GPa and 1700 $^\circ$C a sample with 11.9 wt% held no crystals, 171 K below the curve.
 - **Liquidus and solidus fall by the same share.** In a rock with a fixed amount of water, the first melt holds most of the water, so the true solidus falls further.
 
 **Where this is checked.** [Water in the melt of the mantle](../Validation/mantle_melt_water.md) compares the law with melting runs, with its source paper and with the heat of melting.
 
 [^cite-hirschmann2009]: M. M. Hirschmann, T. Tenner, C. Aubaud, A. C. Withers, *[Dehydration melting of nominally anhydrous mantle: The primacy of partitioning](https://doi.org/10.1016/j.pepi.2009.04.001)*, Physics of the Earth and Planetary Interiors, 176, 54-68, 2009.
+[^cite-kawamoto2004]: T. Kawamoto, *[Hydrous phase stability and partial melt chemistry in H$_2$O-saturated KLB-1 peridotite up to the uppermost lower mantle conditions](https://doi.org/10.1016/j.pepi.2003.06.003)*, Physics of the Earth and Planetary Interiors, 143-144, 387-395, 2004.
+[^cite-litasov2002]: K. Litasov, E. Ohtani, *[Phase relations and melt compositions in CMAS-pyrolite-H$_2$O system up to 25 GPa](https://doi.org/10.1016/S0031-9201(02)00152-8)*, Physics of the Earth and Planetary Interiors, 134, 105-127, 2002.
 [^cite-tenner2012]: T. J. Tenner, M. M. Hirschmann, M. Humayun, *[The effect of H$_2$O on partial melting of garnet peridotite at 3.5 GPa](https://doi.org/10.1029/2011GC003942)*, Geochemistry, Geophysics, Geosystems, 13, Q03016, 2012.

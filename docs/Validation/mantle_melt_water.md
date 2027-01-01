@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-This page checks the option `mantle_melt_water` ([why](../Explanations/mantle_melt_water.md)), which lowers the melting curve of a MgSiO$_3$ mantle by the water in its melt. The liquidus is the temperature above which the rock is fully molten. Validation means that a test runs the real code and compares it with a known answer. The answer comes from experiments, the paper of the law, thermodynamics or, in 2 cases, the tables that the code reads. A wrong fall of the liquidus changes when a magma ocean starts to crystallise and how much heat it must lose. Each case says why it exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details"; the [overview](index.md) lists every case.
+This page checks the option `mantle_melt_water` ([why](../Explanations/mantle_melt_water.md)), which lowers the melting curve of a MgSiO$_3$ mantle by the water in its melt. The liquidus is the temperature above which the rock is fully molten. Validation means that a test runs the real code and compares it with a known answer. The answer comes from experiments, the paper of the law, thermodynamics or, in 2 cases, the tables and curves of the code. A wrong fall of the liquidus changes when a magma ocean starts to crystallise and how much heat it must lose. Each case says why it exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details"; the [overview](index.md) lists every case.
 
 The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T_\mathrm{dry}$ is the liquidus without water, $\Delta S$ is the entropy of melting, and $\lambda$ is the entropy that 1 kg of silicate gains when water dilutes it.
 
@@ -96,11 +96,47 @@ The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T
     - Test id: `tests/test_mantle_melt_water.py::test_the_wet_point_at_24_gpa` (unit tier)
     - Command: `pytest -o "addopts=" tests/test_mantle_melt_water.py`
 
+## Mantle rock with up to 60 wt% of water
+
+**Why this check exists.** The melt of a wet planet can hold more water than in the cases above. The log names the error of the law above 24 wt%, and this case holds the numbers of that line.
+
+**What it tests.** The test takes 91 experiments of 7 studies with up to 60 wt% of water in the melt, at 1 to 25 GPa. For each it compares the fall of the law with the measured fall. The table gives the mean difference of each study.
+
+| Study | Pressure \[GPa\] | Water \[wt%\] | Experiments | Law minus data \[K\] |
+|---|---|---|---|---|
+| Gaetani & Grove (1998)[^cite-gaetani1998] | 1 to 3 | 0 to 8 | 15 | 5 |
+| Hall (1999)[^cite-hall1999] | 1.5 | 2 to 19 | 19 | 19 |
+| Hall (1999)[^cite-hall1999] | 3 | 3 to 8 | 11 | -39 |
+| Hirose & Kawamoto (1995)[^cite-hirose1995], Hirose (1997)[^cite-hirose1997] | 1 to 3 | 0 to 22 | 12 | -36 |
+| Kawamoto & Holloway (1997)[^cite-kawamoto1997] | 5 to 7.5 | 46 to 57 | 4 | 101 |
+| Kawamoto & Holloway (1997)[^cite-kawamoto1997] | 10 to 11 | 46 to 60 | 3 | -21 |
+| Litasov & Ohtani (2002)[^cite-litasov2002] | 10 to 17 | 2 to 15 | 8 | -41 |
+| Litasov & Ohtani (2002)[^cite-litasov2002] | 19.5 to 25 | 2 to 10 | 7 | 85 |
+| Kawamoto (2004)[^cite-kawamoto2004] | 14 to 17 | 29 to 48 | 7 | -162 |
+| Kawamoto (2004)[^cite-kawamoto2004] | 20 to 24 | 27 to 40 | 5 | -152 |
+
+**How we know the right answer.** Hirschmann et al. (2009)[^cite-hirschmann2009] collected the experiments in their Fig. 10. We read the points from the figure 2 times, and the readings agree within 0.2 wt% and 2.5 K. The fall is the solidus of dry peridotite minus the temperature of the experiment.
+
+**Why it matters.** A user of a very wet mantle must know in which direction the melting curve is wrong and by how much.
+
+![Fall of the law minus the measured fall against the water in the melt, for 91 experiments on mantle rock](../assets/validation/mantle_melt_water_studies.svg#only-light){ width="75%" }
+![Fall of the law minus the measured fall against the water in the melt, for 91 experiments on mantle rock](../assets/validation/mantle_melt_water_studies_dark.svg#only-dark){ width="75%" }
+
+**How to read the plot.** The x-axis is the water in the melt in wt%, the y-axis the fall of the law minus the measured fall in K. Each mark is 1 experiment, and its shape gives the pressure. On the line at 0 the law agrees with the experiment. Below this line the law falls too little, so its melting temperature is too high. Above 24 wt% the test passes when the triangles between 24 and 40 wt% have the mean and the lowest value of the log line, -164 and -225 K.
+
+**Known limit.** The 2 readings are close, but the experiments are not. The water contents come from the missing part of a chemical analysis of the quenched melt or from a mass balance, both with a large error. The pressure of an experiment is only known as the range in the table, and the test takes its middle.
+
+??? info "Test details"
+    - Reference: Fig. 10 of Hirschmann et al. (2009), with the dry solidus of Hirschmann (2000)[^cite-hirschmann2000] and of their Eq. 2a and 2b. The data are in `tests/validation/data/peridotite_water_studies.csv`.
+    - Tolerance: 90 K for the mean of each study with less than 24 wt%. Between 24 and 40 wt% the mean and the lowest value to 1.5 K, and each of the 10 experiments below 0. Water as molecules must miss these 10 by more than 300 K in the mean.
+    - Test id: `tests/test_mantle_melt_water.py::test_mantle_rock_with_up_to_60_wt_pct_of_water` (unit tier)
+    - Command: `pytest -o "addopts=" tests/test_mantle_melt_water.py`
+
 ## The entropy of melting of the tables
 
 **Why this check exists.** The law divides $\lambda$ by the entropy of melting $\Delta S$. The code holds $\Delta S$ as 9 numbers. If they do not belong to the tables, the liquidus falls by a wrong amount.
 
-**What it tests.** At 1200 pressures from 1 bar to 1700 GPa the test takes the entropy of the melt minus that of the solid from the tables, on the dry liquidus. $\Delta S$ of the code must agree within 4.5 %. Below 400 GPa this error of the fit moves the liquidus by at most 6.5 K at 4 wt% and by 10.8 K at 8 wt%. A separate test, `test_the_curve_against_the_gibbs_energies_of_the_wet_tables`, checks a second error: the law keeps $\Delta S$ of the dry liquidus also at lower temperatures. The curve is therefore hotter than the temperature at which the Gibbs energies of the 2 phases are equal, at 135 GPa by 11 K with 4 wt% and by 31 K with 8 wt%.
+**What it tests.** At 1200 pressures from 1 bar to 1700 GPa the test takes the entropy of the melt minus that of the solid from the tables, on the dry liquidus. $\Delta S$ of the code must agree within 4.5 %. Below 400 GPa this error of the fit moves the liquidus by at most 6.5 K at 4 wt% and by 10.8 K at 8 wt%. A separate test, `test_the_curve_against_the_gibbs_energies_of_the_wet_tables`, checks a second error: the law keeps $\Delta S$ of the dry liquidus also at lower temperatures. The curve is therefore hotter than the temperature at which the Gibbs energies of the 2 phases are equal, at 135 GPa by 11 K with 4 wt%, 31 K with 8 wt% and 232 K with 36 wt%.
 
 **How we know the right answer.** The 9 numbers of the code are a fit to the 2 tables that a run reads. The case checks that the numbers still belong to these tables. It does not compare them with a measurement.
 
@@ -121,7 +157,7 @@ The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T
 
 **Why this check exists.** The melt of the tables gains the entropy $\lambda$. Without it, or with the wrong sign, a mantle with water would hold too little heat.
 
-**What it tests.** The heat of melting is here the heat that takes 1 kg from the solid at the solidus to the melt at the liquidus. The test calculates it in 2 ways at 7 pressures from 1 bar to 800 GPa and for 1 to 24 wt% of water. The first way is that of SPIDER and Aragog: the mean temperature times the entropy step of the tables. The second way adds enthalpies, from the dry tables alone. Both must fall with water by the same share. At 4 wt% the heat falls by 7 % at 1 bar and by 5 % at 135 GPa.
+**What it tests.** The heat of melting is here the heat that takes 1 kg from the solid at the solidus to the melt at the liquidus. The test calculates it in 2 ways at 8 pressures from 1 bar to 1400 GPa, the deepest mantle of 8 Earth masses, and for 1 to 40 wt% of water. The first way is that of SPIDER and Aragog: the mean temperature times the entropy step of the tables. The second way adds enthalpies, from the dry tables alone. Up to 8 wt% both must fall with water by the same share. At 4 wt% the heat falls by 7 % at 1 bar and by 5 % at 135 GPa. Above 24 wt% the first way gives too much heat, and the test compares this error with stored values.
 
 **How we know the right answer.** An ideal mixture has no heat of mixing. Its enthalpy is the sum of the enthalpies of its parts, so the heat follows from the heat capacities of the dry tables and the dry heat of melting.
 
@@ -130,13 +166,13 @@ The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T
 ![Change of the heat of melting with water at 1 bar and 135 GPa](../assets/validation/mantle_melt_water_heat.svg#only-light){ width="95%" }
 ![Change of the heat of melting with water at 1 bar and 135 GPa](../assets/validation/mantle_melt_water_heat_dark.svg#only-dark){ width="95%" }
 
-**How to read the plot.** The 2 panels show 1 bar and 135 GPa, 2 of the 7 pressures. The x-axis is the water in the melt in wt%, the y-axis the change of the heat of melting against dry rock in percent. The dots come from the tables, the full line from the enthalpies. A pass means that the dots lie on the full line, within the limits in the box. The dashed line leaves out $\lambda$ and falls too far.
+**How to read the plot.** The 2 panels show 1 bar and 135 GPa, 2 of the 8 pressures. The x-axis is the water in the melt in wt%, the y-axis the change of the heat of melting against dry rock in percent. The dots come from the tables, the full line from the enthalpies. A pass means that the dots lie on the full line up to 8 wt%, and above it by the known error at higher contents. The dashed line leaves out $\lambda$ and falls too far.
 
-**Known limit.** Above 8 wt% the heat of the tables falls less than that of the enthalpies, by up to 3.0 percentage points at 24 wt% and 800 GPa. The mean temperature is a good measure only when the melting interval is not too far from that of dry rock.
+**Known limit.** With 25 to 36 wt% of water the heat of the tables is 2 to 8 % too high below 800 GPa, and with 8 wt% at most 1.2 %. The law keeps the entropy of melting of the dry liquidus, so the curve is too hot, and so are the melt and the solid at the 2 ends of the interval. At 1400 GPa the heat is 14 % too high with 36 wt%.
 
 ??? info "Test details"
     - Reference: the enthalpy of an ideal mixture (analytical).
-    - Tolerance: 0.5 percentage points up to 4 wt%, 1 at 8 wt% and 3.5 at 16 and 24 wt%. Without $\lambda$ the heat must be 2.5 to 7.8 points too low at 4 and 8 wt%.
+    - Tolerance: 0.5 percentage points up to 4 wt%, 1 at 8 wt%, 2.7 at 16 wt% and 4.5 at 24 wt%. At 25, 29, 36 and 40 wt% the error at each pressure must be the stored one within 0.5 points. Without $\lambda$ the heat must be 2.5 to 9 points too low at 4 and 8 wt%.
     - Test id: `tests/test_mantle_melt_water_real.py::test_the_heat_of_melting_falls_as_the_enthalpies_do` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_mantle_melt_water_real.py`
 
@@ -144,7 +180,9 @@ The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T
 
 **Why this check exists.** The tables for SPIDER and Aragog hold the liquidus as an entropy. A table that keeps the dry curve or the dry melt would put the crystals at a wrong place. A build with water must also leave no trace in a later build without water.
 
-**What it tests.** The test builds the tables with 0, 0.01, 8, 36 and again 0 wt% in one process. The option accepts at most 24 wt%, so the test raises this limit for itself. With water the written liquidus has the entropy of the diluted melt at the wet curve, within 0.1 J kg$^{-1}$ K$^{-1}$. At the entropy of the written solidus the solid table gives 0.8 times the temperature of this curve. The 14 files of the 2 builds with 0 wt% are equal byte for byte.
+**What it tests.** The test builds the tables with 0, 0.01, 8, 36 and again 0 wt% in one process. With water the written liquidus has the entropy of the diluted melt at the wet curve, within 0.1 J kg$^{-1}$ K$^{-1}$. At the entropy of the written solidus the solid table gives 0.8 times the temperature of this curve. The 14 files of the 2 builds with 0 wt% are equal byte for byte.
+
+3 more tests check very wet melts. Tables to 1400 GPa with 25, 29, 36 and 40 wt% hold a number in every cell, and the melt has more entropy than the solid at each pressure. The melt of the structure solve reaches as far below the wet liquidus as the PALEOS file below the dry one. A planet of 1 Earth mass with a partly molten mantle and 15, 24, 36 or 40 wt% has a structure. Without the [colder melt](../Explanations/mantle_melt_water.md#colder-melt-than-in-the-paleos-file) the solve of this planet stops near 20 GPa.
 
 **How we know the right answer.** The expected entropy comes from the free energy of the melt plus $\lambda$, without the tables.
 
@@ -155,10 +193,18 @@ This case has no plot, because its result is a set of equal files.
 ??? info "Test details"
     - Reference: the curve and the melt that the tables were made with (self-consistency).
     - Tolerance: 0.1 J kg$^{-1}$ K$^{-1}$ at 20 pressures, and 0.001 K for the solidus at every pressure. The dry tables must miss the check for 0.01 wt% by more than 0.19 J kg$^{-1}$ K$^{-1}$.
-    - Test id: `tests/test_mantle_melt_water_real.py::test_the_written_tables_hold_the_wet_curve` (slow tier)
+    - Test id: `tests/test_mantle_melt_water_real.py::test_the_written_tables_hold_the_wet_curve`, `::test_the_tables_of_a_very_wet_melt_for_8_earth_masses`, `::test_the_wet_melt_reaches_as_far_below_its_liquidus_as_the_dry_one`, `::test_a_partly_molten_mantle_has_a_structure` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_mantle_melt_water_real.py`
 
 [^cite-hirschmann2009]: M. M. Hirschmann, T. Tenner, C. Aubaud, A. C. Withers, *[Dehydration melting of nominally anhydrous mantle: The primacy of partitioning](https://doi.org/10.1016/j.pepi.2009.04.001)*, Physics of the Earth and Planetary Interiors, 176, 54-68, 2009.
+[^cite-hirschmann2000]: M. M. Hirschmann, *[Mantle solidus: Experimental constraints and the effects of peridotite composition](https://doi.org/10.1029/2000GC000070)*, Geochemistry, Geophysics, Geosystems, 1, 2000GC000070, 2000.
+[^cite-gaetani1998]: G. A. Gaetani, T. L. Grove, *[The influence of water on melting of mantle peridotite](https://doi.org/10.1007/s004100050396)*, Contributions to Mineralogy and Petrology, 131, 323-346, 1998.
+[^cite-hall1999]: L. Hall, *The effect of water on mantle melting*, PhD thesis, University of Bristol, 1999. Its data are taken from Hirschmann et al. (2009).
+[^cite-hirose1995]: K. Hirose, T. Kawamoto, *[Hydrous partial melting of lherzolite at 1 GPa: The effect of H$_2$O on the genesis of basaltic magmas](https://doi.org/10.1016/0012-821X(95)00096-U)*, Earth and Planetary Science Letters, 133, 463-473, 1995.
+[^cite-hirose1997]: K. Hirose, *[Melting experiments on lherzolite KLB-1 under hydrous conditions and generation of high-magnesian andesitic melts](https://doi.org/10.1130/0091-7613(1997)025%3C0042:MEOLKU%3E2.3.CO;2)*, Geology, 25, 42-44, 1997.
+[^cite-kawamoto1997]: T. Kawamoto, J. R. Holloway, *[Melting temperature and partial melt chemistry of H$_2$O-saturated mantle peridotite to 11 gigapascals](https://doi.org/10.1126/science.276.5310.240)*, Science, 276, 240-243, 1997.
+[^cite-kawamoto2004]: T. Kawamoto, *[Hydrous phase stability and partial melt chemistry in H$_2$O-saturated KLB-1 peridotite up to the uppermost lower mantle conditions](https://doi.org/10.1016/j.pepi.2003.06.003)*, Physics of the Earth and Planetary Interiors, 143-144, 387-395, 2004.
+[^cite-litasov2002]: K. Litasov, E. Ohtani, *[Phase relations and melt compositions in CMAS-pyrolite-H$_2$O system up to 25 GPa](https://doi.org/10.1016/S0031-9201(02)00152-8)*, Physics of the Earth and Planetary Interiors, 134, 105-127, 2002.
 [^cite-novella2017]: D. Novella, D. Dolejš, R. Myhill, M. G. Pamato, G. Manthilake, D. J. Frost, *[Melting phase relations in the systems Mg$_2$SiO$_4$-H$_2$O and MgSiO$_3$-H$_2$O and the formation of hydrous melts in the upper mantle](https://doi.org/10.1016/j.gca.2016.12.042)*, Geochimica et Cosmochimica Acta, 204, 68-82, 2017.
 [^cite-novella2013]: D. Novella, *[The interaction between silicate minerals and C-O-H bearing melts in the Earth's mantle](https://epub.uni-bayreuth.de/1799)*, PhD thesis, Universität Bayreuth, 2013.
 [^cite-katz2003]: R. F. Katz, M. Spiegelman, C. H. Langmuir, *[A new parameterization of hydrous mantle melting](https://doi.org/10.1029/2002GC000433)*, Geochemistry, Geophysics, Geosystems, 4, 1073, 2003.
