@@ -27,9 +27,8 @@ logger = logging.getLogger('fwl.' + __name__)
 
 MIN_WT_PCT = 0.01  # smallest content that a check of the written tables can tell from 0
 WARN_WT_PCT = 15.0  # wettest MgSiO3 melt with a measured liquidus (Novella et al. 2017)
-UNSURE_WT_PCT = 24.0  # above it the curve can be off by UNSURE_K (Hirschmann et al. 2009, Fig. 10)
-UNSURE_K = 220.0
-MAX_WT_PCT = 40.0  # at this content the PALEOS table of the melt ends at the liquidus
+HOT_WT_PCT = 24.0  # above it the curve is too hot (Kawamoto 2004, in Hirschmann et al. 2009)
+MAX_WT_PCT = 40.0  # limit of the tests of the curve and of the tables
 
 _M_SILICATE = 59.0e-3  # kg/mol, mean oxide of a silicate melt (Hirschmann et al. 2009, p. 63)
 _M_WATER = 18.015e-3  # kg/mol
@@ -43,6 +42,22 @@ _DS_NODES = np.array([424.0, 442.0, 481.3, 503.1, 639.7, 710.8, 709.3, 629.0, 52
 _selected = 0.0
 
 
+def known_errors(wt_pct):
+    """Sentences on the errors of the curve and of the tables with ``wt_pct`` [wt%] of water in the
+    melt, as a list of str: none up to ``WARN_WT_PCT``, and 2 more above ``HOT_WT_PCT``."""
+    errors = []
+    if wt_pct > WARN_WT_PCT:
+        errors.append(f'no liquidus of MgSiO3 is measured above {WARN_WT_PCT:g} wt%')
+    if wt_pct > HOT_WT_PCT:
+        errors += [
+            'the law puts the melting temperature too high, by 164 K in the mean and 225 K at '
+            f'most, in 10 measurements between {HOT_WT_PCT:g} and {MAX_WT_PCT:g} wt% and 14 to '
+            '24 GPa (Kawamoto 2004)',
+            'the heat of melting of the tables is 2 to 10 % too high below 800 GPa',
+        ]
+    return errors
+
+
 def set_mantle_melt_water(wt_pct):
     """Select the water in the melt of the mantle, for each curve and table read after the call.
 
@@ -51,8 +66,8 @@ def set_mantle_melt_water(wt_pct):
     Parameters
     ----------
     wt_pct : float
-        Mass of water per mass of melt with its water [wt%]: 0, or 0.01 to 40. A value above 15
-        gives a warning, and one above 24 a second one with the error of the curve.
+        Mass of water per mass of melt with its water [wt%]: 0, or 0.01 to 40. Each sentence of
+        :func:`known_errors` for this value is logged as a warning.
 
     Raises
     ------
@@ -66,20 +81,8 @@ def set_mantle_melt_water(wt_pct):
             f'mantle_melt_water must be 0 or {MIN_WT_PCT:g} to {MAX_WT_PCT:g} wt%, not {wt_pct!r}'
         )
     _selected = abs(float(wt_pct))  # -0.0 is 0.0
-    if _selected > WARN_WT_PCT:
-        logger.warning(
-            'mantle_melt_water = %g wt%%: no liquidus of MgSiO3 is measured above %g wt%%',
-            _selected,
-            WARN_WT_PCT,
-        )
-    if _selected > UNSURE_WT_PCT:
-        logger.warning(
-            'mantle_melt_water = %g wt%%: the melting temperature is uncertain by about %g K '
-            'above %g wt%%',
-            _selected,
-            UNSURE_K,
-            UNSURE_WT_PCT,
-        )
+    for error in known_errors(_selected):
+        logger.warning('mantle_melt_water = %g wt%%: %s', _selected, error)
 
 
 def get_mantle_melt_water():

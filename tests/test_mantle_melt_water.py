@@ -809,7 +809,7 @@ def test_mantle_rock_with_up_to_60_wt_pct_of_water(validation_plot):
             ax.plot(wt_pct[i], law[i], style, ms=5, mfc='none', label=label)
         ax.axhline(0.0, color=plt.rcParams['text.color'], lw=1.0)
         ax.set_xlabel('Water in the melt [wt%]')
-        ax.set_ylabel('Law minus measured fall [K]')
+        ax.set_ylabel('Law minus data [K]')
         legend_below(fig, ncol=3)
         return assert_text_clear(fig)
 
