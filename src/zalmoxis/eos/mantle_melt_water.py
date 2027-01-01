@@ -53,7 +53,8 @@ def known_errors(wt_pct):
             'the law puts the melting temperature too high, by 164 K in the mean and 225 K at '
             f'most, in 10 measurements between {HOT_WT_PCT:g} and {MAX_WT_PCT:g} wt% and 14 to '
             '24 GPa (Kawamoto 2004)',
-            'the heat of melting of the tables is 2 to 10 % too high below 800 GPa',
+            'the heat of melting of the tables falls too little with water: below 800 GPa it is '
+            '2 to 10 % too high relative to dry rock',
         ]
     return errors
 
