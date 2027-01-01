@@ -19,7 +19,7 @@ from tests.test_melt_overlay import _COLUMNS, _GRIDS, _entry, _table
 from zalmoxis import eos_export, solver
 from zalmoxis.config import load_solidus_liquidus_functions
 from zalmoxis.eos.mantle_melting_curve import set_mantle_melting_curve
-from zalmoxis.eos.melt_overlay import set_melt_heat, twostate_grids
+from zalmoxis.eos.melt_overlay import melt_state, set_melt_heat, twostate_grids
 from zalmoxis.eos.paleos_overlay import set_brg_entropy
 from zalmoxis.jax_eos import wrapper
 from zalmoxis.melting_curves import (
@@ -371,6 +371,41 @@ def test_the_melt_gains_the_entropy_of_dilution(tmp_path):
         np.testing.assert_array_equal(again_entry[name], dry_entry[name], err_msg=name)
         if name != 's_grid':
             np.testing.assert_array_equal(wet_entry[name], dry_entry[name], err_msg=name)
+
+
+@pytest.mark.physics_invariant
+@pytest.mark.parametrize('wt_pct', [0.01, 4.0, 24.0, 40.0])
+def test_the_melt_with_water_reaches_colder_states(equilibrium, tmp_path, wt_pct):
+    """A file whose melt ends at a cold edge gets the states down to this edge times T_wet / T_dry
+    of its pressure, and no other: none where that is less than 1 step of the table. Both readers
+    take them from the same free energy, with the dilution. 0 wt% has the states of the file."""
+
+    def too_cold(lp, lt):
+        return lt < 3.25 + 0.05 * (lp - 5.0)
+
+    path = _table(tmp_path, skip=lambda lp, lt: too_cold(lp, lt) or lt > 4.05)
+    dry = eos_export.load_paleos_all_properties(path)
+    water.set_mantle_melt_water(wt_pct)
+    wet, entry = eos_export.load_paleos_all_properties(path), _entry(path)
+    log_p, log_t = dry['unique_log_p'], dry['unique_log_t']
+    P, lt = 10.0**log_p, log_t[None, :]
+    fall = np.log10(equilibrium_liquidus(P) / mantle_liquidus()(P))[:, None]
+    above = ~too_cold(log_p[:, None], lt + 1e-9)
+    edge = np.where(above, lt, np.inf).min(axis=1, keepdims=True)
+    due = np.isfinite(dry['s']) | ((lt < edge) & (lt > edge - fall))
+    added = due & np.isnan(dry['s'])
+    np.testing.assert_array_equal(np.isfinite(wet['s']), due)
+    np.testing.assert_array_equal(wet['phase'] == 'liquid', due)
+    assert added.sum() == {0.01: 0, 4.0: 0, 24.0: 48, 40.0: 60}[wt_pct]
+    for ip, it in np.argwhere(added)[::7]:
+        state = melt_state([P[ip]], 10.0 ** log_t[it])
+        assert wet['rho'][ip, it] == state['rho'][0]
+        assert wet['s'][ip, it] == pytest.approx(state['s'][0] + _dilution(wt_pct), rel=1e-9)
+    for grid, j in _GRIDS.items():
+        np.testing.assert_array_equal(entry[grid], wet[_COLUMNS[j - 2]], err_msg=grid)
+    water.set_mantle_melt_water(0.0)
+    again = eos_export.load_paleos_all_properties(path)
+    np.testing.assert_array_equal(again['s'], dry['s'])
 
 
 @pytest.mark.physics_invariant

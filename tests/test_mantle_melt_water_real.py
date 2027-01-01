@@ -174,8 +174,9 @@ def test_the_heat_of_melting_falls_as_the_enthalpies_do(validation_plot):
     4 wt%, 1 point at 8 wt% and 4.5 points at 24 wt%. Without the entropy of dilution in the melt
     the heat is 3 to 8 points too low at 4 and 8 wt%, and with the wrong sign twice as much.
 
-    Above 24 wt% the law is too hot for the tables. At 36 wt% they hold 3 to 6 % more heat than
-    the enthalpies up to 300 GPa, 8 % more at 800 GPa and 14 % more at 1400 GPa.
+    The law keeps the entropy of melting of the dry liquidus, so the tables hold too much heat.
+    Above 24 wt% the test compares this error with stored values, within 0.5 points. At 36 wt%
+    it is 3 to 6 % up to 300 GPa, 8 % at 800 GPa and 14 % at 1400 GPa.
 
     Reference: the enthalpy of an ideal mixture is the sum of those of its parts, so the heat
     follows from the heat capacities of the dry tables. See
@@ -186,24 +187,30 @@ def test_the_heat_of_melting_falls_as_the_enthalpies_do(validation_plot):
     np.testing.assert_allclose(dry[0] / 1e6, 1.205, atol=0.005)
     changes = {0.0: np.zeros((3, P.size))}  # tables, enthalpies, tables without dilution [%]
     limits = {1.0: 0.5, 2.0: 0.5, 4.0: 0.5, 8.0: 1.0, 16.0: 2.7, 24.0: 4.5}
-    limits |= {25.0: 4.5, 29.0: 5.5, 36.0: 7.0, 40.0: 8.0}
-    for wt_pct, limit in limits.items():
+    known = {  # heat of the tables over that of the enthalpies, minus 1 [%]
+        25.0: (3.0, 3.1, 2.5, 2.0, 2.2, 2.7, 4.7, 7.4),
+        29.0: (3.9, 3.9, 3.3, 2.4, 2.7, 3.3, 5.8, 9.4),
+        36.0: (5.6, 5.7, 4.6, 3.3, 3.7, 4.6, 8.1, 13.5),
+        40.0: (6.7, 6.7, 5.5, 3.9, 4.3, 5.3, 9.6, 16.3),
+    }
+    for wt_pct in (*limits, *known):
         tables, exact = _interval_heat(P, wt_pct)
         change = 100.0 * (tables / dry - 1.0)
         due = 100.0 * (exact / dry_exact - 1.0)
         T_mean = 0.5 * (1.0 + _SOLIDUS) * mantle_liquidus()(P)
         without = change - 100.0 * T_mean * water.dilution_entropy() / dry
         changes[wt_pct] = change, due, without
-        assert np.abs(change - due).max() < limit, wt_pct
+        if wt_pct in limits:
+            assert np.abs(change - due).max() < limits[wt_pct], wt_pct
+        else:
+            error = 100.0 * ((100.0 + change) / (100.0 + due) - 1.0)
+            np.testing.assert_allclose(error, known[wt_pct], rtol=0.0, atol=0.5)
     assert (np.diff(list(changes.values()), axis=0)[:, :2] < 0).all()  # water lowers both
     for wt_pct in (4.0, 8.0):
         change, due, without = changes[wt_pct]
         gap = due - without
         assert 2.5 < gap.min() and gap.max() < 9.0
         assert (gap > 2.0 * np.abs(change - due)).all()
-    change, due, _ = changes[36.0]
-    excess = 100.0 * ((100.0 + change) / (100.0 + due) - 1.0)
-    np.testing.assert_allclose(excess, (5.6, 5.7, 4.6, 3.3, 3.7, 4.6, 8.1, 13.5), atol=0.1)
 
     def figure():
         import matplotlib.pyplot as plt
@@ -291,7 +298,7 @@ def test_the_written_tables_hold_the_wet_curve(tmp_path):
 
 
 @pytest.mark.physics_invariant
-@pytest.mark.parametrize('wt_pct', [25.0, 29.0, 36.0, 38.0])
+@pytest.mark.parametrize('wt_pct', [25.0, 29.0, 36.0, 40.0])
 def test_the_tables_of_a_very_wet_melt_for_8_earth_masses(tmp_path, wt_pct):
     """Up to 1400 GPa every written number is finite and the melt has more entropy than the solid
     at each pressure. The liquidus file holds the entropy of the melt at the wet curve, and the
@@ -311,20 +318,46 @@ def test_the_tables_of_a_very_wet_melt_for_8_earth_masses(tmp_path, wt_pct):
 
 
 @pytest.mark.physics_invariant
-def test_a_melt_with_40_wt_pct_of_water_has_no_tables(tmp_path):
-    """Near 20 GPa the coldest melt of the PALEOS table is as hot as this liquidus, so the
-    export stops. 36 wt% has melt 50 K below its liquidus."""
-    table = load_paleos_all_properties(_tables()['liquid'])
-    P, T = 10.0 ** table['unique_log_p'], 10.0 ** table['unique_log_t']
-    near = (P > 1e5) & (P < 1400e9)
-    coldest = T[np.isfinite(table['s'][near]).argmax(axis=1)]
-    for wt_pct, margin in ((36.0, 50.1), (40.0, 0.6)):
+def test_the_wet_melt_reaches_as_far_below_its_liquidus_as_the_dry_one():
+    """Up to 1400 GPa the melt with water ends at the share of its liquidus at which the melt of
+    the file ends at the dry one: 0.68 at most, 1 node of the table less or more. So each state
+    above the solidus has a melt, and the states below the file follow the same free energy.
+
+    Without these states a mantle with 15 wt% has a gap from 15 to 23 GPa, and one with 36 wt%
+    from 3 to 37 GPa.
+    """
+    path = _tables()['liquid']
+    dry = load_paleos_all_properties(path)
+    P, T = 10.0 ** dry['unique_log_p'], 10.0 ** dry['unique_log_t']
+    near = P < 1400e9
+    P, step = P[near], T[1] / T[0]
+    held = np.isfinite(dry['s'][near])
+    edge = T[held.argmax(axis=1)]
+    share = edge / mantle_liquidus()(P)
+    assert share.max() == pytest.approx(0.678, abs=0.002)
+    for wt_pct, lowest, highest in ((15.0, 15.4, 23.3), (36.0, 3.31, 37.4), (40.0, 2.75, 41.7)):
         water.set_mantle_melt_water(wt_pct)
-        found = mantle_liquidus()(P[near]) - coldest
-        assert found.min() == pytest.approx(margin, abs=0.3)
-        assert P[near][found.argmin()] == pytest.approx(20.57e9, rel=1e-3)
-    with pytest.raises(ValueError, match='melt table reads'):
-        _build(tmp_path)
+        wet = load_paleos_all_properties(path)
+        liquidus = mantle_liquidus()(P)
+        gap = P[edge > _SOLIDUS * liquidus] / 1e9
+        assert gap.min() == pytest.approx(lowest, abs=0.02)
+        assert gap.max() == pytest.approx(highest, abs=0.1)
+        cells = np.isfinite(wet['s'][near])
+        end = T[cells.argmax(axis=1)]
+        assert (end < _SOLIDUS * liquidus).all()
+        colder = end > T[0]  # the axis ends at 926 K
+        ratio = (end / liquidus / share)[colder]
+        assert 1.0 <= ratio.min() and ratio.max() < step
+        assert (
+            not (held & ~cells).any() and (cells.sum(axis=1) > held.sum(axis=1))[colder].all()
+        )
+        np.testing.assert_array_equal(wet['rho'][near][held], dry['rho'][near][held])
+        i = np.abs(P - 20.57e9).argmin()
+        for name in ('rho', 's', 'cp'):
+            row = wet[name][near][i, cells[i]]
+            due = [melt_state([P[i]], t)[name][0] for t in T[cells[i]]]
+            added = water.dilution_entropy() if name == 's' else 0.0
+            np.testing.assert_allclose(row, np.array(due) + added, rtol=1e-9)
 
 
 @pytest.mark.physics_invariant
@@ -349,9 +382,10 @@ def test_a_wet_build_that_does_not_fit_stops_before_it_writes(tmp_path, monkeypa
     assert list(tmp_path.iterdir()) == []
 
 
-def _planet(wt_pct, jax):
+def _planet(wt_pct, jax, share=None):
     """Radius [m], central and core-mantle boundary pressure [Pa] and central density [kg/m3] of
-    1 Earth mass with a mantle from 4300 K at the core to 1900 K at the surface."""
+    1 Earth mass with a mantle from 4300 K at the core to 1900 K at the surface, or with a mantle
+    at ``share`` times its liquidus."""
     water.set_mantle_melt_water(wt_pct)
     cfg = load_zalmoxis_config(_CONFIG)
     cfg.update(rock_liquidus='PALEOS-liquidus', mushy_zone_factor=_SOLIDUS, use_jax=jax)
@@ -361,14 +395,15 @@ def _planet(wt_pct, jax):
     )
     r = np.linspace(3.46e6, 6.6e6, 80)
     T = np.linspace(4300.0, 1900.0, 80)
-    result = solver.main(
-        cfg,
-        load_material_dictionaries(),
-        curves,
-        _INPUT_DIR,
-        temperature_function=lambda r_, p_: float(np.interp(r_, r, T)),
-        temperature_arrays=(r, T),
-    )
+    profile = {
+        'temperature_function': lambda r_, p_: float(np.interp(r_, r, T)),
+        'temperature_arrays': (r, T),
+    }
+    if share:
+        profile = {
+            'temperature_function': lambda r_, p_: share * float(curves[1](max(p_, 1e5)))
+        }
+    result = solver.main(cfg, load_material_dictionaries(), curves, _INPUT_DIR, **profile)
     assert_finished(result)
     assert not solver._interpolation_cache.get('_jax_fell_back')
     return _key(result)
@@ -383,6 +418,16 @@ def test_the_structure_follows_the_wet_curve_on_both_solvers():
     assert jax == pytest.approx(numpy, rel=1e-4)
     assert jax[0] / dry[0] - 1.0 == pytest.approx(3.76e-3, abs=5e-5)
     assert jax[1] < dry[1]  # a larger planet of the same mass has a lower central pressure
+
+
+@pytest.mark.physics_invariant
+def test_a_partly_molten_mantle_with_36_wt_pct_of_water_has_a_structure():
+    """A mantle at 0.9 of its liquidus, half melt and half solid, is accepted with 36 wt% of
+    water: near 20 GPa its melt is 174 K colder than the melt of the PALEOS file. It is denser
+    than the hotter dry mantle at the same melt fraction, so the planet is smaller."""
+    dry, wet = (_planet(wt_pct, jax=True, share=0.9) for wt_pct in (0.0, 36.0))
+    assert 0.97 < wet[0] / dry[0] < 1.0
+    assert wet[1] > dry[1]
 
 
 def test_the_reader_of_the_other_tests_sees_the_dilution():
