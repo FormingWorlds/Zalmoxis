@@ -568,6 +568,25 @@ def _mass_error(mass_enclosed, planet_mass):
     return float(abs(m[-1] - planet_mass) / planet_mass)
 
 
+def _log_loose_accept(level, label, mass_error, limit, flags):
+    """Log the accept of a pass that met only the loose mass limit.
+
+    ``label`` is its ``accepted_on``, ``mass_error`` its relative mass error, ``limit`` the
+    limit to report and ``flags`` a mapping with ``converged_density`` and
+    ``converged_pressure``.
+    """
+    logger.log(
+        level,
+        'Accepting %s solution: mass error %.4f%% (threshold %.3g%%), '
+        'density_converged=%s, pressure_converged=%s.',
+        label,
+        mass_error * 100,
+        limit * 100,
+        flags['converged_density'],
+        flags['converged_pressure'],
+    )
+
+
 def _newton_verdict(result, converged, accepted_on, tol):
     """Set ``converged``, ``accepted_on`` and ``accept_mass_limit`` of a Newton result.
 
@@ -576,10 +595,15 @@ def _newton_verdict(result, converged, accepted_on, tol):
     ``accepted_on`` is None if not converged, and 'timeout' if the inner solve of the
     returned profile stopped on the wall clock. ``accept_mass_limit`` is ``tol``, the
     newton_tol of the mass test, or None if not converged. A result built without a
-    profile gets the per-profile keys as None or False.
+    profile gets the per-profile keys as None or False. The trial solves log a loose
+    accept at DEBUG; the one of the returned profile is logged here as a warning.
     """
     inner_ok = result.get('converged_pressure') and result.get('density_from_eos')
     ok = result['converged'] = bool(converged and inner_ok)
+    label = result.get('accepted_on')
+    loose = result.get('accept_mass_limit') == _TIMEOUT_ACCEPT_MASS_ERR
+    if ok and loose and label in ('max_iter', 'timeout'):
+        _log_loose_accept(logging.WARNING, label, result['mass_error_at_accept'], tol, result)
     wall = result.setdefault('stopped_on_wall_clock', False)
     result['accepted_on'] = ('timeout' if wall else accepted_on) if ok else None
     result['accept_mass_limit'] = tol if ok else None
@@ -3494,15 +3518,13 @@ def _solve(
         accepted_on, accept_mass_limit = stop_label or 'max_iter', _TIMEOUT_ACCEPT_MASS_ERR
         blends = best_profiles['adiabat_blend'], best_profiles['adiabat_table_blend']
         short = ramp_asked and min(blends) < 1.0  # refused below
-        logger.log(
-            logging.DEBUG if short else logging.WARNING,
-            'Accepting %s solution: mass error %.4f%% (threshold %.1f%%), '
-            'density_converged=%s, pressure_converged=%s.',
+        trial = config_params.get('_newton_probe')  # _newton_verdict warns for the returned one
+        _log_loose_accept(
+            logging.DEBUG if short or trial else logging.WARNING,
             accepted_on,
-            best_mass_error * 100,
-            _TIMEOUT_ACCEPT_MASS_ERR * 100,
-            converged_density,
-            converged_pressure,
+            best_mass_error,
+            accept_mass_limit,
+            dict(converged_density=converged_density, converged_pressure=converged_pressure),
         )
 
     # A max_iter accept, or an accepted cut before the first pressure solve of the last pass,
