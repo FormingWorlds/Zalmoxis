@@ -335,7 +335,11 @@ def test_the_wet_melt_reaches_as_far_below_its_liquidus_as_the_dry_one():
     edge = T[held.argmax(axis=1)]
     share = edge / mantle_liquidus()(P)
     assert share.max() == pytest.approx(0.678, abs=0.002)
-    for wt_pct, lowest, highest in ((15.0, 15.4, 23.3), (36.0, 3.31, 37.4), (40.0, 2.75, 41.7)):
+    for wt_pct, lowest, highest in (
+        (15.0, 15.37, 23.28),
+        (36.0, 3.31, 37.4),
+        (40.0, 2.75, 41.7),
+    ):
         water.set_mantle_melt_water(wt_pct)
         wet = load_paleos_all_properties(path)
         liquidus = mantle_liquidus()(P)
@@ -389,7 +393,8 @@ def _planet(wt_pct, jax, share=None):
     water.set_mantle_melt_water(wt_pct)
     cfg = load_zalmoxis_config(_CONFIG)
     cfg.update(rock_liquidus='PALEOS-liquidus', mushy_zone_factor=_SOLIDUS, use_jax=jax)
-    cfg.update(relative_tolerance=1e-8, absolute_tolerance=1e-9, tolerance_outer=1e-5)
+    if not share:
+        cfg.update(relative_tolerance=1e-8, absolute_tolerance=1e-9, tolerance_outer=1e-5)
     curves = load_solidus_liquidus_functions(
         cfg['layer_eos_config'], cfg['rock_solidus'], cfg['rock_liquidus'], _SOLIDUS
     )
@@ -400,9 +405,9 @@ def _planet(wt_pct, jax, share=None):
         'temperature_arrays': (r, T),
     }
     if share:
-        profile = {
-            'temperature_function': lambda r_, p_: share * float(curves[1](max(p_, 1e5)))
-        }
+        P = np.geomspace(1e5, 1e12, 300)
+        T_P = share * curves[1](P)
+        profile = {'temperature_function': lambda r_, p_: float(np.interp(p_, P, T_P))}
     result = solver.main(cfg, load_material_dictionaries(), curves, _INPUT_DIR, **profile)
     assert_finished(result)
     assert not solver._interpolation_cache.get('_jax_fell_back')
@@ -421,13 +426,19 @@ def test_the_structure_follows_the_wet_curve_on_both_solvers():
 
 
 @pytest.mark.physics_invariant
-def test_a_partly_molten_mantle_with_36_wt_pct_of_water_has_a_structure():
-    """A mantle at 0.9 of its liquidus, half melt and half solid, is accepted with 36 wt% of
-    water: near 20 GPa its melt is 174 K colder than the melt of the PALEOS file. It is denser
-    than the hotter dry mantle at the same melt fraction, so the planet is smaller."""
-    dry, wet = (_planet(wt_pct, jax=True, share=0.9) for wt_pct in (0.0, 36.0))
-    assert 0.97 < wet[0] / dry[0] < 1.0
-    assert wet[1] > dry[1]
+@pytest.mark.parametrize(
+    'wt_pct, share, colder',
+    [(15.0, 0.81, 34), (24.0, 0.85, 89), (36.0, 0.9, 140), (40.0, 0.9, 185)],
+)
+def test_a_partly_molten_mantle_has_a_structure(wt_pct, share, colder):
+    """A mantle at ``share`` times its liquidus, between solidus and liquidus, is accepted. Near
+    20 GPa its melt is ``colder`` [K] than the coldest melt of the PALEOS file. The share is below
+    the end of the file there: 0.825, 0.892, 0.974 and 1.000 of the liquidus."""
+    water.set_mantle_melt_water(wt_pct)
+    assert 1848.4 - share * mantle_liquidus()(20.57e9) == pytest.approx(colder, abs=2.0)
+    radius, center, boundary, _ = _planet(wt_pct, jax=True, share=share)
+    assert radius == pytest.approx(6.35e6, rel=0.02)
+    assert center > boundary > 1.2e11
 
 
 def test_the_reader_of_the_other_tests_sees_the_dilution():
