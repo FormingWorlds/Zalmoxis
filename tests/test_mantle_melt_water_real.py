@@ -12,6 +12,7 @@ from tests._converged_solve import assert_finished
 from tests._core_table_helpers import _key
 from tests._plot_checks import assert_text_clear, legend_below
 from tests.test_eos_export_melt_window_real import _tables
+from tests.test_eos_export_solidus import _reader as _read_solidus
 from tests.test_jax_temperature_arrays import _CONFIG, _INPUT_DIR
 from tests.test_mantle_melting_curve_real import _melting, _reader
 from tests.test_melt_heat_real import _read_ps
@@ -248,8 +249,8 @@ def _build(folder):
 @pytest.mark.physics_invariant
 def test_the_written_tables_hold_the_wet_curve(tmp_path):
     """For 0.01, 8 and 36 wt% the liquidus file holds the entropy of the melt at the wet curve
-    plus that of dilution, and the solidus file the entropy of the solid at 0.8 times this
-    curve, both within 0.1 J/(kg K) at 20 of the pressures.
+    plus that of dilution, within 0.1 J/(kg K) at 20 pressures. At each pressure the solid table
+    has 0.8 times the temperature of this curve at the entropy of the solidus file.
 
     The dry file misses the check of 0.01 wt% by over 0.19 J/(kg K). 0 wt% before and after gives
     the same 14 files, byte for byte.
@@ -259,7 +260,7 @@ def test_the_written_tables_hold_the_wet_curve(tmp_path):
         s = [melt_state([p], float(liquidus(p)))['s'][0] for p in P]
         return np.array(s) + water.dilution_entropy()
 
-    files, held, s_solid = {}, {}, _entropy_and_heat('solid')[0]
+    files, held = {}, {}
     for i, wt_pct in enumerate((0.0, 0.01, 8.0, 36.0, 0.0)):
         water.set_mantle_melt_water(wt_pct)
         folder = tmp_path / str(i)
@@ -267,9 +268,9 @@ def test_the_written_tables_hold_the_wet_curve(tmp_path):
         P, S = _read_ps(folder, 'liquidus_P-S.dat')
         some = np.unique(np.linspace(0, P.size - 1, 20).astype(int))
         assert np.abs(S[some] - expected(P[some], liquidus)).max() < 0.1
-        P_sol, S_sol = (x[some] for x in _read_ps(folder, 'solidus_P-S.dat'))
-        solid = s_solid(P_sol, _SOLIDUS * liquidus(P_sol))
-        np.testing.assert_allclose(S_sol, solid, rtol=0.0, atol=0.1)
+        P_sol, S_sol, _, read_T = _read_solidus(folder)
+        solidus = _SOLIDUS * liquidus(P_sol)
+        np.testing.assert_allclose(read_T((S_sol, P_sol)), solidus, rtol=0.0, atol=1e-3)
         if wt_pct == 0.01:
             dry = held[0][some] - expected(P[some], liquidus)
             assert np.abs(dry).min() > 0.19
