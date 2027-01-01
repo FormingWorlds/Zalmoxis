@@ -418,6 +418,7 @@ def _planet(wt_pct, jax, share=None):
 
 
 @pytest.mark.physics_invariant
+@pytest.mark.timeout(3000)  # the NumPy solve takes about 10 minutes on the nightly runner
 def test_the_structure_follows_the_wet_curve_on_both_solvers():
     """At the same temperatures 4 wt% of water melts more of a mantle that lies between the 2
     curves, so the planet is 0.38 % larger. The JAX and the NumPy solve agree within 1e-4."""
