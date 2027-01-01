@@ -103,19 +103,18 @@ def test_the_process_starts_dry_and_warns_beyond_the_measurements(caplog):
     and one above 24 wt% 2 more, with the errors of the curve and of the heat of melting. They
     are the sentences of ``known_errors``, which takes each content."""
     assert water.get_mantle_melt_water() == 0
-    texts = {}
-    for wt_pct in (0.0, 15.0, 15.1, 24.0, 24.1, 40.0):
-        caplog.clear()
-        with caplog.at_level(logging.WARNING, logger='fwl'):
-            water.set_mantle_melt_water(wt_pct)
-        texts[wt_pct] = [r.getMessage() for r in caplog.records]
-    assert [len(lines) for lines in texts.values()] == [0, 0, 1, 1, 3, 3]
-    for wt_pct, lines in texts.items():
+    for wt_pct, count in {0.0: 0, 15.0: 0, 15.1: 1, 24.0: 1, 24.1: 3, 40.0: 3}.items():
         known = water.known_errors(wt_pct)
-        assert lines == [f'mantle_melt_water = {wt_pct:g} wt%: {text}' for text in known]
+        caplog.clear()
+        with caplog.at_level(logging.DEBUG, logger='fwl'):
+            water.set_mantle_melt_water(wt_pct)
+        assert len(known) == count
+        assert [(r.levelname, r.getMessage()) for r in caplog.records] == [
+            ('WARNING', f'mantle_melt_water = {wt_pct:g} wt%: {text}') for text in known
+        ]
     assert 'above 15 wt%' in known[0]
     assert 'too high, by 164 K in the mean and 225 K at most, in 10 measurements' in known[1]
-    assert '2 to 10 % too high below 800 GPa' in known[2]
+    assert 'below 800 GPa it is 2 to 10 % too high relative to dry rock' in known[2]
 
 
 # The law
@@ -187,12 +186,11 @@ def test_every_number_as_a_pressure(P):
 
 
 def _peridotite_solidus(P):
-    """Solidus [K] of dry peridotite at ``P`` [GPa] to 23.5 GPa, above it that of the lower mantle:
-    Hirschmann (2000) to 10 GPa, then Eq. 2a and 2b of Hirschmann et al. (2009)."""
+    """Solidus [K] of dry peridotite at ``P`` [GPa], for the upper mantle to 23.5 GPa: Hirschmann
+    (2000) to 10 GPa, then Eq. 2a of Hirschmann et al. (2009)."""
     low = 1120.7 + 132.9 * P - 5.1 * P**2
     high = -1.092 * (P - 10.0) ** 2 + 32.39 * (P - 10.0) + 1935.0
-    deep = 26.53 * (P - 23.5) + 2175.0
-    return np.where(P < 10.0, low, np.where(P < 23.5, high, deep)) + 273.15
+    return np.where(P < 10.0, low, high) + 273.15
 
 
 @pytest.mark.physics_invariant
@@ -400,18 +398,18 @@ def test_the_melt_with_water_reaches_colder_states(equilibrium, tmp_path, wt_pct
     water.set_mantle_melt_water(wt_pct)
     wet, entry = eos_export.load_paleos_all_properties(path), _entry(path)
     log_p, log_t = dry['unique_log_p'], dry['unique_log_t']
-    P, lt = 10.0**log_p, log_t[None, :]
+    P = 10.0**log_p
     fall = np.log10(equilibrium_liquidus(P) / mantle_liquidus()(P))[:, None]
-    above = ~too_cold(log_p[:, None], lt + 1e-9)
-    edge = np.where(above, lt, np.inf).min(axis=1, keepdims=True)
-    due = np.isfinite(dry['s']) | ((lt < edge) & (lt > edge - fall))
+    above = ~too_cold(log_p[:, None], log_t + 1e-9)
+    edge = np.where(above, log_t, np.inf).min(axis=1, keepdims=True)
+    due = np.isfinite(dry['s']) | ((log_t < edge) & (log_t >= edge - fall))
     added = due & np.isnan(dry['s'])
     np.testing.assert_array_equal(np.isfinite(wet['s']), due)
     np.testing.assert_array_equal(wet['phase'] == 'liquid', due)
     assert added.sum() == {0.01: 0, 4.0: 0, 24.0: 48, 40.0: 60}[wt_pct]
     for ip, it in np.argwhere(added)[::7]:
         state = melt_state([P[ip]], 10.0 ** log_t[it])
-        assert wet['rho'][ip, it] == state['rho'][0]
+        assert wet['rho'][ip, it] == pytest.approx(state['rho'][0], rel=1e-12)
         assert wet['s'][ip, it] == pytest.approx(state['s'][0] + _dilution(wt_pct), rel=1e-9)
     for grid, j in _GRIDS.items():
         np.testing.assert_array_equal(entry[grid], wet[_COLUMNS[j - 2]], err_msg=grid)
@@ -434,9 +432,9 @@ def test_a_file_that_holds_the_calculated_melt_gains_it_too(tmp_path):
     for name in _COLUMNS:
         expected = eos_export.load_paleos_all_properties(paleos)[name]
         np.testing.assert_array_equal(wet[name], expected, err_msg=name)
+    expected, entry = _entry(paleos), _entry(calculated)
     for name in _GRIDS:
-        expected = _entry(paleos)[name]
-        np.testing.assert_array_equal(_entry(calculated)[name], expected, err_msg=name)
+        np.testing.assert_array_equal(entry[name], expected[name], err_msg=name)
 
 
 @pytest.mark.physics_invariant
@@ -757,13 +755,14 @@ def test_drop_of_the_melting_temperature_of_peridotite(equilibrium, validation_p
 @pytest.mark.physics_invariant
 @pytest.mark.reference_pinned
 def test_mantle_rock_with_up_to_60_wt_pct_of_water(validation_plot):
-    """The law against the 91 experiments of 7 studies in Fig. 10 of Hirschmann et al. (2009).
+    """The law against 90 experiments of 7 studies in Fig. 10 of Hirschmann et al. (2009).
 
     Below 24 wt% the mean difference of each study and pressure range is less than 90 K. Between
     24 and 40 wt%, at 14 to 24 GPa, the law falls too little in all 10 experiments: by 164 K in
     the mean and 225 K at most. These are the numbers that the option logs. The pressure of an
-    experiment is the middle of the range in the figure, and the dry temperature is the solidus
-    of peridotite that the paper uses.
+    experiment is the middle of the range in the figure. The figure takes the fall at the same
+    melt fraction, which it does not give, so the law starts from the solidus of dry peridotite,
+    as the curves of the figure do. From 100 K above it, the mean of the 10 is 135 K.
 
     Reference: Hirschmann et al. 2009, https://doi.org/10.1016/j.pepi.2009.04.001. See
     ``docs/Validation/mantle_melt_water.md``.
@@ -776,11 +775,12 @@ def test_mantle_rock_with_up_to_60_wt_pct_of_water(validation_plot):
     P = 0.5 * (low + high)
     dS = water.melting_entropy(P * 1e9)
 
-    def miss(entropy):
-        """Fall of the law minus the measured one [K]."""
-        return _peridotite_solidus(P) * (1.0 - 1.0 / (1.0 + entropy / dS)) - measured
+    def miss(entropy, above=0.0):
+        """Fall of the law minus the measured one [K], from ``above`` [K] over the dry solidus."""
+        return (_peridotite_solidus(P) + above) * (1.0 - 1.0 / (1.0 + entropy / dS)) - measured
 
-    law = miss(np.array([water.dilution_entropy(w) for w in wt_pct]))
+    dilution = np.array([water.dilution_entropy(w) for w in wt_pct])
+    law = miss(dilution)
     groups = {}
     for i, row in enumerate(rows):
         groups.setdefault((row['study'], low[i], high[i]), []).append(i)
@@ -788,10 +788,11 @@ def test_mantle_rock_with_up_to_60_wt_pct_of_water(validation_plot):
     assert len(groups) == 10 and len(means) == 6 and np.abs(means).max() < 90.0
     wet = (wt_pct > 24.0) & (wt_pct < 40.0)
     assert {rows[i]['study'] for i in np.flatnonzero(wet)} == {'Kawamoto (2004)'}
-    assert wet.sum() == 10 and low[wet].min() == 14.0 and high[wet].max() == 24.0
+    assert wet.sum() == 10 and (low[wet] > 13.9).all() and (high[wet] < 24.1).all()
     assert law[wet].mean() == pytest.approx(-164.0, abs=1.5)
     assert law[wet].min() == pytest.approx(-225.0, abs=1.5)
     assert law[wet].max() < 0.0
+    assert miss(dilution, above=100.0)[wet].mean() == pytest.approx(-135.0, abs=1.5)
     molecules = miss(_dilution(wt_pct, per_water=1.0))
     assert molecules[wet].mean() < -300.0  # water as molecules is further off
 

@@ -1,10 +1,9 @@
-# Fall of the melting temperature of mantle rock against the water in its melt, 91 experiments of 7 studies.
+# Fall of the melting temperature of mantle rock against the water in its melt, 90 experiments of 7 studies.
 # Read from Fig. 10 (A: 1 to 3 GPa, B: 5 to 25 GPa) of Hirschmann et al. (2009, https://doi.org/10.1016/j.pepi.2009.04.001), p. 63.
-# Mean of 2 independent digitisations of the figure, which agree within 0.20 wt% and 2.5 K; 1 point at 0 wt% is from one of them.
+# Mean of 2 independent digitisations of the figure, which agree within 0.20 wt% and 2.5 K. Without the point at (0, 0), which only one of them has.
 # p_low_gpa, p_high_gpa: pressure range that the legend or the caption gives for the group of the point.
-# water_wt_pct: water in the melt [wt% of the melt with its water]. drop_k: solidus of dry peridotite minus that of the run [K].
+# water_wt_pct: water in the melt [wt% of the melt with its water]. drop_k: temperature of dry rock at the same melt fraction minus that of the run [K].
 study,p_low_gpa,p_high_gpa,water_wt_pct,drop_k
-Gaetani and Grove (1998),1,3,0.00,2.4
 Gaetani and Grove (1998),1,3,0.00,37.4
 Gaetani and Grove (1998),1,3,0.10,28.0
 Gaetani and Grove (1998),1,3,3.41,102.5

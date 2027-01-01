@@ -53,10 +53,13 @@ def _build(tmp_path, solidus=_pdep_solidus, solid_entropy=_step_solid):
     return curve, eos_export.generate_spider_eos_tables(solid, *curves, n_S=80, **opts)
 
 
-def _reader(folder):
-    """(P, S) of the written solidus and the bilinear T(P, S) of the written solid table."""
+def _reader(folder, phase='solid'):
+    """(P, S) of the written solidus, and the pressures and the bilinear T(S, P) of the written
+    table of the solid or the melt."""
     P, S = _read_spider_1d(folder / 'solidus_P-S.dat')[:2]
-    rows, P_scale, S_scale, T_scale, header = _read_spider_2d(folder / 'temperature_solid.dat')
+    rows, P_scale, S_scale, T_scale, header = _read_spider_2d(
+        folder / f'temperature_{phase}.dat'
+    )
     n_P, n_S = map(int, header[0].split()[2:4])
     T = rows[:, 2].reshape(n_S, n_P) * T_scale
     axes = rows[::n_P, 1] * S_scale, rows[:n_P, 0] * P_scale

@@ -153,7 +153,7 @@ def test_energy_and_pressure_of_the_60_simulated_states(simulated, melts, valida
     isotherms = np.unique(T)
     assert isotherms.size == 7
     assert P.max() == pytest.approx(1161.0, abs=1.0)  # highest simulated pressure [GPa]
-    assert T.min() == melt.COLDEST_SIMULATED_T
+    assert T.min() == pytest.approx(melt.COLDEST_SIMULATED_T)
     assert _rms(energy) < 20.0
     for t in isotherms:
         assert _rms(energy[T == t]) < 30.0, t

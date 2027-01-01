@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_mantle_melt_water.py::test_mantle_rock_with_up_to_60_wt_pct_of_water; command: pytest tests/test_mantle_melt_water.py::test_mantle_rock_with_up_to_60_wt_pct_of_water --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[57, 0.0, 21.94, 4.902982456140351, 0.5019674185463657, -161.16002204634174, 184.38684119302695, -7.366705587806798, -6.647470162084983], [7, 46.03, 60.23, 50.667142857142856, 0.7923809523809461, -50.31590559730887, 221.02637192860925, 48.556858301230314, 53.24028496481552], [8, 2.05, 15.44, 6.397499999999999, 2.756785714285714, -92.63259031431772, 103.53876624269034, -40.76688896476749, 6.649693650163488], [7, 2.08, 10.28, 4.698571428571428, 1.7557142857142853, 27.80028799283292, 161.86118216616356, 85.4139123424769, 22.24985620254703], [12, 26.68, 48.11, 35.46833333333334, 3.1734848484848497, -225.1831080414588, -31.842872080215557, -157.8899973598986, 1.6928402986177593], [2, 0.0, 1.0, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_mantle_melt_water.py::test_mantle_rock_with_up_to_60_wt_pct_of_water; command: pytest tests/test_mantle_melt_water.py::test_mantle_rock_with_up_to_60_wt_pct_of_water --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[56, 0.0, 21.94, 4.990535714285714, 0.42948376623376594, -161.16002204634174, 184.38684119302695, -7.455396759017632, -6.797280045087753], [7, 46.03, 60.23, 50.667142857142856, 0.7923809523809461, -50.31590559730887, 221.02637192860925, 48.556858301230314, 53.24028496481552], [8, 2.05, 15.44, 6.397499999999999, 2.756785714285714, -92.63259031431772, 103.53876624269034, -40.76688896476749, 6.649693650163488], [7, 2.08, 10.28, 4.698571428571428, 1.7557142857142853, 27.80028799283292, 161.86118216616356, 85.4139123424769, 22.24985620254703], [12, 26.68, 48.11, 35.46833333333334, 3.1734848484848497, -225.1831080414588, -31.842872080215557, -157.8899973598986, 1.6928402986177593], [2, 0.0, 1.0, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1015,7 +1015,6 @@ z
 " style="stroke: #10151b"/>
     </defs>
     <g clip-path="url(#p12746a1c01)">
-     <use xlink:href="#m0d2d57c36f" x="86.780554" y="111.794236" style="fill-opacity: 0; stroke: #10151b"/>
      <use xlink:href="#m0d2d57c36f" x="86.780554" y="126.691466" style="fill-opacity: 0; stroke: #10151b"/>
      <use xlink:href="#m0d2d57c36f" x="87.34563" y="121.221505" style="fill-opacity: 0; stroke: #10151b"/>
      <use xlink:href="#m0d2d57c36f" x="106.049656" y="110.490853" style="fill-opacity: 0; stroke: #10151b"/>

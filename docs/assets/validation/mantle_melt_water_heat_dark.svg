@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:description>test: tests/test_mantle_melt_water_real.py::test_the_heat_of_melting_falls_as_the_enthalpies_do; command: pytest tests/test_mantle_melt_water_real.py::test_the_heat_of_melting_falls_as_the_enthalpies_do --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -39.381864472044626, 0.0, -19.234124301587062, -8.738979637135847], [11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -35.29587720785551, 0.0, -17.788986194090448, -7.860454661533673], [11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -56.077723274723624, 0.0, -28.472783332385514, -12.499356968857514]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}, {"scales": ["linear", "linear"], "categories": [null, null], "lines": [[11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -28.438108901747604, 0.0, -14.152487297156428, -6.336480488953075], [11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -25.365079328972474, 0.0, -12.987320544623392, -5.669758798699199], [11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -43.102226485532285, 0.0, -21.768803214505304, -9.620674893232886]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
+    <dc:description>test: tests/test_mantle_melt_water_real.py::test_the_heat_of_melting_falls_as_the_enthalpies_do; command: pytest tests/test_mantle_melt_water_real.py::test_the_heat_of_melting_falls_as_the_enthalpies_do --validation-plots; summary: {"v": 1, "axes": [{"scales": ["linear", "linear"], "categories": [null, null], "lines": [[11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -39.379619986061066, 0.0, -19.23599080737885, -8.738258233543528], [11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -35.29587720785551, 0.0, -17.788986194090448, -7.860454661533673], [11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -56.077723274723624, 0.0, -28.472783332385514, -12.499356968857514]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}, {"scales": ["linear", "linear"], "categories": [null, null], "lines": [[11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -28.43397687437188, 0.0, -14.148177961947228, -6.3361598047743595], [11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -25.365079328972474, 0.0, -12.987320544623392, -5.669758798699199], [11, 0.0, 40.0, 16.81818181818182, 8.70909090909091, -43.102226485532285, 0.0, -21.768803214505304, -9.620674893232886]], "collections": [], "values": [], "value_scales": [], "patches": [], "images": [], "image_scales": [], "extents": []}]}</dc:description>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -848,16 +848,16 @@ z
    </g>
    <g id="line2d_17">
     <path d="M 73.976588 34.993245 
-L 80.152539 41.02957 
-L 86.328489 46.66579 
-L 98.68039 56.938283 
-L 123.384192 74.463485 
-L 172.791795 101.952697 
-L 222.199398 123.717322 
-L 228.375349 126.18014 
-L 253.07915 135.608761 
-L 296.310803 150.854298 
-L 321.014605 159.060208 
+L 80.152539 41.055398 
+L 86.328489 46.673008 
+L 98.68039 56.939814 
+L 123.384192 74.468414 
+L 172.791795 101.964203 
+L 222.199398 123.721493 
+L 228.375349 126.187098 
+L 253.07915 135.62198 
+L 296.310803 150.850691 
+L 321.014605 159.053137 
 " clip-path="url(#pdc2f5ea302)" style="fill: none; stroke: #e23d28; stroke-width: 2.2; stroke-linecap: square"/>
    </g>
    <g id="line2d_18">
@@ -1128,16 +1128,16 @@ L 624.268324 34.993245
    </g>
    <g id="line2d_36">
     <path d="M 364.878407 34.993245 
-L 371.054357 39.582708 
-L 377.230307 43.866175 
-L 389.582208 51.655782 
-L 414.28601 64.840361 
-L 463.693613 85.070047 
-L 513.101216 100.560358 
-L 519.277167 102.280318 
-L 543.980968 108.801346 
-L 587.212621 119.131274 
-L 611.916423 124.583463 
+L 371.054357 39.570923 
+L 377.230307 43.84075 
+L 389.582208 51.651958 
+L 414.28601 64.815596 
+L 463.693613 85.053013 
+L 513.101216 100.55494 
+L 519.277167 102.255054 
+L 543.980968 108.800489 
+L 587.212621 119.109327 
+L 611.916423 124.570445 
 " clip-path="url(#pce39a1e298)" style="fill: none; stroke: #e23d28; stroke-width: 2.2; stroke-linecap: square"/>
    </g>
    <g id="line2d_37">
