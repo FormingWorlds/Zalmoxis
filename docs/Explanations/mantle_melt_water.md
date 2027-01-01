@@ -62,7 +62,7 @@ With 4 wt% of water the heat of melting falls by 7 % at 1 bar and by 5 % at 135 
 
 With water the mantle stays partly molten at lower temperatures. Above 12 wt% some of its melt near 20 GPa is colder than the PALEOS file of the melt. Zalmoxis calculates these states from the same [free energy](melt_heat.md).
 
-At each pressure the coldest melt of the file lies between 0.50 and 0.68 times the liquidus without water. Zalmoxis goes down to the same share of the liquidus with water, but not below 926 K, the lowest temperature of the file. Without water, it adds no state.
+At each pressure the coldest melt of the file lies between 0.50 and 0.68 times the liquidus without water. Zalmoxis goes down to the same share of the liquidus with water: to the first temperature of the table at or above it. The temperatures of the table start at 926 K. Without water, it adds no state.
 
 **Example.** With 36 wt% of water the solidus at 20 GPa is 1511 K, 309 K below the end of the file. From the end of the file to the solidus the density rises by 2 % and the heat capacity by 6 %. The entropy, without $\lambda$, falls by 14 %. No experiment or simulation tests this ([limits](#how-far-can-we-trust-the-colder-melt)).
 
@@ -113,9 +113,9 @@ The choice holds for the whole Python process, and the order of the calls is fre
 
 The law keeps $\Delta S$ of the dry liquidus, but in the tables $\Delta S$ is smaller at a lower temperature. The Gibbs energies of the diluted melt and the solid are therefore equal at a lower temperature than the law gives. The difference at 135 GPa is 11 K with 4 wt% and 232 K with 36 wt% ([table](../Validation/mantle_melt_water.md#the-entropy-of-melting-of-the-tables)).
 
-The heat of melting of the tables has 2 errors, one from this and one that dry rock has too ([check](../Validation/mantle_melt_water.md#the-heat-of-melting-with-water)):
+The heat of melting of the tables has 2 errors ([check](../Validation/mantle_melt_water.md#the-heat-of-melting-with-water)). The first comes from the hot curve. The second comes from the mean temperature of the melting interval, and dry rock has it too.
 
-- **The fall with water is too small,** because the curve is too hot. Of the heat of dry rock, too much is left: at most 1.2 % too much with 8 wt%, and 2 to 8 % too much with 25 to 36 wt% below 800 GPa. At 1400 GPa, the deepest mantle of 8 Earth masses, it is 14 % too much with 36 wt%.
+- **The fall with water is too small.** Of the heat of dry rock, too much is left: at most 1.2 % too much with 8 wt%, and 2 to 8 % too much with 25 to 36 wt% below 800 GPa. At 1400 GPa, the deepest mantle of 8 Earth masses, it is 14 % too much with 36 wt%.
 - **The heat itself is too low in dry rock,** by 6 to 7 %. A model with these tables melts the rock at the mean temperature of the melting interval. With the solidus at 0.8 times the liquidus this is 0.9 times the liquidus, and the heat is too low by the share of about
 
 $$

@@ -4,7 +4,7 @@
 
 This page checks the option `mantle_melt_water` ([why](../Explanations/mantle_melt_water.md)), which lowers the melting curve of a MgSiO$_3$ mantle by the water in its melt. The liquidus is the temperature above which the rock is fully molten. Validation means that a test runs the real code and compares it with a known answer. The answer comes from experiments, the paper of the law, thermodynamics or, in 2 cases, the tables and curves of the code. A wrong fall of the liquidus changes when a magma ocean starts to crystallise and how much heat it must lose. Each case says why it exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details"; the [overview](index.md) lists every case.
 
-The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T_\mathrm{wet}$ is the liquidus with water and $T_\mathrm{dry}$ the one without, both in K, $\Delta S$ is the entropy of melting, and $\lambda$ is the entropy that 1 kg of silicate gains when water dilutes it, both in J kg$^{-1}$ K$^{-1}$. The water is given in wt%: 100 times the mass of the water over the mass of the melt with its water.
+The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T_\mathrm{wet}$ is the liquidus with water and $T_\mathrm{dry}$ the one without, both in K. $\Delta S$ is the entropy of melting on the dry liquidus, and $\lambda$ is the entropy that 1 kg of silicate gains when water dilutes it, both in J kg$^{-1}$ K$^{-1}$. The water is given in wt%: 100 times the mass of the water over the mass of the melt with its water.
 
 ## The water contents of the source paper
 
@@ -122,7 +122,7 @@ The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T
 ![Fall of the law minus the measured fall against the water in the melt, for 90 experiments on mantle rock](../assets/validation/mantle_melt_water_studies.svg#only-light){ width="75%" }
 ![Fall of the law minus the measured fall against the water in the melt, for 90 experiments on mantle rock](../assets/validation/mantle_melt_water_studies_dark.svg#only-dark){ width="75%" }
 
-**How to read the plot.** The x-axis is the water in the melt in wt%, the y-axis the fall of the law minus the measured fall in K. Each mark is 1 experiment, and its shape gives the pressure. On the line at 0 the law agrees with the experiment. Below this line the law falls too little, so its melting temperature is too high. Below 24 wt% the test passes when the mean of each study and pressure range is less than 90 K from 0. Between 24 and 40 wt% the triangles must have the mean and the lowest value of the log line, -164 and -225 K.
+**How to read the plot.** The x-axis is the water in the melt in wt%, the y-axis the fall of the law minus the measured fall in K. Each mark is 1 experiment, and its shape gives the pressure. On the line at 0 the law agrees with the experiment. Below this line the law falls too little, so its melting temperature is too high. The test passes when each mean is that of the table and, below 24 wt%, less than 90 K from 0. Between 24 and 40 wt% all 10 triangles must lie below 0, with the mean and the lowest value of the log line, -164 and -225 K, within 1.5 K.
 
 **Known limit.** The water contents come from the missing part of a chemical analysis of the quenched melt or from a mass balance, both with a large error. The figure gives the pressure only as the range in the table, and the test takes its middle. The figure does not give the melt fractions. The law therefore starts from the solidus of dry peridotite, as the curves in the figure do. This temperature is too low for an experiment with much melt. If it were 100 K higher, the 10 experiments between 24 and 40 wt% would miss by 135 K in the mean in place of 164 K.
 
@@ -182,7 +182,7 @@ The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T
 
 The heat itself has another error, which dry rock has too. Without water the first way gives 6 to 7 % less heat than the enthalpies, because it melts the rock at 0.9 times the liquidus in the mean. With 36 wt% the heat is between 4 % too low and 6 % too high.
 
-The test uses the states of melt and solid, not the written tables. At 7, 8 and 12 GPa the solid changes its structure, and a table blurs the jump of its entropy. For 36 wt%, 1350 pressures and 286 entropies to 350 GPa give each of the 2 errors within 0.5 percentage points at 99.8 % of the pressures. A coarse table with 300 pressures and 120 entropies to 1400 GPa changes them between 5 and 15 GPa: the error of the heat itself by up to 4 points, that against dry rock by up to 3. The mean over all pressures changes by less than 0.1 points in both tables.
+The test uses the states of melt and solid, not the written tables. At 7, 8 and 12 GPa the solid changes its structure, and a table blurs the jump of its entropy. For 36 wt%, 1350 pressures and 286 entropies to 350 GPa give each of the 2 errors within 0.5 percentage points of that of the states at 99.8 % of the pressures. A coarse table with 300 pressures and 120 entropies to 1400 GPa changes them between 5 and 15 GPa: the error of the heat itself by up to 4 points, that against dry rock by up to 3. The mean over all pressures changes by less than 0.1 points in both tables.
 
 ??? info "Test details"
     - Reference: the enthalpy of an ideal mixture (analytical).
@@ -203,7 +203,7 @@ The test uses the states of melt and solid, not the written tables. At 7, 8 and 
 3 more tests check very wet melts:
 
 - **Tables.** To 1400 GPa, with 25, 29, 36 and 40 wt%, every number is finite, and the melt has more entropy than the solid at each pressure. The liquidus file gives an entropy at each pressure. At this pressure and entropy the melt table must give the temperature of the wet liquidus within 1 %.
-- **Colder melt.** The melt of the structure solve reaches the same share of the wet liquidus that the PALEOS file reaches of the dry one, or 926 K, without a gap.
+- **Colder melt.** The melt of the structure solve starts at the same share of the wet liquidus at which the PALEOS file starts for the dry one, or at 926 K where this share is colder. From there to the wet liquidus it has no gap. The test allows 1 temperature step of the table.
 - **Partly molten planet.** A planet of 1 Earth mass with a partly molten mantle has a structure with 15, 24, 36 and 40 wt%. Without the [colder melt](../Explanations/mantle_melt_water.md#colder-melt-than-in-the-paleos-file) this solve stops near 20 GPa.
 
 **How we know the right answer.** The expected entropy comes from the free energy of the melt plus $\lambda$, without the tables.
