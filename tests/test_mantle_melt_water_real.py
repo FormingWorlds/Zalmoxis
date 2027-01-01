@@ -395,6 +395,7 @@ def _planet(wt_pct, jax, share=None):
     water.set_mantle_melt_water(wt_pct)
     cfg = load_zalmoxis_config(_CONFIG)
     cfg.update(rock_liquidus='PALEOS-liquidus', mushy_zone_factor=_SOLIDUS, use_jax=jax)
+    cfg['wall_timeout'] = np.inf  # the result must not depend on the speed of the machine
     if not share:
         cfg.update(relative_tolerance=1e-8, absolute_tolerance=1e-9, tolerance_outer=1e-5)
     curves = load_solidus_liquidus_functions(
