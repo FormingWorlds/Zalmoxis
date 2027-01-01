@@ -15,7 +15,7 @@ from hypothesis import strategies as st
 
 import zalmoxis.eos.mantle_melt_water as water
 from tests._plot_checks import assert_text_clear, legend_below
-from tests.test_melt_overlay import _COLUMNS, _entry, _table
+from tests.test_melt_overlay import _COLUMNS, _GRIDS, _entry, _table
 from zalmoxis import eos_export, solver
 from zalmoxis.config import load_solidus_liquidus_functions
 from zalmoxis.eos.mantle_melting_curve import set_mantle_melting_curve
@@ -378,9 +378,38 @@ def test_a_file_that_holds_the_calculated_melt_gains_it_too(tmp_path):
     for name in _COLUMNS:
         expected = eos_export.load_paleos_all_properties(paleos)[name]
         np.testing.assert_array_equal(wet[name], expected, err_msg=name)
-    np.testing.assert_array_equal(
-        _entry(calculated)['density_grid'], _entry(paleos)['density_grid']
-    )
+    for name in _GRIDS:
+        expected = _entry(paleos)[name]
+        np.testing.assert_array_equal(_entry(calculated)[name], expected, err_msg=name)
+
+
+@pytest.mark.physics_invariant
+def test_the_adiabat_of_the_melt_keeps_its_temperatures(equilibrium, tmp_path):
+    """Water raises the entropy of the melt by that of dilution at every state, so an adiabat in
+    the melt has the same temperatures. The entropy of the solid stays, and that of a state
+    between the 2 curves rises by more, because at this temperature there is more melt."""
+    solid = _table(tmp_path, 'solid.dat', label='solid-lpcen', shift=-900.0)
+    files = {'eos_file': solid, 'solid_eos_file': solid, 'liquid_eos_file': _table(tmp_path)}
+
+    def read(wt_pct):
+        water.set_mantle_melt_water(wt_pct)
+        files['liquidus_func'] = mantle_liquidus()
+        files['solidus_func'] = derive_solidus_from_liquidus(mantle_liquidus(), 0.8)
+        surface = [
+            eos_export.compute_surface_entropy(T_surface=T, P_surface=1e10, **files)['S_target']
+            for T in (1700.0, 2100.0, 4000.0)
+        ]
+        adiabat = eos_export.compute_entropy_adiabat(
+            T_surface=4000.0, P_surface=1e10, P_cmb=1e11, n_points=8, **files
+        )
+        return np.array(surface), adiabat
+
+    (dry, dry_adiabat), (wet, wet_adiabat) = read(0.0), read(8.0)
+    gain = _dilution(8.0)
+    np.testing.assert_allclose((wet - dry)[[0, 2]], (0.0, gain), atol=1e-9)
+    assert (wet - dry)[1] > 5 * gain
+    np.testing.assert_allclose(wet_adiabat['T'], dry_adiabat['T'], rtol=1e-9)
+    np.testing.assert_allclose(wet_adiabat['S_profile'], dry[2] + gain, rtol=1e-9)
 
 
 def test_solid_and_unselected_melt_stay_dry(tmp_path):

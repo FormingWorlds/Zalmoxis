@@ -371,7 +371,8 @@ def _check_wet_curve(P, T_solidus, T_liquidus, s_solid, s_melt):
     ------
     ValueError
         Unless the liquidus is the selected one and rises with pressure, the solidus is one share
-        of it, at most 1, and the entropy of melting that lowers it is within 6 % of that of the tables.
+        of it, at most 1, and the entropy of melting that lowers it is within 6 % of that of the
+        tables.
     """
     if not (water := get_mantle_melt_water()):
         return
@@ -489,7 +490,8 @@ def generate_spider_phase_boundaries(
     ValueError
         When ``n_P`` is below 2, ``P_range`` does not rise from above 0 Pa to a finite
         pressure, ``liquidus_curve`` is unknown, ``'exact'`` without both two-phase tables or
-        ``'flat'`` with ``mantle_melting_curve = 'equilibrium'``,
+        ``'flat'`` with ``mantle_melting_curve = 'equilibrium'``, the curves fail
+        :func:`check_liquidus` or, with water in the melt, :func:`_check_wet_curve`,
         or the exact liquidus has a gap or is not above the solid entropy or the solidus that
         is written (:func:`_check_exact_liquidus`); no file is touched.
 
@@ -1318,6 +1320,7 @@ def generate_spider_eos_tables(
         without any state of the phase warns instead); a NaN solidus at some pressures gives
         no melt window there, so the melt check raises where the column holds melt states.
         When ``liquidus_curve`` is unknown or ``'exact'`` without both two-phase tables, when
+        the curves fail :func:`check_liquidus` or, with water, :func:`_check_wet_curve`, when
         the exact liquidus has a gap or is not above the solidus (:func:`_check_exact_liquidus`),
         or when the melt table at it misses the liquidus temperature by over 1 % or has a column
         without a melt state (:func:`_check_melt_at_liquidus`).

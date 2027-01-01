@@ -144,7 +144,7 @@ The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T
 
 **Why this check exists.** The tables for SPIDER and Aragog hold the liquidus as an entropy. A table that keeps the dry curve or the dry melt would put the crystals at a wrong place. A build with water must also leave no trace in a later build without water.
 
-**What it tests.** The test builds the tables with 0, 0.01, 8, 36 and again 0 wt% in one process. The option accepts at most 24 wt%, so the test raises this limit for itself. With water the written liquidus has the entropy of the diluted melt at the wet curve, within 0.1 J kg$^{-1}$ K$^{-1}$. The 14 files of the 2 builds with 0 wt% are equal byte for byte.
+**What it tests.** The test builds the tables with 0, 0.01, 8, 36 and again 0 wt% in one process. The option accepts at most 24 wt%, so the test raises this limit for itself. With water the written liquidus has the entropy of the diluted melt at the wet curve, within 0.1 J kg$^{-1}$ K$^{-1}$. At the entropy of the written solidus the solid table gives 0.8 times the temperature of this curve. The 14 files of the 2 builds with 0 wt% are equal byte for byte.
 
 **How we know the right answer.** The expected entropy comes from the free energy of the melt plus $\lambda$, without the tables.
 
@@ -154,7 +154,7 @@ This case has no plot, because its result is a set of equal files.
 
 ??? info "Test details"
     - Reference: the curve and the melt that the tables were made with (self-consistency).
-    - Tolerance: 0.1 J kg$^{-1}$ K$^{-1}$ at 20 pressures. The dry tables must miss the check for 0.01 wt% by more than 0.19 J kg$^{-1}$ K$^{-1}$.
+    - Tolerance: 0.1 J kg$^{-1}$ K$^{-1}$ at 20 pressures, and 0.001 K for the solidus at every pressure. The dry tables must miss the check for 0.01 wt% by more than 0.19 J kg$^{-1}$ K$^{-1}$.
     - Test id: `tests/test_mantle_melt_water_real.py::test_the_written_tables_hold_the_wet_curve` (slow tier)
     - Command: `pytest -o "addopts=" tests/test_mantle_melt_water_real.py`
 

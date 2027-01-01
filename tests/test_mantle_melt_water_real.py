@@ -247,6 +247,7 @@ def _build(folder):
     return liquidus
 
 
+@pytest.mark.reference_pinned
 @pytest.mark.physics_invariant
 def test_the_written_tables_hold_the_wet_curve(tmp_path):
     """For 0.01, 8 and 36 wt% the liquidus file holds the entropy of the melt at the wet curve
