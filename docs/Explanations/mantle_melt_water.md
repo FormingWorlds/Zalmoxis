@@ -113,7 +113,7 @@ The law keeps $\Delta S$ of the dry liquidus, but in the tables $\Delta S$ is sm
 
 Because the curve is too hot, water lowers the heat of melting too little. Relative to dry rock the heat is at most 1.2 % too high with 8 wt%, and 2 to 8 % below 800 GPa with 25 to 36 wt%. At 1400 GPa, the deepest mantle of 8 Earth masses, it is 14 % too high with 36 wt%.
 
-The heat itself is less wrong than this. In dry rock the tables hold 6 to 7 % less heat than the enthalpies of melt and solid give, because in the tables the rock melts below the temperature at which the 2 phases balance. With 36 wt% the heat is between 4 % too low and 6 % too high. All these numbers hold for a solidus of 0.8 times the liquidus.
+The heat itself is less wrong than this. In dry rock the tables hold 6 to 7 % less heat than the enthalpies of melt and solid give. The cause is the solidus: a model with these tables melts the rock at a mean temperature of 0.9 times the liquidus, which takes the share $0.1\,\Delta S/(\Delta S + 0.2\,c_P)$ from the heat, with $c_P$ of the solid. With 36 wt% the heat is between 4 % too low and 6 % too high. All these numbers hold for a solidus of 0.8 times the liquidus.
 
 ### How far can we trust the colder melt?
 

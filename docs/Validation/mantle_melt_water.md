@@ -180,7 +180,7 @@ The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T
 
 **Known limit.** Relative to dry rock, the heat of the tables is 2 to 8 % too high below 800 GPa with 25 to 36 wt% of water, and at most 1.2 % with 8 wt%. The law keeps the entropy of melting of the dry liquidus, so the curve is too hot, and so are the melt and the solid at the 2 ends of the interval. At 1400 GPa the heat is 14 % too high with 36 wt%.
 
-The heat itself has another error, which dry rock has too. Without water the first way gives 6 to 7 % less heat than the enthalpies, because in the tables the rock melts below the temperature at which the 2 phases balance. With 36 wt% the heat is between 4 % too low and 6 % too high.
+The heat itself has another error, which dry rock has too. Without water the first way gives 6 to 7 % less heat than the enthalpies, because it melts the rock at 0.9 times the liquidus in the mean. With 36 wt% the heat is between 4 % too low and 6 % too high.
 
 ??? info "Test details"
     - Reference: the enthalpy of an ideal mixture (analytical).
