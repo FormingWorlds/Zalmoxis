@@ -27,7 +27,9 @@ logger = logging.getLogger('fwl.' + __name__)
 
 MIN_WT_PCT = 0.01  # smallest content that a check of the written tables can tell from 0
 WARN_WT_PCT = 15.0  # wettest MgSiO3 melt with a measured liquidus (Novella et al. 2017)
-MAX_WT_PCT = 24.0  # wettest peridotite melt of Tenner et al. (2012)
+UNSURE_WT_PCT = 24.0  # above it the curve can be off by UNSURE_K (Hirschmann et al. 2009, Fig. 10)
+UNSURE_K = 220.0
+MAX_WT_PCT = 40.0  # at this content the PALEOS table of the melt ends at the liquidus
 
 _M_SILICATE = 59.0e-3  # kg/mol, mean oxide of a silicate melt (Hirschmann et al. 2009, p. 63)
 _M_WATER = 18.015e-3  # kg/mol
@@ -49,8 +51,8 @@ def set_mantle_melt_water(wt_pct):
     Parameters
     ----------
     wt_pct : float
-        Mass of water per mass of melt with its water [wt%]: 0, or 0.01 to 24. A value above 15
-        gives a warning.
+        Mass of water per mass of melt with its water [wt%]: 0, or 0.01 to 40. A value above 15
+        gives a warning, and one above 24 a second one with the error of the curve.
 
     Raises
     ------
@@ -69,6 +71,14 @@ def set_mantle_melt_water(wt_pct):
             'mantle_melt_water = %g wt%%: no liquidus of MgSiO3 is measured above %g wt%%',
             _selected,
             WARN_WT_PCT,
+        )
+    if _selected > UNSURE_WT_PCT:
+        logger.warning(
+            'mantle_melt_water = %g wt%%: the melting temperature is uncertain by about %g K '
+            'above %g wt%%',
+            _selected,
+            UNSURE_K,
+            UNSURE_WT_PCT,
         )
 
 
