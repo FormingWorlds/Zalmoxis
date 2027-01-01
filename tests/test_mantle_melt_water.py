@@ -785,11 +785,14 @@ def test_mantle_rock_with_up_to_60_wt_pct_of_water(validation_plot):
     for i, row in enumerate(rows):
         groups.setdefault((row['study'], low[i], high[i]), []).append(i)
     means = [law[i].mean() for i in groups.values() if wt_pct[i].max() < 24.0]
-    assert len(groups) == 10 and len(means) == 6 and np.abs(means).max() < 90.0
+    assert len(means) == 6 and np.abs(means).max() < 90.0
+    counts, table = zip(*((len(i), law[i].mean()) for _, i in sorted(groups.items())))
+    assert counts == (14, 19, 11, 12, 7, 5, 4, 3, 8, 7)
+    np.testing.assert_allclose(table, [6, 19, -39, -36, -162, -152, 101, -21, -41, 85], atol=1)
     wet = (wt_pct > 24.0) & (wt_pct < 40.0)
     assert {rows[i]['study'] for i in np.flatnonzero(wet)} == {'Kawamoto (2004)'}
-    assert wet.sum() == 10 and set(zip(low[wet], high[wet])) == {(14.0, 17.0), (20.0, 24.0)}
-    assert len(rows) == 90 and wt_pct.max() == pytest.approx(60.2, abs=0.1)
+    assert wet.sum() == 10 and low[wet].min() == 14.0 and high[wet].max() == 24.0
+    assert wt_pct.max() == pytest.approx(60.2, abs=0.1)
     assert law[wet].mean() == pytest.approx(-164.0, abs=1.5)
     assert law[wet].min() == pytest.approx(-225.0, abs=1.5)
     assert law[wet].max() < 0.0

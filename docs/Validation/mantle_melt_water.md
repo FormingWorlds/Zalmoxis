@@ -182,7 +182,7 @@ The law is $T_\mathrm{wet} = T_\mathrm{dry} / (1 + \lambda / \Delta S)$. Here $T
 
 The heat itself has another error, which dry rock has too. Without water the first way gives 6 to 7 % less heat than the enthalpies, because it melts the rock at 0.9 times the liquidus in the mean. With 36 wt% the heat is between 4 % too low and 6 % too high.
 
-The test uses the states of melt and solid, not the written tables. At 7, 8 and 12 GPa the solid changes its structure, and a table blurs the jump of its entropy. For 36 wt%, 1350 pressures and 286 entropies to 350 GPa are enough: the error changes by more than 0.5 percentage points at only 0.2 % of the pressures. A coarse table with 300 pressures and 120 entropies to 1400 GPa gives other errors between 5 and 15 GPa, by up to 4 points. The mean over all pressures changes by less than 0.1 points in both.
+The test uses the states of melt and solid, not the written tables. At 7, 8 and 12 GPa the solid changes its structure, and a table blurs the jump of its entropy. For 36 wt%, 1350 pressures and 286 entropies to 350 GPa give each of the 2 errors within 0.5 percentage points at 99.8 % of the pressures. A coarse table with 300 pressures and 120 entropies to 1400 GPa changes them between 5 and 15 GPa: the error of the heat itself by up to 4 points, that against dry rock by up to 3. The mean over all pressures changes by less than 0.1 points in both tables.
 
 ??? info "Test details"
     - Reference: the enthalpy of an ideal mixture (analytical).

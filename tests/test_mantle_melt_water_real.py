@@ -311,7 +311,7 @@ def test_the_tables_of_a_very_wet_melt_for_8_earth_masses(tmp_path, wt_pct):
     P_sol, S_sol, _, read_T = _read_solidus(tmp_path)
     np.testing.assert_allclose(read_T((S_sol, P_sol)), _SOLIDUS * liquidus(P_sol), rtol=1e-6)
     *_, P_table, read_T = _read_solidus(tmp_path, 'melt')
-    assert P_table[-1] == pytest.approx(P[-1])
+    assert P_table[[0, -1]] == pytest.approx(P[[0, -1]])
     np.testing.assert_allclose(read_T((S, P.clip(*P_table[[0, -1]]))), T, rtol=0.01)
     assert (S - np.interp(P, P_sol, S_sol)).min() > 600.0
 
@@ -350,7 +350,7 @@ def test_the_wet_melt_reaches_as_far_below_its_liquidus_as_the_dry_one():
         end = T[cells.argmax(axis=1)]
         assert (end < _SOLIDUS * liquidus).all()
         above_floor = end > T[0]  # the axis ends at 926 K
-        ratio = (end / liquidus / share)[above_floor]
+        ratio = end / np.maximum(share * liquidus, T[0])
         assert 1.0 <= ratio.min() and ratio.max() < step
         assert cells[held].all()
         assert (cells.sum(axis=1) > held.sum(axis=1))[above_floor].all()
@@ -359,7 +359,7 @@ def test_the_wet_melt_reaches_as_far_below_its_liquidus_as_the_dry_one():
         np.testing.assert_array_equal(wet['rho'][near][held], dry['rho'][near][held])
         i = np.abs(P - 20.57e9).argmin()
         states = [melt_state([P[i]], t) for t in T[cells[i]]]
-        for name in ('rho', 's', 'cp'):
+        for name in columns:
             row = wet[name][near][i, cells[i]]
             due = [state[name][0] for state in states]
             added = water.dilution_entropy() if name == 's' else 0.0
