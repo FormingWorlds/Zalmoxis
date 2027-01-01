@@ -60,7 +60,9 @@ With 4 wt% of water the heat of melting falls by 7 % at 1 bar and by 5 % at 135 
 
 ## Colder melt than in the PALEOS file
 
-The PALEOS file of the melt ends at a lowest temperature at each pressure, at 0.50 to 0.68 of the liquidus without water. With water the liquidus is colder, and above 12 wt% a part of the melt of a partly molten mantle would be colder than the file near 20 GPa. Zalmoxis therefore calculates the melt at colder temperatures too, from the same [free energy](melt_heat.md). At each pressure it goes down to the same share of the wet liquidus that the file reaches for the dry one. It stops at 926 K, the lowest temperature of the file, when this share is colder. Without water, no state is added.
+With water the mantle stays partly molten at lower temperatures. Above 12 wt% some of its melt near 20 GPa is colder than the PALEOS file of the melt. Zalmoxis calculates these states from the same [free energy](melt_heat.md).
+
+At each pressure the coldest melt of the file lies between 0.50 and 0.68 times the liquidus without water. Zalmoxis goes down to the same share of the liquidus with water, but not below 926 K, the lowest temperature of the file. Without water, it adds no state.
 
 **Example.** With 36 wt% of water the solidus at 20 GPa is 1511 K, 309 K below the end of the file. From the end of the file to the solidus the density rises by 2 % and the heat capacity by 6 %. The entropy, without $\lambda$, falls by 14 %. No experiment or simulation tests this ([limits](#how-far-can-we-trust-the-colder-melt)).
 
@@ -124,10 +126,8 @@ Here $c_P$ is the heat capacity of the solid at constant pressure, in J kg$^{-1}
 
 ### How far can we trust the colder melt?
 
-2 temperatures count here:
-
-- **2200 K, the coldest simulated state of this melt.** Without water the solidus is below this temperature up to 22 GPa, and with 36 wt% up to 39 GPa. No data test the density, the entropy and the heat capacity of the melt there.
-- **926 K, the lowest temperature of the file.** The melt has no state below it. With `mushy_zone_factor` below 0.8 the solidus of a very wet mantle can be colder at low pressure: with a factor of 0.7 and 40 wt% below 2.1 GPa. A structure solve with melt in this gap stops with an error.
+- **Below 2200 K no simulation supports the properties of the melt.** This is the coldest simulated state behind the tables. Without water the solidus is below this temperature up to 22 GPa, and with 36 wt% up to 39 GPa. No data test the density, the entropy and the heat capacity of the melt there.
+- **Below 926 K the tables have no melt.** This is the lowest temperature of the file. With `mushy_zone_factor` below 0.8 the solidus of a very wet mantle can be colder at low pressure: with a factor of 0.7 and 40 wt% below 2.1 GPa. A structure solve that needs melt there stops with an error.
 
 **Where this is checked.** [Water in the melt of the mantle](../Validation/mantle_melt_water.md) compares the law with melting runs, with its source paper and with the heat of melting.
 
