@@ -19,7 +19,12 @@ from tests.test_melt_overlay import _COLUMNS, _GRIDS, _entry, _table
 from zalmoxis import eos_export, solver
 from zalmoxis.config import load_solidus_liquidus_functions
 from zalmoxis.eos.mantle_melting_curve import set_mantle_melting_curve
-from zalmoxis.eos.melt_overlay import melt_state, set_melt_heat, twostate_grids
+from zalmoxis.eos.melt_overlay import (
+    _with_colder_melt,
+    melt_state,
+    set_melt_heat,
+    twostate_grids,
+)
 from zalmoxis.eos.paleos_overlay import set_brg_entropy
 from zalmoxis.jax_eos import wrapper
 from zalmoxis.melting_curves import (
@@ -416,6 +421,17 @@ def test_the_melt_with_water_reaches_colder_states(equilibrium, tmp_path, wt_pct
     water.set_mantle_melt_water(0.0)
     again = eos_export.load_paleos_all_properties(path)
     np.testing.assert_array_equal(again['s'], dry['s'])
+
+
+def test_the_colder_states_end_at_the_coldest_one_of_the_file():
+    """At 10 and 63 GPa the states that the water adds are all colder than the coldest one of the
+    file, so a gap in the file stays. A pressure without a state, 25 GPa, gets none."""
+    log_p, log_t = np.log10([1e10, 2.5e10, 6.3e10]), np.linspace(3.2, 3.8, 121)
+    held = np.tile(log_t > 3.5, (3, 1))
+    held[0, 80], held[1] = False, False
+    added = _with_colder_melt(log_p, log_t, held, _dilution(24.0)) & ~held
+    np.testing.assert_array_equal(added.any(axis=1), [True, False, True])
+    assert log_t[np.nonzero(added)[1]].max() < log_t[held[0]].min()
 
 
 @pytest.mark.physics_invariant
