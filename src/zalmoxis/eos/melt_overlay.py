@@ -12,7 +12,8 @@ table follow from the one F(V, T); a state without a dense liquid has no value. 
 as they are, and the default ``'paleos'`` reads them without a change.
 
 The option holds for the whole process, so every reader of the tables uses one melt. With water in
-the melt (:mod:`zalmoxis.eos.mantle_melt_water`) its entropy includes that of the dilution.
+the melt (:mod:`zalmoxis.eos.mantle_melt_water`) its entropy includes that of the dilution, and
+the melt has states colder than those of the file, as its liquidus is colder.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ import numpy as np
 from scipy.constants import e, k
 from scipy.special import expit
 
-from .mantle_melt_water import dilution_entropy, get_mantle_melt_water
+from .mantle_melt_water import dilution_entropy, get_mantle_melt_water, melting_entropy
 from .paleos_overlay import _R_5_ATOMS
 from .registry_guard import StaleTableError
 
@@ -330,6 +331,18 @@ def _is_twostate(log_p, log_t, s, name):
     )
 
 
+def _with_colder_melt(log_p, log_t, held, dilution):
+    """States of a melt with water: those of the file, ``held``, and colder ones.
+
+    At each pressure the melt of the file ends at a share of the dry liquidus. A melt diluted by
+    ``dilution`` [J/(kg K)] ends at the same share of its own liquidus, which is colder by the
+    factor 1 + lambda / dS. The axis of the file, ``log_t``, is the limit.
+    """
+    fall = np.log10(1.0 + dilution / melting_entropy(10.0**log_p))
+    coldest = np.where(held.any(axis=1), log_t[held.argmax(axis=1)], np.inf)
+    return held | ((log_t >= (coldest - fall)[:, None]) & (log_t < coldest[:, None]))
+
+
 def melt_grids(log_p, log_t, s, labels, name):
     """The columns that replace those of a table in the selected option, or None to keep them.
 
@@ -347,10 +360,10 @@ def melt_grids(log_p, log_t, s, labels, name):
     Returns
     -------
     dict or None
-        The grids of :func:`twostate_grids`, with the entropy of the water in the melt, for a
-        table of MgSiO3 melt alone with the option ``'twostate'``. None for a table with another
-        phase, for one that already holds this melt when the melt has no water, and with the
-        option ``'paleos'``.
+        The grids of :func:`twostate_grids`, with the entropy of the water in the melt and the
+        colder states of a wet melt, for a table of MgSiO3 melt alone with the option
+        ``'twostate'``. None for a table with another phase, for one that already holds this melt
+        when the melt has no water, and with the option ``'paleos'``.
 
     Raises
     ------
@@ -364,7 +377,9 @@ def melt_grids(log_p, log_t, s, labels, name):
         return None
     if _is_twostate(log_p, log_t, s, name) and not get_mantle_melt_water():
         return None
-    held = np.isfinite(s)
+    held, dilution = np.isfinite(s), dilution_entropy()
+    if dilution:
+        held = _with_colder_melt(log_p, log_t, held, dilution)
     grids = twostate_grids(log_p.tobytes(), log_t.tobytes(), held.tobytes())
     ip, it = np.nonzero(held & np.isnan(grids['rho']))
     if ip.size:
@@ -380,7 +395,7 @@ def melt_grids(log_p, log_t, s, labels, name):
             T.min(),
             T.max(),
         )
-    if dilution := dilution_entropy():
+    if dilution:
         return grids | {'s': grids['s'] + dilution}
     return grids
 
