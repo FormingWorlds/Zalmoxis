@@ -39,6 +39,7 @@ _GPA = e * 1e21  # 1 eV/A^3 in GPa
 _M_ATOM = k / _R_5_ATOMS  # mean atomic mass [kg]
 _PER_KG = e / _M_ATOM  # 1 eV per atom in J/kg
 _T0 = 3000.0  # reference isotherm [K]
+COLDEST_SIMULATED_T = 2200.0  # [K], of the 60 states of Luo and Deng (2025)
 
 # Names as in Table 1 of Luo and Deng (2025); c0 [k per atom], xc, D0 [K] and xd belong to the
 # 2-level term. The fit uses their 60 simulated states and the density and heat capacity at 1 bar.
