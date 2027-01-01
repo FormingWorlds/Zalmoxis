@@ -4,7 +4,14 @@ This module holds the water content of the mantle melt for the whole process. Wa
 
 `zalmoxis.melting_curves.mantle_liquidus()` returns the liquidus for the selected water content.
 
-The 4 constants are limits of the water content, in wt% of the melt with its water. `MIN_WT_PCT` is the smallest content above 0 that is accepted. Above `WARN_WT_PCT` Zalmoxis logs a warning, and above `HOT_WT_PCT` 2 more, which `known_errors` gives as sentences. Above `MAX_WT_PCT` it raises a `ValueError`.
+The water content is the mass of the water per mass of the melt with its water, in wt%. The default is 0. 4 constants are its limits:
+
+| Constant | Water \[wt%\] | Effect |
+|---|---|---|
+| `MIN_WT_PCT` | 0.01 | The smallest content above 0. A smaller one raises a `ValueError`. |
+| `WARN_WT_PCT` | 15 | Above it, `set_mantle_melt_water` logs a warning. |
+| `HOT_WT_PCT` | 24 | Above it, 2 more warnings. `known_errors` returns the sentences. |
+| `MAX_WT_PCT` | 40 | The largest content. A larger one raises a `ValueError`. |
 
 ::: zalmoxis.eos.mantle_melt_water
     options:

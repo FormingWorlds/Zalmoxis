@@ -60,9 +60,9 @@ With 4 wt% of water the heat of melting falls by 7 % at 1 bar and by 5 % at 135 
 
 ## Colder melt than in the PALEOS file
 
-The PALEOS file of the melt ends at a lowest temperature at each pressure, at 0.50 to 0.68 of the liquidus without water. With water the liquidus is colder, and above 12 wt% a part of the melt of a partly molten mantle would be colder than the file near 20 GPa. Zalmoxis therefore calculates the melt at colder temperatures too, from the same [free energy](melt_heat.md). At each pressure it goes down to the share of the wet liquidus at which the file ends for the dry one. With 36 wt% of water the solidus at 20 GPa is 1511 K, 309 K below the end of the file. From the one to the other the density rises by 2 %, the heat capacity by 6 %, and the entropy falls by 14 %.
+The PALEOS file of the melt ends at a lowest temperature at each pressure, at 0.50 to 0.68 of the liquidus without water. With water the liquidus is colder, and above 12 wt% a part of the melt of a partly molten mantle would be colder than the file near 20 GPa. Zalmoxis therefore calculates the melt at colder temperatures too, from the same [free energy](melt_heat.md). At each pressure it goes down to the share of the wet liquidus at which the file ends for the dry one, or to 926 K, the lowest temperature of the file. Without water, no state is added.
 
-Without water, no state is added.
+**Example.** With 36 wt% of water the solidus at 20 GPa is 1511 K, 309 K below the end of the file. From the end of the file to the solidus the density rises by 2 % and the heat capacity by 6 %. The entropy, without $\lambda$, falls by 14 %. No experiment or simulation tests this ([limits](#how-far-can-we-trust-the-colder-melt)).
 
 ## How to select the water content
 
@@ -86,7 +86,7 @@ The choice holds for the whole Python process, and the order of the calls is fre
 
 - 0 and every value from 0.01 to 40 wt% are accepted. Another value stops with a `ValueError`.
 - Above 15 wt% Zalmoxis logs a warning, because no liquidus of MgSiO$_3$ is measured there.
-- Above 24 wt% it logs 2 more warnings: how much the law puts the melting temperature too high, and how much the heat of melting of the tables is too high ([limits](#limits)). The function `known_errors` returns these sentences.
+- Above 24 wt% it logs 2 more warnings: how far the curve is too hot, and how much too little the heat of melting falls ([limits](#limits)). The function `known_errors` returns these sentences.
 - The structure solve, the entropy adiabat and the export of the pressure-entropy tables stop with a `ValueError` when the curve is not `'equilibrium'`, when their liquidus was read for another water content, or when their solidus is not the same share, at most 1, of the liquidus at each pressure. Read the curves again after each call that changes an option: without water and with the curve `'paleos'` these functions accept any curve.
 - This export also stops when $\Delta S$ of its melt and solid differs from the law by more than 6 %. This happens for tables that reach beyond about 2060 GPa. The structure solve does not compare $\Delta S$ with the tables, so do not use the option for a planet with a higher pressure in the mantle.
 
@@ -94,27 +94,32 @@ The choice holds for the whole Python process, and the order of the calls is fre
 
 - **All water is OH.** If the law counted the water as H$_2$O molecules, the curve would fall too little. That form misses 13 of 49 samples of MgSiO$_3$ by more than 50 K. The form with OH misses 1 sample by more than 50 K.
 - **The crystals hold no water.**
+- **Liquidus and solidus fall by the same share.** In a rock with a fixed amount of water, the first melt holds most of the water, so the true solidus falls further.
 - **One water content holds at every pressure and at every time.** In a planet the melt that remains becomes wetter while the mantle crystallises. The option does not follow this. Choose the content for the stage that matters.
 - **Water changes no density, heat capacity or viscosity.** Water that a structure solve [mixes into the mantle](mixing.md) changes the density and is a separate setting. Zalmoxis does not take the water content of one from the other.
 
 ## Limits
 
-- **Above 13 GPa the law is hardly tested.** Samples of MgSiO$_3$ test it at 6 and 13 GPa, and runs of peridotite at 3.5 GPa. Between 14 and 25 GPa there are experiments on mantle rock with large errors of the water content. We know of no melting point with a known water content at higher pressures. In the lower mantle the law rests on the ideal mixture and on $\Delta S$ of the tables.
-- **Above 24 wt% the curve is too hot at 14 to 24 GPa.** In 10 experiments of Kawamoto (2004)[^cite-kawamoto2004] with 24 to 40 wt% mantle rock melts at a lower temperature than the law gives, by 164 K in the mean and 225 K at most ([all experiments](../Validation/mantle_melt_water.md#mantle-rock-with-up-to-60-wt-of-water)). In 7 experiments of Litasov & Ohtani (2002)[^cite-litasov2002] at 19.5 to 25 GPa with 2 to 10 wt% the law falls too far instead, by 85 K in the mean.
-- **The law keeps $\Delta S$ of the dry liquidus.** In the tables $\Delta S$ is smaller at a lower temperature. The temperature at which the Gibbs energies of the diluted melt and the solid of the tables are equal is therefore lower than the law:
+### Which measurements test the law?
 
-    | Water \[wt%\] | 25 GPa \[K\] | 135 GPa \[K\] |
-    |---|---|---|
-    | 4 | 5 | 11 |
-    | 8 | 17 | 31 |
-    | 24 | 89 | 141 |
-    | 36 | 152 | 232 |
+- **MgSiO$_3$ at 6 and 13 GPa, to 15 wt%.** 1 sample does not fit: with 11.9 wt% at 13 GPa and 1700 $^\circ$C it held no crystals, 171 K below the curve.
+- **Mantle rock at 3.5 GPa.** The law is within 38 K of 12 runs with less than 13 wt%. It falls up to 91 K too far for 4 runs with 16.5 to 23.4 wt%.
+- **Mantle rock at 14 to 25 GPa.** The water contents have large errors. In 7 experiments of Litasov & Ohtani (2002)[^cite-litasov2002] with 2 to 10 wt% the law falls too far, by 85 K in the mean. In 10 experiments of Kawamoto (2004)[^cite-kawamoto2004] with 24 to 40 wt% it falls too little. There the curve is too hot, by 164 K in the mean and 225 K at most ([all experiments](../Validation/mantle_melt_water.md#mantle-rock-with-up-to-60-wt-of-water)).
+- **Higher pressures.** We know of no melting point with a known water content. In the lower mantle the law rests on the ideal mixture and on $\Delta S$ of the tables.
 
-- **Water lowers the heat of melting of the tables too little.** With 25 to 36 wt% the heat is 2 to 8 % higher below 800 GPa than the enthalpies of melt and solid give, and at most 1.2 % higher with 8 wt%. The cause is the limit above: the curve is too hot, so the melt at the liquidus and the solid at the solidus are too hot. At 1400 GPa, the deepest mantle of 8 Earth masses, the heat is 14 % too high with 36 wt%.
-- **The melt of a very wet mantle is colder than every simulation of the melt.** The coldest simulated state behind the melt of the tables has 2200 K. Without water the solidus is below this temperature up to 22 GPa, and with 36 wt% up to 39 GPa. No data test the density, the entropy and the heat capacity of the melt there.
-- **Between 13 and 24 wt% the law is too strong for peridotite at 3.5 GPa.** It is within 38 K of 12 runs with less than 13 wt% and falls up to 91 K too far for 4 runs with 16.5 to 23.4 wt%.
-- **1 sample of MgSiO$_3$ does not fit.** At 13 GPa and 1700 $^\circ$C a sample with 11.9 wt% held no crystals, 171 K below the curve.
-- **Liquidus and solidus fall by the same share.** In a rock with a fixed amount of water, the first melt holds most of the water, so the true solidus falls further.
+### How well do the curve and the tables fit together?
+
+The law keeps $\Delta S$ of the dry liquidus, but in the tables $\Delta S$ is smaller at a lower temperature. The Gibbs energies of the diluted melt and the solid are therefore equal at a lower temperature than the law gives. The difference at 135 GPa is 11 K with 4 wt% and 232 K with 36 wt% ([table](../Validation/mantle_melt_water.md#the-entropy-of-melting-of-the-tables)).
+
+Because the curve is too hot, water lowers the heat of melting too little. Relative to dry rock the heat is at most 1.2 % too high with 8 wt%, and 2 to 8 % below 800 GPa with 25 to 36 wt%. At 1400 GPa, the deepest mantle of 8 Earth masses, it is 14 % too high with 36 wt%.
+
+The heat itself is less wrong than this. In dry rock the tables hold 6 to 7 % less heat than the enthalpies of melt and solid give, because in the tables the rock melts below the temperature at which the 2 phases balance. With 36 wt% the heat is between 4 % too low and 6 % too high. All these numbers hold for a solidus of 0.8 times the liquidus.
+
+### How far can we trust the colder melt?
+
+The coldest simulated state behind the melt of the tables has 2200 K. Without water the solidus is below this temperature up to 22 GPa, and with 36 wt% up to 39 GPa. No data test the density, the entropy and the heat capacity of the melt there.
+
+The melt has no state below 926 K, where the file starts. With `mushy_zone_factor` below 0.8 the solidus of a very wet mantle can be colder at low pressure: with a factor of 0.7 and 40 wt% below 2.1 GPa. A structure solve with melt in this gap stops with an error.
 
 **Where this is checked.** [Water in the melt of the mantle](../Validation/mantle_melt_water.md) compares the law with melting runs, with its source paper and with the heat of melting.
 
