@@ -369,8 +369,7 @@ def _wet_liquidus(wt_pct):
 
     def wet_liquidus(P):
         """Liquidus [K] of a pressure [Pa]: the dry one over 1 + lambda / dS."""
-        T = equilibrium_liquidus(P) / (1.0 + dilution / melting_entropy(P))
-        return float(T) if np.ndim(P) == 0 else T
+        return equilibrium_liquidus(P) / (1.0 + dilution / melting_entropy(P))
 
     return wet_liquidus
 
@@ -422,7 +421,7 @@ def check_wet_solidus(T_solidus, T_liquidus):
 
 
 def check_liquidus(liquidus_func, solidus_func=None):
-    """Refuse a liquidus of the caller that is not the selected one, when that is ``'equilibrium'``.
+    """Refuse melting curves of the caller that do not fit the selected one, ``'equilibrium'``.
 
     Parameters
     ----------

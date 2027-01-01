@@ -369,7 +369,7 @@ def _check_wet_curve(P, T_solidus, T_liquidus, s_solid, s_melt):
     ------
     ValueError
         Unless the liquidus is the selected one and rises with pressure, the solidus is one share
-        of it, and the entropy of melting that lowers it is within 6 % of that of the tables.
+        of it, at most 1, and the entropy of melting that lowers it is within 6 % of that of the tables.
     """
     if not (water := get_mantle_melt_water()):
         return
@@ -2210,7 +2210,7 @@ def compute_surface_entropy(
     FileNotFoundError
         If ``eos_file`` cannot be loaded.
     ValueError
-        If the curves are not the selected ones (:func:`check_liquidus`), if
+        If the curves fail :func:`check_liquidus`, if
         ``T_surface`` is not above 0 K and finite, or if the entropy lookup at
         (P_surface, T_surface) returns NaN. The last is a genuine out-of-table
         call (rare at surface conditions) and indicates a config mismatch or a
@@ -2355,7 +2355,7 @@ def compute_entropy_adiabat(
     Raises
     ------
     ValueError
-        If the curves are not the selected ones (:func:`check_liquidus`), if
+        If the curves fail :func:`check_liquidus`, if
         ``n_points`` is below 2, if ``T_surface`` is not above 0 K and finite, or if it is
         below the start of a table that starts above 300 K.
     FileNotFoundError

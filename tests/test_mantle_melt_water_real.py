@@ -190,8 +190,7 @@ def test_the_heat_of_melting_falls_as_the_enthalpies_do(validation_plot):
         changes[wt_pct] = change, due, without
         limit = 0.5 if wt_pct <= 4 else 1.0 if wt_pct <= 8 else 3.5
         assert np.abs(change - due).max() < limit, wt_pct
-    for lower, higher in zip((0.0, *contents), contents):  # each step of water lowers both
-        assert (np.array(changes[higher])[:2] < np.array(changes[lower])[:2]).all()
+    assert (np.diff(list(changes.values()), axis=0)[:, :2] < 0).all()  # water lowers both
     for wt_pct in (4.0, 8.0):
         change, due, without = changes[wt_pct]
         gap = due - without

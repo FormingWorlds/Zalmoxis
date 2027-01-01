@@ -304,7 +304,7 @@ def test_a_dry_liquidus_is_refused_in_a_wet_process(equilibrium, wt_pct):
 def test_2_curves_that_do_not_belong_together_are_refused(equilibrium, wt_pct):
     """The structure solve and both adiabats stop for the wet liquidus with the solidus of dry
     rock or with a solidus above it, and for a liquidus that is right at 25 GPa alone. They read
-    the file for the 2 wet curves, and for any solidus of dry rock."""
+    the file for the 2 wet curves. Without water the solidus is not checked."""
     dry, dry_solidus = mantle_liquidus(), derive_solidus_from_liquidus(mantle_liquidus(), 0.8)
     adiabats = eos_export.compute_surface_entropy, eos_export.compute_entropy_adiabat
     water.set_mantle_melt_water(wt_pct)
@@ -413,14 +413,16 @@ def test_the_aragog_tables_hold_the_diluted_melt(tmp_path):
     dry, wet = written(0.0), written(8.0)
     assert wet.keys() == dry.keys() and len(dry) == 8
     for name, rows in dry.items():
-        gain = [0.0, 0.0, _dilution(8.0) if name == 'entropy_melt.dat' else 0.0]  # P, T, value
-        gain = np.broadcast_to(gain, rows.shape)
+        gain = np.zeros_like(rows)
+        if name == 'entropy_melt.dat':
+            gain[:, 2] = _dilution(8.0)  # columns: P, T, value
         np.testing.assert_allclose(wet[name] - rows, gain, rtol=1e-4, err_msg=name)
 
 
 def _tables_with(dS_factor):
     """Entropy of a solid and a melt whose difference on the dry liquidus is ``dS_factor`` times
-    that of the code. At the liquidus of 24 wt% the difference is 17 to 45 % smaller."""
+    that of the code and grows by 600 J/(kg K) per unit of ln T: at the liquidus of 24 wt% it is
+    17 to 45 % smaller."""
     log_p, log_t = np.linspace(5.0, 12.2, 200), np.linspace(3.0, 4.2, 40)
     cells = np.ones((200, 40), bool)
     melt = twostate_grids(log_p.tobytes(), log_t.tobytes(), cells.tobytes())['s']
