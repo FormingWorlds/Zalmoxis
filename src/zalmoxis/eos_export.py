@@ -320,9 +320,11 @@ _LIQUIDUS_RTOL = 0.01
 _MELTING_ENTROPY_RTOL = 0.06
 
 
-def _check_liquidus_curve(liquidus_curve, liquidus_func, solid_eos_file, liquid_eos_file):
+def _check_liquidus_curve(
+    liquidus_curve, solidus_func, liquidus_func, solid_eos_file, liquid_eos_file
+):
     """Raise ValueError unless the given tables and the selected melting curve allow
-    ``liquidus_curve`` and ``liquidus_func``."""
+    ``liquidus_curve`` and the 2 curves (:func:`zalmoxis.melting_curves.check_liquidus`)."""
     if liquidus_curve not in LIQUIDUS_CURVES:
         raise ValueError(
             f'liquidus_curve must be one of {LIQUIDUS_CURVES}, not {liquidus_curve!r}'
@@ -332,7 +334,7 @@ def _check_liquidus_curve(liquidus_curve, liquidus_func, solid_eos_file, liquid_
             "liquidus_curve = 'exact' needs the solid and the liquid PALEOS table: the unified "
             'table jumps from the solid to the liquid entropy at the liquidus'
         )
-    check_liquidus(liquidus_func)
+    check_liquidus(liquidus_func, solidus_func)
     if liquidus_curve == 'flat' and get_mantle_melting_curve() == 'equilibrium':
         raise ValueError(
             "mantle_melting_curve = 'equilibrium' needs liquidus_curve = 'exact': the 20 points "
@@ -514,7 +516,9 @@ def generate_spider_phase_boundaries(
     temperature table, and the liquidus again. Call it second when both write to one directory, as PROTEUS does.
     """
     _check_pressure_axis(P_range, n_P)
-    _check_liquidus_curve(liquidus_curve, liquidus_func, solid_eos_file, liquid_eos_file)
+    _check_liquidus_curve(
+        liquidus_curve, solidus_func, liquidus_func, solid_eos_file, liquid_eos_file
+    )
     # Load PALEOS table and build entropy interpolators.
     # When 2-phase tables are provided, use phase-specific entropy to
     # avoid interpolation across the melting curve discontinuity.
@@ -1320,7 +1324,9 @@ def generate_spider_eos_tables(
     """
     logger.info('Generating SPIDER P-S EOS tables from %s', eos_file)
     _check_pressure_axis(P_range, n_P)
-    _check_liquidus_curve(liquidus_curve, liquidus_func, solid_eos_file, liquid_eos_file)
+    _check_liquidus_curve(
+        liquidus_curve, solidus_func, liquidus_func, solid_eos_file, liquid_eos_file
+    )
     if n_S < 2:
         raise ValueError(f'the tables need at least 2 entropies: n_S = {n_S}')
     table = _load_melt_table(eos_file, other_melt=solid_eos_file and liquid_eos_file)

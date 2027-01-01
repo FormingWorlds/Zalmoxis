@@ -413,7 +413,7 @@ def check_wet_solidus(T_solidus, T_liquidus):
         Unless the solidus is the same share, at most 1, of the liquidus at each pressure.
     """
     share = np.asarray(T_solidus) / np.asarray(T_liquidus)
-    if not (np.ptp(share) < 1e-6 and share.max() < 1.0 + 1e-6):  # also for NaN
+    if not (np.ptp(share) < 1e-6 and share.max() <= 1.0):  # also for NaN
         raise ValueError(
             f'the solidus with {get_mantle_melt_water():g} wt% of water in the melt must be the '
             'same share of the liquidus at each pressure, at most 1'
