@@ -2,7 +2,7 @@
 
 ## What this page checks
 
-This page checks the full structure solver of Zalmoxis: the radius, the central pressure and the gravity of a planet of given mass and core mass fraction (CMF, the mass fraction of the iron core). Most cases run the full solver with the analytic equation of state (EOS) of Seager et al. (2007)[^cite-seager2007]; the PREM case uses the PALEOS tables. The cases compare the planet with the Earth, with reference values set in the tests and with physical trends. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. If the solver is wrong, every planet radius and interior profile of Zalmoxis is wrong. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the tab.
+This page checks the full structure solver of Zalmoxis: the radius, the central pressure and the gravity of a planet of given mass and core mass fraction (CMF, the mass fraction of the iron core). Most cases run the full solver with the analytic equation of state (EOS) of Seager et al. (2007)[^cite-seager2007]; the PREM case and the 2 cases with dissolved H$_2$ use the PALEOS tables. The cases compare the planet with the Earth, with reference values set in the tests, with physical trends and with an independent integration of the structure equations. Validation means that a test runs the code on a case with a known right answer and checks the result within a stated tolerance. If the solver is wrong, every planet radius and interior profile of Zalmoxis is wrong. Each case below says why the check exists, what it tests, how we know the right answer and why it matters, and ends with a box "Test details". The [overview](index.md) lists every case of the tab.
 
 ## Earth benchmark
 
@@ -168,6 +168,67 @@ The second table comes from the same 3 solves, on the side tables of 40 points p
     - Test id: `tests/test_core_two_phase_solve.py::test_an_earth_core_against_prem` (integration tier, nightly job `core_two_phase`; needs PALEOS and the PALEOS tables under `data/`)
     - Command: `pytest -o "addopts=" tests/test_core_two_phase_solve.py -k prem`; the plots: `pytest -o "addopts=" tests/test_core_two_phase_solve.py -k prem --validation-plots`
 
+## Radius of a planet with dissolved H2
+
+**Why this check exists.** Dissolved H$_2$ must enter every step of the structure solve: the density of each shell, the mass and the pressure. If one step loses the H$_2$ or its volume, the solve still converges, but to a radius that is too small.
+
+**What it tests.** The full solver on a planet of $1\, M_\oplus$ with an iron core (32.5 % of the mass) and a molten MgSiO$_3$ mantle, 4000 K at a surface pressure of 1 GPa. The melt holds 0, 1 or 4 wt% H$_2$. The radius must agree with an independent integration of the same planet to 0.1 %, and the central pressure to 1 %. The radius must rise with H$_2$ and the central pressure must fall.
+
+**How we know the right answer.** The independent integration is in the test and uses no code of Zalmoxis. It reads the density from the table files, adds the [volume of H$_2$](../Explanations/mixing.md#hydrogen-dissolved-in-the-mantle), and integrates the radius and the pressure over the enclosed mass, from the centre to the surface, with `scipy`. It repeats this for other central pressures until the surface pressure is right. Both planets have the same temperature at the same pressure, an adiabat of pure melt. The comparison does not test the density rule itself, which [Volume of H2 dissolved in silicate melt](equation_of_state.md#volume-of-h2-dissolved-in-silicate-melt) does.
+
+**Why it matters.** The radius sets the surface gravity and the density that an observer measures. Here 1 wt% H$_2$ in the mantle adds 242 km to the radius, 3.5 %.
+
+![Radius of a 1 Earth-mass planet against the H2 in its molten mantle](../assets/validation/dissolved_h2_radius.svg#only-light){ width="80%" }
+![Radius of a 1 Earth-mass planet against the H2 in its molten mantle](../assets/validation/dissolved_h2_radius_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the H$_2$ in the melt in wt% and the y-axis the radius of the planet in 1000 km. The circles are the Zalmoxis solves and the solid line is the independent integration. A pass means that the circles lie on the line; the tolerance of 0.1 % is smaller than a circle. The dotted line is the radius with a wrong rule, H$_2$ with mass but no volume. The planet then shrinks with H$_2$. The dotted line must lie more than 2 % below the circles at 1 and 4 wt%.
+
+??? info "Test details"
+    - Reference: `own_planet` in `tests/_dissolved_planet.py` (cross-code check on the same tables).
+    - Tolerance: 0.1 % in the radius, 1 % in the central pressure.
+    - Test id: `tests/test_dissolved_h2_planet.py::test_radius_and_central_pressure_with_dissolved_h2` (integration tier; needs the PALEOS tables and the H table under `data/`, skips without them)
+    - Command: `pytest -o "addopts=" tests/test_dissolved_h2_planet.py -k central_pressure`; the plot: the same command with `--validation-plots`
+
+## Interior of a sub-Neptune beside published radii
+
+**Why this check exists.** A sub-Neptune is heavier than the planet above, so its interior is hotter and at higher pressure. There the volume of dissolved H$_2$ is least known. This case repeats a published planet, and shows how far the radius of Zalmoxis lies from it, and why.
+
+**What it tests.** The interior of the planet of Rogers et al. (2025)[^cite-rogers2025], Fig. 5: 6 $M_\oplus$, 3 wt% H$_2$ in total and no iron core. In one published run H$_2$ dissolves in the magma ocean; in the other all H$_2$ stays in the envelope. Their figure gives, for 3 ages, the temperature, pressure and radius at the top of the interior and the share of the H$_2$ in it. The test solves both interiors with Zalmoxis from these values, without the envelope, and takes the ratio of the 2 radii, with and without dissolved H$_2$. Zalmoxis needs a core, so the inner 1 % of the mass is MgSiO$_3$ without H$_2$; the rest holds all the H$_2$ of the interior.
+
+The test makes 3 comparisons:
+
+- The independent integration of the case above, with the mixing rule of Rogers et al., must give the published ratio to 3 %. This tests how the test applies their rule, not Zalmoxis.
+- The 2 radii of Zalmoxis must agree with the independent integration with free H$_2$ to 0.1 %.
+- The ratios of Zalmoxis must be those of the table below to 0.1 %, all smaller than the published ones.
+
+**How we know the right answer.** From the published figure for the first comparison, and from the independent integration for the second. The 2 models use different volumes of H$_2$, so Zalmoxis does not give the published ratio, and the test does not ask for it.
+
+- **The published rule.** Rogers et al. (2025)[^cite-rogers2025], Eq. 12, calculate the density of the uncompressed mixture: the harmonic mean of the molar volumes of H$_2$ and rock, weighted with mole fractions, at the densities of Young et al. (2025)[^cite-young2025], 0.09 and 2.5 g/cm$^3$. The test then compresses this mixture as the PALEOS melt. The H$_2$ adds 16 to 22 times the volume of the same mass of rock at the H$_2$ contents of the 3 ages. This ratio does not change with depth.
+- **Zalmoxis.** It takes the volume of free H$_2$. The same ratio falls from 19 at 5 GPa and 4000 K to 7 at 100 GPa and 6000 K.
+
+| Age | Rogers et al. (2025) | Independent integration, their rule | Zalmoxis |
+| --- | --- | --- | --- |
+| 5 Myr | 1.188 | 1.173 (1.3 % smaller) | 1.033 (13.0 % smaller) |
+| 100 Myr | 1.116 | 1.115 (0.04 % smaller) | 1.032 (7.5 % smaller) |
+| 9 Gyr | 1.041 | 1.043 (0.1 % larger) | 1.018 (2.3 % smaller) |
+
+Each ratio holds 2 effects, because the 2 planets have different surface points in the figure. The H$_2$ in the melt makes the interior larger, but the interior with H$_2$ also has a cooler surface at a lower pressure. At 5 and 100 Myr this change of the surface alone makes an interior without H$_2$ smaller by 4.1 and 1.4 %; at 9 Gyr it changes the radius by less than 0.1 %. With both planets at the surface point of the one with H$_2$, the dissolved H$_2$ alone makes the radius larger by 7.7, 4.6 and 1.7 % with free H$_2$, and by 22.3, 13.1 and 4.2 % with the rule of Rogers et al.
+
+**Why it matters.** The table shows what the choice of the H$_2$ volume does to the radius of an interior: the published ratio is up to 15 % above that of Zalmoxis. The 2 rules differ most in deep layers, where the free H$_2$ of Zalmoxis is compressed. The [simulated volumes](equation_of_state.md#volume-of-h2-dissolved-in-silicate-melt) test both rules up to 10.4 GPa. The rule of Rogers et al. gives 0.8 to 2.1 times the simulated volume there, and Zalmoxis 1.13 to 1.37 times.
+
+![Interior radius with dissolved H2 over radius without, at 3 ages of a 6 Earth-mass planet](../assets/validation/dissolved_h2_published_radii.svg#only-light){ width="80%" }
+![Interior radius with dissolved H2 over radius without, at 3 ages of a 6 Earth-mass planet](../assets/validation/dissolved_h2_published_radii_dark.svg#only-dark){ width="80%" }
+
+**How to read the plot.** The x-axis is the age of the planet and the y-axis the radius with dissolved H$_2$ divided by the radius without. The interior loses H$_2$ with age, so each curve falls. The circles are the ratios read from the figure of Rogers et al. They must lie within 3 % of the dashed line, the independent integration with their rule. The diamonds (Zalmoxis) must lie on the solid line, the independent integration with free H$_2$, and below the circles. For the solid line, the test compares each radius, not only the ratio.
+
+**Known limit.** The ratio of Zalmoxis is 2 to 13 % below the published one. With their rule on the PALEOS melt the ratio is within 1.3 % of it, so for this planet the difference comes from the volume of H$_2$ and not from the melt density. The radii themselves differ too: without H$_2$, the PALEOS interior is 3 to 6 % larger than the published one.
+
+??? info "Test details"
+    - Reference: Rogers et al. (2025)[^cite-rogers2025], Fig. 5, read from the vector paths of the figure and a second time from its pixels, in `tests/validation/data/rogers2025_fig5.csv`; their mixing rule from Eq. 12, which is Eq. 14 of Young et al. (2025)[^cite-young2025]; `own_planet` and `published_mixture` in `tests/_dissolved_planet.py`.
+    - Tolerance: 3 % between the published ratio and the integration with the published rule; 0.1 % between Zalmoxis and the integration with free H$_2$; the 2 reads of the figure within the read error. H$_2$ without volume must miss the published ratio by more than 3 % at every age. The ratios of Zalmoxis, and those of the integration with free H$_2$ at one surface point, are pinned to 0.1 %.
+    - Test id: `tests/test_dissolved_h2_planet.py::test_sub_neptune_interior_beside_published_radii` (integration tier; needs the PALEOS tables and the H table under `data/`, skips without them)
+    - Command: `pytest -o "addopts=" tests/test_dissolved_h2_planet.py -k sub_neptune`; the plot: the same command with `--validation-plots`
+
 ## Reproducing the results
 
 The tests draw the plots of these cases. This command writes them again to `docs/assets/validation/`:
@@ -183,3 +244,5 @@ Without `--validation-plots` the tests write nothing: each compares the data of 
 [^cite-hirose2021]: K. Hirose, B. Wood, L. Vočadlo, *[Light elements in the Earth's core](https://doi.org/10.1038/s43017-021-00203-6)*, Nature Reviews Earth & Environment, 2, 645-658, 2021. [SciX](https://scixplorer.org/abs/2021NRvEE...2..645H/abstract).
 [^cite-seager2007]: S. Seager, M. Kuchner, C. A. Hier-Majumder, B. Militzer, *[Mass-radius relationships for solid exoplanets](https://doi.org/10.1086/521346)*, The Astrophysical Journal, 669, 1279-1297, 2007. [SciX](https://scixplorer.org/abs/2007ApJ...669.1279S/abstract).
 [^cite-anzellini2013]: S. Anzellini, A. Dewaele, M. Mezouar, P. Loubeyre, G. Morard, *[Melting of iron at Earth's inner core boundary based on fast X-ray diffraction](https://doi.org/10.1126/science.1233514)*, Science, 340, 464-466, 2013. [SciX](https://scixplorer.org/abs/2013Sci...340..464A/abstract).
+[^cite-rogers2025]: J. G. Rogers, E. D. Young, H. E. Schlichting, *[Redefining interiors and envelopes: hydrogen-silicate miscibility and its consequences for the structure and evolution of sub-Neptunes](https://doi.org/10.1093/mnras/staf1940)*, Monthly Notices of the Royal Astronomical Society, 544, 3496-3511, 2025. [SciX](https://scixplorer.org/abs/2025MNRAS.544.3496R/abstract).
+[^cite-young2025]: E. D. Young, A. Werlen, S. P. Marcum, L. Stixrude, C. P. Dullemond, *[Differentiation, the exception, not the rule: evidence for full miscibility in sub-Neptune interiors](https://doi.org/10.3847/PSJ/ae1012)*, The Planetary Science Journal, 6, 251, 2025. [SciX](https://scixplorer.org/abs/2025PSJ.....6..251Y/abstract).

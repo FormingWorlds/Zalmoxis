@@ -125,9 +125,7 @@ def _stage1b_setup():
     # Mantle sub-table args
     jax_args.update(extract_args(sol_cached, 'sol'))
     jax_args.update(extract_args(liq_cached, 'liq'))
-    jax_args['melt_log_p_min'] = float(_melt_log_p_axis[0])
-    jax_args['melt_dlog_p'] = float(_melt_log_p_axis[1] - _melt_log_p_axis[0])
-    jax_args['melt_n'] = int(len(_melt_log_p_axis))
+    jax_args['melt_log_p'] = _melt_log_p_axis
     jax_args['log_T_liq_table'] = _log_T_liq_table
     jax_args['log_T_sol_table'] = _log_T_sol_table
     # Zalmoxis's G constant (6.67428e-11) differs from CODATA 2018 (6.6743e-11)

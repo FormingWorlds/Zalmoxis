@@ -1,0 +1,20 @@
+# Volumes of MgSiO3-H2 fluid from first-principles molecular dynamics, Gilmore & Stixrude (2026), Nature 650, 60, doi:10.1038/s41586-025-09970-4
+# Extended Data Tables 1 and 2, files EDTable1.xlsx and EDTable2.xlsx of doi:10.5281/zenodo.17716049; copied from the cells, no figure read
+# pressure_err and volume_err: published uncertainty; 0 where the table gives none. n_h, n_mgsio3: H atoms and formula units in the cell
+# use: "case" rows are 1 phase inside the PALEOS melt table; "outside" rows are 1 phase above its highest temperature (5934 K at 1.41 GPa); "pure" rows hold 1 component. The 4 two-phase rows of EDTable1 are left out
+table,use,pressure_gpa,pressure_err,temperature_k,n_h,n_mgsio3,volume_a3_per_atom,volume_err
+2,case,5.08,0.08,4000,30,24,11.926,0.075
+2,case,5.08,0.08,4000,80,14,10.828,0.056
+2,case,5.06,0.06,4000,120,6,10.768,0.067
+1,case,1.89,0.22,4000,118,27,14.644,0
+1,case,1.79,0.12,5000,92,27,17.422,0
+1,case,4.71,0.05,3500,173,27,10.690,0
+1,case,4.06,0.05,4000,160,27,11.561,0
+1,case,3.95,0.05,5000,151,27,12.628,0
+1,case,10.42,0.06,3000,219,27,8.092,0
+1,case,9.29,0.14,4000,210,27,8.822,0
+1,case,7.85,0.28,6000,190,27,10.733,0
+1,outside,1.48,0.07,6000,96,27,19.958,0
+1,outside,1.41,0.03,8000,140,27,32.891,0
+2,pure,5.00,0.10,4000,160,0,10.658,0.068
+2,pure,5.00,0.09,4000,0,27,12.630,0.210
